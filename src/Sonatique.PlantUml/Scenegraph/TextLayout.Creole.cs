@@ -27,7 +27,8 @@ internal sealed partial class TextLayout
     /// <summary>
     ///     Parses the creole markup of one line into styled pieces, keeping the style of an open tag from one line to the
     ///     next. A pair such as <c>**</c> is markup only when its closing pair follows in the line, and text otherwise.
-    ///     Only <c>//</c> switches italic text on and off without a look for its closing pair, unlike in PlantUML.
+    ///     As in PlantUML, the slashes of an address are such a pair too: with two addresses in a line, the text between
+    ///     them is italic. Only a link in double brackets keeps the slashes of its address.
     /// </summary>
     /// <remarks>
     ///     Markup outside the subset (images, sprites, icons, tables, lists, headings, rules, and the background tag) is
@@ -125,15 +126,18 @@ internal sealed partial class TextLayout
                 return i + 2;
             }
 
-            // A URL (http://) is not italic markup
-            if (c == '/' && next == '/' && (i == 0 || line[i - 1] != ':'))
+            if (c == '[' && next == '[' && LinkEnd(line, i, end) is var last and > 0)
             {
-                Flush();
-                _italic = !_italic;
-                return i + 2;
+                // The address is no markup, and no pair of the label closes after the link
+                var label = line.AsSpan(i, last - i).IndexOfAny(' ', '{', '<');
+                label = label < 0 ? last : i + label;
+                _text.Append(line, i, label - i);
+                Read(line, label, last);
+                _text.Append("]]");
+                return last + 2;
             }
 
-            if (c == next && c is '*' or '"' or '_' or '-' && ClosingPair(line, i, end) is var close and > 0)
+            if (c == next && c is '*' or '/' or '"' or '_' or '-' && ClosingPair(line, i, end) is var close and > 0)
             {
                 Flush();
                 ref var style = ref StyleOf(c);
@@ -166,6 +170,19 @@ internal sealed partial class TextLayout
             line[i] == '~' && i + 1 < end && line[i + 1] is '"' or '#' or '*' or '-' or '.' or '/' or '<' or '[' or ']' or '_';
 
         /// <summary>
+        ///     Finds the end of a link in double brackets, which PlantUML reads as one piece. It has no other bracket.
+        /// </summary>
+        /// <param name="line">The line.</param>
+        /// <param name="i">The position of the opening brackets.</param>
+        /// <param name="end">The position after the part being read.</param>
+        /// <returns>The position of the closing brackets, or -1 when this is no link.</returns>
+        private static int LinkEnd(string line, int i, int end)
+        {
+            var close = line.AsSpan(0, end)[(i + 2)..].IndexOfAny('[', ']') + i + 2;
+            return close > i + 2 && close + 1 < end && line[close] == ']' && line[close + 1] == ']' ? close : -1;
+        }
+
+        /// <summary>
         ///     Gets the style that a doubled character stands for.
         /// </summary>
         /// <param name="c">The character.</param>
@@ -176,6 +193,8 @@ internal sealed partial class TextLayout
             {
                 case '*':
                     return ref _bold;
+                case '/':
+                    return ref _italic;
                 case '"':
                     return ref _mono;
                 case '_':

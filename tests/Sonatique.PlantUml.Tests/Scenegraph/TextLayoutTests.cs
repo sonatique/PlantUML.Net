@@ -116,7 +116,8 @@ public class TextLayoutTests
 
     /// <summary>
     ///     Validates that a pair of markup characters is markup only when its closing pair follows in the same line, as in
-    ///     PlantUML, and that every other pair is text. Two slashes switch without a closing pair.
+    ///     PlantUML, and that every other pair is text. The slashes of an address are a pair as any other,
+    ///     but not in a link in double brackets.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="expected">The runs in brackets, with <c>*</c> for bold, <c>/</c> italic, <c>m</c> mono, <c>_</c> underline and <c>-</c> strike before them.</param>
@@ -140,8 +141,29 @@ public class TextLayoutTests
     [InlineData("**a ~** b", "[**a ** b]")]
     [InlineData("**a ~** b** c", "*[a ** b][ c]")]
     [InlineData("**a\\nb** c", "[**a]|[b** c]")]
-    [InlineData("//see http://x.y// z", "/[see http://x.y][ z]")]
-    [InlineData("**a //b** c// d", "*[a ]*/[b]/[ c][ d]")]
+    [InlineData("a // b", "[a // b]")]
+    [InlineData("a//b//c", "[a]/[b][c]")]
+    [InlineData("// x //", "/[ x ]")]
+    [InlineData("///", "[///]")]
+    [InlineData("////", "[////]")]
+    [InlineData("/////", "/[/]")]
+    [InlineData("~//x//", "[//x//]")]
+    [InlineData("//a ~// b// c", "/[a // b][ c]")]
+    [InlineData("<i>a // b</i> c", "/[a // b][ c]")]
+    [InlineData("//a\\nb", "[//a]|[b]")]
+    [InlineData("see http://a.b/c", "[see http://a.b/c]")]
+    [InlineData("a http:////b", "[a http:////b]")]
+    [InlineData("http://a.b // c", "[http:]/[a.b ][ c]")]
+    [InlineData("http://a.b http://c.d", "[http:]/[a.b http:][c.d]")]
+    [InlineData("//see http://x.y// z", "/[see http:][x.y// z]")]
+    [InlineData("**a //b** c// d", "*[a //b][ c// d]")]
+    [InlineData("[[http://a.b A]] [[http://c.d B]] // c", "[[[http://a.b A]] [[http://c.d B]] // c]")]
+    [InlineData("[[http://a.b{x} A//B]] //c//", "[[[http://a.b{x} A//B]] ]/[c]")]
+    [InlineData("[[http://a.b **A**]] b", "[[[http://a.b ]*[A][]] b]")]
+    [InlineData("[[<b>a</b>]]", "[[[]*[a][]]]")]
+    [InlineData("//x [[http://a.b A]] y//", "/[x [[http:][a.b A]] y//]")]
+    [InlineData("[[http://a.b A] http://c.d", "[[[http:]/[a.b A] http:][c.d]")]
+    [InlineData("a //[[ // b", "[a ]/[[[ ][ b]")]
     [InlineData("<b>x **y** z</b> w", "*[x ]*[y]*[ z][ w]")]
     [InlineData("<b>x ** y</b> w", "*[x ** y][ w]")]
     [InlineData("<s>a -- b</s> c", "-[a -- b][ c]")]

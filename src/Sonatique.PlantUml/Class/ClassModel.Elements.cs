@@ -145,7 +145,7 @@ internal sealed record ClassMember(string Text, MemberVisibility Visibility, boo
 
         var visibility = VisibilityOf(clean);
         var display = visibility == MemberVisibility.None ? clean : clean[1..].Trim();
-        return new ClassMember(Guillemets(display), visibility, isStatic, isAbstract);
+        return new ClassMember(SvekSyntax.Guillemets(display), visibility, isStatic, isAbstract);
     }
 
     /// <summary>
@@ -172,17 +172,6 @@ internal sealed record ClassMember(string Text, MemberVisibility Visibility, boo
             '*' => MemberVisibility.Mandatory,
             _ => MemberVisibility.None,
         };
-    }
-
-    /// <summary>
-    ///     Replaces the double angle brackets of a text with guillemets, as PlantUML does in members and stereotypes.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <returns>The text with guillemets.</returns>
-    public static string Guillemets(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return text.Replace("<<", "\u00AB", StringComparison.Ordinal).Replace(">>", "\u00BB", StringComparison.Ordinal);
     }
 
     /// <summary>

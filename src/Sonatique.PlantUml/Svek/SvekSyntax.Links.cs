@@ -342,13 +342,13 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Writes the stereotype-like parts of a link label with guillemets, as PlantUML's <c>LinkArg</c> does
-    ///     (<c>Guillemet.manageGuillemet</c>): <c>&lt;&lt;include&gt;&gt;</c> becomes <c>«include»</c>. A part is
-    ///     <c>&lt;&lt;</c>, at most one space, a text without angle brackets (a sprite <c>&lt;&amp;name&gt;</c> may
-    ///     appear), at most one space, and <c>&gt;&gt;</c>, on one line of the label.
+    ///     Writes the stereotype-like parts of a link label or of a class member with guillemets, as PlantUML's
+    ///     <c>LinkArg</c> and <c>Member</c> do (<c>Guillemet.manageGuillemet</c>): <c>&lt;&lt;include&gt;&gt;</c>
+    ///     becomes <c>«include»</c>. A part is <c>&lt;&lt;</c>, at most one space, a text without angle brackets (a
+    ///     sprite <c>&lt;&amp;name&gt;</c> may appear), at most one space, and <c>&gt;&gt;</c>, on one line of the text.
     /// </summary>
-    /// <param name="text">The label.</param>
-    /// <returns>The label with guillemets.</returns>
+    /// <param name="text">The label or the member.</param>
+    /// <returns>The text with guillemets.</returns>
     public static string Guillemets(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
