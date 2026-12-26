@@ -52,8 +52,9 @@ internal static class FontWidths
         {
             var flag = rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
 
-            // A joined character and the second letter of a flag are drawn into the one before
-            var units = joined || (flag && openFlag) ? 0 : Units(rune, characters, face);
+            // A joined symbol and the second letter of a flag are drawn into the one before. A joined letter stays
+            // visible: there the joiner only changes its shape, as in Indic and Arabic writing
+            var units = (joined && !Rune.IsLetter(rune)) || (flag && openFlag) ? 0 : Units(rune, characters, face);
             width += units * scale;
             joined = rune.Value == 0x200D;
             openFlag = flag && !openFlag;
@@ -104,7 +105,11 @@ internal static class FontWidths
     // East Asian characters and emoji
     private static bool IsWide(int c) => c
         is (>= 0x1100 and <= 0x115F)
+        or (>= 0x231A and <= 0x231B)
+        or (>= 0x23E9 and <= 0x23FA)
+        or (>= 0x25FD and <= 0x25FE)
         or (>= 0x2600 and <= 0x27BF)
+        or (>= 0x2B05 and <= 0x2B07)
         or 0x2B1B or 0x2B1C or 0x2B50 or 0x2B55
         or (>= 0x2E80 and <= 0xA4CF)
         or (>= 0xAC00 and <= 0xD7A3)

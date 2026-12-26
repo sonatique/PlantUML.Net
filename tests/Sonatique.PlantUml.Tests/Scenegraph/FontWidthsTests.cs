@@ -45,16 +45,17 @@ public class FontWidthsTests
 
     // The pictures are all in the sans font, so these check that the other faces are not mixed up
     [Theory]
-    [InlineData((int)FontKind.Serif, false, false, 'a', 909)]
-    [InlineData((int)FontKind.Serif, true, false, 'a', 1024)]
-    [InlineData((int)FontKind.Serif, false, true, 'b', 1024)]
-    [InlineData((int)FontKind.Serif, true, true, 'b', 1024)]
+    [InlineData((int)FontKind.Serif, false, false, 'W', 1933)]
+    [InlineData((int)FontKind.Serif, true, false, 'W', 2048)]
+    [InlineData((int)FontKind.Serif, false, true, 'W', 1706)]
+    [InlineData((int)FontKind.Serif, true, true, 'W', 1821)]
     [InlineData((int)FontKind.Mono, false, false, 'a', 1229)]
     public void Of_SerifAndMono_UseTheirOwnFace(int kind, bool bold, bool italic, char text, int units) =>
         Assert.Equal(units / 2048.0 * 10, FontWidths.Of(text.ToString(), (FontKind)kind, bold, italic, 10));
 
     [Theory]
     [InlineData("中", 1)]
+    [InlineData("⏳", 1)]
     [InlineData("😀", 1)]
     [InlineData("❤\uFE0F", 1)]
     [InlineData("👩\u200D💻", 1)]
@@ -63,6 +64,18 @@ public class FontWidthsTests
     [InlineData("🇫🇷🇩🇪", 2)]
     public void Of_CharacterOutsideTheTable_IsOneEm(string text, double ems) =>
         Assert.Equal(ems * 10, FontWidths.Of(text, FontKind.Sans, false, false, 10), 0.001);
+
+    // A joiner also shapes Latin, Indic and Arabic letters, which all stay visible
+    [Theory]
+    [InlineData("a\u200Db", "ab")]
+    [InlineData("\u0915\u200D\u0937", "\u0915\u0937")] // Devanagari, outside the table
+    public void Of_LetterAfterAJoiner_KeepsItsWidth(string joined, string plain) =>
+        Assert.Equal(Sans(plain), Sans(joined));
+
+    [Theory]
+    [InlineData("e\u0301")] // a mark of the table, without a width
+    [InlineData("e\u20E3")] // a mark outside the table
+    public void Of_CombiningMark_CountsNothing(string text) => Assert.Equal(Sans("e"), Sans(text));
 
     [Fact] // U+0F40, Tibetan
     public void Of_OtherUnknownCharacter_IsTheAverage() =>
@@ -79,6 +92,8 @@ public class FontWidthsTests
         Assert.Equal((1825 / 2048.0, 443 / 2048.0, 87 / 2048.0), FontWidths.Metrics(FontKind.Serif));
         Assert.Equal((1705 / 2048.0, 615 / 2048.0, 0.0), FontWidths.Metrics(FontKind.Mono));
     }
+
+    private static double Sans(string text) => FontWidths.Of(text, FontKind.Sans, false, false, 10);
 
     private static double Number(XElement element, string name) =>
         double.Parse(element.Attribute(name)!.Value, CultureInfo.InvariantCulture);

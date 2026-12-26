@@ -1,7 +1,8 @@
 # Notices
 
-The code of this library comes from CanvasNet 0.4.2, and its table of text widths from the Liberation fonts. The library is not affiliated with, and is not endorsed by,
-any of the projects named here. Their names only say where the code comes from.
+The code of this library comes from CanvasNet 0.4.2, and its table of text widths from the Liberation fonts. The
+library is not affiliated with, and is not endorsed by, any of the projects named here. Their names only say where the
+code comes from.
 
 ## Origins
 
