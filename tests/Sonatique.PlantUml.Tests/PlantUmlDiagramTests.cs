@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Xml;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Syntax;
 
@@ -295,6 +296,49 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nreturn #5 items")]
     [InlineData("A -[#red,dashed]> B\nautonumber stop")]
     public void ToSvg_WhatIsNearIt_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
+    [Theory]
+    [InlineData("class \"** Order **\" as O", "Order")]
+    [InlineData("class O {\n** Fields **\n}", "Fields")]
+    [InlineData("class O\nclass P\nO --> P : ** has **", "has")]
+    [InlineData("start\nif (a) then (** yes **)\n:b;\nendif", "yes")]
+    [InlineData("start\n:a;\n-> ** next **;\n:b;", "next")]
+    public void ToSvg_StarsAroundSpacedText_AreBold(string body, string word)
+    {
+        var svg = XDocument.Parse(PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+
+        var text = Assert.Single(svg.Descendants(), e => e.Name.LocalName == "text" && e.Value.Trim() == word);
+        Assert.Equal("700", text.Attribute("font-weight")?.Value);
+        Assert.DoesNotContain("*", svg.Root!.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("start\nif (a) then (* x)\n:b;\nendif", 3)]
+    [InlineData("start\nif (a) then (b)\n:b;\nelse (* x)\n:c;\nendif", 5)]
+    [InlineData("start\nif (a) then (b)\n:b;\nelseif (c) then (* x)\n:c;\nendif", 5)]
+    [InlineData("start\nif (a) then (b)\n:b;\n(* x) elseif (c) then (d)\n:c;\nendif", 5)]
+    [InlineData("start\nwhile (a) is (b)\n:b;\nendwhile (* x)", 5)]
+    [InlineData("start\nrepeat\n:b;\nbackward :c; (* x)\nrepeat while (a)", 5)]
+    public void ToSvg_ListInAnArrowLabel_NamesItsLine(string body, int line)
+    {
+        var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+        Assert.Equal((line, 1, "the creole markup '* x' is not supported"), (refused.Line, refused.Column, refused.Message));
+    }
+
+    [Theory]
+    [InlineData("class A\nset xy")]
+    [InlineData("start\nif xyz")]
+    [InlineData("A -> B : <img:a")]
+    [InlineData("A -> B : * a")]
+    public void ToSvg_ReasonCutAtAPairOfSurrogates_KeepsThePairWhole(string body)
+    {
+        var emoji = string.Concat(Enumerable.Repeat("\U0001F600", 40));
+        var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}{emoji}>\n@enduml"));
+
+        // An XML writer refuses a text with half a pair
+        Assert.Contains("\U0001F600", refused.Message, StringComparison.Ordinal);
+        XmlConvert.VerifyXmlChars(refused.Message);
+    }
 
     [Theory]
     [InlineData("@startuml\npackage p {\nclass A\n}\n@enduml")]

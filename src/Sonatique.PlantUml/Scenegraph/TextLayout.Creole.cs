@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Scenegraph;
 
@@ -239,7 +240,7 @@ internal sealed partial class TextLayout
                 // An image may hold a long path, or the picture itself
                 if (line.AsSpan(i + 1).StartsWith("img", StringComparison.OrdinalIgnoreCase))
                 {
-                    Unsupported ??= string.Concat(line.AsSpan(i, 57), "...");
+                    Unsupported ??= DiagramDetector.Shorten(line[i..]);
                 }
 
                 return false;
@@ -358,12 +359,15 @@ internal sealed partial class TextLayout
         {
             var trimmed = line.Trim();
             var isTable = trimmed.Length > 1 && trimmed[0] == '|' && trimmed[^1] == '|';
-            var isList = (trimmed.StartsWith('*') && trimmed.TrimStart('*').StartsWith(' ')) || trimmed.StartsWith("# ", StringComparison.Ordinal);
+
+            // Two stars that a closing pair follows are bold text, also with a space after them
+            var isList = trimmed.StartsWith("* ", StringComparison.Ordinal) || trimmed.StartsWith("# ", StringComparison.Ordinal) ||
+                (trimmed.StartsWith("**", StringComparison.Ordinal) && trimmed.TrimStart('*').StartsWith(' ') && ClosingPair(trimmed, 0, trimmed.Length) < 0);
             var isHeading = trimmed.StartsWith("= ", StringComparison.Ordinal) || trimmed.StartsWith("== ", StringComparison.Ordinal);
             var isRule = trimmed.Length >= 4 && (trimmed.All(c => c == '-') || trimmed.All(c => c == '=') || trimmed.All(c => c == '_'));
             if (isTable || isList || isHeading || isRule)
             {
-                Unsupported ??= trimmed.Length <= 20 ? trimmed : trimmed[..20];
+                Unsupported ??= trimmed.Length <= 20 ? trimmed : trimmed[..(char.IsHighSurrogate(trimmed[19]) ? 19 : 20)];
             }
         }
 

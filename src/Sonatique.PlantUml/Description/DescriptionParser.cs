@@ -249,7 +249,7 @@ internal sealed partial class DescriptionParser
     /// </summary>
     /// <param name="text">The statement.</param>
     /// <returns>At most 60 characters.</returns>
-    private static string Shorten(string text) => text.Length <= 60 ? text : string.Concat(text.AsSpan(0, 57), "...");
+    private static string Shorten(string text) => DiagramDetector.Shorten(text);
 
     /// <summary>
     ///     Joins the id of a container and a name into an id.

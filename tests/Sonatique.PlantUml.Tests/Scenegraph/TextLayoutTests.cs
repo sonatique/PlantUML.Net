@@ -128,6 +128,8 @@ public class TextLayoutTests
     [InlineData("**b** **c** d ** e", "*[b][ ]*[c][ d ** e]")]
     [InlineData("****a**", "*[**a]")]
     [InlineData("***a*** b", "*[*a][* b]")]
+    [InlineData("** a **", "*[ a ]")]
+    [InlineData("*** a ** b", "*[* a ][ b]")]
     [InlineData("****", "[****]")]
     [InlineData("in ~5 ms ~ a~b ~~", "[in ~5 ms ~ a~b ~~]")]
     [InlineData("~\"~#~*~-~.~/~<~[~]~_", "[\"#*-./<[]_]")]
@@ -159,13 +161,14 @@ public class TextLayoutTests
     }
 
     /// <summary>
-    ///     Validates that the items of a list are refused on every level.
+    ///     Validates that the items of a list are refused on every level: stars at the start that no closing pair follows.
     /// </summary>
     /// <param name="text">The text.</param>
     [Theory]
     [InlineData("* a")]
+    [InlineData("* a **b**")]
     [InlineData("** a")]
-    [InlineData("*** a ** b")]
+    [InlineData("*** a")]
     public void PlantUmlTextLayout_Layout_List_IsRefused(string text)
     {
         // Act

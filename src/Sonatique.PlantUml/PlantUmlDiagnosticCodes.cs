@@ -21,7 +21,7 @@ internal static class PlantUmlDiagnosticCodes
 
     /// <summary>
     ///     A resource limit of <see cref="PlantUmlLimits"/> is exceeded while the text is read or the diagram is laid
-    ///     out; the message names the property.
+    ///     out; the message says what was too much.
     /// </summary>
     public const string LimitExceeded = "plantuml-limit-exceeded";
 

@@ -415,7 +415,7 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <param name="text">The statement.</param>
     /// <returns>At most 60 characters.</returns>
-    private static string Shorten(string text) => text.Length <= 60 ? text : string.Concat(text.AsSpan(0, 57), "...");
+    private static string Shorten(string text) => DiagramDetector.Shorten(text);
 
     /// <summary>
     ///     Declares an entity (or reuses the one the name already identifies in the current package, changing its kind

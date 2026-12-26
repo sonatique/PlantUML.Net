@@ -384,7 +384,7 @@ internal sealed partial class ActivityParser
         CheckLabel(test, statement.Location);
         CheckLabel(when, statement.Location);
         Started();
-        var block = new ActivityIf(_lane, test, Label(when), TakeNext(), color, statement.Location);
+        var block = new ActivityIf(_lane, test, Label(when, statement.Location), TakeNext(), color, statement.Location);
         Open(block);
     }
 
@@ -458,7 +458,7 @@ internal sealed partial class ActivityParser
             throw Error("'elseif' must be inside an if", statement.Location, "open the if first with 'if (test) then'");
         }
 
-        if (!block.ElseIf(inLabel, test, Label(when), TakeNext(), null))
+        if (!block.ElseIf(inLabel, test, Label(when, statement.Location), TakeNext(), null))
         {
             throw Error("'elseif' cannot follow 'else'", statement.Location, "write the elseif branches before the else branch");
         }
@@ -531,7 +531,7 @@ internal sealed partial class ActivityParser
             throw Error("'else' must be inside an if", statement.Location, "open the if first with 'if (test) then'");
         }
 
-        if (!block.SwitchToElse(Label(when), TakeNext()))
+        if (!block.SwitchToElse(Label(when, statement.Location), TakeNext()))
         {
             throw Error("the if already has an else branch", statement.Location, "write one 'else' per if");
         }
@@ -635,7 +635,7 @@ internal sealed partial class ActivityParser
         loop.SetIncoming(TakeNext());
         if (exit is not null)
         {
-            loop.OutLink = loop.OutLink with { Label = exit };
+            loop.OutLink = loop.OutLink with { Label = exit, Location = statement.Location };
         }
 
         Close();
@@ -843,7 +843,7 @@ internal sealed partial class ActivityParser
                 throw Error($"'{Shorten(text)}' is not a valid backward", statement.Location, "write for example 'backward :retry;'");
             }
 
-            outgoing = Label(StripArrowPrefix(outLabel!));
+            outgoing = Label(StripArrowPrefix(outLabel!), statement.Location);
         }
 
         CheckLabel(label, statement.Location);
@@ -1063,7 +1063,7 @@ internal sealed partial class ActivityParser
         {
             var i = close + 1;
             SkipSpace(text, ref i);
-            var inLabel = Label(StripArrowPrefix(text[1..close]));
+            var inLabel = Label(StripArrowPrefix(text[1..close]), statement.Location);
             if (TryWord(text, ref i, "elseif"))
             {
                 ReadElseIf(statement, i, inLabel);
@@ -1436,9 +1436,10 @@ internal sealed partial class ActivityParser
     ///     Creates the rendering of an arrow with only a label.
     /// </summary>
     /// <param name="label">The label, or null.</param>
+    /// <param name="location">The location of the statement with the label.</param>
     /// <returns>The rendering.</returns>
-    private static ActivityLink Label(string? label) =>
-        label is { Length: > 0 } ? ActivityLink.None with { Label = label } : ActivityLink.None;
+    private static ActivityLink Label(string? label, PlantUmlLocation location) =>
+        label is { Length: > 0 } ? ActivityLink.None with { Label = label, Location = location } : ActivityLink.None;
 
     /// <summary>
     ///     Reads the lines of a text block up to its closing keyword.

@@ -1104,11 +1104,12 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Shortens a statement for a message.
+    ///     Shortens a statement for a message. A pair of surrogates stays whole, because an XML writer refuses half of one.
     /// </summary>
     /// <param name="text">The statement.</param>
     /// <returns>At most 60 characters.</returns>
-    internal static string Shorten(string text) => text.Length <= 60 ? text : string.Concat(text.AsSpan(0, 57), "...");
+    internal static string Shorten(string text) =>
+        text.Length <= 60 ? text : string.Concat(text.AsSpan(0, char.IsHighSurrogate(text[56]) ? 56 : 57), "...");
 
     /// <summary>
     ///     Computes the Levenshtein distance of two words, for the nearest-tag hint.

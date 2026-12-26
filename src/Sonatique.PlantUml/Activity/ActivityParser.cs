@@ -309,7 +309,7 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="text">The statement.</param>
     /// <returns>At most 60 characters.</returns>
-    private static string Shorten(string text) => text.Length <= 60 ? text : string.Concat(text.AsSpan(0, 57), "...");
+    private static string Shorten(string text) => DiagramDetector.Shorten(text);
 
     /// <summary>
     ///     Reads a color written as <c>#name</c> or <c>#RRGGBB</c> at the start of a text.
