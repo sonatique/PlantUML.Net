@@ -5,10 +5,10 @@ namespace Sonatique.PlantUml.Tests.Dagre;
 
 /// <summary>
 ///     The work meter the layout tests run the layout with: a consumer of the abstract <see cref="LayoutWorkMeter"/>
-///     whose failures are <see cref="LayoutTestException"/>, so the tests need no diagram package.
+///     whose failures are <see cref="LayoutTestException"/>, so the tests need no diagram.
 /// </summary>
 /// <remarks>
-///     It stands in for the meters of the diagram packages (such as Mermaid's), which create their own located
+///     It stands in for the meter of the diagrams, which creates its own located
 ///     exceptions: the tests check that the layout throws exactly what the consumer's meter creates, and lets the
 ///     consumer's own failures pass unchanged.
 /// </remarks>

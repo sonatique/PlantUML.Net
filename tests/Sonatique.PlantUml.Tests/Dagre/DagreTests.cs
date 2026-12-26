@@ -17,7 +17,7 @@ public class DagreTests
     /// <summary>The work the small graph takes (pinned).</summary>
     private const long SmallGraphWork = 1_369;
 
-    /// <summary>The default layout work budget of the diagram packages (Mermaid's <c>MaxLayoutWork</c>).</summary>
+    /// <summary>The default layout work budget (<c>PlantUmlLimits.MaxLayoutWork</c>).</summary>
     private const long DefaultMaxWork = 50_000_000;
 
     /// <summary>
@@ -65,8 +65,8 @@ public class DagreTests
     }
 
     /// <summary>
-    ///     Validates that the default budget of the diagram packages (50,000,000 steps, Mermaid's default
-    ///     <c>MaxLayoutWork</c>) lays the complete DAG on 30 nodes out, and pins the work it takes.
+    ///     Validates that the default budget (50,000,000 steps, <c>PlantUmlLimits.MaxLayoutWork</c>)
+    ///     lays the complete DAG on 30 nodes out, and pins the work it takes.
     /// </summary>
     [Fact]
     public void Dagre_Layout_CompleteGraph30_DefaultBudget_CompletesWithPinnedWork()

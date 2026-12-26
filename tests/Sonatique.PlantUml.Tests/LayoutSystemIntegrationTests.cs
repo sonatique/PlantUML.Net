@@ -6,11 +6,10 @@ using Sonatique.PlantUml.Tests.Dagre;
 namespace Sonatique.PlantUml.Tests;
 
 /// <summary>
-///     System-level integration tests for the <c>Sonatique.PlantUml</c> package, exercising the interface
-///     its consumers use (an input <see cref="Graph{TGraph,TNode,TEdge}"/> of <see cref="DagreGraph"/>,
+///     System-level integration tests for the graph layout, exercising the interface
+///     the diagrams use (an input <see cref="Graph{TGraph,TNode,TEdge}"/> of <see cref="DagreGraph"/>,
 ///     <see cref="DagreNode"/> and <see cref="DagreEdge"/> labels, <see cref="DagreLayout.Run{TNode,TEdge}"/> and a
-///     consumer's <see cref="LayoutWorkMeter"/>) end to end: one test method per top-level system requirement declared in
-///     <c>docs/reqstream/canvas-net-layout.yaml</c> and its platform requirements.
+///     consumer's <see cref="LayoutWorkMeter"/>) end to end.
 /// </summary>
 public class LayoutSystemIntegrationTests
 {

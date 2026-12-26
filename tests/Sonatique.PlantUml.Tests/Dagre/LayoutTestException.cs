@@ -2,10 +2,10 @@ namespace Sonatique.PlantUml.Tests.Dagre;
 
 /// <summary>
 ///     The failure the test meter (<see cref="TestLayoutWorkMeter"/>) creates, standing in for the located exceptions of
-///     a diagram package.
+///     a diagram.
 /// </summary>
 /// <remarks>
-///     It derives from <see cref="InvalidOperationException"/> like the diagram packages' render exceptions, so the
+///     It derives from <see cref="InvalidOperationException"/> like <c>PlantUmlRenderException</c>, so the
 ///     tests prove that the layout lets a consumer failure of that type pass instead of wrapping it.
 /// </remarks>
 public sealed class LayoutTestException : InvalidOperationException

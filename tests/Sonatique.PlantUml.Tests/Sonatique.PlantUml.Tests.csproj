@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Gallery\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- A test reads the notices from here -->
     <None Include="..\..\licenses\LICENSE-*.txt" Link="Notices\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\NOTICES.md" Link="Notices\third-party-provenance.txt" CopyToOutputDirectory="PreserveNewest" />

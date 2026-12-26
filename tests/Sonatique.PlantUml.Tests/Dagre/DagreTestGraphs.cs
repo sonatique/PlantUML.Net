@@ -28,7 +28,7 @@ internal static class DagreTestGraphs
             .SetDefaultEdgeLabel((_, _, _) => new LayoutEdge { MinLen = 1, Weight = 1 });
 
     /// <summary>
-    ///     Creates an input graph as Mermaid (the first consumer) creates it: a compound multigraph with an empty default
+    ///     Creates an input graph: a compound multigraph with an empty default
     ///     edge label.
     /// </summary>
     /// <param name="graph">The graph attributes, or null for none.</param>
