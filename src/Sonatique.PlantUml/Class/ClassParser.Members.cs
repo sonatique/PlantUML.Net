@@ -570,7 +570,7 @@ internal sealed partial class ClassParser
         if (read.IsFloating)
         {
             var alias = read.Alias ?? NextNoteId();
-            if (_noteByAlias.ContainsKey(alias) || _entityById.ContainsKey(alias))
+            if (_noteByAlias.ContainsKey(alias) || _entityById.ContainsKey(alias) || _packageById.ContainsKey(alias))
             {
                 throw Error($"the name '{alias}' is already used", statement.Location, "give the note another name");
             }

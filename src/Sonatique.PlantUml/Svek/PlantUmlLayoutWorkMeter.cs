@@ -10,8 +10,8 @@ namespace Sonatique.PlantUml.Svek;
 /// <remarks>
 ///     <para>
 ///         The layout package knows nothing of PlantUML, so the failure of its meter is created here: a layout
-///         past <see cref="PlantUmlLimits.MaxLayoutWork"/>, or one that nests deeper than the stack allows, fails with
-///         <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>, located at the diagram's first statement. One
+///         past <see cref="PlantUmlLimits.MaxLayoutWork"/>, or one that needs more stack than the thread has, fails
+///         with <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>, located at the diagram's first statement. One
 ///         meter serves one <see cref="SvekLayout"/> call: the dagre runs of every cluster laid out on its own and the
 ///         loops of the engine's own post-processing charge it, so the whole layout of a diagram is bounded by one
 ///         budget.
@@ -50,9 +50,13 @@ internal sealed class PlantUmlLayoutWorkMeter : LayoutWorkMeter
             "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
 
     /// <summary>
-    ///     Creates the failure of a layout that nests deeper than the stack allows.
+    ///     Creates the failure of a layout that needs more stack than the thread has.
     /// </summary>
     /// <returns>The exception, located at the meter's location.</returns>
-    public override PlantUmlException NestedTooDeeply() =>
-        new(PlantUmlDiagnosticCodes.LimitExceeded, "the diagram is nested too deeply to be laid out", _location, "nest fewer blocks");
+    public override PlantUmlException StackTooShort() =>
+        new(
+            PlantUmlDiagnosticCodes.LimitExceeded,
+            "the diagram is too large or nested too deeply for the stack of this thread",
+            _location,
+            "split the diagram, or draw it on a thread with a larger stack");
 }

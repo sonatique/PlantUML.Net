@@ -426,7 +426,7 @@ internal sealed partial class DescriptionParser
             if (existing.Symbol != symbol || existing.IsContainer != container)
             {
                 throw Error(
-                    $"the element '{id}' is already defined as {Article(existing)}",
+                    $"the element '{code}' is already defined as {Article(existing)}",
                     statement.Location,
                     "declare each element once, before the links that use it, or give this one another name");
             }
@@ -459,7 +459,7 @@ internal sealed partial class DescriptionParser
         }
 
         var keyword = SymbolKeyword(element.Symbol);
-        var article = keyword[0] is 'a' or 'e' or 'i' or 'o' or 'u' ? "an " : "a ";
+        var article = keyword[0] is 'a' or 'e' or 'i' or 'o' ? "an " : "a ";
         return article + keyword + (element.IsContainer ? " container" : string.Empty);
     }
 

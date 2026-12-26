@@ -299,7 +299,7 @@ internal sealed partial class StateParser
         {
             if (element.IsComposite)
             {
-                throw Error($"the composite state '{element.Display}' cannot be a {stereotype}", statement.Location, "give the pseudo-state another name");
+                throw Error($"the composite state '{element.Display}' cannot have the stereotype <<{stereotype}>>", statement.Location, "give the pseudo-state another name");
             }
 
             element.Kind = kind;

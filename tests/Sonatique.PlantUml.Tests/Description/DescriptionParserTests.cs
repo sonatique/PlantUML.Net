@@ -314,6 +314,8 @@ public class DescriptionParserTests
     [InlineData("node N {\n[B]\n}\nnode M {\n[B]\n}\n[B] --> [X]", 8)]
     [InlineData("component C [\nline", 2)]
     [InlineData("component A\nnote \"x\" as A", 3)]
+    [InlineData("node A {\n[B]\n}\nnote \"x\" as A", 5)]
+    [InlineData("[B]\nnote \"x\" as A\nnode A {\n}", 4)]
     [InlineData("[A]\nwhat is this", 3)]
     [InlineData("[A]\nnode A {\n}", 3)]
     public void PlantUmlDescriptionParser_Parse_Errors_AreLocated(string body, int line)
@@ -328,16 +330,46 @@ public class DescriptionParserTests
     }
 
     /// <summary>
-    ///     Validates that a reason calls a container without a name so, and holds neither its id nor its empty text.
+    ///     Validates that a reason names an element as it is written, also in a container without a name, and calls
+    ///     such a container so. Neither the reason nor the hint holds an id with a line feed.
     /// </summary>
-    [Fact]
-    public void PlantUmlDescriptionParser_Parse_TextAfterAContainerWithoutAName_IsRefused()
+    /// <param name="body">The diagram body.</param>
+    /// <param name="line">The line of the error.</param>
+    /// <param name="column">The column of the error.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("node <<a>> x {\n[b]\n}", 2, 12, "'x {' cannot follow a container without a name")]
+    [InlineData("node {\n[A]\nactor A\n}", 4, 1, "the element 'A' is already defined as a component")]
+    [InlineData("node N {\nnode A {\n}\n[A]\n}", 5, 1, "the element 'A' is already defined as a node container")]
+    [InlineData("usecase U\nactor U", 3, 1, "the element 'U' is already defined as a usecase")]
+    [InlineData("actor U\nusecase U", 3, 1, "the element 'U' is already defined as an actor")]
+    [InlineData("node {\n[B]\n}\nnode {\n[B]\n}\nB --> [X]", 8, 1, "'B' names 2 elements in different containers")]
+    public void PlantUmlDescriptionParser_Parse_ElementInAReason_IsNamedAsWritten(string body, int line, int column, string reason)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse("node <<a>> x {\n[b]\n}"));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
 
         // Assert
-        Assert.Equal((2, 12, "'x {' cannot follow a container without a name"), (ex.Line, ex.Column, ex.Message));
+        Assert.Equal((line, column, reason), (ex.Line, ex.Column, ex.Message));
+        Assert.DoesNotContain('\n', ex.Hint!);
+    }
+
+    /// <summary>
+    ///     Validates the hint for a name of several elements: a qualified name that can be written, or another name
+    ///     when all are in containers without a name.
+    /// </summary>
+    /// <param name="second">The name of the second container.</param>
+    /// <param name="hint">The hint.</param>
+    [Theory]
+    [InlineData("M", "name the element by its qualified name, for example 'M.B'")]
+    [InlineData("", "give each element another name")]
+    public void PlantUmlDescriptionParser_Parse_NameOfSeveralElements_HintCanBeWritten(string second, string hint)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("node {\n[B]\n}\nnode " + second + " {\n[B]\n}\nB --> [X]"));
+
+        // Assert
+        Assert.Equal(hint, ex.Hint);
     }
 
     /// <summary>

@@ -179,8 +179,8 @@ public class SequenceParserTests
     }
 
     /// <summary>
-    ///     Validates that the look after a color (<c>#red;line:blue</c>) is read with its values, so that the text after
-    ///     it is drawn as it is written.
+    ///     Validates that the look after a color (<c>#red;line:blue</c>) is read with its values, so that the text
+    ///     after it is drawn as it is written.
     /// </summary>
     /// <param name="color">The color with its look.</param>
     [Theory]
@@ -203,6 +203,30 @@ public class SequenceParserTests
         var red = new Rgba32(255, 0, 0, 255);
         Assert.All(model.Boxes, b => Assert.Equal(red, b.Fill));
         Assert.Equal(red, model.Events.OfType<SequenceNote>().Single().Fill);
+    }
+
+    /// <summary>
+    ///     Validates that a note with a look and no text on its line takes the lines up to its end as text: the colon
+    ///     of <c>line:blue</c> starts no text.
+    /// </summary>
+    /// <param name="opener">The first line of the note.</param>
+    /// <param name="closer">The last line of the note.</param>
+    [Theory]
+    [InlineData("note left #red;line:blue", "end note")]
+    [InlineData("note over A #red;line:blue", "end note")]
+    [InlineData("note over A, B #red;line:blue;line.dashed;Text:green", "endnote")]
+    [InlineData("note across #red;back:yellow", "end note")]
+    [InlineData("hnote over A #red;line:blue", "end hnote")]
+    [InlineData("rnote right of B #red;line:blue", "end rnote")]
+    public void PlantUmlSequenceParser_LookOfANoteOfSeveralLines_StartsNoText(string opener, string closer)
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse($"A -> B : x\n{opener}\nthe text\n{closer}\nB -> A : y");
+
+        // Assert
+        var note = Assert.Single(model.Events.OfType<SequenceNote>());
+        Assert.Equal(("the text", new Rgba32(255, 0, 0, 255)), (note.Text, note.Fill!.Value));
+        Assert.Equal(["x", "y"], model.Events.OfType<SequenceMessage>().Select(m => m.Label));
     }
 
     /// <summary>
@@ -337,6 +361,7 @@ public class SequenceParserTests
     [InlineData("scale 200 width", 3, "'scale 200 width' is not drawn; only 'scale N' from 0 to 100 is")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
     [InlineData("autonumber 1.1", 3, "'autonumber 1.1' is not drawn")]
+    [InlineData("ref over A, B #red;line:blue\nthe text\nend ref", 3, "references (ref over) are not drawn")]
     [InlineData("& B -> A : together", 3, "parallel statements (&) are not drawn")]
     public void PlantUmlSequenceParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {

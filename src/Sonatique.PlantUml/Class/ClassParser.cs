@@ -543,6 +543,11 @@ internal sealed partial class ClassParser
             throw NameUsed(name, package, statement);
         }
 
+        if (_noteByAlias.ContainsKey(id))
+        {
+            throw Error($"the name '{id}' is already used by a note", statement.Location, "give the element or the note another name");
+        }
+
         CheckLabel(shortName, statement.Location);
         CountNode(statement.Location);
         var entity = new ClassEntity(id, shortName, kind, statement.Location) { Package = parent };

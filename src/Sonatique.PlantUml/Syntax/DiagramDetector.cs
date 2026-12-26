@@ -275,7 +275,9 @@ internal static partial class DiagramDetector
     /// <param name="statements">The statements.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The same statements; each reading of them starts at the first.</returns>
-    /// <exception cref="OperationCanceledException">Thrown, while the statements are read, when the call is canceled.</exception>
+    /// <exception cref="OperationCanceledException">
+    ///     Thrown, while the statements are read, when the call is canceled.
+    /// </exception>
     internal static IEnumerable<SourceStatement> Each(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
         foreach (var statement in statements)
@@ -396,7 +398,7 @@ internal static partial class DiagramDetector
         {
             case "note" or "hnote" or "rnote" or "floating":
                 // A note with its text after a colon is on one line
-                return text.Contains(':', StringComparison.Ordinal) ? null : "end note";
+                return HasTextAfterColon(text) ? null : "end note";
             case "legend":
                 return "endlegend";
             case "title" or "header" or "footer" or "caption":
@@ -407,12 +409,74 @@ internal static partial class DiagramDetector
                 var rest = text[word.Length..].Trim();
                 return rest.Length == FirstWord(rest).Length ? "end" + rest.ToLowerInvariant() : null;
             case "ref":
-                return text.Contains(':', StringComparison.Ordinal) ? null : "end ref";
+                return HasTextAfterColon(text) ? null : "end ref";
             case "skinparam":
                 return text.TrimEnd().EndsWith('{') ? SkinParamCloser : null;
             default:
                 return text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ? "</style>" : null;
         }
+    }
+
+    /// <summary>
+    ///     Finds the end of a color and of the look that may follow it (<c>#red;line:blue;line.dashed</c>): parts with
+    ///     a semicolon between them, where <c>back</c>, <c>header</c>, <c>line</c> and <c>text</c> take a value.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="hash">The index of the hash.</param>
+    /// <returns>The index after the last part.</returns>
+    internal static int EndOfColor(string text, int hash)
+    {
+        var i = hash;
+        do
+        {
+            var name = ++i;
+            SkipWord(ref i);
+
+            // The colon of a value (line:blue), not the one before a text (#red : x)
+            if (i + 1 < text.Length && text[i] == ':' && !char.IsWhiteSpace(text[i + 1])
+                && text[name..i].ToLowerInvariant() is "back" or "header" or "line" or "text")
+            {
+                i++;
+                SkipWord(ref i);
+            }
+        }
+        while (i < text.Length && text[i] == ';');
+        return i;
+
+        void SkipWord(ref int at)
+        {
+            while (at < text.Length && !char.IsWhiteSpace(text[at]) && text[at] is not (':' or ';'))
+            {
+                at++;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Decides whether a note or a reference has a colon that starts its text, which the colons of a look
+    ///     (<c>#red;line:blue</c>) do not.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it has one.</returns>
+    private static bool HasTextAfterColon(string text)
+    {
+        var quoted = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            switch (text[i])
+            {
+                case ':':
+                    return true;
+                case '"':
+                    quoted = !quoted;
+                    break;
+                case '#' when !quoted:
+                    i = EndOfColor(text, i) - 1;
+                    break;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -292,10 +292,13 @@ internal sealed partial class DescriptionParser
 
         if (candidates.Count > 1)
         {
+            // The id of an element in a container without a name holds a line feed, and no statement can name it
             throw Error(
                 $"'{name}' names {candidates.Count} elements in different containers",
                 location,
-                "name the element by its qualified name, for example '" + candidates[0].Id + "'");
+                candidates.Find(c => !c.Id.Contains('\n')) is { } named
+                    ? $"name the element by its qualified name, for example '{named.Id}'"
+                    : "give each element another name");
         }
 
         return candidates[0];

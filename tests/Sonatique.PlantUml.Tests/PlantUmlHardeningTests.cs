@@ -234,8 +234,8 @@ public class PlantUmlHardeningTests
     /// <summary>
     ///     Validates with a seeded mutation fuzzer over the original fixtures (truncated texts, deleted ranges, inserted
     ///     tokens, duplicated and swapped lines, unbalanced blocks) that every text ends in a drawing or in a
-    ///     <see cref="PlantUmlException"/> that is no defect of the library, whose reason is one line without the name of
-    ///     a limit.
+    ///     <see cref="PlantUmlException"/> that is no defect of the library, whose reason is one line without the name
+    ///     of a limit.
     /// </summary>
     [Fact]
     public void PlantUml_Hardening_MutatedFixtures_AreDrawnOrRefused()

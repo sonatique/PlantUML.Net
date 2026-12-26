@@ -321,6 +321,11 @@ public class ClassParserTests
     [InlineData("class A xyz", 1, "member")]
     [InlineData("map M {\nnot an entry\n}", 2, "key => value")]
     [InlineData("package A\nclass A", 2, "name")]
+    [InlineData("package A {\nclass B\n}\nnote \"n\" as A", 4, "give the note another name")]
+    [InlineData("class p.B\nnote \"n\" as p", 2, "give the note another name")]
+    [InlineData("package p {\nnote \"n\" as p\n}", 2, "give the note another name")]
+    [InlineData("note \"n\" as A\npackage A {\nclass B\n}", 2, "give the package another name")]
+    [InlineData("note \"n\" as p.A\npackage p {\nclass A\n}", 3, "give the element or the note another name")]
     public void PlantUmlClassParser_MalformedStatements_AreLocatedErrors(string body, int line, string hint)
     {
         // Act

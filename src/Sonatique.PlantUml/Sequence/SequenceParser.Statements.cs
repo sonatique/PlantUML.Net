@@ -1035,36 +1035,11 @@ internal sealed partial class SequenceParser
             }
 
             var begin = _pos;
-            do
-            {
-                var name = ++_pos;
-                SkipLookWord();
-
-                // The colon of a value (line:blue), not the one before a text (#red : x)
-                if (_pos + 1 < _text.Length && _text[_pos] == ':' && !char.IsWhiteSpace(_text[_pos + 1])
-                    && _text[name.._pos].ToLowerInvariant() is "back" or "header" or "line" or "text")
-                {
-                    _pos++;
-                    SkipLookWord();
-                }
-            }
-            while (_pos < _text.Length && _text[_pos] == ';');
-
+            _pos = DiagramDetector.EndOfColor(_text, begin);
             text = _text[begin.._pos];
             var colorText = text.Split(';')[0];
             color = SkinParams.TryParseColor(colorText, out var parsed) ? parsed : null;
             return true;
-        }
-
-        /// <summary>
-        ///     Skips one name or value of a look: up to a colon, a semicolon, or white space.
-        /// </summary>
-        private void SkipLookWord()
-        {
-            while (_pos < _text.Length && !char.IsWhiteSpace(_text[_pos]) && _text[_pos] is not (':' or ';'))
-            {
-                _pos++;
-            }
         }
 
         /// <summary>

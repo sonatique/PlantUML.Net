@@ -33,5 +33,5 @@ internal sealed class TestLayoutWorkMeter : LayoutWorkMeter
     ///     Not used: no layout test runs on a short stack.
     /// </summary>
     /// <returns>Nothing.</returns>
-    public override Exception NestedTooDeeply() => throw new NotSupportedException();
+    public override Exception StackTooShort() => throw new NotSupportedException();
 }

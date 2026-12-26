@@ -156,20 +156,23 @@ public class PlantUmlDiagramTests
         Assert.True(error is null or PlantUmlException { InnerException: null }, error?.ToString());
     }
 
-    [Fact]
-    public void ToSvg_StackTooShort_SaysThatTheNestingIsTooDeep()
+    [Theory]
+    [InlineData("@startuml\npackage p {\nclass A\n}\n@enduml")]
+    [InlineData("@startuml\nclass A\nclass B\nA --> B\n@enduml")]
+    public void ToSvg_StackTooShort_SaysSo(string source)
     {
-        const string Nested = "@startuml\npackage p {\nclass A\n}\n@enduml";
-        PlantUmlDiagram.ToSvg(Nested);
+        PlantUmlDiagram.ToSvg(source);
 
         // A thread with less stack than .NET calls sufficient, once the first call has compiled the code
         Exception? error = null;
-        var thread = new Thread(() => error = Record.Exception(() => PlantUmlDiagram.ToSvg(Nested)), 128 * 1024);
+        var thread = new Thread(() => error = Record.Exception(() => PlantUmlDiagram.ToSvg(source)), 128 * 1024);
         thread.Start();
         thread.Join();
 
         var refused = Assert.IsType<PlantUmlException>(error);
-        Assert.Equal((2, 1, "the diagram is nested too deeply to be laid out"), (refused.Line, refused.Column, refused.Message));
+        Assert.Equal(
+            (2, 1, "the diagram is too large or nested too deeply for the stack of this thread"),
+            (refused.Line, refused.Column, refused.Message));
         Assert.Null(refused.InnerException);
     }
 

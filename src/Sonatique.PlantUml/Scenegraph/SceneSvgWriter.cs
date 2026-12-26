@@ -52,7 +52,9 @@ internal static class SceneSvgWriter
     /// <returns>The SVG text, without an XML declaration or indentation.</returns>
     /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
     /// <exception cref="PlantUmlException">Thrown when the size cannot be drawn.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when an item has no SVG form, or a number is not finite.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when an item has no SVG form, or a number is not finite.
+    /// </exception>
     public static string Write(Scene scene, string? title, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

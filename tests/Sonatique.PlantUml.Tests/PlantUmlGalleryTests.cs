@@ -36,8 +36,8 @@ public class PlantUmlGalleryTests
     }
 
     /// <summary>
-    ///     Validates that the gallery holds at least 18 diagrams, every one of a type this version draws, and that every
-    ///     drawn type is shown.
+    ///     Validates that the gallery holds at least 18 diagrams, every one of a type this version draws, and that
+    ///     every drawn type is shown.
     /// </summary>
     [Fact]
     public void PlantUml_Gallery_HoldsEveryDrawnDiagramType()

@@ -290,6 +290,8 @@ public class StateParserTests
     [InlineData("A --> B\nstate A junk", 3)]
     [InlineData("note \"x\" as N\nstate N", 3)]
     [InlineData("state A\nnote \"x\" as A\nnote \"y\" as A", 3)]
+    [InlineData("state A {\nstate B\n}\nnote \"x\" as A", 5)]
+    [InlineData("state B\nnote \"x\" as A\nstate A {\n}", 4)]
     public void PlantUmlStateParser_Parse_Errors_AreLocated(string body, int line)
     {
         // Act
@@ -302,8 +304,21 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates that a reason names a pseudo-state as it is written, not by its id: a start, an end, a history and a
-    ///     deep history in another concurrent region than the state they are linked to.
+    ///     Validates that a composite state is not made a pseudo-state, and that the reason gives the stereotype.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_PseudoStereotypeOfACompositeState_IsRefused()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("state A {\n}\nstate A <<end>>"));
+
+        // Assert
+        Assert.Equal((4, 1, "the composite state 'A' cannot have the stereotype <<end>>"), (ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a reason names a pseudo-state as it is written, not by its id: a start, an end, a history and
+    ///     a deep history in another concurrent region than the state they are linked to.
     /// </summary>
     /// <param name="transition">The transition.</param>
     /// <param name="names">The names of its ends in the reason.</param>

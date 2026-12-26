@@ -96,8 +96,9 @@ internal abstract class LayoutWorkMeter
     public abstract Exception LimitExceeded();
 
     /// <summary>
-    ///     Creates the failure of a layout that nests deeper than the stack allows.
+    ///     Creates the failure of a layout that needs more stack than the thread has. The recursions follow the nesting
+    ///     and the links, so a deep nesting and a long chain of links both lead here.
     /// </summary>
     /// <returns>The exception to throw; never null.</returns>
-    public abstract Exception NestedTooDeeply();
+    public abstract Exception StackTooShort();
 }
