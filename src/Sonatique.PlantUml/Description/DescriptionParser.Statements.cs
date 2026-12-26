@@ -259,7 +259,7 @@ internal sealed partial class DescriptionParser
 
         if (container && !ContainerSymbols.Contains(symbol))
         {
-            throw Error($"the {SymbolKeyword(symbol)} '{code}' cannot hold elements", statement.Locate(i), "hold elements in a container symbol such as node, package, or rectangle");
+            throw Error($"the {SymbolKeyword(symbol)} '{Shorten(code)}' cannot hold elements", statement.Locate(i), "hold elements in a container symbol such as node, package, or rectangle");
         }
 
         var declared = Declare(code, symbol, display, statement, container);
@@ -426,7 +426,7 @@ internal sealed partial class DescriptionParser
             if (existing.Symbol != symbol || existing.IsContainer != container)
             {
                 throw Error(
-                    $"the element '{code}' is already defined as {Article(existing)}",
+                    $"the element '{Shorten(code)}' is already defined as {Article(existing)}",
                     statement.Location,
                     "declare each element once, before the links that use it, or give this one another name");
             }
@@ -598,7 +598,7 @@ internal sealed partial class DescriptionParser
                     wordEnd++;
                 }
 
-                throw Error($"'{text[start..wordEnd]}' is not a color of a description diagram element", statement.Locate(start), "write a line color as '#line:color' or '#back;line:color'");
+                throw Error($"'{Shorten(text[start..wordEnd])}' is not a color of a description diagram element", statement.Locate(start), "write a line color as '#line:color' or '#back;line:color'");
             }
 
             foreach (var part in token[1..].Split(';', StringSplitOptions.RemoveEmptyEntries))
@@ -618,7 +618,7 @@ internal sealed partial class DescriptionParser
                         element.TextColor = Color(value, statement, start);
                         break;
                     default:
-                        throw Unsupported($"'{part}' is not drawn", statement.Locate(start));
+                        throw Unsupported($"'{Shorten(part)}' is not drawn", statement.Locate(start));
                 }
             }
 
@@ -640,7 +640,7 @@ internal sealed partial class DescriptionParser
         var token = value.StartsWith('#') ? value : "#" + value;
         if (!SkinParams.TryParseColor(token, out var color))
         {
-            throw Error($"'{value}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
+            throw Error($"'{Shorten(value)}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
         }
 
         return color;
@@ -686,7 +686,7 @@ internal sealed partial class DescriptionParser
                 SvekNameKind.History => name.Text + "[H]",
                 _ => name.Text + "[H*]",
             };
-            throw Error($"'{mark}' is a pseudo-state of a state diagram", location, MixingHint);
+            throw Error($"'{Shorten(mark)}' is a pseudo-state of a state diagram", location, MixingHint);
         }
 
         if (_noteByAlias.TryGetValue(name.Text, out var note))
@@ -797,7 +797,7 @@ internal sealed partial class DescriptionParser
             var alias = read.Alias ?? NextNoteId();
             if (_noteByAlias.ContainsKey(alias) || _byId.ContainsKey(alias) || _byName.ContainsKey(alias))
             {
-                throw Error($"the name '{alias}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
             }
 
             var floating = new DescriptionNote(alias, read.Text, read.Location) { Fill = read.Fill, Container = CurrentContainer };
@@ -821,7 +821,7 @@ internal sealed partial class DescriptionParser
                     note.Target = element;
                     break;
                 default:
-                    throw Error($"'{target.Text}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to an element");
+                    throw Error($"'{Shorten(target.Text)}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to an element");
             }
         }
         else if (_lastElement is { IsContainer: true } last)

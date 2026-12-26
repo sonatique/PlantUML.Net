@@ -183,13 +183,18 @@ internal sealed partial class SequenceParser
             throw Unsupported("parallel statements (&) are not drawn", statement.Location);
         }
 
+        var word = DiagramDetector.FirstWord(text);
+        var lower = word.ToLowerInvariant();
+        if (DiagramDetector.IsMessageFromKeyword(text) && !IsMessage(text, lower))
+        {
+            throw DiagramDetector.KeywordNeedsQuotes(word, statement.Location);
+        }
+
         if (SkinParams.TryRead(_statements, ref index, _skin, _limits))
         {
             return index;
         }
 
-        var word = DiagramDetector.FirstWord(text);
-        var lower = word.ToLowerInvariant();
         if (TryReadSeparator(statement))
         {
             return index;

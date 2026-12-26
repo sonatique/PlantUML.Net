@@ -101,9 +101,9 @@ internal sealed partial class SequenceParser
         int? order = null;
         while (!reader.AtEnd)
         {
-            if (reader.TryReadColor(out var color, out var colorText))
+            if (reader.TryReadColor(out var color))
             {
-                fill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #LightBlue or #E0E0FF");
+                fill = color;
             }
             else if (reader.TryReadWord("order"))
             {
@@ -144,14 +144,19 @@ internal sealed partial class SequenceParser
         var left = reader.ReadName() ?? throw Error("a message needs a sender", statement.Location, "write for example 'Alice -> Bob : hello'");
         var arrowLocation = reader.Location;
         var arrowText = reader.ReadArrow();
+        if (arrowText.Length == 0)
+        {
+            throw Error($"'{Shorten(reader.Rest)}' does not start with a message arrow", arrowLocation, "write a message such as 'Alice -> Bob : hello'");
+        }
+
         var arrow = ArrowParser.Read(arrowText) ??
             throw Error($"'{Shorten(arrowText)}' is not a message arrow", arrowLocation, "write an arrow such as ->, -->, ->>, ->x, -\\, ->o, <- or <->");
         var right = reader.ReadName() ?? throw Error("a message needs a receiver", reader.Location, "write for example 'Alice -> Bob : hello'");
         var shorthands = reader.ReadShorthands();
         Rgba32? activationFill = null;
-        if (reader.TryReadColor(out var color, out var colorText))
+        if (reader.TryReadColor(out var color))
         {
-            activationFill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #Gold");
+            activationFill = color;
         }
 
         var label = reader.ReadLabel() ?? throw Error($"'{Shorten(reader.Rest)}' is not expected after the receiver", reader.Location, "write the label after a colon: 'A -> B : label'");
@@ -250,14 +255,14 @@ internal sealed partial class SequenceParser
         var reader = new StatementReader(statement, word.Length);
         var name = reader.ReadName() ?? throw Error($"'{word}' needs a participant", statement.Location, $"write for example '{word} Alice'");
         Rgba32? fill = null;
-        if (reader.TryReadColor(out var color, out var colorText))
+        if (reader.TryReadColor(out var color))
         {
-            fill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #Gold");
+            fill = color;
         }
 
         if (!reader.AtEnd)
         {
-            throw Error($"'{Shorten(reader.Rest)}' is not expected after '{word} {name.Text}'", reader.Location, $"write '{word} {name.Text}'");
+            throw Error($"'{Shorten(reader.Rest)}' is not expected after '{word} {Shorten(name.Text)}'", reader.Location, $"write '{word}' and the name alone");
         }
 
         var participant = Participant(name.Text, statement.Location);
@@ -298,9 +303,9 @@ internal sealed partial class SequenceParser
     {
         var reader = new StatementReader(statement, "return".Length);
         Rgba32? color = null;
-        if (reader.TryReadColor(out var parsed, out var colorText))
+        if (reader.TryReadColor(out var parsed))
         {
-            color = parsed ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #Gold");
+            color = parsed;
         }
 
         var label = reader.Rest;
@@ -422,9 +427,9 @@ internal sealed partial class SequenceParser
         var reader = new StatementReader(statement, word.Length);
         var (position, first, last, onMessage) = ReadNotePlace(reader, statement);
         Rgba32? fill = null;
-        if (reader.TryReadColor(out var color, out var colorText))
+        if (reader.TryReadColor(out var color))
         {
-            fill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #LightYellow");
+            fill = color;
         }
 
         string text;
@@ -679,9 +684,9 @@ internal sealed partial class SequenceParser
 
         var reader = new StatementReader(statement, start);
         Rgba32? fill = null;
-        if (reader.TryReadColor(out var color, out var colorText))
+        if (reader.TryReadColor(out var color))
         {
-            fill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #Gold");
+            fill = color;
         }
 
         var label = reader.Rest;
@@ -747,9 +752,9 @@ internal sealed partial class SequenceParser
         Rgba32? fill = null;
         while (!reader.AtEnd)
         {
-            if (reader.TryReadColor(out var color, out var colorText))
+            if (reader.TryReadColor(out var color))
             {
-                fill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #LightBlue");
+                fill = color;
             }
             else if (reader.IsAtQuote && reader.ReadName() is { } quoted)
             {
@@ -760,14 +765,11 @@ internal sealed partial class SequenceParser
                 // An unquoted title runs up to a trailing color
                 title = reader.Rest;
                 var hash = title.LastIndexOf(" #", StringComparison.Ordinal);
-                if (hash > 0)
+                if (hash > 0 && DiagramDetector.EndOfColor(title, hash + 1) == title.Length
+                    && SkinParams.TryParseColor(title[(hash + 1)..].Split(';')[0], out var trailing))
                 {
-                    var last = new StatementReader(statement, statement.Text.LastIndexOf(" #", StringComparison.Ordinal));
-                    if (last.TryReadColor(out var trailing, out _) && trailing is not null && last.AtEnd)
-                    {
-                        fill = trailing;
-                        title = title[..hash].TrimEnd();
-                    }
+                    fill = trailing;
+                    title = title[..hash].TrimEnd();
                 }
 
                 break;
@@ -1012,24 +1014,26 @@ internal sealed partial class SequenceParser
         ///     Reads a <c>#color</c> token when one is next, with the look that may follow it (<c>#red;line:blue</c>),
         ///     which is not drawn.
         /// </summary>
-        /// <param name="color">Receives the color, or null when the token is not a color.</param>
-        /// <param name="text">Receives the token.</param>
-        /// <returns>True when a token starting with <c>#</c> was read.</returns>
-        public bool TryReadColor(out Rgba32? color, out string text)
+        /// <param name="color">Receives the color.</param>
+        /// <returns>True when a color was read; false when the next character is no <c>#</c>.</returns>
+        /// <exception cref="PlantUmlException">Thrown when the token is not a color.</exception>
+        public bool TryReadColor(out Rgba32 color)
         {
-            color = null;
-            text = string.Empty;
+            color = default;
             SkipSpace();
             if (_pos >= _text.Length || _text[_pos] != '#')
             {
                 return false;
             }
 
-            var begin = _pos;
-            _pos = DiagramDetector.EndOfColor(_text, begin);
-            text = _text[begin.._pos];
-            var colorText = text.Split(';')[0];
-            color = SkinParams.TryParseColor(colorText, out var parsed) ? parsed : null;
+            var end = DiagramDetector.EndOfColor(_text, _pos);
+            var token = _text[_pos..end];
+            if (!SkinParams.TryParseColor(token.Split(';')[0], out color))
+            {
+                throw Error($"'{Shorten(token)}' is not a color", Location, "write a color such as #LightBlue or #E0E0FF");
+            }
+
+            _pos = end;
             return true;
         }
 

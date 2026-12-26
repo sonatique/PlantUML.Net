@@ -294,10 +294,10 @@ internal sealed partial class DescriptionParser
         {
             // The id of an element in a container without a name holds a line feed, and no statement can name it
             throw Error(
-                $"'{name}' names {candidates.Count} elements in different containers",
+                $"'{Shorten(name)}' names {candidates.Count} elements in different containers",
                 location,
                 candidates.Find(c => !c.Id.Contains('\n')) is { } named
-                    ? $"name the element by its qualified name, for example '{named.Id}'"
+                    ? $"name the element by its qualified name, for example '{Shorten(named.Id)}'"
                     : "give each element another name");
         }
 
@@ -318,7 +318,7 @@ internal sealed partial class DescriptionParser
         var id = Join(container, name);
         if (_noteByAlias.ContainsKey(id))
         {
-            throw Error($"the name '{id}' is already used by a note", location, "give the element another name");
+            throw Error($"the name '{Shorten(id)}' is already used by a note", location, "give the element another name");
         }
 
         CheckLabel(name, location);
@@ -392,7 +392,7 @@ internal sealed partial class DescriptionParser
     /// <param name="element">The element.</param>
     /// <returns>The words, for example <c>the node 'Web'</c>.</returns>
     private static string Called(string kind, DescriptionElement element) =>
-        element.Name.Contains('\n') ? "a container without a name" : $"the {kind} '{element.Name}'";
+        element.Name.Contains('\n') ? "a container without a name" : $"the {kind} '{Shorten(element.Name)}'";
 
     /// <summary>
     ///     Gets the id of the next link.

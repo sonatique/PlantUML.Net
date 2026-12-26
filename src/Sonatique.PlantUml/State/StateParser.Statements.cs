@@ -158,7 +158,7 @@ internal sealed partial class StateParser
     {
         if (_open.Count == 0)
         {
-            throw Error($"'{statement.Text}' closes no composite state", statement.Location, "remove it, or open a composite state with 'state Name {'");
+            throw Error($"'{Shorten(statement.Text)}' closes no composite state", statement.Location, "remove it, or open a composite state with 'state Name {'");
         }
 
         _open.RemoveAt(_open.Count - 1);
@@ -243,7 +243,7 @@ internal sealed partial class StateParser
             return;
         }
 
-        throw Error($"'{Shorten(rest)}' cannot follow the state '{element.Display}'", statement.Locate(i), "write a description after a colon, or open a composite state with '{'");
+        throw Error($"'{Shorten(rest)}' cannot follow the state '{Shorten(element.Display)}'", statement.Locate(i), "write a description after a colon, or open a composite state with '{'");
     }
 
     /// <summary>
@@ -299,7 +299,7 @@ internal sealed partial class StateParser
         {
             if (element.IsComposite)
             {
-                throw Error($"the composite state '{element.Display}' cannot have the stereotype <<{stereotype}>>", statement.Location, "give the pseudo-state another name");
+                throw Error($"the composite state '{Shorten(element.Display)}' cannot have the stereotype <<{stereotype}>>", statement.Location, "give the pseudo-state another name");
             }
 
             element.Kind = kind;
@@ -365,7 +365,7 @@ internal sealed partial class StateParser
                             element.Line = Color(value, statement, start);
                             break;
                         default:
-                            throw Unsupported($"'{part}' is not drawn", statement.Locate(start));
+                            throw Unsupported($"'{Shorten(part)}' is not drawn", statement.Locate(start));
                     }
                 }
             }
@@ -388,7 +388,7 @@ internal sealed partial class StateParser
         var token = value.StartsWith('#') ? value : "#" + value;
         if (!SkinParams.TryParseColor(token, out var color))
         {
-            throw Error($"'{value}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
+            throw Error($"'{Shorten(value)}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
         }
 
         return color;
@@ -458,7 +458,7 @@ internal sealed partial class StateParser
             || read.HeadRole is not null || read.TailQualifier is not null || read.HeadQualifier is not null)
         {
             throw Error(
-                $"'{arrow.Text}' is not a transition arrow",
+                $"'{Shorten(arrow.Text)}' is not a transition arrow",
                 location,
                 "write a transition as 'A --> B' (or 'A -> B', 'A -down-> B', 'A -[dashed]-> B', 'B <-- A')");
         }
@@ -579,7 +579,7 @@ internal sealed partial class StateParser
 
                 return Resolve(name.Text, location);
             default:
-                throw Error($"'{name.Text}' is not a state", location, "write a state name, [*], [H], or [H*]");
+                throw Error($"'{Shorten(name.Text)}' is not a state", location, "write a state name, [*], [H], or [H*]");
         }
     }
 
@@ -603,7 +603,7 @@ internal sealed partial class StateParser
             var alias = read.Alias ?? NextNoteId();
             if (_noteByAlias.ContainsKey(alias) || _byId.ContainsKey(alias) || Find(alias) is not null)
             {
-                throw Error($"the name '{alias}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
             }
 
             var floating = new StateNote(alias, read.Text, read.Location) { Fill = read.Fill, Region = CurrentRegion };
@@ -621,7 +621,7 @@ internal sealed partial class StateParser
         {
             if (target.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted) || _noteByAlias.ContainsKey(target.Text))
             {
-                throw Error($"'{target.Text}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state");
+                throw Error($"'{Shorten(target.Text)}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state");
             }
 
             note.Target = Resolve(target.Text, statement.Location);

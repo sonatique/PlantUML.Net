@@ -150,7 +150,7 @@ internal sealed partial class StateParser
         if (_open.Count > 0)
         {
             var (composite, location) = _open[^1];
-            throw Error($"the composite state '{composite.Display}' is not closed", location, "close it with '}'");
+            throw Error($"the composite state '{Shorten(composite.Display)}' is not closed", location, "close it with '}'");
         }
     }
 
@@ -168,7 +168,7 @@ internal sealed partial class StateParser
         // The engine attaches notes to simple elements; a state can become a composite state after its note
         if (_notes.Find(n => n.Target is { IsComposite: true }) is { } note)
         {
-            throw Unsupported($"a note on the composite state '{note.Target!.Display}' is not supported", note.Location);
+            throw Unsupported($"a note on the composite state '{Shorten(note.Target!.Display)}' is not supported", note.Location);
         }
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
@@ -242,23 +242,24 @@ internal sealed partial class StateParser
                 .FirstOrDefault(c => !ReferenceEquals(c, from) && !ReferenceEquals(c, to) && IsInside(from, c) != IsInside(to, c));
             if (left is not null)
             {
-                throw Unsupported($"the transition from '{NameOf(from)}' to '{NameOf(to)}' leaves the concurrent state '{left.Display}', which is not supported", transition.Location);
+                throw Unsupported($"the transition from '{NameOf(from)}' to '{NameOf(to)}' leaves the concurrent state '{Shorten(left.Display)}', which is not supported", transition.Location);
             }
         }
     }
 
     /// <summary>
-    ///     Gets the name of a state for a reason: as it is drawn, or for a pseudo-state as it is written.
+    ///     Gets the name of a state for a reason: as it is drawn, or for a pseudo-state as it is written, and at most 60
+    ///     characters of it.
     /// </summary>
     /// <param name="node">The state.</param>
     /// <returns>The name.</returns>
     private static string NameOf(StateNode node) => node switch
     {
-        StateElement { Display.Length: > 0 } element => element.Display,
+        StateElement { Display.Length: > 0 } element => Shorten(element.Display),
         StateElement { Kind: StateKind.Start or StateKind.End } => "[*]",
         StateElement { Kind: StateKind.History } => "[H]",
         StateElement { Kind: StateKind.DeepHistory } => "[H*]",
-        _ => node.Id,
+        _ => Shorten(node.Id),
     };
 
     /// <summary>
@@ -387,7 +388,7 @@ internal sealed partial class StateParser
 
         if (_noteByAlias.ContainsKey(name))
         {
-            throw Error($"'{name}' is a note, not a state", location, "give the state another name");
+            throw Error($"'{Shorten(name)}' is a note, not a state", location, "give the state another name");
         }
 
         return Create(Join(CurrentRegion, name), name, name, StateKind.State, location);
@@ -406,7 +407,7 @@ internal sealed partial class StateParser
     {
         if (_noteByAlias.ContainsKey(id))
         {
-            throw Error($"the name '{id}' is already used by a note", location, "give the state or the note another name");
+            throw Error($"the name '{Shorten(id)}' is already used by a note", location, "give the state or the note another name");
         }
 
         CheckLabel(name, location);
@@ -454,7 +455,7 @@ internal sealed partial class StateParser
 
         if (_noteByAlias.ContainsKey(id))
         {
-            throw Error($"the name '{id}' of a pseudo-state is already used by a note", location, "give the note another name");
+            throw Error($"the name '{Shorten(id)}' of a pseudo-state is already used by a note", location, "give the note another name");
         }
 
         CountNode(location);

@@ -462,14 +462,14 @@ internal sealed partial class ClassParser
             SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory => ("a state", "[*]"),
             _ => (null, null),
         };
-        if (what is not null)
+        if (what is not null && example is not null)
         {
-            throw Error($"'{example}' is {what}, not an element of a class diagram", statement.Location, MixingHint);
+            throw Error($"'{Shorten(example)}' is {what}, not an element of a class diagram", statement.Location, MixingHint);
         }
 
         if (name.Kind == SvekNameKind.Plain && _separator != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0)
         {
-            throw Unsupported($"a link to the member '{name.Text}' is not supported", statement.Location);
+            throw Unsupported($"a link to the member '{Shorten(name.Text)}' is not supported", statement.Location);
         }
 
         return Lookup(name, shortNames: true) ?? Create(name, ClassKind.Class, statement);
@@ -545,7 +545,7 @@ internal sealed partial class ClassParser
 
         if (_noteByAlias.ContainsKey(id))
         {
-            throw Error($"the name '{id}' is already used by a note", statement.Location, "give the element or the note another name");
+            throw Error($"the name '{Shorten(id)}' is already used by a note", statement.Location, "give the element or the note another name");
         }
 
         CheckLabel(shortName, statement.Location);
@@ -588,7 +588,7 @@ internal sealed partial class ClassParser
     /// <param name="name">The short name.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The package.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the name is a class, or the packages nest too deeply.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is a class or a note, or the packages nest too deeply.</exception>
     private ClassPackage EnsurePackage(ClassPackage? parent, string name, PlantUmlLocation location)
     {
         var id = Join(parent?.Id, [name]);
@@ -597,9 +597,10 @@ internal sealed partial class ClassParser
             return existing;
         }
 
-        if (_entityById.ContainsKey(id) || _noteByAlias.ContainsKey(id))
+        var usedByNote = _noteByAlias.ContainsKey(id);
+        if (usedByNote || _entityById.ContainsKey(id))
         {
-            throw Error($"the name '{id}' is already used by an element; a package cannot have it", location, "give the package another name");
+            throw Error($"the name '{Shorten(id)}' is already used by {(usedByNote ? "a note" : "an element")}; a package cannot have it", location, "give the package another name");
         }
 
         var depth = 1;
@@ -679,7 +680,7 @@ internal sealed partial class ClassParser
             ClassNote => "a note",
             _ => "an element",
         };
-        return Error($"'{name.Text}' is already {what}", statement.Location, "give the element another name");
+        return Error($"'{Shorten(name.Text)}' is already {what}", statement.Location, "give the element another name");
     }
 
     /// <summary>

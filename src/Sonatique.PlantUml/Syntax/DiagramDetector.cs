@@ -100,6 +100,13 @@ internal static partial class DiagramDetector
         "partition", "switch", "case", "endswitch", "goto", "label", "backward", "floating", "if", "swimlane",
     };
 
+    /// <summary>The keywords whose statement is read even when an arrow follows, as in <c>Loop -&gt; Bob</c>.</summary>
+    private static readonly HashSet<string> KeywordsBeforeMessages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "note", "hnote", "rnote", "alt", "else", "opt", "loop", "par", "break", "critical", "group", "box", "ref",
+        "return", "skinparam", "end",
+    };
+
     /// <summary>The keywords that both drawn types accept (titles, notes, styling, blocks).</summary>
     private static readonly HashSet<string> CommonKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -177,7 +184,7 @@ internal static partial class DiagramDetector
             var nearest = TagTypes.Keys.Append("uml").MinBy(known => EditDistance(known, tag))!;
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.UnknownDiagram,
-                $"'@start{tag}' is not a PlantUML diagram tag",
+                $"'@start{Shorten(tag)}' is not a PlantUML diagram tag",
                 block.Location,
                 $"did you mean '@start{nearest}'?");
         }
@@ -203,6 +210,11 @@ internal static partial class DiagramDetector
             if (OpenBlockAtEnd(statements, cancellationToken) == SkinParamCloser)
             {
                 throw SkinParams.NotClosed(outer.Last());
+            }
+
+            if (outer.FirstOrDefault(s => IsMessageFromKeyword(s.Text)) is { } message)
+            {
+                throw KeywordNeedsQuotes(FirstWord(message.Text), message.Location);
             }
 
             throw new PlantUmlException(
@@ -893,6 +905,47 @@ internal static partial class DiagramDetector
         return word.Length > 0 && TryFindMessageArrow(text, out var left, out _, out _)
             && left.Equals(word, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Decides whether a statement is a message from a participant whose name is a keyword (<c>Loop -&gt; Bob</c>).
+    ///     PlantUML draws it, this version does not.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True for such a message, also when its receiver is missing.</returns>
+    internal static bool IsMessageFromKeyword(string text)
+    {
+        var word = FirstWord(text);
+        if (!KeywordsBeforeMessages.Contains(word) || !TryFindMessageArrow(text, out var left, out var run, out var right)
+            || !left.Equals(word, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // Dashes without a head are the text of the keyword's own statement (box --old--)
+        if (run.IndexOfAny(['<', '>', '\\', '/']) < 0)
+        {
+            return false;
+        }
+
+        // More words make it the text of the keyword's own statement (loop -> the end), but a shorthand (++) or a
+        // color may follow the receiver
+        var space = right.IndexOfAny([' ', '\t']);
+        return right.Length == 0
+            || (IsSequenceArrow(text) && (space < 0 || right[0] == '"' || right.AsSpan(space).TrimStart()[0] is '+' or '-' or '*' or '!' or '#'));
+    }
+
+    /// <summary>
+    ///     Creates the exception of a message from a participant whose name is a keyword.
+    /// </summary>
+    /// <param name="word">The keyword as written.</param>
+    /// <param name="location">The location of the message.</param>
+    /// <returns>The exception.</returns>
+    internal static PlantUmlException KeywordNeedsQuotes(string word, PlantUmlLocation location) =>
+        new(
+            PlantUmlDiagnosticCodes.StatementUnsupported,
+            $"'{word}' is a keyword; a participant of this name needs quotes",
+            location,
+            $"write '\"{word}\" -> Bob'");
 
     /// <summary>
     ///     Finds the arrow of a message before its label: the first run of arrow characters that holds a dash or a

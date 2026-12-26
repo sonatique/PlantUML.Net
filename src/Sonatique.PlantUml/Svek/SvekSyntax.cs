@@ -469,7 +469,7 @@ internal static partial class SvekSyntax
         var token = text[index..end];
         if (!SkinParams.TryParseColor(token, out var color))
         {
-            throw Error($"'{token}' is not a color", location, "write a color such as #LightBlue or #AABBCC");
+            throw Error($"'{Shorten(token)}' is not a color", location, "write a color such as #LightBlue or #AABBCC");
         }
 
         index = end;

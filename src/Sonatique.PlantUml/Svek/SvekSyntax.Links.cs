@@ -688,7 +688,7 @@ internal static partial class SvekSyntax
                     "norank" => result with { NoRank = true },
                     "single" or "node" or "nonode" => result,
                     _ => throw Error(
-                        $"'{item}' is not a link style",
+                        $"'{Shorten(item)}' is not a link style",
                         location,
                         "write a color (#red), dashed, dotted, bold, hidden, plain, norank, or thickness=N, separated by commas"),
                 };
@@ -717,7 +717,7 @@ internal static partial class SvekSyntax
         var token = text[start..end];
         return SkinParams.TryParseColor(token, out var color)
             ? color
-            : throw Error($"'{token}' is not a color", statement.Locate(start), "write a color such as #LightBlue or #AABBCC");
+            : throw Error($"'{Shorten(token)}' is not a color", statement.Locate(start), "write a color such as #LightBlue or #AABBCC");
     }
 
     /// <summary>

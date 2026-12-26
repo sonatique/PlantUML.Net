@@ -135,7 +135,7 @@ internal static class Preprocessor
                 : $"add a line '@end{tag}' after the last statement of the diagram";
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.SyntaxError,
-                $"the diagram that starts with '@start{tag}' has no '@end{tag}'",
+                $"the diagram that starts with '@start{DiagramDetector.Shorten(tag)}' has no '@end{DiagramDetector.Shorten(tag)}'",
                 tagLocation,
                 hint);
         }
@@ -440,7 +440,7 @@ internal static class Preprocessor
                     "copy what the file holds into the diagram");
             }
 
-            throw Unsupported(statement, $"the preprocessor directive '!{name}' is not supported");
+            throw Unsupported(statement, $"the preprocessor directive '!{DiagramDetector.Shorten(name)}' is not supported");
         }
 
         /// <summary>
@@ -526,7 +526,7 @@ internal static class Preprocessor
             {
                 throw Unsupported(statement, name.Length == 0
                     ? "the '!define' has no name"
-                    : $"the macro '{name}' has parameters, which are not supported");
+                    : $"the macro '{DiagramDetector.Shorten(name)}' has parameters, which are not supported");
             }
 
             _macros[name] = text[i..].Trim();
@@ -590,7 +590,7 @@ internal static class Preprocessor
                     {
                         throw new PlantUmlException(
                             PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                            $"the built-in function '%{word}()' is not supported",
+                            $"the built-in function '%{DiagramDetector.Shorten(word)}()' is not supported",
                             statement.Locate(wordStart),
                             "write the value in the diagram instead of calling the function");
                     }

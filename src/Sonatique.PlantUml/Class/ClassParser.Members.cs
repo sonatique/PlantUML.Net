@@ -194,7 +194,7 @@ internal sealed partial class ClassParser
         if (rest != "{")
         {
             throw Error(
-                $"'{Shorten(rest)}' cannot follow the declaration of '{entity.Display}'",
+                $"'{Shorten(rest)}' cannot follow the declaration of '{Shorten(entity.Display)}'",
                 statement.Locate(at),
                 "write the members on the lines after '{' up to '}', or with 'Name : member'");
         }
@@ -216,7 +216,7 @@ internal sealed partial class ClassParser
 
         if (i >= _statements.Count)
         {
-            throw Error($"the body of '{entity.Display}' is not closed", statement.Location, "close it with '}'");
+            throw Error($"the body of '{Shorten(entity.Display)}' is not closed", statement.Location, "close it with '}'");
         }
 
         return i;
@@ -275,7 +275,7 @@ internal sealed partial class ClassParser
         var member = text[(i + 1)..].TrimStart();
         CheckLabel(member, statement.Location);
         var entity = ResolveEnd(name, statement) as ClassEntity
-            ?? throw Error($"'{name.Text}' is not a class, so it has no members", statement.Location, "add members to classes, objects, and maps only");
+            ?? throw Error($"'{Shorten(name.Text)}' is not a class, so it has no members", statement.Location, "add members to classes, objects, and maps only");
         if (entity.Kind == ClassKind.Map)
         {
             ReadMapLine(entity, statement.Slice(i + 1, text.Length - i - 1));
@@ -402,7 +402,7 @@ internal sealed partial class ClassParser
                     }
                     else
                     {
-                        throw Error($"'{color}' is not a color", statement.Location, "write a color such as #FF7700 or Orange");
+                        throw Error($"'{Shorten(color)}' is not a color", statement.Location, "write a color such as #FF7700 or Orange");
                     }
 
                     label = label[(close + 1)..].Trim();
@@ -466,7 +466,7 @@ internal sealed partial class ClassParser
                             entity.TextColor = Color(value, statement, start);
                             break;
                         default:
-                            throw Unsupported($"'{part}' is not drawn", statement.Locate(start));
+                            throw Unsupported($"'{Shorten(part)}' is not drawn", statement.Locate(start));
                     }
                 }
             }
@@ -489,7 +489,7 @@ internal sealed partial class ClassParser
         var token = value.StartsWith('#') ? value : "#" + value;
         if (!SkinParams.TryParseColor(token, out var color))
         {
-            throw Error($"'{value}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
+            throw Error($"'{Shorten(value)}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
         }
 
         return color;
@@ -548,7 +548,7 @@ internal sealed partial class ClassParser
         }
         else if (rest.Length > 0 && rest.Replace(" ", string.Empty, StringComparison.Ordinal) != "{}")
         {
-            throw Error($"'{Shorten(rest)}' cannot follow the {keyword} '{package.Title}'", statement.Locate(i), $"open the {keyword} with '{{' and close it with '}}'");
+            throw Error($"'{Shorten(rest)}' cannot follow the {keyword} '{Shorten(package.Title)}'", statement.Locate(i), $"open the {keyword} with '{{' and close it with '}}'");
         }
     }
 
@@ -572,7 +572,7 @@ internal sealed partial class ClassParser
             var alias = read.Alias ?? NextNoteId();
             if (_noteByAlias.ContainsKey(alias) || _entityById.ContainsKey(alias) || _packageById.ContainsKey(alias))
             {
-                throw Error($"the name '{alias}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
             }
 
             var floating = new ClassNote(alias, read.Text, read.Location) { Fill = read.Fill, Package = CurrentPackage };
@@ -596,7 +596,7 @@ internal sealed partial class ClassParser
                 case ClassPackage:
                     throw Unsupported("a note on a package is not supported", statement.Location);
                 default:
-                    throw Error($"'{target.Text}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to a class");
+                    throw Error($"'{Shorten(target.Text)}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to a class");
             }
         }
         else

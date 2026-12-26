@@ -1240,7 +1240,7 @@ internal sealed partial class ActivityParser
                 continue;
             }
 
-            throw Unsupported($"the arrow option '{option}' is not drawn", location);
+            throw Unsupported($"the arrow option '{Shorten(option)}' is not drawn", location);
         }
 
         return new ActivityLink(null, color, style, location);
@@ -1259,7 +1259,7 @@ internal sealed partial class ActivityParser
         {
             if (!SkinParams.TryParseColor(parts[0], out var parsed))
             {
-                throw Error($"'{parts[0]}' is not a color", statement.Location, "write a color such as #LightBlue");
+                throw Error($"'{Shorten(parts[0])}' is not a color", statement.Location, "write a color such as #LightBlue");
             }
 
             color = parsed;
