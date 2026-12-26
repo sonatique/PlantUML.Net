@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Xml;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Syntax;
@@ -346,20 +347,23 @@ public class PlantUmlDiagramTests
     [InlineData("@startuml\nstart\n:a;\n:b;\n@enduml")]
     public void ToSvg_StackTooShort_SaysSo(string source)
     {
+        // The first call compiles the code, which needs stack of its own
         PlantUmlDiagram.ToSvg(source);
 
-        // A thread with less stack than .NET calls sufficient, once the first call has compiled the code
-        Exception? error = null;
-        var thread = new Thread(() => error = Record.Exception(() => PlantUmlDiagram.ToSvg(source)), 128 * 1024);
-        thread.Start();
-        thread.Join();
-
-        var refused = Assert.IsType<PlantUmlException>(error);
+        var refused = Assert.IsType<PlantUmlException>(WithShortStack(() => Record.Exception(() => PlantUmlDiagram.ToSvg(source))));
         Assert.Equal(
             (2, 1, "the diagram is too large or nested too deeply for the stack of this thread"),
             (refused.Line, refused.Column, refused.Message));
         Assert.Null(refused.InnerException);
     }
+
+    /// <summary>
+    ///     Calls itself until .NET says that the rest of the stack is too short, and then does the work. A thread made with
+    ///     a small stack does not serve: on macOS the diagrams were drawn on one of 128 KB.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    private static Exception? WithShortStack(Func<Exception?> work) =>
+        RuntimeHelpers.TryEnsureSufficientExecutionStack() ? WithShortStack(work) : work();
 
     [Fact]
     public void Parse_TimeIsUpWithinALine_StopsThere()
