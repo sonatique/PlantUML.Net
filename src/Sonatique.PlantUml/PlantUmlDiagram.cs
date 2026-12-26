@@ -13,9 +13,8 @@ public static class PlantUmlDiagram
     /// <remarks>
     ///     Sequence, activity (the new syntax), class, object, state, use case, component and deployment diagrams are
     ///     drawn. A diagram that cannot be read or laid out, that uses something this library does not support, or that is
-    ///     too large, ends in an exception. The drawing does not
-    ///     depend on the culture, the machine or the installed fonts, and several threads can draw at once. Nothing opens a
-    ///     file or a connection.
+    ///     too large, ends in an exception. The drawing does not depend on the culture, the machine or the installed fonts,
+    ///     and several threads can draw at once. Nothing opens a file or a connection.
     /// </remarks>
     /// <param name="source">The PlantUML text.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>

@@ -9,7 +9,7 @@ namespace Sonatique.PlantUml.Tests;
 public class PlantUmlDiagramTests
 {
     // The capital I: in Turkish its small letter is not i
-    private const string Source = "@startuml\ntitle Ice\nskinparam BackgroundColor IVORY\nactor Ida\nIda -> Bob : 1.5 kg\n@enduml";
+    private const string Source = "@startuml\ntitle Ice\nskinparam BackgroundColor IVORY\nscale 1.5\nactor Ida\nIda -> Bob : 1.5 kg\nnote over Ida\none\ntwo\nend note\n@enduml";
 
     [Fact]
     public void ToSvg_WindowsLineEnds_SameDrawing() =>

@@ -175,7 +175,7 @@ internal static class SceneSvgWriter
 
             // Butt caps, miter joins and the nonzero fill rule are the defaults of SVG; only the miter limit differs
             xml.WriteAttributeString("stroke-miterlimit", "10");
-            if (stroke.Dash is { Count: > 0 } dash && DashFor(stroke, scale, item.Segments) is not null)
+            if (stroke.Dash is { Count: > 0 } dash && IsDashed(dash, scale, item.Segments))
             {
                 xml.WriteAttributeString("stroke-dasharray", string.Join(' ', dash.Select(Number)));
             }
@@ -394,33 +394,23 @@ internal static class SceneSvgWriter
     }
 
     /// <summary>
-    ///     Gets the dash pattern of a stroke in pixels, or null for a solid line (no pattern, an invalid one, one finer
-    ///     than a pixel fraction, or one that would make too many dashes).
+    ///     Says whether a dash pattern is written. An invalid one, one finer than a pixel fraction, or one that would make
+    ///     too many dashes gives a solid line.
     /// </summary>
-    private static float[]? DashFor(SceneStroke stroke, double scale, IReadOnlyList<SceneSegment> segments)
+    private static bool IsDashed(IReadOnlyList<double> dash, double scale, IReadOnlyList<SceneSegment> segments)
     {
-        if (stroke.Dash is not { Count: > 0 } dash)
-        {
-            return null;
-        }
-
         var period = 0.0;
         foreach (var d in dash)
         {
             if (!double.IsFinite(d) || d < 0 || d * scale > MaxMagnitude)
             {
-                return null;
+                return false;
             }
 
             period += d * scale;
         }
 
-        if (period < MinDashPeriod || EstimateLength(segments) * scale / period > MaxDashSegments)
-        {
-            return null;
-        }
-
-        return [.. dash.Select(d => (float)(d * scale))];
+        return period >= MinDashPeriod && EstimateLength(segments) * scale / period <= MaxDashSegments;
     }
 
     /// <summary>

@@ -35,6 +35,30 @@ public class SceneSvgWriterTests
         new(x, baseline, runs, new SceneRect(x, baseline - 14, runs.Sum(r => r.Width), 17)) { Role = "label" };
 
     [Fact]
+    public void Write_SmallScene_IsExactlyThisText()
+    {
+        var plain = new SceneFont("SansSerif", 12, false, false);
+        var mono = new SceneFont("Monospaced", 12, true, true);
+        var scene = new Scene(
+            new SceneRect(10, 20, 100, 50),
+            [
+                new ScenePath(SceneShapes.Line(-0.0, 30, 60.5, 30)) { Role = "line", Stroke = new SceneStroke(Black, 1) { Dash = [5, 3] } },
+                Line(12, 40, new SceneTextRun("a ", plain, Black, 10.5), new SceneTextRun("b", mono, Red, 7) { Underline = true }),
+            ])
+        { Background = new Rgba32(255, 255, 255, 255) };
+
+        Assert.Equal(
+            """<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="50" viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg">"""
+            + """<title>T</title><rect width="100" height="50" fill="#ffffff" /><g transform="translate(-10 -20)">"""
+            + """<path class="plantuml-line" d="M0 30 L60.5 30" fill="none" stroke="#000000" stroke-width="1" stroke-miterlimit="10" stroke-dasharray="5 3" />"""
+            + """<text class="plantuml-label" x="12" y="40" xml:space="preserve">"""
+            + """<tspan x="12" y="40" fill="#000000" font-family="'Liberation Sans', Arial, Helvetica, sans-serif" font-size="12" font-weight="400" font-style="normal">a </tspan>"""
+            + """<tspan x="22.5" y="40" fill="#ff0000" font-family="'Liberation Mono', 'Courier New', Courier, monospace" font-size="12" font-weight="700" font-style="italic">b</tspan>"""
+            + """</text><rect x="22.5" y="40.78" width="7" height="0.84" fill="#ff0000" /></g></svg>""",
+            SceneSvgWriter.Write(scene, "T", CancellationToken.None));
+    }
+
+    [Fact]
     public void Write_FilledAndStrokedPath_IsAPathWithPaints()
     {
         var path = Assert.Single(Items(SceneOf(new ScenePath(SceneShapes.Rect(10, 5, 30, 20)) { Role = "participant head", Fill = Red, Stroke = new SceneStroke(Blue, 1.5) })));
@@ -80,6 +104,7 @@ public class SceneSvgWriterTests
             new ScenePath([]) { Role = "c", Fill = Red },
             new ScenePath(SceneShapes.Rect(double.NaN, 0, 10, 10)) { Role = "d", Fill = Red },
             new ScenePath(SceneShapes.Rect(0, 0, 40_000, 10)) { Role = "e", Fill = Red },
+            new ScenePath(SceneShapes.Rect(0, 0, 10, 10)) { Role = "wide", Stroke = new SceneStroke(Black, 40_000) },
             Line(double.PositiveInfinity, 20, new SceneTextRun("x", new SceneFont("SansSerif", 12, false, false), Black, 7)),
             new ScenePath(SceneShapes.Rect(0, 0, 10, 10)) { Role = "f", Fill = Red }));
 
@@ -89,9 +114,12 @@ public class SceneSvgWriterTests
     [Fact]
     public void Write_TooFineDash_IsSolid()
     {
-        var path = Assert.Single(Items(SceneOf(new ScenePath(SceneShapes.Line(0, 10, 50, 10)) { Role = "line", Stroke = new SceneStroke(Black, 1) { Dash = [0.05, 0.05] } })));
+        // The second would make 75,000 dashes, over the limit of 50,000
+        var items = Items(SceneOf(
+            new ScenePath(SceneShapes.Line(0, 10, 50, 10)) { Role = "line", Stroke = new SceneStroke(Black, 1) { Dash = [0.05, 0.05] } },
+            new ScenePath(SceneShapes.Line(0, 10, 30_000, 10)) { Role = "line", Stroke = new SceneStroke(Black, 1) { Dash = [0.2, 0.2] } }));
 
-        Assert.Null(At(path, "stroke-dasharray"));
+        Assert.All(items, path => Assert.Null(At(path, "stroke-dasharray")));
     }
 
     [Fact]
@@ -159,13 +187,20 @@ public class SceneSvgWriterTests
     {
         var font = new SceneFont("SansSerif", 20, false, false);
 
-        var items = Items(SceneOf(Line(
-            5,
-            30,
-            new SceneTextRun("ghost", font, new Rgba32(0, 0, 0, 0), 40),
-            new SceneTextRun("under", font, Black, 50) { Underline = true, Strike = true })));
+        // Not drawn either: a run with no text, one of no size and one of a size beyond the limit
+        var items = Items(SceneOf(
+            Line(
+                5,
+                30,
+                new SceneTextRun("ghost", font, new Rgba32(0, 0, 0, 0), 40),
+                new SceneTextRun("", font, Black, 0),
+                new SceneTextRun("none", font with { Size = 0 }, Black, 0),
+                new SceneTextRun("huge", font with { Size = 40_000 }, Black, 0),
+                new SceneTextRun("under", font, Black, 50) { Underline = true, Strike = true }),
+            Line(5, 45, new SceneTextRun("small", font with { Size = 4 }, Black, 10) { Underline = true })));
 
         // The text starts after the invisible run's advance
+        Assert.Empty(items[0].Elements());
         Assert.Equal("under", items[0].Value);
         Assert.Equal("45", At(items[0], "x"));
 
@@ -176,6 +211,9 @@ public class SceneSvgWriterTests
         Assert.Equal(1.4f, Number(underline, "height"), 3);
         Assert.Equal(30 - 6 - 0.7f, Number(strike, "y"), 3);
         Assert.Equal("#000000", At(underline, "fill"));
+
+        // A bar is never thinner than half a pixel
+        Assert.Equal("0.5", At(items[^1], "height"));
     }
 
     [Theory]
@@ -234,10 +272,12 @@ public class SceneSvgWriterTests
 
         var items = Items(SceneOf(
             Line(0, 20, new SceneTextRun("a\u0001b\ud800c", font, Black, 40)),
-            Line(0, 40, new SceneTextRun("\ud83d\ude00", font, Black, 20))));
+            Line(0, 40, new SceneTextRun("\ud83d\ude00", font, Black, 20)),
+            Line(0, 60, new SceneTextRun("c\u0001", font, Black, 20), new SceneTextRun("d", font, Red, 7))));
 
         Assert.Equal("a\ufffdb\ufffdc", items[0].Value);
         Assert.Equal("\ud83d\ude00", items[1].Value);
+        Assert.Equal("c\ufffdd", items[2].Value);
     }
 
     [Theory]
@@ -273,5 +313,30 @@ public class SceneSvgWriterTests
         Assert.Throws<OperationCanceledException>(() => SceneSvgWriter.Write(SceneOf(), null, canceled.Token));
     }
 
+    [Fact]
+    public void Write_CanceledBetweenItems_Stops()
+    {
+        using var canceled = new CancellationTokenSource();
+        var scene = new Scene(new SceneRect(0, 0, 10, 10), new CancelingItems(canceled));
+
+        Assert.Throws<OperationCanceledException>(() => SceneSvgWriter.Write(scene, null, canceled.Token));
+    }
+
     private sealed record UnknownItem : SceneItem;
+
+    /// <summary>One item, and the token is canceled as it is handed out: after the writer has started.</summary>
+    private sealed class CancelingItems(CancellationTokenSource source) : IReadOnlyList<SceneItem>
+    {
+        public int Count => 1;
+
+        public SceneItem this[int index] => new ScenePath([]) { Role = "a" };
+
+        public IEnumerator<SceneItem> GetEnumerator()
+        {
+            source.Cancel();
+            yield return this[0];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }
