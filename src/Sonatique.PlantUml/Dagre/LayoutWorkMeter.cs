@@ -16,10 +16,9 @@ namespace Sonatique.PlantUml.Dagre;
 ///         minutes. The charges are deterministic, so the same graph always uses the same work.
 ///     </para>
 ///     <para>
-///         The meter is abstract because its failure belongs to the consumer: each diagram package derives its own
-///         meter that creates its own located exception (with its own diagnostic code, the name of its own limit and
-///         the location of the diagram), so the layout reports the limit in the words of the package that called it and
-///         needs no reference to any diagram package.
+///         The meter is abstract because its failure belongs to the caller: <c>PlantUmlLayoutWorkMeter</c> creates the
+///         exception with the reason and the place in the diagram, so the dagre layout needs to know nothing of
+///         PlantUML.
 ///     </para>
 ///     <para>
 ///         The meter also holds the counter of lodash's <c>_.uniqueId</c>, which dagre uses to name its dummy nodes.

@@ -13,9 +13,10 @@ public static class PlantUmlDiagram
     /// <remarks>
     ///     Sequence, activity (the new syntax), class, object, state, use case, component and deployment diagrams are
     ///     drawn. A diagram is drawn as a whole or not at all: one that cannot be read, that uses something this library
-    ///     does not draw, or that is too large, ends in a <see cref="PlantUmlException"/> that says why and where. The
-    ///     drawing does not depend on the culture, the machine or the installed fonts, and several threads can draw at
-    ///     once. Nothing opens a file or a connection.
+    ///     does not draw, or that is too large, ends in a <see cref="PlantUmlException"/> that says why and where. Only
+    ///     some details of the look are passed over, such as shadows or a <c>skinparam</c> that this library does not
+    ///     know. The drawing does not depend on the culture, the machine or the installed fonts, and several threads can
+    ///     draw at once. Nothing opens a file or a connection.
     /// </remarks>
     /// <param name="source">The PlantUML text.</param>
     /// <param name="cancellationToken">A token that stops the work, from the reading of the text to the writing of the SVG.</param>

@@ -4,12 +4,12 @@ using Sonatique.PlantUml.Dagre;
 namespace Sonatique.PlantUml.Svek;
 
 /// <summary>
-///     The work meter of the layout of one PlantUML diagram: the shared <see cref="LayoutWorkMeter"/> of the layout
-///     package, whose failure is PlantUML's located <see cref="PlantUmlException"/>.
+///     The work meter of the layout of one PlantUML diagram: a <see cref="LayoutWorkMeter"/> whose failure is a
+///     <see cref="PlantUmlException"/> with a place.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The layout package knows nothing of PlantUML, so the failure of its meter is created here: a layout
+///         The dagre layout knows nothing of PlantUML, so the failure of its meter is created here: a layout
 ///         past <see cref="PlantUmlLimits.MaxLayoutWork"/>, or one that needs more stack than the thread has, fails
 ///         with <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>, located at the diagram's first statement. One
 ///         meter serves one <see cref="SvekLayout"/> call: the dagre runs of every cluster laid out on its own and the

@@ -8,7 +8,7 @@ namespace Sonatique.PlantUml.Tests.Svek;
 
 /// <summary>
 ///     Subsystem tests of the Svek subsystem: statements read by <c>SvekSyntax</c>, lowered to a <c>SvekDiagram</c>,
-///     laid out by <c>SvekLayout</c> with the dagre layout of the Layout package, and drawn by <c>SvekRenderer</c> with
+///     laid out by <c>SvekLayout</c> with the dagre layout, and drawn by <c>SvekRenderer</c> with
 ///     the shapes of <c>SvekGeometry</c>.
 /// </summary>
 public class SvekTests

@@ -9,9 +9,10 @@ namespace Sonatique.PlantUml;
 ///     <para>
 ///         PlantUML text is untrusted input, so every resource the pipeline can consume is limited and exceeding a limit
 ///         fails closed rather than exhausting memory, time or the call stack: with a <see cref="PlantUmlException"/>
-///         whose code is <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> and whose message names the property. It
-///         has the place where the text crosses the limit, except for a text that is too long. PlantUML itself has no
-///         such limits, so a very large but valid diagram that PlantUML draws can fail here.
+///         whose code is <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> and whose message says what was too much.
+///         It has the place where the text crosses the limit. For the work of a layout and for the arrows of an activity
+///         diagram this is the first statement of the diagram, and a text that is too long has no place. PlantUML itself
+///         has no such limits, so a very large but valid diagram that PlantUML draws can fail here.
 ///     </para>
 ///     <para>
 ///         The limits bound the work, not the clock: the only wall-clock bound is the cancellation token of a call, and

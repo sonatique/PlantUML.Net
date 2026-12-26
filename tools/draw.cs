@@ -33,7 +33,7 @@ Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(
     string? error = null;
     var watch = Stopwatch.StartNew();
 
-    // Deep diagrams need more stack than a thread of the pool has
+    // A deep diagram is refused when the stack is too short, so a large one keeps that out of the comparison
     var thread = new Thread(
         () =>
         {

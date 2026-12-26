@@ -56,11 +56,14 @@ supported, or a diagram that is too large. Its `Message` is the reason. `Line` a
 counted from 1. Both are 0 when the reason has no place.
 
 A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, shadows, a `skinparam`
-that the library does not know, or the colour in `alt#Gold`.
+that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is drawn.
+
+Two marks are read in another way than by PlantUML. `//` makes the text after it italic even when no second `//`
+follows, and in a class member `<<` and `>>` always become `«` and `»`.
 
 ## No files, no network
 
-The library reads no file and no address. `!include`, in every form, is refused. The SVG has no script and no links.
+The library reads no file and no address. An `!include` in the diagram, in every form, is refused. The SVG has no script and no links.
 An address written as `[[...]]` is never opened: it is left out, shown as text, or refused.
 
 The SVG text does not depend on the culture, the machine or the installed fonts. Several threads can draw at once.

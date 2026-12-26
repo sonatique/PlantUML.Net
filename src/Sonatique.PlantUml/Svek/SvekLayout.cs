@@ -108,7 +108,7 @@ internal sealed record SvekPlacement(
 
 /// <summary>
 ///     The layout of the shared engine: places the entities, clusters, notes, and links of a <see cref="SvekDiagram"/>
-///     with the dagre layered layout of the shared Layout package, as PlantUML places them with Graphviz.
+///     with the dagre layered layout (<c>DagreLayout</c>), as PlantUML places them with Graphviz.
 /// </summary>
 /// <remarks>
 ///     <para>
