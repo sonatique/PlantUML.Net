@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Styling;
 
 namespace Sonatique.PlantUml.Syntax;
 
@@ -199,6 +200,11 @@ internal static partial class DiagramDetector
         var outer = Each(OuterStatements(statements, openActionIsText: true, cancellationToken, out _), cancellationToken);
         if (outer.All(s => Classify(s.Text) == StatementFamily.Common))
         {
+            if (OpenBlockAtEnd(statements, cancellationToken) == SkinParamCloser)
+            {
+                throw SkinParams.NotClosed(outer.Last());
+            }
+
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.SyntaxError,
                 "the diagram has no statement that draws something",
@@ -231,7 +237,7 @@ internal static partial class DiagramDetector
 
         var activityReject = outer.FirstOrDefault(s => !AcceptsActivity(s.Text));
         if (activityReject is null && outer.Any(s => Classify(s.Text) == StatementFamily.Activity)
-            && !(EndsInOpenAction(statements, cancellationToken) && Graph() is not null))
+            && !(OpenBlockAtEnd(statements, cancellationToken) == ActionCloser && Graph() is not null))
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
             return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
@@ -288,13 +294,13 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether the statements end inside a multi-line action (<c>:text</c> whose ending <c>;</c> never
-    ///     comes).
+    ///     Finds the block that the statements end in, such as a multi-line action (<c>:text</c>) whose ending <c>;</c>
+    ///     never comes.
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
-    /// <returns>True when they do.</returns>
-    private static bool EndsInOpenAction(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
+    /// <returns>What would close the block, or null when no block is open at the end.</returns>
+    private static string? OpenBlockAtEnd(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
         string? closer = null;
         var depth = 0;
@@ -310,7 +316,7 @@ internal static partial class DiagramDetector
             }
         }
 
-        return closer == ActionCloser;
+        return closer;
     }
 
     /// <summary>
@@ -1049,7 +1055,7 @@ internal static partial class DiagramDetector
     /// </summary>
     /// <param name="text">The statement.</param>
     /// <returns>At most 60 characters.</returns>
-    private static string Shorten(string text) => text.Length <= 60 ? text : string.Concat(text.AsSpan(0, 57), "...");
+    internal static string Shorten(string text) => text.Length <= 60 ? text : string.Concat(text.AsSpan(0, 57), "...");
 
     /// <summary>
     ///     Computes the Levenshtein distance of two words, for the nearest-tag hint.

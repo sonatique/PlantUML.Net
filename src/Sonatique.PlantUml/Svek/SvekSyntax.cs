@@ -556,7 +556,7 @@ internal static partial class SvekSyntax
     /// <param name="page">The page texts; the text read replaces the one of its kind.</param>
     /// <param name="limits">The limits of the call (the label length).</param>
     /// <returns>True when the statement is a page text.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a block is not closed, an alignment has no header or footer, or the text is too long.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a block is not closed, an alignment has no header or footer, a legend has no such position, or the text is too long.</exception>
     public static bool TryReadPageText(IReadOnlyList<SourceStatement> statements, ref int index, ref PageTexts page, PlantUmlLimits limits)
     {
         ArgumentNullException.ThrowIfNull(statements);
@@ -597,11 +597,7 @@ internal static partial class SvekSyntax
         var last = index;
         if (word == "legend")
         {
-            foreach (var alignWord in rest.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                align = alignWord.ToLowerInvariant() is "left" or "right" or "center" ? ParseAlign(alignWord) : align;
-            }
-
+            align = PageText.LegendAlign(rest, statement.Location);
             (value, last) = ReadBlock(statements, index, "endlegend", "the legend");
         }
         else if (rest.Length == 0)

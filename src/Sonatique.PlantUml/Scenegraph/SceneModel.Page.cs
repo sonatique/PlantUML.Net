@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Scenegraph;
 
@@ -10,7 +11,37 @@ namespace Sonatique.PlantUml.Scenegraph;
 /// <param name="Text">The display text (creole markup and <c>\n</c> allowed).</param>
 /// <param name="Align">The horizontal alignment on the page.</param>
 /// <param name="Location">The location of the statement.</param>
-internal sealed record PageText(string Text, TextAlign Align, PlantUmlLocation Location);
+internal sealed record PageText(string Text, TextAlign Align, PlantUmlLocation Location)
+{
+    /// <summary>
+    ///     Reads the words after <c>legend</c> on its line. <c>top</c> and <c>bottom</c> are read and change nothing.
+    /// </summary>
+    /// <param name="words">The words.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The horizontal alignment, or null when there is none.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a word is no position: it would be lost.</exception>
+    public static TextAlign? LegendAlign(string words, PlantUmlLocation location)
+    {
+        TextAlign? align = null;
+        foreach (var word in words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            align = word.ToLowerInvariant() switch
+            {
+                "left" => TextAlign.Left,
+                "right" => TextAlign.Right,
+                "center" => TextAlign.Center,
+                "top" or "bottom" => align,
+                _ => throw new PlantUmlException(
+                    PlantUmlDiagnosticCodes.SyntaxError,
+                    $"'{DiagramDetector.Shorten(words)}' is not a position of the legend",
+                    location,
+                    "write 'legend', 'legend left' or 'legend right', and the text on the lines after it"),
+            };
+        }
+
+        return align;
+    }
+}
 
 /// <summary>
 ///     The page texts of a diagram; each one is null when the diagram has none.

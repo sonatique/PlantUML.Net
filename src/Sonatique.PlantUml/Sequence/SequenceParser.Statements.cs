@@ -298,9 +298,9 @@ internal sealed partial class SequenceParser
     {
         var reader = new StatementReader(statement, "return".Length);
         Rgba32? color = null;
-        if (reader.TryReadColor(out var parsed, out _))
+        if (reader.TryReadColor(out var parsed, out var colorText))
         {
-            color = parsed;
+            color = parsed ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #Gold");
         }
 
         var label = reader.Rest;
@@ -332,6 +332,11 @@ internal sealed partial class SequenceParser
         var reader = new StatementReader(statement, "autonumber".Length);
         if (reader.TryReadWord("stop"))
         {
+            if (!reader.AtEnd)
+            {
+                throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
+            }
+
             _numbering = false;
             return;
         }
@@ -569,11 +574,7 @@ internal sealed partial class SequenceParser
         string text;
         if (word == "legend")
         {
-            while (reader.ReadWord() is { } alignWord)
-            {
-                align = alignWord.ToLowerInvariant() is "left" or "right" or "center" ? ParseAlign(alignWord) : align;
-            }
-
+            align = PageText.LegendAlign(reader.Rest, statement.Location);
             (text, index) = ReadBlock(index, "endlegend", "the legend");
         }
         else if (reader.AtEnd)
@@ -678,9 +679,9 @@ internal sealed partial class SequenceParser
 
         var reader = new StatementReader(statement, start);
         Rgba32? fill = null;
-        if (reader.TryReadColor(out var color, out _))
+        if (reader.TryReadColor(out var color, out var colorText))
         {
-            fill = color;
+            fill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #Gold");
         }
 
         var label = reader.Rest;
@@ -938,22 +939,6 @@ internal sealed partial class SequenceParser
             }
 
             return _pos > begin ? new Name(_text[begin.._pos], false) : null;
-        }
-
-        /// <summary>
-        ///     Reads a word of letters.
-        /// </summary>
-        /// <returns>The word, or null.</returns>
-        public string? ReadWord()
-        {
-            SkipSpace();
-            var begin = _pos;
-            while (_pos < _text.Length && char.IsAsciiLetter(_text[_pos]))
-            {
-                _pos++;
-            }
-
-            return _pos > begin ? _text[begin.._pos] : null;
         }
 
         /// <summary>

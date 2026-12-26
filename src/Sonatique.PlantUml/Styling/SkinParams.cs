@@ -170,7 +170,7 @@ internal static partial class SkinParams
     /// <param name="limits">The limits of the call.</param>
     /// <returns>True when the statement is a <c>skinparam</c> statement.</returns>
     /// <exception cref="PlantUmlException">
-    ///     Thrown when the statement opens a <c>&lt;style&gt;</c> block, or its blocks nest too deep, or a name is too long.
+    ///     Thrown when the statement opens a <c>&lt;style&gt;</c> block, or a block is not closed or nests too deep, or a name is too long.
     /// </exception>
     public static bool TryRead(IReadOnlyList<SourceStatement> statements, ref int index, List<SkinParamEntry> entries, PlantUmlLimits limits)
     {
@@ -199,17 +199,18 @@ internal static partial class SkinParams
         {
             var prefixes = new Stack<string>();
             prefixes.Push(Named(string.Empty, rest[..^1].Trim(), statement));
-            while (++index < statements.Count)
+            while (prefixes.Count > 0)
             {
+                if (++index == statements.Count)
+                {
+                    throw NotClosed(statement);
+                }
+
                 var inner = statements[index];
                 var innerText = inner.Text.Trim();
                 if (innerText == "}")
                 {
                     prefixes.Pop();
-                    if (prefixes.Count == 0)
-                    {
-                        break;
-                    }
                 }
                 else if (innerText.EndsWith('{'))
                 {
@@ -238,6 +239,14 @@ internal static partial class SkinParams
         entries.Add(new SkinParamEntry(Named(string.Empty, single, statement), singleValue));
         return true;
     }
+
+    /// <summary>
+    ///     Creates the exception of a block without its closing brace, which would hide the rest of the diagram.
+    /// </summary>
+    /// <param name="statement">The statement that opens the block.</param>
+    /// <returns>The exception.</returns>
+    internal static PlantUmlException NotClosed(SourceStatement statement) =>
+        new(PlantUmlDiagnosticCodes.SyntaxError, "the skinparam block is not closed", statement.Location, "close it with a line '}'");
 
     /// <summary>
     ///     Puts the names of the open blocks before a name. A block of many lines would repeat a long name on every line,

@@ -1500,11 +1500,7 @@ internal sealed partial class ActivityParser
         var rest = text[i..].Trim();
         if (word == "legend")
         {
-            foreach (var alignWord in rest.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                align = alignWord.ToLowerInvariant() is "left" or "right" or "center" ? ParseAlign(alignWord) : align;
-            }
-
+            align = PageText.LegendAlign(rest, statement.Location);
             (value, index) = ReadBlock(index, "endlegend", "the legend");
         }
         else if (rest.Length == 0)

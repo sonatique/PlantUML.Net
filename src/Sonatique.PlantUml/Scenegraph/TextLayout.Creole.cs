@@ -24,8 +24,9 @@ internal sealed record CreolePiece(string Text, SceneFont Font, Rgba32 Color, bo
 internal sealed partial class TextLayout
 {
     /// <summary>
-    ///     Parses the creole markup of one line into styled pieces, keeping the style of open markup from one line to the
-    ///     next, as PlantUML keeps an open tag.
+    ///     Parses the creole markup of one line into styled pieces, keeping the style of an open tag from one line to the
+    ///     next. A pair such as <c>**</c> is markup only when its closing pair follows in the line, and text otherwise.
+    ///     Only <c>//</c> switches italic text on and off without a look for its closing pair, unlike in PlantUML.
     /// </summary>
     /// <remarks>
     ///     Markup outside the subset (images, sprites, icons, tables, lists, headings, rules, and the background tag) is
@@ -85,14 +86,24 @@ internal sealed partial class TextLayout
         {
             _pieces.Clear();
             NoteLineMarkup(line);
-            var i = 0;
-            while (i < line.Length)
-            {
-                i = Step(line, i);
-            }
-
+            Read(line, 0, line.Length);
             Flush();
             return [.. _pieces];
+        }
+
+        /// <summary>
+        ///     Reads a part of a line: the whole line, or the text between two pairs.
+        /// </summary>
+        /// <param name="line">The line.</param>
+        /// <param name="start">The start of the part.</param>
+        /// <param name="end">The position after the part.</param>
+        private void Read(string line, int start, int end)
+        {
+            var i = start;
+            while (i < end)
+            {
+                i = Step(line, i, end);
+            }
         }
 
         /// <summary>
@@ -100,28 +111,42 @@ internal sealed partial class TextLayout
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position.</param>
+        /// <param name="end">The position after the part being read.</param>
         /// <returns>The position after what was read.</returns>
-        private int Step(string line, int i)
+        private int Step(string line, int i, int end)
         {
             var c = line[i];
-            var next = i + 1 < line.Length ? line[i + 1] : '\0';
+            var next = i + 1 < end ? line[i + 1] : '\0';
 
-            // The tilde escapes the next character
-            if (c == '~' && next != '\0')
+            if (IsEscape(line, i, end))
             {
                 _text.Append(next);
                 return i + 2;
             }
 
-            // The doubled-character toggles
-            if (c == next && c is '*' or '/' or '"' or '_' or '-' && Toggle(line, i, c))
+            // A URL (http://) is not italic markup
+            if (c == '/' && next == '/' && (i == 0 || line[i - 1] != ':'))
             {
+                Flush();
+                _italic = !_italic;
                 return i + 2;
             }
 
-            if (c == '<' && TryTag(line, i, out var end))
+            if (c == next && c is '*' or '"' or '_' or '-' && ClosingPair(line, i, end) is var close and > 0)
             {
-                return end;
+                Flush();
+                ref var style = ref StyleOf(c);
+                var outer = style;
+                style = true;
+                Read(line, i + 2, close);
+                Flush();
+                style = outer;
+                return close + 2;
+            }
+
+            if (c == '<' && TryTag(line, i, end, out var after))
+            {
+                return after;
             }
 
             _text.Append(c);
@@ -129,53 +154,67 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Toggles the style of a doubled markup character.
+        ///     Decides whether a tilde escapes the next character: one that may start or end markup. Before any other
+        ///     character it is text (<c>~5 ms</c>).
         /// </summary>
         /// <param name="line">The line.</param>
-        /// <param name="i">The position of the pair.</param>
+        /// <param name="i">The position.</param>
+        /// <param name="end">The position after the part being read.</param>
+        /// <returns>True for such a tilde.</returns>
+        private static bool IsEscape(string line, int i, int end) =>
+            line[i] == '~' && i + 1 < end && line[i + 1] is '"' or '#' or '*' or '-' or '.' or '/' or '<' or '[' or ']' or '_';
+
+        /// <summary>
+        ///     Gets the style that a doubled character stands for.
+        /// </summary>
         /// <param name="c">The character.</param>
-        /// <returns>True when the pair is markup.</returns>
-        private bool Toggle(string line, int i, char c)
+        /// <returns>The field that tells whether the style is on.</returns>
+        private ref bool StyleOf(char c)
         {
             switch (c)
             {
                 case '*':
-                    Flush();
-                    _bold = !_bold;
-                    return true;
-                case '/' when i == 0 || line[i - 1] != ':':
-                    // A URL (http://) is not italic markup
-                    Flush();
-                    _italic = !_italic;
-                    return true;
+                    return ref _bold;
                 case '"':
-                    Flush();
-                    _mono = !_mono;
-                    return true;
+                    return ref _mono;
                 case '_':
-                    Flush();
-                    _underline = !_underline;
-                    return true;
-                case '-' when _strike || OpensStrike(line, i):
-                    Flush();
-                    _strike = !_strike;
-                    return true;
+                    return ref _underline;
                 default:
-                    return false;
+                    return ref _strike;
             }
         }
 
         /// <summary>
-        ///     Decides whether a pair of dashes opens struck text: the text after it is not a space or a dash and a closing
-        ///     pair follows on the line.
+        ///     Finds the pair that closes a pair of markup characters. As in PlantUML, only two pairs of quotes may have
+        ///     nothing between them. An escaped character closes nothing, and two dashes before a space or a dash are
+        ///     text.
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position of the pair.</param>
-        /// <returns>True when it opens struck text.</returns>
-        private static bool OpensStrike(string line, int i)
+        /// <param name="end">The position after the part being read.</param>
+        /// <returns>The position of the closing pair, or -1 when the pair is text.</returns>
+        private static int ClosingPair(string line, int i, int end)
         {
+            var c = line[i];
             var start = i + 2;
-            return start < line.Length && line[start] is not ' ' and not '-' && line.IndexOf("--", start + 1, StringComparison.Ordinal) > 0;
+            if (c == '-' && start < end && line[start] is ' ' or '-')
+            {
+                return -1;
+            }
+
+            for (var j = start; j + 1 < end; j++)
+            {
+                if (IsEscape(line, j, end))
+                {
+                    j++;
+                }
+                else if (line[j] == c && line[j + 1] == c && (j > start || c == '"'))
+                {
+                    return j;
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -183,14 +222,26 @@ internal sealed partial class TextLayout
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position of the opening bracket.</param>
-        /// <param name="end">Receives the position after the tag.</param>
+        /// <param name="end">The position after the part being read.</param>
+        /// <param name="after">Receives the position after the tag.</param>
         /// <returns>True when a tag was read.</returns>
-        private bool TryTag(string line, int i, out int end)
+        private bool TryTag(string line, int i, int end, out int after)
         {
-            end = i;
-            var close = line.IndexOf('>', i + 1);
-            if (close < 0 || close - i > MaxTagLength)
+            after = i;
+            var close = line.IndexOf('>', i + 1, end - i - 1);
+            if (close < 0)
             {
+                return false;
+            }
+
+            if (close - i > MaxTagLength)
+            {
+                // An image may hold a long path, or the picture itself
+                if (line.AsSpan(i + 1).StartsWith("img", StringComparison.OrdinalIgnoreCase))
+                {
+                    Unsupported ??= string.Concat(line.AsSpan(i, 57), "...");
+                }
+
                 return false;
             }
 
@@ -198,7 +249,7 @@ internal sealed partial class TextLayout
             var lower = tag.ToLowerInvariant();
             if (TryStyleTag(lower, tag))
             {
-                end = close + 1;
+                after = close + 1;
                 return true;
             }
 
@@ -208,7 +259,7 @@ internal sealed partial class TextLayout
                 code is > 0 and <= 0x10FFFF && (code < 0xD800 || code > 0xDFFF))
             {
                 _text.Append(char.ConvertFromUtf32(code));
-                end = close + 1;
+                after = close + 1;
                 return true;
             }
 
@@ -307,7 +358,7 @@ internal sealed partial class TextLayout
         {
             var trimmed = line.Trim();
             var isTable = trimmed.Length > 1 && trimmed[0] == '|' && trimmed[^1] == '|';
-            var isList = trimmed.StartsWith("* ", StringComparison.Ordinal) || trimmed.StartsWith("# ", StringComparison.Ordinal);
+            var isList = (trimmed.StartsWith('*') && trimmed.TrimStart('*').StartsWith(' ')) || trimmed.StartsWith("# ", StringComparison.Ordinal);
             var isHeading = trimmed.StartsWith("= ", StringComparison.Ordinal) || trimmed.StartsWith("== ", StringComparison.Ordinal);
             var isRule = trimmed.Length >= 4 && (trimmed.All(c => c == '-') || trimmed.All(c => c == '=') || trimmed.All(c => c == '_'));
             if (isTable || isList || isHeading || isRule)

@@ -115,6 +115,80 @@ public class TextLayoutTests
     }
 
     /// <summary>
+    ///     Validates that a pair of markup characters is markup only when its closing pair follows in the same line, as in
+    ///     PlantUML, and that every other pair is text. Two slashes switch without a closing pair.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="expected">The runs in brackets, with <c>*</c> for bold, <c>/</c> italic, <c>m</c> mono, <c>_</c> underline and <c>-</c> strike before them.</param>
+    [Theory]
+    [InlineData("a = b ** c", "[a = b ** c]")]
+    [InlineData("print(\"\")", "[print(\"\")]")]
+    [InlineData("a __ b", "[a __ b]")]
+    [InlineData("a ** b ** c", "[a ]*[ b ][ c]")]
+    [InlineData("**b** **c** d ** e", "*[b][ ]*[c][ d ** e]")]
+    [InlineData("****a**", "*[**a]")]
+    [InlineData("***a*** b", "*[*a][* b]")]
+    [InlineData("****", "[****]")]
+    [InlineData("in ~5 ms ~ a~b ~~", "[in ~5 ms ~ a~b ~~]")]
+    [InlineData("~\"~#~*~-~.~/~<~[~]~_", "[\"#*-./<[]_]")]
+    [InlineData("**a~b** c", "*[a~b][ c]")]
+    [InlineData("a\"\"\"\"b", "[a][b]")]
+    [InlineData("\"\"\"a\"\"\" b", "m[\"a][\" b]")]
+    [InlineData("**a //b \"\"c\"\" d// e** f", "*[a ]*/[b ]*/m[c]*/[ d]*[ e][ f]")]
+    [InlineData("**a ~** b", "[**a ** b]")]
+    [InlineData("**a ~** b** c", "*[a ** b][ c]")]
+    [InlineData("**a\\nb** c", "[**a]|[b** c]")]
+    [InlineData("//see http://x.y// z", "/[see http://x.y][ z]")]
+    [InlineData("**a //b** c// d", "*[a ]*/[b]/[ c][ d]")]
+    [InlineData("<b>x **y** z</b> w", "*[x ]*[y]*[ z][ w]")]
+    [InlineData("<b>x ** y</b> w", "*[x ** y][ w]")]
+    [InlineData("<s>a -- b</s> c", "-[a -- b][ c]")]
+    [InlineData("**a <b>b** c", "*[a ]*[b][ c]")]
+    [InlineData("**a <font:x**y>b", "*[a <font:x][y>b]")]
+    public void PlantUmlTextLayout_Layout_Pairs_NeedTheirClosingPair(string text, string expected)
+    {
+        // Act
+        var block = CreateLayout().Layout(text, Font14, SkinColors.Black);
+
+        // Assert
+        Assert.Equal(expected, string.Join('|', block.Lines.Select(l => string.Concat(l.Runs.Select(Styled)))));
+
+        static string Styled(SceneTextRun run) =>
+            (run.Font.Bold ? "*" : "") + (run.Font.Italic ? "/" : "") + (run.Font.Family == "Monospaced" ? "m" : "") +
+            (run.Underline ? "_" : "") + (run.Strike ? "-" : "") + "[" + run.Text + "]";
+    }
+
+    /// <summary>
+    ///     Validates that the items of a list are refused on every level.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    [Theory]
+    [InlineData("* a")]
+    [InlineData("** a")]
+    [InlineData("*** a ** b")]
+    public void PlantUmlTextLayout_Layout_List_IsRefused(string text)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => CreateLayout().Layout("x\n" + text, Font14, SkinColors.Black));
+
+        // Assert
+        Assert.Equal($"the creole markup '{text}' is not supported", ex.Message);
+    }
+
+    /// <summary>
+    ///     Validates that a long image tag is refused as a short one is, with a short reason.
+    /// </summary>
+    [Fact]
+    public void PlantUmlTextLayout_Layout_LongImage_IsRefused()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => CreateLayout().Layout("see <img:" + new string('x', 200) + ".png>", Font14, SkinColors.Black));
+
+        // Assert
+        Assert.Equal("the creole markup '<img:" + new string('x', 52) + "...' is not supported", ex.Message);
+    }
+
+    /// <summary>
     ///     Validates that markup outside the subset is refused by name at the place of the text.
     /// </summary>
     [Fact]

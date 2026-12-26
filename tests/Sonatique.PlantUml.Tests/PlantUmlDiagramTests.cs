@@ -158,6 +158,43 @@ public class PlantUmlDiagramTests
     }
 
     [Theory]
+    [InlineData("A -> B\nskinparam a {\nB -> C", 3, "the skinparam block is not closed")]
+    [InlineData("skinparam a {\nA -> B", 2, "the skinparam block is not closed")]
+    [InlineData("skinparam a {\nb {\n}\nclass A", 2, "the skinparam block is not closed")]
+    [InlineData("start\n:a;\nskinparam a {\n:b;", 4, "the skinparam block is not closed")]
+    [InlineData("class A\nskinparam a {\nclass B", 3, "the skinparam block is not closed")]
+    [InlineData("[A]\nskinparam a {\n[B]", 3, "the skinparam block is not closed")]
+    [InlineData("state A\nskinparam a {\nstate B", 3, "the skinparam block is not closed")]
+    [InlineData("A -> B\nlegend this text\nx\nendlegend", 3, "'this text' is not a position of the legend")]
+    [InlineData("A -> B\nlegend left: x\nx\nendlegend", 3, "'left: x' is not a position of the legend")]
+    [InlineData("start\n:a;\nlegend right of it\nx\nendlegend", 4, "'right of it' is not a position of the legend")]
+    [InlineData("class A\nlegend #red\nx\nendlegend", 3, "'#red' is not a position of the legend")]
+    [InlineData("A -[#zz]> B : x", 2, "'#zz' is not a color")]
+    [InlineData("A -> B\nalt #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
+    [InlineData("A -> B\nalt#Gold #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
+    [InlineData("A -> B\ngroup #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
+    [InlineData("A -> B\nalt x\nA -> B\nelse #zz y\nA -> B\nend", 5, "'#zz' is not a color")]
+    [InlineData("A -> B\nreturn #zz x", 3, "'#zz' is not a color")]
+    [InlineData("A -> B\nautonumber stop now", 3, "'autonumber stop now' is not drawn")]
+    public void ToSvg_WhatWouldBeLost_IsRefused(string body, int line, string message)
+    {
+        var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+        Assert.Equal((line, message), (refused.Line, refused.Message));
+    }
+
+    [Theory]
+    [InlineData("A -> B\nskinparam a {\n}\nB -> C")]
+    [InlineData("A -> B\nlegend\nx\nendlegend")]
+    [InlineData("A -> B\nlegend Top  Left\nx\nendlegend")]
+    [InlineData("start\n:a;\nlegend bottom\nx\nend legend")]
+    [InlineData("class A\nlegend center\nx\nendlegend")]
+    [InlineData("A -> B\nalt#Gold x\nA -> B\nelse #Red y\nA -> B\nend")]
+    [InlineData("A -> B\nalt #1 x\nA -> B\nelse 5 #times\nA -> B\nend")]
+    [InlineData("A -> B\nreturn #5 items")]
+    [InlineData("A -[#red,dashed]> B\nautonumber stop")]
+    public void ToSvg_WhatIsNearIt_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
+    [Theory]
     [InlineData("@startuml\npackage p {\nclass A\n}\n@enduml")]
     [InlineData("@startuml\nclass A\nclass B\nA --> B\n@enduml")]
     [InlineData("@startuml\nstart\n:a;\n:b;\n@enduml")]
