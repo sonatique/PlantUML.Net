@@ -41,18 +41,19 @@ internal static partial class DiagramDetector
     ///     description family, and the state diagram.
     /// </summary>
     /// <param name="statements">The non-empty statements.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The detected type, or null when no graph family accepts every statement.</returns>
-    internal static DetectedDiagram? DetectGraph(IReadOnlyList<SourceStatement> statements)
+    private static DetectedDiagram? DetectGraph(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
         // The statements outside text blocks (the graph families have no multi-line action: a line ':x' that is never
         // closed is a statement)
-        var outer = OuterStatements(statements, openActionIsText: false);
+        var outer = Each(OuterStatements(statements, openActionIsText: false, cancellationToken, out _), cancellationToken);
 
         // The class family: every statement outside the bodies is a class statement
-        var classOuter = ClassOuterStatements(outer);
-        if (classOuter.All(s => AcceptsClass(s)))
+        var classOuter = Each(ClassOuterStatements(outer), cancellationToken);
+        if (classOuter.All(AcceptsClass))
         {
-            var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter[0];
+            var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter.First();
             var declaration = classOuter.FirstOrDefault(s => ClassFamilyKeywords.Contains(DeclarationWord(s.Text)) && FirstWord(s.Text) is not ("package" or "namespace" or "together" or "set"));
             var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
             return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
@@ -67,7 +68,7 @@ internal static partial class DiagramDetector
         // The description family: use case, then component, then deployment by the constructs it uses
         if (outer.All(AcceptsDescription))
         {
-            var first = outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? outer[0];
+            var first = outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? outer.First();
             var type = "deployment";
             if (outer.Any(IsUseCaseConstruct))
             {
@@ -124,7 +125,7 @@ internal static partial class DiagramDetector
     /// </summary>
     /// <param name="statements">The statements outside multi-line text blocks.</param>
     /// <returns>The outer statements, the openers and closers of the bodies included.</returns>
-    private static List<SourceStatement> ClassOuterStatements(IReadOnlyList<SourceStatement> statements)
+    private static List<SourceStatement> ClassOuterStatements(IEnumerable<SourceStatement> statements)
     {
         var outer = new List<SourceStatement>();
         var inBody = false;

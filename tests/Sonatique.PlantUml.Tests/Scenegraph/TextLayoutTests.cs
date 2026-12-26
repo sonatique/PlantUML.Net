@@ -178,7 +178,7 @@ public class TextLayoutTests
         var block = layout.Layout("wide line\\nx", Font14, SkinColors.Black);
 
         // Act
-        var lines = block.Draw(10, 20, TextAlign.Center, "label", default).ToList();
+        var lines = block.Draw(10, 20, TextAlign.Center, "label").ToList();
 
         // Assert
         Assert.Equal(20 + 17.609 - 3.076, lines[0].Baseline, 0.001);

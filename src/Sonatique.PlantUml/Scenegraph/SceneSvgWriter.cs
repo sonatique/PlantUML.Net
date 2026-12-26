@@ -52,7 +52,7 @@ internal static class SceneSvgWriter
     /// <returns>The SVG text, without an XML declaration or indentation.</returns>
     /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
     /// <exception cref="PlantUmlException">Thrown when the size cannot be drawn.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when an item has no SVG form.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when an item has no SVG form, or a number is not finite.</exception>
     public static string Write(Scene scene, string? title, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -130,7 +130,7 @@ internal static class SceneSvgWriter
         var (width, height) = (Side(scene.ViewBox.Width), Side(scene.ViewBox.Height));
         if (!double.IsFinite(width) || !double.IsFinite(height))
         {
-            throw new PlantUmlException(PlantUmlDiagnosticCodes.RenderFailed, "the diagram has no finite size", default);
+            throw new InvalidOperationException("the diagram has no finite size");
         }
 
         if (width is < 1 or > MaxSide || height is < 1 or > MaxSide)
@@ -338,7 +338,7 @@ internal static class SceneSvgWriter
         var single = (float)value;
         if (!float.IsFinite(single))
         {
-            throw new PlantUmlException(PlantUmlDiagnosticCodes.RenderFailed, "the diagram holds a number that is not finite", default);
+            throw new InvalidOperationException("the diagram holds a number that is not finite");
         }
 
         return single == 0 ? "0" : single.ToString("R", CultureInfo.InvariantCulture);

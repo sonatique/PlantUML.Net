@@ -113,14 +113,14 @@ internal sealed partial class SequenceLayout
                 case SequenceGroupElse:
                     PlaceElse(info, state);
                     break;
-                case SequenceGroupEnd end:
-                    CloseGroup(end, state);
+                case SequenceGroupEnd:
+                    CloseGroup(state);
                     break;
-                case SequenceDivider divider:
-                    PlaceDivider(divider, info, state);
+                case SequenceDivider:
+                    PlaceDivider(info, state);
                     break;
-                case SequenceDelay delay:
-                    PlaceDelay(delay, info, state, positions);
+                case SequenceDelay:
+                    PlaceDelay(info, state, positions);
                     break;
                 default:
                     state.Y += info.Height;
@@ -156,7 +156,7 @@ internal sealed partial class SequenceLayout
         var leftHead = (toLeft ? message.Arrow.ToHead : message.Arrow.FromHead) != ArrowHead.None;
         var rightHead = (toLeft ? message.Arrow.FromHead : message.Arrow.ToHead) != ArrowHead.None;
         var textX = AlignText(xLeft, xRight, info.TextWidth, (leftHead, rightHead), toLeft);
-        state.Items.Add(new PlacedMessage(message, xLeft, xRight, arrowY, toLeft, info.Label!, info.Number, textX, textTop) { Location = message.Location });
+        state.Items.Add(new PlacedMessage(message, xLeft, xRight, arrowY, toLeft, info.Label!, info.Number, textX, textTop));
         state.Extent(positions[left], positions[right]);
         foreach (var change in message.Changes)
         {
@@ -234,7 +234,7 @@ internal sealed partial class SequenceLayout
         var topY = top + info.TextHeight + 4;
         var bottomY = topY + 13;
         var textX = loopX + 7;
-        state.Items.Add(new PlacedSelf(message, startX, loopX, topY, bottomY, info.Label!, info.Number, textX, top + 4) { Location = message.Location });
+        state.Items.Add(new PlacedSelf(message, startX, loopX, topY, bottomY, info.Label!, info.Number, textX, top + 4));
         state.Extent(positions[p], positions[p] + LoopReach(p, info, _columns.Select(c => c.MaxLevel).ToArray()), Math.Max(loopX + SelfLoop + 3, textX + info.TextWidth));
         foreach (var change in message.Changes)
         {
@@ -338,7 +338,7 @@ internal sealed partial class SequenceLayout
             NoteShape.Box => (4.0, 4.0),
             _ => (6.0, 5.0),
         };
-        state.Items.Add(new PlacedNote(note, outlineX, outlineY, outlineWidth, outlineHeight, text, outlineX + textX + shift, outlineY + textY) { Location = note.Location });
+        state.Items.Add(new PlacedNote(note, outlineX, outlineY, outlineWidth, outlineHeight, text, outlineX + textX + shift, outlineY + textY));
         state.Extent(x, x + used);
         return info.Height;
     }

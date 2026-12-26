@@ -157,11 +157,6 @@ internal abstract record SceneItem
     ///     Gets the id of the element the item draws (a participant's code), or null.
     /// </summary>
     public string? Id { get; init; }
-
-    /// <summary>
-    ///     Gets the location of the construct in the original text that the item draws; unknown by default.
-    /// </summary>
-    public PlantUmlLocation Location { get; init; }
 }
 
 /// <summary>

@@ -88,9 +88,9 @@ internal sealed class NoteShape
 
         var fill = _note.Fill ?? _style.Fill;
         var stroke = ActivityLayout.StrokeOf(_style);
-        canvas.Polygon("note", x, y, outline, fill, stroke, _note.Location);
-        canvas.Polygon("note", x, y, [(width - CornerSize, 0), (width - CornerSize, CornerSize), (width, CornerSize), (width - CornerSize, 0)], fill, stroke, _note.Location);
-        canvas.Text(_text, x + MarginX1, y + MarginY, TextAlign.Left, "note-text", _note.Location);
+        canvas.Polygon("note", x, y, outline, fill, stroke);
+        canvas.Polygon("note", x, y, [(width - CornerSize, 0), (width - CornerSize, CornerSize), (width, CornerSize), (width - CornerSize, 0)], fill, stroke);
+        canvas.Text(_text, x + MarginX1, y + MarginY, TextAlign.Left, "note-text");
     }
 }
 
@@ -323,7 +323,7 @@ internal sealed class GroupTile : DecoratedTile
         var style = Layout.Theme[SkinElement.Partition];
         var geometry = Geometry;
         var stroke = ActivityLayout.StrokeOf(style);
-        var frame = canvas.Rect("partition", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, _group.Fill ?? style.Fill, stroke, _group.Location);
+        var frame = canvas.Rect("partition", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, _group.Fill ?? style.Fill, stroke);
         frame.IgnoreX = true;
         frame.IgnoreY = true;
 
@@ -331,13 +331,13 @@ internal sealed class GroupTile : DecoratedTile
         var textWidth = _title.Width == 0 ? geometry.Width / 3 : _title.Width + 10;
         var corner = _title.Width == 0 ? 7 : 10;
         var textHeight = _title.Width == 0 ? 12 : _title.Height + 3;
-        var tab = canvas.Path("partition", x, y, [(textWidth, 0), (textWidth, textHeight - corner), (textWidth - corner, textHeight), (0, textHeight)], stroke, _group.Location);
+        var tab = canvas.Path("partition", x, y, [(textWidth, 0), (textWidth, textHeight - corner), (textWidth - corner, textHeight), (0, textHeight)], stroke);
         tab.IgnoreX = true;
 
         // PlantUML draws a title that leaves room as a special text, which the extent of the drawing does not see
         var special = geometry.Width - _title.Width >= 25;
         var before = canvas.Shapes.Count;
-        canvas.Text(_title, x + 3, y + 1, TextAlign.Left, "partition-text", _group.Location);
+        canvas.Text(_title, x + 3, y + 1, TextAlign.Left, "partition-text");
         if (special)
         {
             for (var i = before; i < canvas.Shapes.Count; i++)

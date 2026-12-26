@@ -382,7 +382,7 @@ internal sealed partial class ClassParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes (PlantUmlLimits.MaxNodes)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes"),
                 location,
                 "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
         }
@@ -396,7 +396,7 @@ internal sealed partial class ClassParser
     private PlantUmlException NestingError(PlantUmlLocation location) =>
         new(
             PlantUmlDiagnosticCodes.LimitExceeded,
-            string.Create(CultureInfo.InvariantCulture, $"the packages nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
+            string.Create(CultureInfo.InvariantCulture, $"the packages nest more than {_limits.MaxNestingDepth} deep"),
             location,
             "nest fewer packages, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
 

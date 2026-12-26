@@ -90,11 +90,14 @@ internal abstract class LayoutWorkMeter
         prefix + (++_idCounter).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    ///     Creates the failure of a layout that needs more work than allowed, or nests deeper than the stack allows.
+    ///     Creates the failure of a layout that needs more work than allowed.
     /// </summary>
-    /// <remarks>
-    ///     The consumer creates its own located limit failure, naming its own limit.
-    /// </remarks>
     /// <returns>The exception to throw; never null.</returns>
     public abstract Exception LimitExceeded();
+
+    /// <summary>
+    ///     Creates the failure of a layout that nests deeper than the stack allows.
+    /// </summary>
+    /// <returns>The exception to throw; never null.</returns>
+    public abstract Exception NestedTooDeeply();
 }

@@ -586,7 +586,7 @@ public class SvekSyntaxTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, notClosed.Code);
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, overLimit.Code);
-        Assert.Contains("PlantUmlLimits.MaxLabelLength", overLimit.Message, StringComparison.Ordinal);
+        Assert.Equal("a text is 20 characters long, more than the limit of 10", overLimit.Message);
     }
 
     /// <summary>

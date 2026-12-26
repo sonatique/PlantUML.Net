@@ -100,7 +100,7 @@ public class SvekTests
 
     /// <summary>
     ///     Validates that the layout of a lowered diagram is bounded: past a small work budget it fails with a located
-    ///     limit error naming the limit, and a canceled call stops it.
+    ///     error that gives the budget, and a canceled call stops it.
     /// </summary>
     [Fact]
     public void PlantUmlSvek_LayoutLimits_FailClosedAndCancel()
@@ -117,7 +117,7 @@ public class SvekTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 2), (ex.Code, ex.Line));
-        Assert.Contains("PlantUmlLimits.MaxLayoutWork", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("the layout needs more than 100 units of work", ex.Message);
         Assert.ThrowsAny<OperationCanceledException>(() => SvekLayout.Run(diagram, canceled));
     }
 

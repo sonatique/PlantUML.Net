@@ -179,6 +179,33 @@ public class SequenceParserTests
     }
 
     /// <summary>
+    ///     Validates that the look after a color (<c>#red;line:blue</c>) is read with its values, so that the text after
+    ///     it is drawn as it is written.
+    /// </summary>
+    /// <param name="color">The color with its look.</param>
+    [Theory]
+    [InlineData("#red")]
+    [InlineData("#red;line.dashed")]
+    [InlineData("#red;line:blue")]
+    [InlineData("#red;line:blue;line.bold;Text:green")]
+    public void PlantUmlSequenceParser_LookAfterAColor_IsNotPartOfTheText(string color)
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse(
+            $"box \"one\" {color}\nparticipant A\nend box\nbox two {color}\nparticipant B\nend box\n" +
+            $"A -> B ++ {color} : sent\nnote left {color} : x\nalt {color} yes\nreturn {color} back\nend");
+
+        // Assert
+        Assert.Equal(["one", "two"], model.Boxes.Select(b => b.Title));
+        Assert.Equal(["sent", "back"], model.Events.OfType<SequenceMessage>().Select(m => m.Label));
+        Assert.Equal("x", model.Events.OfType<SequenceNote>().Single().Text);
+        Assert.Equal("yes", model.Events.OfType<SequenceGroupStart>().Single().Label);
+        var red = new Rgba32(255, 0, 0, 255);
+        Assert.All(model.Boxes, b => Assert.Equal(red, b.Fill));
+        Assert.Equal(red, model.Events.OfType<SequenceNote>().Single().Fill);
+    }
+
+    /// <summary>
     ///     Validates the groups: keywords, conditions, colors, group titles, else and end.
     /// </summary>
     [Fact]
@@ -308,7 +335,8 @@ public class SequenceParserTests
     [InlineData("[-> A : in", 3, "messages from or to the diagram border ([->, ->], ?->) are not drawn")]
     [InlineData("hide unlinked", 3, "'hide unlinked' is not drawn")]
     [InlineData("scale 200 width", 3, "'scale 200 width' is not drawn; only 'scale N' from 0 to 100 is")]
-    [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 5' is not drawn")]
+    [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
+    [InlineData("autonumber 1.1", 3, "'autonumber 1.1' is not drawn")]
     [InlineData("& B -> A : together", 3, "parallel statements (&) are not drawn")]
     public void PlantUmlSequenceParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {

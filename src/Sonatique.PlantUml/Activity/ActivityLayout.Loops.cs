@@ -22,7 +22,6 @@ internal sealed partial class ActivityLayout
         {
             North = ArrowText(loop.Yes, loop.Location),
             West = Label(loop.OutLink),
-            Location = loop.Location,
         };
         var special = loop.SpecialOut is { } stop ? Build(stop, false) : null;
         var backward = loop.Backward is { } text ? new BoxTile(this, text, null, loop.Lane, ActivityLink.None, loop.Location) : null;
@@ -57,7 +56,7 @@ internal sealed partial class ActivityLayout
         var fill = repeat.Color ?? DiamondFill;
         Tile entry = repeat.StartLabel is { } label
             ? new BoxTile(this, label, repeat.Color ?? Theme[SkinElement.Activity].Fill, repeat.Lane, ActivityLink.None, repeat.Location)
-            : new DiamondTile(this, fill, repeat.Lane) { Location = repeat.Location };
+            : new DiamondTile(this, fill, repeat.Lane);
         var test = repeat.Test is not { } value || value.Trim().Length == 0 ? TextBlock.Empty : Text(value, SkinElement.ActivityDiamond, repeat.Location);
         Tile exit;
         if (isLastOfRoot && repeat.Test is null)
@@ -73,7 +72,6 @@ internal sealed partial class ActivityLayout
                 West = exitsOnLeft ? yes : null,
                 East = exitsOnLeft ? null : yes,
                 South = ArrowText(repeat.Out, repeat.Location),
-                Location = repeat.Location,
             };
         }
 
@@ -337,7 +335,7 @@ internal sealed class WhileTile : Tile
                 canvas.Add(new Snake(link, ArrowDirection.Left) { Merge = SnakeMerge.Limited }
                     .Add(x1, y1).Add(x1, y1 + ActivityLayout.HexagonHalfSize).Add(xx, y1 + ActivityLayout.HexagonHalfSize).Add(xx, y2).Add(x2, y2));
                 canvas.Empty(x1, y1 + ActivityLayout.HexagonHalfSize, 5, ActivityLayout.HexagonHalfSize);
-                canvas.Add(ActivityLayout.Head(ArrowDirection.Up, xx, (y1 + y2) / 2, link.Color ?? canvas.Layout.ArrowColor, false, link.Location));
+                canvas.Add(ActivityLayout.Head(ArrowDirection.Up, xx, (y1 + y2) / 2, link.Color ?? canvas.Layout.ArrowColor, false));
             });
 
     /// <summary>

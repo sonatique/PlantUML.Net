@@ -19,13 +19,13 @@ internal sealed partial class ActivityLayout
     {
         var branches = DecorateParallel(fork.Branches.Select(b => BuildList(b)).ToList());
         var inner = new ParallelTile(this, branches);
-        var step1 = WithBar(inner, branches, fork.Lane, fork.Location);
+        var step1 = WithBar(inner, branches, fork.Lane);
         if (fork.Style == ActivityForkStyle.Merge)
         {
-            return WithMerge(step1, branches, fork);
+            return WithMerge(step1, branches);
         }
 
-        var bar = new BarTile(this, fork.LaneOut) { Width = step1.Geometry.Width, Location = fork.Location };
+        var bar = new BarTile(this, fork.LaneOut) { Width = step1.Geometry.Width };
         if (fork.Label is { Length: > 0 } label)
         {
             bar.Label = Text(label, SkinElement.ActivityArrow, fork.Location);
@@ -164,11 +164,10 @@ internal sealed partial class ActivityLayout
     /// <param name="inner">The branches side by side.</param>
     /// <param name="branches">The branches.</param>
     /// <param name="lane">The swimlane of the bar.</param>
-    /// <param name="location">The location.</param>
     /// <returns>The tile.</returns>
-    private AssemblyTile WithBar(ParallelTile inner, List<Tile> branches, ActivityLane? lane, PlantUmlLocation location)
+    private AssemblyTile WithBar(ParallelTile inner, List<Tile> branches, ActivityLane? lane)
     {
-        var bar = new BarTile(this, lane) { Location = location };
+        var bar = new BarTile(this, lane);
         var connections = new List<TileConnection>();
         double x = 0;
         foreach (var branch in branches)
@@ -187,12 +186,11 @@ internal sealed partial class ActivityLayout
     /// </summary>
     /// <param name="step1">The bar and the branches.</param>
     /// <param name="branches">The branches.</param>
-    /// <param name="fork">The fork.</param>
     /// <returns>The tile.</returns>
-    private ConnectedTile WithMerge(AssemblyTile step1, List<Tile> branches, ActivityFork fork)
+    private ConnectedTile WithMerge(AssemblyTile step1, List<Tile> branches)
     {
         var style = Theme[SkinElement.Activity];
-        var diamond = new DiamondTile(this, style.Fill, branches[^1].LaneOut) { Location = fork.Location };
+        var diamond = new DiamondTile(this, style.Fill, branches[^1].LaneOut);
         var result = new AssemblyTile(this, step1, diamond);
         var diamondOffset = result.Offset2;
         var connections = new List<TileConnection>();

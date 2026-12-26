@@ -210,6 +210,6 @@ public class ActivityParserTests
         Assert.All([nodes, edges, depth, label], e => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, e.Code));
         Assert.Equal(4, nodes.Line);
         Assert.Equal(3, depth.Line);
-        Assert.Contains("MaxEdges", edges.Message, StringComparison.Ordinal);
+        Assert.Equal("the diagram has more than 1 arrows", edges.Message);
     }
 }

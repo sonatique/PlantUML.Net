@@ -210,6 +210,15 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
+    ///     Gets the first end of an arrow that is not drawn, as it is written (<c>}o</c>).
+    /// </summary>
+    /// <param name="arrow">The arrow.</param>
+    /// <returns>The end, or null when both are drawn.</returns>
+    public static string? EndNotDrawn(SvekArrow arrow) =>
+        TailDecors.Where(d => d.Decor == arrow.TailDecor).Concat(HeadDecors.Where(d => d.Decor == arrow.HeadDecor))
+            .FirstOrDefault(d => !SvekGeometry.IsDrawn(d.Decor)).Text;
+
+    /// <summary>
     ///     Reads a link statement: <c>[@weight] end1 ["label"] [/role] arrow ["label"] [/role] end2 [#color] [[url]]
     ///     [&lt;&lt;stereotype&gt;&gt;] [: label]</c>.
     /// </summary>

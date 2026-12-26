@@ -25,8 +25,8 @@ namespace Sonatique.PlantUml.Dagre;
 ///         semantics, as the stage goldens recorded from dagre-d3-es check. Every iterative stage charges the
 ///         <see cref="LayoutWorkMeter"/>, which also observes cancellation. A layout that dagre would fail (for example
 ///         an edge whose route ends at its node's center) fails with an <see cref="InvalidOperationException"/>, which is
-///         a defect; a stack that runs short in a deeply nested graph fails as the consumer's limit failure
-///         (<see cref="LayoutWorkMeter.LimitExceeded"/>), like a layout past the work budget.
+///         a defect; a stack that runs short in a deeply nested graph fails as the consumer's
+///         <see cref="LayoutWorkMeter.NestedTooDeeply"/>.
 ///     </para>
 /// </remarks>
 internal static partial class DagreLayout
@@ -42,7 +42,7 @@ internal static partial class DagreLayout
     /// </param>
     /// <param name="meter">The work meter of the diagram.</param>
     /// <returns>The internal layout graph after the layout, with the ranks and orders of the real nodes, for checks.</returns>
-    /// <exception cref="Exception">Thrown as the meter's limit failure when the work limit is reached or the stack runs short.</exception>
+    /// <exception cref="Exception">Thrown as the meter creates it when the work limit is reached or the stack runs short.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the layout fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     public static LayoutGraph Run<TNode, TEdge>(Graph<DagreGraph, TNode, TEdge> g, LayoutWorkMeter meter)
@@ -59,7 +59,7 @@ internal static partial class DagreLayout
         }
         catch (InsufficientExecutionStackException)
         {
-            throw meter.LimitExceeded();
+            throw meter.NestedTooDeeply();
         }
     }
 

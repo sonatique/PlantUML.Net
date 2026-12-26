@@ -73,7 +73,7 @@ internal sealed partial class ActivityLayout
         // The unpainted background of the titles, which spans every lane and sets the width of the page
         var firstDivider = translates[0] + extents[0].X - dividers[0].X2;
         var lastDivider = translates[count] + extents[count].X - dividers[count].X2;
-        var titlesBack = output.Rect("lane-titles", firstDivider, 0, lastDivider - firstDivider + 1.5, titlesHeight, 0, null, null, default);
+        var titlesBack = output.Rect("lane-titles", firstDivider, 0, lastDivider - firstDivider + 1.5, titlesHeight, 0, null, null);
         titlesBack.IgnoreX = true;
         titlesBack.IgnoreY = true;
 
@@ -83,7 +83,7 @@ internal sealed partial class ActivityLayout
             if (i < count && lanes[i].Fill is { } fill && fill.A > 0)
             {
                 var next = dividers[i + 1];
-                var back = output.Rect("lane", x - dividers[i].X2, 0, widths[i] + dividers[i].X2 + next.X1, height, 0, fill, new SceneStroke(fill, 1), lanes[i].Location);
+                var back = output.Rect("lane", x - dividers[i].X2, 0, widths[i] + dividers[i].X2 + next.X1, height, 0, fill, new SceneStroke(fill, 1));
                 back.IgnoreX = true;
                 back.IgnoreY = true;
             }
@@ -96,7 +96,7 @@ internal sealed partial class ActivityLayout
 
             var dividerX = x - (dividers[i].X1 + dividers[i].X2);
             output.Empty(dividerX, 0, dividers[i].X1 + dividers[i].X2, 1);
-            output.Line("lane-divider", dividerX + dividers[i].X1, 0, dividerX + dividers[i].X1, height, dividerStroke, default);
+            output.Line("lane-divider", dividerX + dividers[i].X1, 0, dividerX + dividers[i].X1, height, dividerStroke);
         }
 
         // The arrows between two lanes
@@ -114,7 +114,7 @@ internal sealed partial class ActivityLayout
             var left = translates[i] + extents[i].X;
             var title = titles[i];
             var before = output.Shapes.Count;
-            output.Text(title, left + ((widths[i] - title.Width) / 2), 0, TextAlign.Left, "lane-title", lanes[i].Location);
+            output.Text(title, left + ((widths[i] - title.Width) / 2), 0, TextAlign.Left, "lane-title");
             for (var j = before; j < output.Shapes.Count; j++)
             {
                 var shape = output.Shapes[j];

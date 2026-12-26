@@ -79,7 +79,6 @@ internal static partial class SvekRenderer
             {
                 Role = "note",
                 Id = note.Note.Id,
-                Location = note.Note.Location,
                 Fill = fill,
                 Stroke = stroke,
             },
@@ -87,12 +86,11 @@ internal static partial class SvekRenderer
             {
                 Role = "note",
                 Id = note.Note.Id,
-                Location = note.Note.Location,
                 Fill = fill,
                 Stroke = stroke,
             },
         };
-        items.AddRange(note.Text.Draw(x + SvekLayout.NoteMarginLeft, y + SvekLayout.NoteMarginY, TextAlign.Left, "note-text", note.Note.Location)
+        items.AddRange(note.Text.Draw(x + SvekLayout.NoteMarginLeft, y + SvekLayout.NoteMarginY, TextAlign.Left, "note-text")
             .Select(t => t with { Id = note.Note.Id }));
         return items;
     }

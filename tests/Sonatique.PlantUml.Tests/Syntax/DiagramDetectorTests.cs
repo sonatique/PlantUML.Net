@@ -243,11 +243,33 @@ public class DiagramDetectorTests
         var statements = source.Block.Statements.Where(s => s.Text.Length > 0).ToList();
 
         // Act
-        var outer = DiagramDetector.OuterStatements(statements, openActionIsText: false, out var visits);
+        var outer = DiagramDetector.OuterStatements(statements, openActionIsText: false, CancellationToken.None, out var visits);
 
         // Assert
         Assert.Equal(2000, outer.Count);
         Assert.True(visits <= 2 * statements.Count, $"visits {visits}");
+    }
+
+    /// <summary>
+    ///     Validates that the scans of the statements stop when the time is up after their first statement.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagramDetector_Scans_TimeIsUpBetweenStatements_Stop()
+    {
+        // Arrange
+        var statements = Preprocessor.Run("@startuml\nclass A\nclass B\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None).Block.Statements;
+        Func<IReadOnlyList<SourceStatement>, CancellationToken, object>[] scans =
+        [
+            (list, token) => DiagramDetector.Each(list, token).Count(),
+            (list, token) => DiagramDetector.OuterStatements(list, openActionIsText: true, token, out _),
+        ];
+
+        // Act / Assert
+        Assert.All(scans, scan =>
+        {
+            using var time = new CancellationTokenSource();
+            Assert.Throws<OperationCanceledException>(() => scan(new CancelingStatements(statements, time), time.Token));
+        });
     }
 
     /// <summary>
@@ -511,5 +533,24 @@ public class DiagramDetectorTests
         Assert.Null(DiagramDetector.BlockCloser("right header text"));
         Assert.Equal(DiagramDetector.StatementFamily.Common, DiagramDetector.Classify("center header text"));
         Assert.Equal(DiagramDetector.StatementFamily.Sequence, DiagramDetector.Classify("endbox"));
+    }
+
+    /// <summary>Statements whose time is up once the first one is handed out.</summary>
+    private sealed class CancelingStatements(IReadOnlyList<SourceStatement> statements, CancellationTokenSource time) : IReadOnlyList<SourceStatement>
+    {
+        public int Count => statements.Count;
+
+        public SourceStatement this[int index]
+        {
+            get
+            {
+                time.Cancel();
+                return statements[index];
+            }
+        }
+
+        public IEnumerator<SourceStatement> GetEnumerator() => Enumerable.Range(0, Count).Select(i => this[i]).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

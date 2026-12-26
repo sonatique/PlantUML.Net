@@ -175,7 +175,6 @@ internal sealed class ClassModel : IPlantUmlDiagram
             var cluster = new SvekCluster(package.Id)
             {
                 Parent = package.Package is null ? null : (SvekCluster)nodes[package.Package],
-                Location = package.Location,
                 Image = SvekRenderer.ClusterImage(package.Symbol, package.Id, package.Title, package.Stereotypes, Theme, context.Text, package.Location, package.Fill),
             };
             nodes[package] = cluster;
@@ -189,7 +188,6 @@ internal sealed class ClassModel : IPlantUmlDiagram
             var svek = new SvekEntity(entity.Id, ClassRenderer.Image(entity, PortionsOf(entity), Theme, context.Text))
             {
                 Parent = ClusterOf(entity, nodes),
-                Location = entity.Location,
             };
             nodes[entity] = svek;
             entities.Add(svek);

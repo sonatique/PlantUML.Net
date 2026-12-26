@@ -94,7 +94,6 @@ internal sealed partial class ActivityLayout
             North = useNorth ? out1 : null,
             West = useNorth ? null : out1,
             East = out2,
-            Location = block.Location,
         };
     }
 
@@ -114,7 +113,7 @@ internal sealed partial class ActivityLayout
         var tb1 = PositiveLabelOf(down.Branch, down.Tile);
         var tb2 = PositiveLabelOf(beside.Branch, beside.Tile);
         var test = TestTextOf(block, block.Thens[0].Test);
-        var diamond1 = new HexagonTile(this, test, fill, block.Lane) { South = tb1, East = tb2, Location = block.Location };
+        var diamond1 = new HexagonTile(this, test, fill, block.Lane) { South = tb1, East = tb2 };
         var original1 = block.Thens[0] == down.Branch ? down : beside;
         var original2 = block.Thens[0] == down.Branch ? beside : down;
         var diamond2 = MergeDiamondOf(block, original1, original2, fill, twoOuts, true);
@@ -347,7 +346,6 @@ internal sealed class IfWithLinksTile : Tile
         {
             West = label1,
             East = label2,
-            Location = block.Location,
         };
         var diamond2 = layout.MergeDiamondOf(block, branch1, branch2, fill, twoOuts, false);
         var tile1 = MarginTile.Of(new MinWidthTile(branch1.Tile, 30), 10, 10);

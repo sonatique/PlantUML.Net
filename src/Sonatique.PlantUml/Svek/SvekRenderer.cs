@@ -66,7 +66,6 @@ internal static partial class SvekRenderer
             {
                 Role = "cluster-separator",
                 Id = cluster.Cluster.Id,
-                Location = cluster.Cluster.Location,
                 Stroke = new SceneStroke(SkinTheme.LineColor, 1.5) { Dash = [8, 10] },
             }));
         }
@@ -130,7 +129,6 @@ internal static partial class SvekRenderer
             {
                 Role = "link",
                 Id = model.Id,
-                Location = model.Location,
                 Stroke = width > 0 ? new SceneStroke(color, width) { Dash = dash } : null,
             },
         };
@@ -146,7 +144,6 @@ internal static partial class SvekRenderer
             {
                 Role = role,
                 Id = model.Id,
-                Location = model.Location,
                 Fill = part.Fill switch
                 {
                     ExtremityFill.Line => color,
@@ -193,7 +190,7 @@ internal static partial class SvekRenderer
         var box = Shift(label.Box, dx, dy);
         var arrowSize = label.ArrowAngle is null ? 0 : style.FontSize;
         var top = box.Y + ((box.Height - label.Text.Height) / 2);
-        foreach (var item in label.Text.Draw(box.X + SvekLayout.LabelMargin + arrowSize, top, TextAlign.Left, role, link.Location))
+        foreach (var item in label.Text.Draw(box.X + SvekLayout.LabelMargin + arrowSize, top, TextAlign.Left, role))
         {
             yield return item with { Id = link.Id };
         }
@@ -210,7 +207,6 @@ internal static partial class SvekRenderer
             {
                 Role = "link-label-arrow",
                 Id = link.Id,
-                Location = link.Location,
                 Fill = style.FontColor,
                 Stroke = new SceneStroke(style.FontColor, 1),
             };

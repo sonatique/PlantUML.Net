@@ -667,12 +667,9 @@ internal sealed partial class ClassParser
             CheckLabel(label, location);
         }
 
-        foreach (var decor in new[] { arrow.TailDecor, arrow.HeadDecor })
+        if (SvekSyntax.EndNotDrawn(arrow) is { } end)
         {
-            if (!SvekGeometry.IsDrawn(decor))
-            {
-                throw Unsupported($"the '{decor}' end of a link is not drawn", location);
-            }
+            throw Unsupported($"the '{end}' end of a link is not drawn", location);
         }
 
         return new ClassLink(NextLinkId(), from, to, location)
@@ -703,7 +700,7 @@ internal sealed partial class ClassParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links (PlantUmlLimits.MaxEdges)"),
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links"),
                 link.Location,
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
         }

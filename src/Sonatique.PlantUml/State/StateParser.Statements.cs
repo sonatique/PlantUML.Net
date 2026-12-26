@@ -290,7 +290,9 @@ internal sealed partial class StateParser
     /// <param name="element">The element.</param>
     /// <param name="stereotype">The stereotype.</param>
     /// <param name="statement">The statement.</param>
-    /// <exception cref="PlantUmlException">Thrown when a composite state is made a pseudo-state.</exception>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when a composite state is made a pseudo-state, or the stereotype is a symbol that is not drawn.
+    /// </exception>
     private static void ApplyStereotype(StateElement element, string stereotype, SourceStatement statement)
     {
         if (PseudoStereotypes.TryGetValue(stereotype, out var kind))
@@ -311,13 +313,15 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Reads the colors of a declaration: <c>#back</c> (or <c>#back;line:color</c>) and <c>##line</c> (a line style in
-    ///     brackets, <c>##[dashed]</c>, is not drawn).
+    ///     Reads the colors of a declaration: <c>#back</c> (or <c>#back;line:color</c>) and <c>##line</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past the colors and the white space after them.</param>
     /// <param name="element">The element that receives them.</param>
-    /// <exception cref="PlantUmlException">Thrown when a color cannot be read.</exception>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when a color cannot be read, or when a line style (<c>##[dashed]</c>) or another look is given, which
+    ///     is not drawn.
+    /// </exception>
     private static void ReadStateColors(SourceStatement statement, ref int i, StateElement element)
     {
         var text = statement.Text;
@@ -482,7 +486,7 @@ internal sealed partial class StateParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} transitions (PlantUmlLimits.MaxEdges)"),
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} transitions"),
                 location,
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
         }

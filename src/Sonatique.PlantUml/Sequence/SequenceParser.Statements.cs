@@ -178,7 +178,7 @@ internal sealed partial class SequenceParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} messages (PlantUmlLimits.MaxEdges)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} messages"),
                 message.Location,
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
         }
@@ -343,7 +343,7 @@ internal sealed partial class SequenceParser
         }
 
         _numberStep = reader.ReadInteger() ?? (resume ? _numberStep : 1);
-        if (reader.ReadName() is { Quoted: true } format)
+        if (reader.Rest.StartsWith('"') && reader.ReadName() is { } format)
         {
             _numberFormat = format.Text;
         }
@@ -354,7 +354,7 @@ internal sealed partial class SequenceParser
 
         if (!reader.AtEnd)
         {
-            throw Unsupported($"'autonumber {reader.Rest}' is not drawn", statement.Location);
+            throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
         }
 
         _numbering = true;
@@ -633,7 +633,7 @@ internal sealed partial class SequenceParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the groups nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
+                string.Create(CultureInfo.InvariantCulture, $"the groups nest more than {_limits.MaxNestingDepth} deep"),
                 statement.Location,
                 "nest fewer groups, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }
@@ -756,15 +756,18 @@ internal sealed partial class SequenceParser
             else
             {
                 // An unquoted title runs up to a trailing color
-                var rest = reader.Rest;
-                var hash = rest.LastIndexOf(" #", StringComparison.Ordinal);
-                if (hash > 0 && SkinParams.TryParseColor(rest[(hash + 1)..], out var trailing))
+                title = reader.Rest;
+                var hash = title.LastIndexOf(" #", StringComparison.Ordinal);
+                if (hash > 0)
                 {
-                    fill = trailing;
-                    rest = rest[..hash].TrimEnd();
+                    var last = new StatementReader(statement, statement.Text.LastIndexOf(" #", StringComparison.Ordinal));
+                    if (last.TryReadColor(out var trailing, out _) && trailing is not null && last.AtEnd)
+                    {
+                        fill = trailing;
+                        title = title[..hash].TrimEnd();
+                    }
                 }
 
-                title = rest;
                 break;
             }
         }
@@ -778,7 +781,7 @@ internal sealed partial class SequenceParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} boxes (PlantUmlLimits.MaxNodes)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} boxes"),
                 statement.Location,
                 "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
         }
@@ -1015,7 +1018,8 @@ internal sealed partial class SequenceParser
         }
 
         /// <summary>
-        ///     Reads a <c>#color</c> token when one is next.
+        ///     Reads a <c>#color</c> token when one is next, with the look that may follow it (<c>#red;line:blue</c>),
+        ///     which is not drawn.
         /// </summary>
         /// <param name="color">Receives the color, or null when the token is not a color.</param>
         /// <param name="text">Receives the token.</param>
@@ -1031,24 +1035,36 @@ internal sealed partial class SequenceParser
             }
 
             var begin = _pos;
-            while (_pos < _text.Length && !char.IsWhiteSpace(_text[_pos]) && _text[_pos] != ':' && _text[_pos] != ';')
+            do
             {
-                _pos++;
-            }
+                var name = ++_pos;
+                SkipLookWord();
 
-            // A line style after the color (#red;line:blue) is not drawn
-            while (_pos < _text.Length && _text[_pos] == ';')
-            {
-                while (_pos < _text.Length && !char.IsWhiteSpace(_text[_pos]) && _text[_pos] != ':')
+                // The colon of a value (line:blue), not the one before a text (#red : x)
+                if (_pos + 1 < _text.Length && _text[_pos] == ':' && !char.IsWhiteSpace(_text[_pos + 1])
+                    && _text[name.._pos].ToLowerInvariant() is "back" or "header" or "line" or "text")
                 {
                     _pos++;
+                    SkipLookWord();
                 }
             }
+            while (_pos < _text.Length && _text[_pos] == ';');
 
             text = _text[begin.._pos];
             var colorText = text.Split(';')[0];
             color = SkinParams.TryParseColor(colorText, out var parsed) ? parsed : null;
             return true;
+        }
+
+        /// <summary>
+        ///     Skips one name or value of a look: up to a colon, a semicolon, or white space.
+        /// </summary>
+        private void SkipLookWord()
+        {
+            while (_pos < _text.Length && !char.IsWhiteSpace(_text[_pos]) && _text[_pos] is not (':' or ';'))
+            {
+                _pos++;
+            }
         }
 
         /// <summary>

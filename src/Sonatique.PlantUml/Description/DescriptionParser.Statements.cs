@@ -524,7 +524,7 @@ internal sealed partial class DescriptionParser
             throw Error("a description after a colon is not a description diagram statement", statement.Locate(i), "write a multi-line description in brackets: 'component C [' ... ']'");
         }
 
-        throw Error($"'{Shorten(rest)}' cannot follow the {SymbolKeyword(symbol)} '{element.Id}'", statement.Locate(i), "open a container with '{', or write the declaration alone");
+        throw Error($"'{Shorten(rest)}' cannot follow {Called(SymbolKeyword(symbol), element)}", statement.Locate(i), "open a container with '{', or write the declaration alone");
     }
 
     /// <summary>
@@ -738,19 +738,16 @@ internal sealed partial class DescriptionParser
             CheckLabel(label, location);
         }
 
-        foreach (var decor in new[] { arrow.TailDecor, arrow.HeadDecor })
+        if (SvekSyntax.EndNotDrawn(arrow) is { } end)
         {
-            if (!SvekGeometry.IsDrawn(decor))
-            {
-                throw Unsupported($"the '{decor}' end of a link is not drawn", location);
-            }
+            throw Unsupported($"the '{end}' end of a link is not drawn", location);
         }
 
         if (_links.Count >= _limits.MaxEdges)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links (PlantUmlLimits.MaxEdges)"),
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links"),
                 location,
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
         }
@@ -819,7 +816,7 @@ internal sealed partial class DescriptionParser
             switch (ResolveEnd(target, statement.Location))
             {
                 case DescriptionElement { IsContainer: true } container:
-                    throw Unsupported($"a note on the container '{container.Id}' is not supported", statement.Location);
+                    throw Unsupported($"a note on {Called("container", container)} is not supported", statement.Location);
                 case DescriptionElement element:
                     note.Target = element;
                     break;
@@ -829,7 +826,7 @@ internal sealed partial class DescriptionParser
         }
         else if (_lastElement is { IsContainer: true } last)
         {
-            throw Unsupported($"a note on the container '{last.Id}' is not supported", statement.Location);
+            throw Unsupported($"a note on {Called("container", last)} is not supported", statement.Location);
         }
         else
         {

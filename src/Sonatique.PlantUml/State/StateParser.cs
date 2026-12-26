@@ -29,8 +29,9 @@ namespace Sonatique.PlantUml.State;
 ///         between two concurrent regions is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML
 ///         refuses it. A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a
 ///         cross or a circle at an end of a transition, a stereotype of a transition, other <c>hide</c> forms, ...)
-///         is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the transitions, the label lengths, and the nesting of composite
-///         states are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
+///         is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
+///         transitions, the label lengths, and the nesting of composite states are bounded by
+///         <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
 ///     <para>
 ///         An instance reads one diagram on one thread; <see cref="Parse"/> is thread-safe.
@@ -247,11 +248,18 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Gets the name of a node for a message.
+    ///     Gets the name of a state for a reason: as it is drawn, or for a pseudo-state as it is written.
     /// </summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The display of an element, or the id.</returns>
-    private static string NameOf(StateNode node) => node is StateElement { Display.Length: > 0 } element ? element.Display : node.Id;
+    /// <param name="node">The state.</param>
+    /// <returns>The name.</returns>
+    private static string NameOf(StateNode node) => node switch
+    {
+        StateElement { Display.Length: > 0 } element => element.Display,
+        StateElement { Kind: StateKind.Start or StateKind.End } => "[*]",
+        StateElement { Kind: StateKind.History } => "[H]",
+        StateElement { Kind: StateKind.DeepHistory } => "[H*]",
+        _ => node.Id,
+    };
 
     /// <summary>
     ///     Creates the exception of a statement that is not drawn.
@@ -279,7 +287,7 @@ internal sealed partial class StateParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} states and notes (PlantUmlLimits.MaxNodes)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} states and notes"),
                 location,
                 "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
         }
@@ -479,7 +487,7 @@ internal sealed partial class StateParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the composite states nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
+                string.Create(CultureInfo.InvariantCulture, $"the composite states nest more than {_limits.MaxNestingDepth} deep"),
                 location,
                 "nest fewer composite states, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }

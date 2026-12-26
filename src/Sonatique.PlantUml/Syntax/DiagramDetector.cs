@@ -196,22 +196,18 @@ internal static partial class DiagramDetector
     private static DetectedDiagram DetectUml(List<SourceStatement> statements, PlantUmlLocation location, CancellationToken cancellationToken)
     {
         // The statements inside multi-line blocks (notes, legends, titles) are text, not statements
-        var outer = OuterStatements(statements);
+        var outer = Each(OuterStatements(statements, openActionIsText: true, cancellationToken, out _), cancellationToken);
         if (outer.All(s => Classify(s.Text) == StatementFamily.Common))
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.SyntaxError,
                 "the diagram has no statement that draws something",
-                outer.Count > 0 ? outer[0].Location : location,
+                outer.FirstOrDefault()?.Location ?? location,
                 "add a participant and a message, for example 'Alice -> Bob : hello'");
         }
 
         // PlantUML tries the sequence diagram first, then the activity diagram of the new syntax
-        var sequenceReject = outer.FirstOrDefault(s =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return !AcceptsSequence(s.Text) || IsClassOnlyLink(s);
-        });
+        var sequenceReject = outer.FirstOrDefault(s => !AcceptsSequence(s.Text) || IsClassOnlyLink(s));
         if (sequenceReject is null)
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
@@ -226,7 +222,7 @@ internal static partial class DiagramDetector
         {
             if (!graphTried)
             {
-                graph = DetectGraph(statements);
+                graph = DetectGraph(statements, cancellationToken);
                 graphTried = true;
             }
 
@@ -235,7 +231,7 @@ internal static partial class DiagramDetector
 
         var activityReject = outer.FirstOrDefault(s => !AcceptsActivity(s.Text));
         if (activityReject is null && outer.Any(s => Classify(s.Text) == StatementFamily.Activity)
-            && !(EndsInOpenAction(statements) && Graph() is not null))
+            && !(EndsInOpenAction(statements, cancellationToken) && Graph() is not null))
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
             return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
@@ -272,25 +268,35 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Gets the statements outside multi-line text blocks (the lines of a multi-line note, legend, title, header,
-    ///     footer or caption are text).
+    ///     Gives statements one by one and stops when the time is up. Every scan of the statements reads them through
+    ///     it, so that none runs on past the time limit (<see cref="OuterStatements"/>, which goes back in the
+    ///     statements, checks the time itself).
     /// </summary>
     /// <param name="statements">The statements.</param>
-    /// <returns>The outer statements, block openers and closers included.</returns>
-    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements) =>
-        OuterStatements(statements, openActionIsText: true);
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <returns>The same statements; each reading of them starts at the first.</returns>
+    /// <exception cref="OperationCanceledException">Thrown, while the statements are read, when the call is canceled.</exception>
+    internal static IEnumerable<SourceStatement> Each(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
+    {
+        foreach (var statement in statements)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return statement;
+        }
+    }
 
     /// <summary>
     ///     Decides whether the statements end inside a multi-line action (<c>:text</c> whose ending <c>;</c> never
     ///     comes).
     /// </summary>
     /// <param name="statements">The statements.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>True when they do.</returns>
-    internal static bool EndsInOpenAction(IReadOnlyList<SourceStatement> statements)
+    private static bool EndsInOpenAction(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
         string? closer = null;
         var depth = 0;
-        foreach (var text in statements.Select(s => s.Text))
+        foreach (var text in Each(statements, cancellationToken).Select(s => s.Text))
         {
             if (closer is null)
             {
@@ -306,29 +312,19 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Gets the statements outside multi-line text blocks.
+    ///     Gets the statements outside multi-line text blocks (the lines of a multi-line note, legend, title, header,
+    ///     footer or caption are text), counting the statements visited: each statement is visited at most twice, since
+    ///     after an action that is never closed no later action can be closed either.
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="openActionIsText">
     ///     Whether the lines after an action that is never closed are its text (false: the unclosed action is one
     ///     statement and the lines after it are statements).
     /// </param>
-    /// <returns>The outer statements, block openers and closers included.</returns>
-    private static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool openActionIsText) =>
-        OuterStatements(statements, openActionIsText, out _);
-
-    /// <summary>
-    ///     Gets the statements outside multi-line text blocks, counting the statements visited: each statement is
-    ///     visited at most twice, since after an action that is never closed no later action can be closed either.
-    /// </summary>
-    /// <param name="statements">The statements.</param>
-    /// <param name="openActionIsText">
-    ///     Whether the lines after an action that is never closed are its text (false: the unclosed action is one
-    ///     statement and the lines after it are statements).
-    /// </param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
     /// <param name="visits">Receives the number of statements visited.</param>
     /// <returns>The outer statements, block openers and closers included.</returns>
-    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool openActionIsText, out int visits)
+    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool openActionIsText, CancellationToken cancellationToken, out int visits)
     {
         var outer = new List<SourceStatement>();
         string? closer = null;
@@ -339,6 +335,7 @@ internal static partial class DiagramDetector
         visits = 0;
         while (++i < statements.Count)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             visits++;
             var statement = statements[i];
             var text = statement.Text;

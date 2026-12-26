@@ -70,7 +70,7 @@ internal static class ActivityRenderer
                 segments = SceneShapes.Line(shape.X, shape.Y, shape.X2, shape.Y2);
                 break;
             case ActivityShapeKind.Text when shape.Text is { } text:
-                return ScenePage.Translate(text, shape.X - text.X, shape.Y - text.Baseline) with { Role = shape.Role, Location = shape.Location };
+                return ScenePage.Translate(text, shape.X - text.X, shape.Y - text.Baseline) with { Role = shape.Role };
             default:
                 return null;
         }
@@ -80,7 +80,6 @@ internal static class ActivityRenderer
             Role = shape.Role,
             Fill = shape.Fill,
             Stroke = shape.Stroke,
-            Location = shape.Location,
         };
     }
 }

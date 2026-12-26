@@ -18,7 +18,7 @@ public class ScenegraphTests
         var block = layout.Layout("Alice", new SceneFont("SansSerif", 14, false, false), SkinColors.Black);
         var box = SceneShapes.Rect(10, 10, block.Width + 14, block.Height + 14, 2.5);
         var items = new List<SceneItem> { new ScenePath(box) { Role = "participant", Fill = SkinColors.GreyBlue } };
-        items.AddRange(block.Draw(17, 17, TextAlign.Left, "label", default));
+        items.AddRange(block.Draw(17, 17, TextAlign.Left, "label"));
 
         // Act
         var bounds = Scene.BoundsOf(items)!.Value;

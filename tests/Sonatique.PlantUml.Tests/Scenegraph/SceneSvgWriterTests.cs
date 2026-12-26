@@ -281,19 +281,28 @@ public class SceneSvgWriterTests
     }
 
     [Theory]
-    [InlineData(double.NaN, 10, 1, "no finite size")]
-    [InlineData(10, double.PositiveInfinity, 1, "no finite size")]
-    [InlineData(8193, 10, 1, "8192")]
-    [InlineData(10, 5000, 2, "8192")]
-    [InlineData(10, 10, 0.001, "8192")]
-    public void Write_SizeThatCannotBeDrawn_IsRefused(double width, double height, double scale, string said)
+    [InlineData(8193, 10, 1)]
+    [InlineData(10, 5000, 2)]
+    [InlineData(10, 10, 0.001)]
+    public void Write_SizeThatCannotBeDrawn_IsRefused(double width, double height, double scale)
     {
         var scene = new Scene(new SceneRect(0, 0, width, height), []) { Scale = scale };
 
         var failure = Assert.Throws<PlantUmlException>(() => Write(scene));
 
         Assert.Equal(PlantUmlDiagnosticCodes.RenderFailed, failure.Code);
-        Assert.Contains(said, failure.Message, StringComparison.Ordinal);
+        Assert.Contains("8192", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 10, 0)]
+    [InlineData(10, double.PositiveInfinity, 0)]
+    [InlineData(10, 10, double.NaN)]
+    public void Write_NumberThatIsNotFinite_IsADefect(double width, double height, double left)
+    {
+        var scene = new Scene(new SceneRect(left, 0, width, height), [Line(5, 5, new SceneTextRun("a", new SceneFont("SansSerif", 14, false, false), Black, 7))]);
+
+        Assert.Throws<InvalidOperationException>(() => Write(scene));
     }
 
     [Fact]

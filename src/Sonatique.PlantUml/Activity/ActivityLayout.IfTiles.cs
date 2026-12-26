@@ -461,7 +461,6 @@ internal sealed class IfLongHorizontalTile : Tile
                 West = inLabel,
                 North = layout.PositiveLabelOf(branch, tile),
                 ElseIfGeometry = true,
-                Location = block.Location,
             });
         }
 

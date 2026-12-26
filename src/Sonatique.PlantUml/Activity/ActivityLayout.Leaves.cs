@@ -34,8 +34,8 @@ internal sealed class BoxTile(ActivityLayout layout, string text, Rgba32? fill, 
     {
         var style = Layout.Theme[SkinElement.Activity];
         var geometry = Geometry;
-        canvas.Rect("activity", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, fill ?? style.Fill, ActivityLayout.StrokeOf(style), location);
-        canvas.Text(Block, x + style.Padding, y + style.Padding, TextAlign.Left, "activity-text", location);
+        canvas.Rect("activity", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, fill ?? style.Fill, ActivityLayout.StrokeOf(style));
+        canvas.Text(Block, x + style.Padding, y + style.Padding, TextAlign.Left, "activity-text");
     }
 
     /// <inheritdoc/>
@@ -107,11 +107,11 @@ internal sealed class CircleTile(ActivityLayout layout, CircleKind kind, Activit
         switch (kind)
         {
             case CircleKind.Start:
-                canvas.Ellipse("start", x, y, Size, Size, color, new SceneStroke(color, 1), location);
+                canvas.Ellipse("start", x, y, Size, Size, color, new SceneStroke(color, 1));
                 break;
             case CircleKind.Stop:
-                canvas.Ellipse("stop", x, y, StopSize, StopSize, null, new SceneStroke(color, 1), location);
-                canvas.Ellipse("stop", x + 5, y + 5, StopSize - 10, StopSize - 10, color, new SceneStroke(color, 1), location);
+                canvas.Ellipse("stop", x, y, StopSize, StopSize, null, new SceneStroke(color, 1));
+                canvas.Ellipse("stop", x + 5, y + 5, StopSize - 10, StopSize - 10, color, new SceneStroke(color, 1));
                 break;
             case CircleKind.End:
                 DrawEnd(canvas, x, y, color);
@@ -131,13 +131,13 @@ internal sealed class CircleTile(ActivityLayout layout, CircleKind kind, Activit
     /// <param name="color">The color.</param>
     private void DrawEnd(TileCanvas canvas, double x, double y, Rgba32 color)
     {
-        canvas.Ellipse("end", x, y, Size, Size, null, new SceneStroke(color, 1.5), location);
+        canvas.Ellipse("end", x, y, Size, Size, null, new SceneStroke(color, 1.5));
         const double thickness = 2.5;
         var size2 = (Size - thickness) / Math.Sqrt(2);
         var delta = (Size - size2) / 2;
         var stroke = new SceneStroke(color, thickness);
-        canvas.Line("end", x + delta, y + delta, x + delta + size2, y + delta + size2, stroke, location);
-        canvas.Line("end", x + delta + size2, y + delta, x + delta, y + delta + size2, stroke, location);
+        canvas.Line("end", x + delta, y + delta, x + delta + size2, y + delta + size2, stroke);
+        canvas.Line("end", x + delta + size2, y + delta, x + delta, y + delta + size2, stroke);
     }
 
     /// <summary>
@@ -149,7 +149,7 @@ internal sealed class CircleTile(ActivityLayout layout, CircleKind kind, Activit
     private void DrawSpot(TileCanvas canvas, double x, double y)
     {
         var style = Layout.Theme[SkinElement.Activity];
-        canvas.Ellipse("connector", x, y, Size, Size, SpotFill ?? style.Fill, ActivityLayout.StrokeOf(style), location);
+        canvas.Ellipse("connector", x, y, Size, Size, SpotFill ?? style.Fill, ActivityLayout.StrokeOf(style));
 
         // The character is drawn in the 14-pixel activity font, centered on its glyph
         var font = new SceneFont(style.FontFamily, 14, false, false);
@@ -162,7 +162,7 @@ internal sealed class CircleTile(ActivityLayout layout, CircleKind kind, Activit
         var line = block.Lines[0];
         var baseline = y + (Size / 2) + (0.3036 * font.Size);
         var before = canvas.Shapes.Count;
-        canvas.Text(block, x + ((Size - line.Width) / 2), baseline - line.Height + line.Descent, TextAlign.Left, "connector-text", location);
+        canvas.Text(block, x + ((Size - line.Width) / 2), baseline - line.Height + line.Descent, TextAlign.Left, "connector-text");
 
         // PlantUML draws the character as a centered glyph, which neither the extent nor the compression sees
         for (var i = before; i < canvas.Shapes.Count; i++)
@@ -210,11 +210,6 @@ internal sealed class DiamondTile(ActivityLayout layout, Rgba32? fill, ActivityL
     /// </summary>
     public TextBlock? East { get; init; }
 
-    /// <summary>
-    ///     Gets the location the diamond draws.
-    /// </summary>
-    public PlantUmlLocation Location { get; init; }
-
     /// <inheritdoc/>
     public override ActivityLane? LaneIn => lane;
 
@@ -239,25 +234,25 @@ internal sealed class DiamondTile(ActivityLayout layout, Rgba32? fill, ActivityL
         const double half = ActivityLayout.HexagonHalfSize;
         var style = Layout.Theme[SkinElement.ActivityDiamond];
         var top = y + (North?.Height ?? 0);
-        canvas.Polygon("diamond", x, top, [(half, 0), (half * 2, half), (half, half * 2), (0, half), (half, 0)], fill ?? style.Fill, ActivityLayout.StrokeOf(style), Location);
+        canvas.Polygon("diamond", x, top, [(half, 0), (half * 2, half), (half, half * 2), (0, half), (half, 0)], fill ?? style.Fill, ActivityLayout.StrokeOf(style));
         if (North is { } north)
         {
-            canvas.Text(north, x + (half * 1.5), top - north.Height, TextAlign.Left, "diamond-text", Location);
+            canvas.Text(north, x + (half * 1.5), top - north.Height, TextAlign.Left, "diamond-text");
         }
 
         if (South is { } south)
         {
-            canvas.Text(south, x + (half * 1.5), top + (2 * half), TextAlign.Left, "arrow-text", Location);
+            canvas.Text(south, x + (half * 1.5), top + (2 * half), TextAlign.Left, "arrow-text");
         }
 
         if (West is { } west)
         {
-            canvas.Text(west, x - west.Width, top - west.Height + half, TextAlign.Left, "arrow-text", Location);
+            canvas.Text(west, x - west.Width, top - west.Height + half, TextAlign.Left, "arrow-text");
         }
 
         if (East is { } east)
         {
-            canvas.Text(east, x + (half * 2), top - east.Height + half, TextAlign.Left, "arrow-text", Location);
+            canvas.Text(east, x + (half * 2), top - east.Height + half, TextAlign.Left, "arrow-text");
         }
     }
 
@@ -304,11 +299,6 @@ internal sealed class HexagonTile(ActivityLayout layout, TextBlock label, Rgba32
     ///     Gets a value indicating whether the geometry is the elseif one (as wide as the hexagon and its north text).
     /// </summary>
     public bool ElseIfGeometry { get; init; }
-
-    /// <summary>
-    ///     Gets the location the hexagon draws.
-    /// </summary>
-    public PlantUmlLocation Location { get; init; }
 
     /// <inheritdoc/>
     public override ActivityLane? LaneIn => lane;
@@ -357,27 +347,26 @@ internal sealed class HexagonTile(ActivityLayout layout, TextBlock label, Rgba32
             y,
             [(half, 0), (width - half, 0), (width, height / 2), (width - half, height), (half, height), (0, height / 2), (half, 0)],
             fill ?? style.Fill,
-            ActivityLayout.StrokeOf(style),
-            Location);
+            ActivityLayout.StrokeOf(style));
         if (North is { } north)
         {
-            canvas.Text(north, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", Location);
+            canvas.Text(north, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text");
         }
 
         if (South is { } south)
         {
-            canvas.Text(south, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", Location);
+            canvas.Text(south, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text");
         }
 
-        canvas.Text(label, x + ((width - label.Width) / 2), y + ((height - label.Height) / 2), TextAlign.Left, "diamond-text", Location);
+        canvas.Text(label, x + ((width - label.Width) / 2), y + ((height - label.Height) / 2), TextAlign.Left, "diamond-text");
         if (West is { } west)
         {
-            canvas.Text(west, x - west.Width, y - west.Height + (height / 2), TextAlign.Left, "arrow-text", Location);
+            canvas.Text(west, x - west.Width, y - west.Height + (height / 2), TextAlign.Left, "arrow-text");
         }
 
         if (East is { } east)
         {
-            canvas.Text(east, x + width, y - east.Height + (height / 2), TextAlign.Left, "arrow-text", Location);
+            canvas.Text(east, x + width, y - east.Height + (height / 2), TextAlign.Left, "arrow-text");
         }
     }
 
@@ -415,11 +404,6 @@ internal sealed class BarTile(ActivityLayout layout, ActivityLane? lane) : Tile(
     /// </summary>
     public TextBlock? Label { get; set; }
 
-    /// <summary>
-    ///     Gets or sets the location the bar draws.
-    /// </summary>
-    public PlantUmlLocation Location { get; set; }
-
     /// <inheritdoc/>
     public override ActivityLane? LaneIn => lane;
 
@@ -427,11 +411,11 @@ internal sealed class BarTile(ActivityLayout layout, ActivityLane? lane) : Tile(
     public override void Draw(TileCanvas canvas, double x, double y)
     {
         var color = Layout.Theme[SkinElement.ActivityBar].Fill ?? SkinTheme.Black;
-        var rect = canvas.Rect("bar", x, y, Width, ActivityLayout.BarHeight, 2.5, color, new SceneStroke(color, 1), Location);
+        var rect = canvas.Rect("bar", x, y, Width, ActivityLayout.BarHeight, 2.5, color, new SceneStroke(color, 1));
         rect.IgnoreX = true;
         if (Label is { } label)
         {
-            canvas.Text(label, x + Width + 5, y - (label.Height / 2), TextAlign.Left, "bar-text", Location);
+            canvas.Text(label, x + Width + 5, y - (label.Height / 2), TextAlign.Left, "bar-text");
         }
     }
 
@@ -477,7 +461,7 @@ internal sealed class ThinSplitTile(ActivityLayout layout, Rgba32? color, Activi
     {
         if (color is { } line)
         {
-            canvas.Line("split", x + First, y, x + Last, y, new SceneStroke(line, 1.5), default);
+            canvas.Line("split", x + First, y, x + Last, y, new SceneStroke(line, 1.5));
         }
     }
 

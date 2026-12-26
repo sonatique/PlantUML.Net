@@ -51,13 +51,7 @@ internal sealed record PlacedActivation(string Participant, double X, double Y1,
 /// <summary>
 ///     A placed event, drawn in event order over the life lines.
 /// </summary>
-internal abstract record PlacedItem
-{
-    /// <summary>
-    ///     Gets the location of the statement.
-    /// </summary>
-    public PlantUmlLocation Location { get; init; }
-}
+internal abstract record PlacedItem;
 
 /// <summary>
 ///     A placed message between two participants.
@@ -372,7 +366,7 @@ internal sealed partial class SequenceLayout
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {limit} units of work (PlantUmlLimits.MaxLayoutWork)"),
+                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {limit} units of work"),
                 _model.KeywordLocation,
                 "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
         }

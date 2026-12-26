@@ -152,11 +152,6 @@ internal sealed class ActivityShape
     public (double Left, double Width, double BlockWidth, double LineOffset)? Center { get; set; }
 
     /// <summary>
-    ///     Gets or sets the location of the construct the shape draws.
-    /// </summary>
-    public PlantUmlLocation Location { get; set; }
-
-    /// <summary>
     ///     Creates a copy of the shape moved by an offset.
     /// </summary>
     /// <param name="dx">The horizontal offset.</param>
@@ -180,7 +175,6 @@ internal sealed class ActivityShape
         CountsForLimits = CountsForLimits,
         CountsForSlots = CountsForSlots,
         Center = Center,
-        Location = Location,
     };
 }
 

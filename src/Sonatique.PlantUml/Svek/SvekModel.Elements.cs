@@ -343,11 +343,6 @@ internal abstract class SvekNode
     ///     Gets the cluster that contains the node, or null at the top of the diagram.
     /// </summary>
     public SvekCluster? Parent { get; init; }
-
-    /// <summary>
-    ///     Gets the location of the statement that declared the node; unknown by default.
-    /// </summary>
-    public PlantUmlLocation Location { get; init; }
 }
 
 /// <summary>
@@ -426,6 +421,11 @@ internal sealed class SvekNote(string id, string text) : SvekNode(id)
     ///     Gets the side of the target (or of the link label) the note is on; <see cref="NotePosition.Right"/> by default.
     /// </summary>
     public NotePosition Position { get; init; } = NotePosition.Right;
+
+    /// <summary>
+    ///     Gets the location of the statement that declared the note; unknown by default.
+    /// </summary>
+    public PlantUmlLocation Location { get; init; }
 }
 
 /// <summary>

@@ -153,7 +153,24 @@ public class PlantUmlDiagramTests
         var thread = new Thread(() => error = Record.Exception(() => PlantUmlDiagram.ToSvg(source)), 1024 * 1024);
         thread.Start();
         thread.Join();
-        Assert.True(error is null or PlantUmlException, error?.ToString());
+        Assert.True(error is null or PlantUmlException { InnerException: null }, error?.ToString());
+    }
+
+    [Fact]
+    public void ToSvg_StackTooShort_SaysThatTheNestingIsTooDeep()
+    {
+        const string Nested = "@startuml\npackage p {\nclass A\n}\n@enduml";
+        PlantUmlDiagram.ToSvg(Nested);
+
+        // A thread with less stack than .NET calls sufficient, once the first call has compiled the code
+        Exception? error = null;
+        var thread = new Thread(() => error = Record.Exception(() => PlantUmlDiagram.ToSvg(Nested)), 128 * 1024);
+        thread.Start();
+        thread.Join();
+
+        var refused = Assert.IsType<PlantUmlException>(error);
+        Assert.Equal((2, 1, "the diagram is nested too deeply to be laid out"), (refused.Line, refused.Column, refused.Message));
+        Assert.Null(refused.InnerException);
     }
 
     /// <summary>One statement as long as the limits let through, of the kinds that once took seconds to read.</summary>
@@ -173,6 +190,33 @@ public class PlantUmlDiagramTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+    }
+
+    [Fact]
+    public void ToSvg_Defect_IsWrappedWithTheOriginalInside()
+    {
+        var defect = new InvalidOperationException("the plate is empty");
+
+        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.WrapDefects(() => throw defect));
+
+        Assert.Same(defect, error.InnerException);
+        Assert.Equal((PlantUmlDiagnosticCodes.RenderFailed, 0, 0), (error.Code, error.Line, error.Column));
+        Assert.Equal(
+            "the drawing failed unexpectedly (InvalidOperationException: the plate is empty); report the diagram at https://github.com/sonatique/PlantUML.Net/issues",
+            error.Message);
+    }
+
+    [Fact]
+    public void ToSvg_RefusalOrCancellation_IsNotWrapped()
+    {
+        Exception[] errors =
+        [
+            new PlantUmlException(PlantUmlDiagnosticCodes.SyntaxError, "no", new PlantUmlLocation(2, 1)),
+            new OperationCanceledException(),
+            new TaskCanceledException(),
+        ];
+
+        Assert.All(errors, error => Assert.Same(error, Record.Exception(() => PlantUmlDiagram.WrapDefects(() => throw error))));
     }
 
     [Fact]

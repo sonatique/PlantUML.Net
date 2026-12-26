@@ -258,6 +258,9 @@ public class DescriptionParserTests
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
     [InlineData("[A] --> [B] <<uses>>", 3, "stereotypes of a link are not drawn")]
     [InlineData("node Box {\n[In]\n}\nnote top of Box : box", 6, "a note on the container 'Box' is not supported")]
+    [InlineData("node {\nnode Box {\n[In]\n}\nnote top of Box : box\n}", 7, "a note on the container 'Box' is not supported")]
+    [InlineData("node {\nnote right : box\n}", 4, "a note on a container without a name is not supported")]
+    [InlineData("[A] }o--|| [B]", 3, "the '}o' end of a link is not drawn")]
     public void PlantUmlDescriptionParser_Parse_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
@@ -325,6 +328,19 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates that a reason calls a container without a name so, and holds neither its id nor its empty text.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_TextAfterAContainerWithoutAName_IsRefused()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("node <<a>> x {\n[b]\n}"));
+
+        // Assert
+        Assert.Equal((2, 12, "'x {' cannot follow a container without a name"), (ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
     ///     Validates that a link to a pseudo-state of a state diagram (the start or end <c>[*]</c>, a history
     ///     <c>S[H]</c>, or a deep history <c>S[H*]</c>) fails at its statement with an error that names that pseudo-state
     ///     as written.
@@ -375,6 +391,6 @@ public class DescriptionParserTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.Equal(line, ex.Line);
-        Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("PlantUmlLimits", ex.Message, StringComparison.Ordinal);
     }
 }

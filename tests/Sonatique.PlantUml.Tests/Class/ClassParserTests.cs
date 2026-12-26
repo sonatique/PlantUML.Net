@@ -166,7 +166,8 @@ public class ClassParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("A }o--|| B", 2, "the 'CircleCrowfoot' end of a link is not drawn")]
+    [InlineData("A }o--|| B", 2, "the '}o' end of a link is not drawn")]
+    [InlineData("A --|{ B", 2, "the '|{' end of a link is not drawn")]
     [InlineData("A /r1 --> /r2 B", 2, "roles of a link ('/role') are not drawn")]
     [InlineData("A [k] --> B", 2, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("A -0- B", 2, "the middle decoration of a link is not drawn")]
@@ -364,6 +365,6 @@ public class ClassParserTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.Equal(line + 1, ex.Line);
-        Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("PlantUmlLimits", ex.Message, StringComparison.Ordinal);
     }
 }

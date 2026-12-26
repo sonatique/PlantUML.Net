@@ -138,7 +138,7 @@ internal sealed partial class ActivityLayout
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {limit} units of work (PlantUmlLimits.MaxLayoutWork)"),
+                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {limit} units of work"),
                 _model.KeywordLocation,
                 "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
         }
@@ -298,25 +298,25 @@ internal sealed partial class ActivityLayout
             for (var i = 0; i + 1 < snake.Points.Count; i++)
             {
                 var (p1, p2) = (snake.Points[i], snake.Points[i + 1]);
-                shapes.Add(new ActivityShape(ActivityShapeKind.Line, "arrow") { X = p1.X, Y = p1.Y, X2 = p2.X, Y2 = p2.Y, Stroke = stroke, Location = link.Location });
+                shapes.Add(new ActivityShape(ActivityShapeKind.Line, "arrow") { X = p1.X, Y = p1.Y, X2 = p2.X, Y2 = p2.Y, Stroke = stroke });
                 if (!emphasized && snake.Emphasize != ArrowDirection.None && Snake.DirectionOf(p1, p2) == snake.Emphasize)
                 {
                     emphasized = true;
-                    shapes.Add(Head(snake.Emphasize, (p1.X + p2.X) / 2, (p1.Y + p2.Y) / 2, color, false, link.Location));
+                    shapes.Add(Head(snake.Emphasize, (p1.X + p2.X) / 2, (p1.Y + p2.Y) / 2, color, false));
                 }
             }
 
             if (snake.End != ArrowDirection.None)
             {
                 var end = snake.Points[^1];
-                shapes.Add(Head(snake.End, end.X, end.Y, color, snake.IgnoreForCompression, link.Location));
+                shapes.Add(Head(snake.End, end.X, end.Y, color, snake.IgnoreForCompression));
             }
         }
 
         if (snake.Label is { Lines.Count: > 0 } label)
         {
             var (x, y) = snake.LabelPosition();
-            foreach (var line in label.Draw(x, y, TextAlign.Left, "arrow-text", link.Location))
+            foreach (var line in label.Draw(x, y, TextAlign.Left, "arrow-text"))
             {
                 shapes.Add(new ActivityShape(ActivityShapeKind.Text, "arrow-text")
                 {
@@ -325,7 +325,6 @@ internal sealed partial class ActivityLayout
                     Width = line.Box.Width,
                     Height = line.Box.Height,
                     Text = line,
-                    Location = link.Location,
                 });
             }
         }
@@ -339,9 +338,8 @@ internal sealed partial class ActivityLayout
     /// <param name="y">The y of the tip.</param>
     /// <param name="color">The color.</param>
     /// <param name="ignoreX">Whether the compression on x ignores it.</param>
-    /// <param name="location">The location.</param>
     /// <returns>The head.</returns>
-    internal static ActivityShape Head(ArrowDirection direction, double x, double y, Rgba32 color, bool ignoreX, PlantUmlLocation location)
+    internal static ActivityShape Head(ArrowDirection direction, double x, double y, Rgba32 color, bool ignoreX)
     {
         (double X, double Y)[] points = direction switch
         {
@@ -358,7 +356,6 @@ internal sealed partial class ActivityLayout
             Fill = color,
             Stroke = new SceneStroke(color, 1),
             IgnoreX = ignoreX,
-            Location = location,
         };
     }
 

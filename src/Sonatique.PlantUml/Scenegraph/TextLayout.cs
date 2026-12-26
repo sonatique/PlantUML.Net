@@ -65,9 +65,8 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     /// <param name="top">The top of the block.</param>
     /// <param name="align">The alignment of the lines.</param>
     /// <param name="role">The role of the items.</param>
-    /// <param name="location">The location of the construct the text belongs to.</param>
     /// <returns>One text item per non-empty line.</returns>
-    public IEnumerable<SceneText> Draw(double x, double top, TextAlign align, string role, PlantUmlLocation location)
+    public IEnumerable<SceneText> Draw(double x, double top, TextAlign align, string role)
     {
         var width = Width;
         var y = top;
@@ -85,7 +84,6 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
                 yield return new SceneText(lineX, baseline, line.Runs, new SceneRect(lineX, y, line.Width, line.Height))
                 {
                     Role = role,
-                    Location = location,
                 };
             }
 

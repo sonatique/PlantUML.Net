@@ -87,7 +87,7 @@ internal static partial class SequenceRenderer
                 DrawDivider(divider, theme, items);
                 break;
             case PlacedDelay delay:
-                items.AddRange(delay.Text.Draw(delay.X, delay.Top, TextAlign.Center, "delay-text", delay.Location));
+                items.AddRange(delay.Text.Draw(delay.X, delay.Top, TextAlign.Center, "delay-text"));
                 break;
             case PlacedDestroy destroy:
                 DrawDestroy(destroy, items);
@@ -119,11 +119,10 @@ internal static partial class SequenceRenderer
                 Role = "box",
                 Fill = box.Box.Fill ?? style.Fill,
                 Stroke = StrokeOf(style),
-                Location = box.Box.Location,
             });
             if (box.Title is { } title)
             {
-                items.AddRange(title.Draw(box.X + ((box.Width - title.Width) / 2), box.Y, TextAlign.Center, "box-text", box.Box.Location));
+                items.AddRange(title.Draw(box.X + ((box.Width - title.Width) / 2), box.Y, TextAlign.Center, "box-text"));
             }
         }
     }
@@ -141,7 +140,6 @@ internal static partial class SequenceRenderer
             {
                 Role = "group-fill",
                 Fill = group.Start.Fill,
-                Location = group.Start.Location,
             });
         }
     }
@@ -199,7 +197,6 @@ internal static partial class SequenceRenderer
         {
             Role = "destroy",
             Stroke = stroke,
-            Location = destroy.Location,
         });
     }
 }

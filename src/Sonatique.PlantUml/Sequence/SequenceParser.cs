@@ -403,7 +403,7 @@ internal sealed partial class SequenceParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} participants (PlantUmlLimits.MaxNodes)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} participants"),
                 participant.Location,
                 "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
         }
@@ -449,7 +449,7 @@ internal sealed partial class SequenceParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {_limits.MaxLabelLength} (PlantUmlLimits.MaxLabelLength)"),
+                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {_limits.MaxLabelLength}"),
                 location,
                 "shorten the text, or raise PlantUmlLimits.MaxLabelLength when the source is trusted");
         }

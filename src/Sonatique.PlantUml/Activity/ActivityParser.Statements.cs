@@ -1326,7 +1326,7 @@ internal sealed partial class ActivityParser
             {
                 throw new PlantUmlException(
                     PlantUmlDiagnosticCodes.LimitExceeded,
-                    string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} swimlanes (PlantUmlLimits.MaxNodes)"),
+                    string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} swimlanes"),
                     statement.Location,
                     "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
             }

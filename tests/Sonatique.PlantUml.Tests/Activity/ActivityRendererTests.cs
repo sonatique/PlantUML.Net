@@ -9,7 +9,7 @@ namespace Sonatique.PlantUml.Tests.Activity;
 public class ActivityRendererTests
 {
     /// <summary>
-    ///     Validates that a rectangle becomes a path with its corners, paint, role and location.
+    ///     Validates that a rectangle becomes a path with its corners, paint and role.
     /// </summary>
     [Fact]
     public void PlantUmlActivityRenderer_Rect_BecomesARoundedPath()
@@ -24,7 +24,6 @@ public class ActivityRendererTests
             Radius = 12.5,
             Fill = SkinColors.White,
             Stroke = new SceneStroke(SkinColors.White, 0.5),
-            Location = new PlantUmlLocation(3, 1),
         };
 
         // Act
@@ -32,7 +31,7 @@ public class ActivityRendererTests
 
         // Assert
         Assert.Equal(new SceneRect(10, 20, 50, 30), Scene.BoundsOf([item]));
-        Assert.Equal(("activity", 3), (item.Role, item.Location.Line));
+        Assert.Equal("activity", item.Role);
         Assert.Equal(SkinColors.White, item.Fill);
         Assert.Contains(item.Segments, s => s.Kind == SceneSegmentKind.CubicTo);
     }

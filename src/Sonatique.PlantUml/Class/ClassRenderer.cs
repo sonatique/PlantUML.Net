@@ -206,7 +206,7 @@ internal static partial class ClassRenderer
         /// <summary>Gets the id the items carry.</summary>
         public string Id => Entity.Id;
 
-        /// <summary>Gets the location the items carry.</summary>
+        /// <summary>Gets the location of a refused markup.</summary>
         public PlantUmlLocation Location => Entity.Location;
 
         /// <summary>
@@ -232,7 +232,7 @@ internal static partial class ClassRenderer
         /// <param name="role">The role.</param>
         /// <returns>The items.</returns>
         public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role) =>
-            block.Draw(x, y, align, role, Location).Select(t => t with { Id = Id });
+            block.Draw(x, y, align, role).Select(t => t with { Id = Id });
 
         /// <summary>
         ///     Creates a path item that carries the entity's id.
@@ -243,7 +243,7 @@ internal static partial class ClassRenderer
         /// <param name="stroke">The stroke, or null.</param>
         /// <returns>The item.</returns>
         public ScenePath Path(IReadOnlyList<SceneSegment> segments, string role, Rgba32? fill, SceneStroke? stroke) =>
-            new(segments) { Role = role, Id = Id, Location = Location, Fill = fill, Stroke = stroke };
+            new(segments) { Role = role, Id = Id, Fill = fill, Stroke = stroke };
 
         /// <summary>
         ///     Creates the stroke of the box's lines.

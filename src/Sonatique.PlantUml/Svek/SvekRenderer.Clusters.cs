@@ -37,9 +37,6 @@ internal sealed class SvekClusterImage : ISvekClusterImage
     /// <summary>The corner diameter.</summary>
     private readonly double _roundCorner;
 
-    /// <summary>The location the items carry.</summary>
-    private readonly PlantUmlLocation _location;
-
     /// <summary>
     ///     Initializes an image.
     /// </summary>
@@ -50,12 +47,11 @@ internal sealed class SvekClusterImage : ISvekClusterImage
     /// <param name="style">The style of the outline.</param>
     /// <param name="fill">The fill, or null for the style's.</param>
     /// <param name="line">The line color, or null for the style's.</param>
-    /// <param name="location">The location of the cluster.</param>
-    public SvekClusterImage(ClusterSymbol symbol, string id, TextBlock? title, TextBlock? stereotype, ElementStyle style, Rgba32? fill, Rgba32? line, PlantUmlLocation location)
+    public SvekClusterImage(ClusterSymbol symbol, string id, TextBlock? title, TextBlock? stereotype, ElementStyle style, Rgba32? fill, Rgba32? line)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(style);
-        (_symbol, _id, _title, _stereotype, _location) = (symbol, id, title, stereotype, location);
+        (_symbol, _id, _title, _stereotype) = (symbol, id, title, stereotype);
         _fill = fill ?? style.Fill;
         var color = line ?? style.Line;
         _stroke = color is { } c && style.LineWidth > 0 ? new SceneStroke(c, style.LineWidth) : null;
@@ -104,7 +100,6 @@ internal sealed class SvekClusterImage : ISvekClusterImage
         {
             Role = "cluster",
             Id = _id,
-            Location = _location,
             Fill = filled ? _fill : null,
             Stroke = _stroke,
         });
@@ -184,12 +179,12 @@ internal sealed class SvekClusterImage : ISvekClusterImage
 
         if (_stereotype is not null)
         {
-            items.AddRange(_stereotype.Draw(x + stereo.X, y + stereo.Y, TextAlign.Center, "cluster-stereotype", _location).Select(t => t with { Id = _id }));
+            items.AddRange(_stereotype.Draw(x + stereo.X, y + stereo.Y, TextAlign.Center, "cluster-stereotype").Select(t => t with { Id = _id }));
         }
 
         if (_title is not null)
         {
-            items.AddRange(_title.Draw(x + title.X, y + title.Y, TextAlign.Left, "cluster-title", _location).Select(t => t with { Id = _id }));
+            items.AddRange(_title.Draw(x + title.X, y + title.Y, TextAlign.Left, "cluster-title").Select(t => t with { Id = _id }));
         }
 
         return items;
@@ -246,7 +241,7 @@ internal static partial class SvekRenderer
         var stereoBlock = stereotypes.Count == 0
             ? null
             : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), style.FontColor, 0, location);
-        return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style, fill, line, location);
+        return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style, fill, line);
     }
 
     /// <summary>

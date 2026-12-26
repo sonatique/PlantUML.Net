@@ -296,9 +296,8 @@ internal sealed class TileCanvas
     /// <param name="radius">The corner radius.</param>
     /// <param name="fill">The fill, or null.</param>
     /// <param name="stroke">The stroke, or null.</param>
-    /// <param name="location">The location.</param>
     /// <returns>The shape, for further settings.</returns>
-    public ActivityShape Rect(string role, double x, double y, double width, double height, double radius, Rgba32? fill, SceneStroke? stroke, PlantUmlLocation location)
+    public ActivityShape Rect(string role, double x, double y, double width, double height, double radius, Rgba32? fill, SceneStroke? stroke)
     {
         var shape = new ActivityShape(ActivityShapeKind.Rect, role)
         {
@@ -309,7 +308,6 @@ internal sealed class TileCanvas
             Radius = radius,
             Fill = fill,
             Stroke = stroke,
-            Location = location,
         };
         Add(shape);
         return shape;
@@ -325,8 +323,7 @@ internal sealed class TileCanvas
     /// <param name="height">The height.</param>
     /// <param name="fill">The fill, or null.</param>
     /// <param name="stroke">The stroke, or null.</param>
-    /// <param name="location">The location.</param>
-    public void Ellipse(string role, double x, double y, double width, double height, Rgba32? fill, SceneStroke? stroke, PlantUmlLocation location) =>
+    public void Ellipse(string role, double x, double y, double width, double height, Rgba32? fill, SceneStroke? stroke) =>
         Add(new ActivityShape(ActivityShapeKind.Ellipse, role)
         {
             X = x,
@@ -335,7 +332,6 @@ internal sealed class TileCanvas
             Height = height,
             Fill = fill,
             Stroke = stroke,
-            Location = location,
         });
 
     /// <summary>
@@ -347,9 +343,8 @@ internal sealed class TileCanvas
     /// <param name="points">The corners, relative to the anchor.</param>
     /// <param name="fill">The fill, or null.</param>
     /// <param name="stroke">The stroke, or null.</param>
-    /// <param name="location">The location.</param>
     /// <returns>The shape, for further settings.</returns>
-    public ActivityShape Polygon(string role, double x, double y, (double X, double Y)[] points, Rgba32? fill, SceneStroke? stroke, PlantUmlLocation location)
+    public ActivityShape Polygon(string role, double x, double y, (double X, double Y)[] points, Rgba32? fill, SceneStroke? stroke)
     {
         var shape = new ActivityShape(ActivityShapeKind.Polygon, role)
         {
@@ -358,7 +353,6 @@ internal sealed class TileCanvas
             Segments = SceneShapes.Polygon(points),
             Fill = fill,
             Stroke = stroke,
-            Location = location,
         };
         Add(shape);
         return shape;
@@ -372,9 +366,8 @@ internal sealed class TileCanvas
     /// <param name="y">The y of its anchor.</param>
     /// <param name="points">The points, relative to the anchor.</param>
     /// <param name="stroke">The stroke.</param>
-    /// <param name="location">The location.</param>
     /// <returns>The shape, for further settings.</returns>
-    public ActivityShape Path(string role, double x, double y, (double X, double Y)[] points, SceneStroke? stroke, PlantUmlLocation location)
+    public ActivityShape Path(string role, double x, double y, (double X, double Y)[] points, SceneStroke? stroke)
     {
         var shape = new ActivityShape(ActivityShapeKind.Path, role)
         {
@@ -382,7 +375,6 @@ internal sealed class TileCanvas
             Y = y,
             Segments = SceneShapes.Polyline(points),
             Stroke = stroke,
-            Location = location,
         };
         Add(shape);
         return shape;
@@ -397,9 +389,8 @@ internal sealed class TileCanvas
     /// <param name="x2">The end x.</param>
     /// <param name="y2">The end y.</param>
     /// <param name="stroke">The stroke.</param>
-    /// <param name="location">The location.</param>
-    public void Line(string role, double x1, double y1, double x2, double y2, SceneStroke stroke, PlantUmlLocation location) =>
-        Add(new ActivityShape(ActivityShapeKind.Line, role) { X = x1, Y = y1, X2 = x2, Y2 = y2, Stroke = stroke, Location = location });
+    public void Line(string role, double x1, double y1, double x2, double y2, SceneStroke stroke) =>
+        Add(new ActivityShape(ActivityShapeKind.Line, role) { X = x1, Y = y1, X2 = x2, Y2 = y2, Stroke = stroke });
 
     /// <summary>
     ///     Records space that is kept free.
@@ -419,10 +410,9 @@ internal sealed class TileCanvas
     /// <param name="top">The top of the block.</param>
     /// <param name="align">The alignment of its lines.</param>
     /// <param name="role">The role.</param>
-    /// <param name="location">The location.</param>
-    public void Text(TextBlock block, double x, double top, TextAlign align, string role, PlantUmlLocation location)
+    public void Text(TextBlock block, double x, double top, TextAlign align, string role)
     {
-        foreach (var line in block.Draw(x, top, align, role, location))
+        foreach (var line in block.Draw(x, top, align, role))
         {
             Add(new ActivityShape(ActivityShapeKind.Text, role)
             {
@@ -431,7 +421,6 @@ internal sealed class TileCanvas
                 Width = line.Box.Width,
                 Height = line.Box.Height,
                 Text = line,
-                Location = location,
             });
         }
     }

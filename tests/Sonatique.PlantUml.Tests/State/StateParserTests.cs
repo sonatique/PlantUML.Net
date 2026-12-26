@@ -217,7 +217,8 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates the common statements: <c>hide empty description</c>, page texts, the direction, <c>scale</c>, the layout skin parameters, and the state skin parameters.
+    ///     Validates the common statements: <c>hide empty description</c>, page texts, the direction, <c>scale</c>, the
+    ///     layout skin parameters, and the state skin parameters.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_CommonStatements_AreRead()
@@ -301,6 +302,27 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates that a reason names a pseudo-state as it is written, not by its id: a start, an end, a history and a
+    ///     deep history in another concurrent region than the state they are linked to.
+    /// </summary>
+    /// <param name="transition">The transition.</param>
+    /// <param name="names">The names of its ends in the reason.</param>
+    [Theory]
+    [InlineData("[*] --> X", "'[*]' and 'X'")]
+    [InlineData("X --> [*]", "'X' and '[*]'")]
+    [InlineData("X --> [H]", "'X' and '[H]'")]
+    [InlineData("X --> [H*]", "'X' and '[H*]'")]
+    public void PlantUmlStateParser_Parse_PseudoStateInAReason_IsNamedAsWritten(string transition, string names)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("state C {\nstate X\n--\n" + transition + "\n}"));
+
+        // Assert
+        Assert.Equal((5, 1), (ex.Line, ex.Column));
+        Assert.Equal(names + " are in different concurrent regions; a transition cannot leave a concurrent region", ex.Message);
+    }
+
+    /// <summary>
     ///     Validates that the limits fail closed at the statement that crosses them: the states and notes, the
     ///     transitions, a text length, and the nesting of composite states.
     /// </summary>
@@ -329,7 +351,7 @@ public class StateParserTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.Equal(line, ex.Line);
-        Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("PlantUmlLimits", ex.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

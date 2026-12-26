@@ -673,7 +673,7 @@ internal static partial class SvekSyntax
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {limits.MaxLabelLength} (PlantUmlLimits.MaxLabelLength)"),
+                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {limits.MaxLabelLength}"),
                 location,
                 "shorten the text, or raise PlantUmlLimits.MaxLabelLength when the source is trusted");
         }

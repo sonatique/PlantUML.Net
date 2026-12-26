@@ -420,15 +420,15 @@ internal static partial class DescriptionRenderer
         /// <param name="filled">Whether the path is filled.</param>
         /// <returns>The item.</returns>
         public ScenePath Path(IReadOnlyList<SceneSegment> segments, string role, bool filled = true) =>
-            new(segments) { Role = role, Id = _element.Id, Location = _element.Location, Fill = filled ? _fill : null, Stroke = _stroke };
+            new(segments) { Role = role, Id = _element.Id, Fill = filled ? _fill : null, Stroke = _stroke };
 
         /// <summary>
-        ///     Gives a path built elsewhere (a stick figure) a role and the element's id and location.
+        ///     Gives a path built elsewhere (a stick figure) a role and the element's id.
         /// </summary>
         /// <param name="path">The path.</param>
         /// <param name="role">The role.</param>
         /// <returns>The item.</returns>
-        public ScenePath Own(ScenePath path, string role) => path with { Role = role, Id = _element.Id, Location = _element.Location };
+        public ScenePath Own(ScenePath path, string role) => path with { Role = role, Id = _element.Id };
 
         /// <summary>
         ///     Draws a block with its items carrying the element's id.
@@ -440,7 +440,7 @@ internal static partial class DescriptionRenderer
         /// <param name="role">The role.</param>
         /// <returns>The items.</returns>
         public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role) =>
-            block.Draw(x, y, align, role, _element.Location).Select(t => t with { Id = _element.Id });
+            block.Draw(x, y, align, role).Select(t => t with { Id = _element.Id });
 
         /// <summary>
         ///     Draws the stereotypes and the label with the top-left corner of their block at a point: the stereotypes

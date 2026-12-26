@@ -30,7 +30,6 @@ internal static partial class SequenceRenderer
         var arrow = message.Message.Arrow;
         var color = arrow.Color ?? style.Line ?? SkinTheme.LineColor;
         var stroke = new SceneStroke(color, theme.ArrowThickness) { Dash = arrow.Dotted ? [2, 2] : null };
-        var location = message.Message.Location;
         var y = message.ArrowY;
 
         // The receiver's end and the sender's end, each with its head and circle
@@ -40,9 +39,9 @@ internal static partial class SequenceRenderer
         var heads = new List<SceneItem>();
         var x1 = DrawEnd(message.XLeft, y, -1, leftHead, leftCircle, color, theme.ArrowThickness, heads);
         var x2 = DrawEnd(message.XRight, y, 1, rightHead, rightCircle, color, theme.ArrowThickness, heads);
-        items.AddRange(heads.Select(h => h with { Location = location }));
-        items.Add(new ScenePath(SceneShapes.Line(x1, y, x2, y)) { Role = "message", Stroke = stroke, Location = location });
-        DrawMessageText(message.Number, message.Label, message.TextX, message.TextTop, location, items);
+        items.AddRange(heads);
+        items.Add(new ScenePath(SceneShapes.Line(x1, y, x2, y)) { Role = "message", Stroke = stroke });
+        DrawMessageText(message.Number, message.Label, message.TextX, message.TextTop, items);
     }
 
     /// <summary>
@@ -52,17 +51,16 @@ internal static partial class SequenceRenderer
     /// <param name="label">The label.</param>
     /// <param name="x">The x of the text.</param>
     /// <param name="top">The top of the text.</param>
-    /// <param name="location">The location.</param>
     /// <param name="items">The scene items.</param>
-    private static void DrawMessageText(TextBlock? number, TextBlock label, double x, double top, PlantUmlLocation location, List<SceneItem> items)
+    private static void DrawMessageText(TextBlock? number, TextBlock label, double x, double top, List<SceneItem> items)
     {
         if (number is not null)
         {
-            items.AddRange(number.Draw(x, top, TextAlign.Left, "message-number", location));
+            items.AddRange(number.Draw(x, top, TextAlign.Left, "message-number"));
             x += number.Width + 4;
         }
 
-        items.AddRange(label.Draw(x, top, TextAlign.Left, "message-text", location));
+        items.AddRange(label.Draw(x, top, TextAlign.Left, "message-text"));
     }
 
     /// <summary>
@@ -154,16 +152,15 @@ internal static partial class SequenceRenderer
         var arrow = self.Message.Arrow;
         var color = arrow.Color ?? style.Line ?? SkinTheme.LineColor;
         var stroke = new SceneStroke(color, theme.ArrowThickness) { Dash = arrow.Dotted ? [2, 2] : null };
-        var location = self.Message.Location;
         var right = self.LoopX + 42;
-        items.Add(new ScenePath(SceneShapes.Line(self.StartX, self.TopY, right, self.TopY)) { Role = "message", Stroke = stroke, Location = location });
-        items.Add(new ScenePath(SceneShapes.Line(right, self.TopY, right, self.BottomY)) { Role = "message", Stroke = stroke, Location = location });
+        items.Add(new ScenePath(SceneShapes.Line(self.StartX, self.TopY, right, self.TopY)) { Role = "message", Stroke = stroke });
+        items.Add(new ScenePath(SceneShapes.Line(right, self.TopY, right, self.BottomY)) { Role = "message", Stroke = stroke });
         var heads = new List<SceneItem>();
         var end = DrawEnd(self.LoopX, self.BottomY, -1, arrow.ToHead, arrow.ToCircle, color, theme.ArrowThickness, heads);
         var lineEnd = arrow.ToHead == ArrowHead.Filled ? self.LoopX + 1 : end;
-        items.Add(new ScenePath(SceneShapes.Line(lineEnd, self.BottomY, right, self.BottomY)) { Role = "message", Stroke = stroke, Location = location });
-        items.AddRange(heads.Select(h => h with { Location = location }));
-        DrawMessageText(self.Number, self.Label, self.TextX, self.TextTop, location, items);
+        items.Add(new ScenePath(SceneShapes.Line(lineEnd, self.BottomY, right, self.BottomY)) { Role = "message", Stroke = stroke });
+        items.AddRange(heads);
+        DrawMessageText(self.Number, self.Label, self.TextX, self.TextTop, items);
     }
 
     /// <summary>
@@ -177,12 +174,11 @@ internal static partial class SequenceRenderer
         var style = theme[SkinElement.Note];
         var fill = note.Note.Fill ?? style.Fill;
         var stroke = StrokeOf(style);
-        var location = note.Note.Location;
         var (x, y, w, h) = (note.X, note.Y, note.Width, note.Height);
         switch (note.Note.Shape)
         {
             case NoteShape.Box:
-                items.Add(new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "note", Fill = fill, Stroke = stroke, Location = location });
+                items.Add(new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "note", Fill = fill, Stroke = stroke });
                 break;
             case NoteShape.Hexagon:
                 items.Add(new ScenePath(SceneShapes.Polygon((x + Fold, y), (x + w - Fold, y), (x + w, y + (h / 2)), (x + w - Fold, y + h), (x + Fold, y + h), (x, y + (h / 2))))
@@ -190,7 +186,6 @@ internal static partial class SequenceRenderer
                     Role = "note",
                     Fill = fill,
                     Stroke = stroke,
-                    Location = location,
                 });
                 break;
             default:
@@ -199,18 +194,16 @@ internal static partial class SequenceRenderer
                     Role = "note",
                     Fill = fill,
                     Stroke = stroke,
-                    Location = location,
                 });
                 items.Add(new ScenePath(SceneShapes.Polygon((x + w - Fold, y), (x + w - Fold, y + Fold), (x + w, y + Fold)))
                 {
                     Role = "note",
                     Fill = fill,
                     Stroke = stroke,
-                    Location = location,
                 });
                 break;
         }
 
-        items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text", location));
+        items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text"));
     }
 }

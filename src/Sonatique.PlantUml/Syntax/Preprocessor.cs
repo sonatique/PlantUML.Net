@@ -73,7 +73,10 @@ internal static class Preprocessor
     /// <param name="limits">The limits of the call.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The preprocessed source.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the text or its statements are too long, the block has no end tag or is not the only one, or a directive is not supported.</exception>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when the text or its statements are too long, the block has no end tag or is not the only one, or a
+    ///     directive is not supported.
+    /// </exception>
     public static PreprocessedSource Run(string text, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -86,7 +89,7 @@ internal static class Preprocessor
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"the text is longer than {SourceLengthFactor} times the limit of {limits.MaxTextSize} characters (PlantUmlLimits.MaxTextSize)"),
+                    $"the text is longer than {SourceLengthFactor} times the limit of {limits.MaxTextSize} characters"),
                 default);
         }
 
@@ -645,7 +648,7 @@ internal static class Preprocessor
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"the diagram is longer than the limit of {limits.MaxTextSize} characters (PlantUmlLimits.MaxTextSize) after preprocessing"),
+                    $"the diagram is longer than the limit of {limits.MaxTextSize} characters after preprocessing"),
                 default);
     }
 }

@@ -230,9 +230,8 @@ internal sealed partial class SequenceLayout
     /// <summary>
     ///     Places a group end: closes the innermost frame around its content.
     /// </summary>
-    /// <param name="end">The group end.</param>
     /// <param name="state">The row state.</param>
-    private static void CloseGroup(SequenceGroupEnd end, RowState state)
+    private static void CloseGroup(RowState state)
     {
         if (state.Groups.Count == 0)
         {
@@ -255,10 +254,7 @@ internal sealed partial class SequenceLayout
             frame.Info.Label,
             frame.Info.TabWidth,
             frame.Info.TabHeight,
-            frame.Sections)
-        {
-            Location = end.Location,
-        };
+            frame.Sections);
         state.Items.Add(placed);
         state.Extent(x - FrameOuterLeft, right + FrameOuterRight);
         state.Y += FrameBottomMargin;
@@ -267,29 +263,27 @@ internal sealed partial class SequenceLayout
     /// <summary>
     ///     Places a divider row; its ends are set when the width of the diagram is known.
     /// </summary>
-    /// <param name="divider">The divider.</param>
     /// <param name="info">Its measures.</param>
     /// <param name="state">The row state.</param>
-    private static void PlaceDivider(SequenceDivider divider, EventInfo info, RowState state)
+    private static void PlaceDivider(EventInfo info, RowState state)
     {
-        state.Items.Add(new PlacedDivider(info.Text, 0, 0, state.Y, info.Height, info.TextWidth, info.TextHeight) { Location = divider.Location });
+        state.Items.Add(new PlacedDivider(info.Text, 0, 0, state.Y, info.Height, info.TextWidth, info.TextHeight));
         state.Y += info.Height;
     }
 
     /// <summary>
     ///     Places a delay row: dotted life lines and its text centered over the participants.
     /// </summary>
-    /// <param name="delay">The delay.</param>
     /// <param name="info">Its measures.</param>
     /// <param name="state">The row state.</param>
     /// <param name="positions">The x of every life line.</param>
-    private static void PlaceDelay(SequenceDelay delay, EventInfo info, RowState state, double[] positions)
+    private static void PlaceDelay(EventInfo info, RowState state, double[] positions)
     {
         state.Delays.Add((state.Y, state.Y + info.Height));
         if (info.Text is { } text && positions.Length > 0)
         {
             var middle = (positions[0] + positions[^1]) / 2;
-            state.Items.Add(new PlacedDelay(text, middle - (text.Width / 2), state.Y + 14) { Location = delay.Location });
+            state.Items.Add(new PlacedDelay(text, middle - (text.Width / 2), state.Y + 14));
         }
 
         state.Y += info.Height;

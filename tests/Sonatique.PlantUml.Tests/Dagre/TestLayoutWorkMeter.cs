@@ -28,4 +28,10 @@ internal sealed class TestLayoutWorkMeter : LayoutWorkMeter
     /// </summary>
     /// <returns>A failure that records the budget.</returns>
     public override LayoutTestException LimitExceeded() => new(MaxWork);
+
+    /// <summary>
+    ///     Not used: no layout test runs on a short stack.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    public override Exception NestedTooDeeply() => throw new NotSupportedException();
 }

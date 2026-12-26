@@ -73,7 +73,8 @@ public class PlantUmlHardeningTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.Equal(line, ex.Line);
-        Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
+        Assert.Matches($@"more than (the limit of )?{value}\b", ex.Message);
+        Assert.DoesNotContain("PlantUmlLimits", ex.Message, StringComparison.Ordinal);
         Assert.False(string.IsNullOrEmpty(ex.Hint));
     }
 
@@ -233,7 +234,8 @@ public class PlantUmlHardeningTests
     /// <summary>
     ///     Validates with a seeded mutation fuzzer over the original fixtures (truncated texts, deleted ranges, inserted
     ///     tokens, duplicated and swapped lines, unbalanced blocks) that every text ends in a drawing or in a
-    ///     <see cref="PlantUmlException"/> that is no defect of the library.
+    ///     <see cref="PlantUmlException"/> that is no defect of the library, whose reason is one line without the name of
+    ///     a limit.
     /// </summary>
     [Fact]
     public void PlantUml_Hardening_MutatedFixtures_AreDrawnOrRefused()
@@ -292,8 +294,8 @@ public class PlantUmlHardeningTests
     }
 
     /// <summary>
-    ///     Draws a text and checks how it ends. A size that is not finite and an inner exception are defects of the
-    ///     layout; a refusal without a place is one only for the size of the text or of the drawing.
+    ///     Draws a text and checks how it ends. An inner exception is a defect of the library; a refusal has no place
+    ///     only for the size of the text or of the drawing.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>A description of an outcome that is a defect, or null.</returns>
@@ -308,11 +310,11 @@ public class PlantUmlHardeningTests
         {
             var refused = ex.Code switch
             {
-                PlantUmlDiagnosticCodes.RenderFailed => ex.Message.Contains("each side must be between 1 and 8192", StringComparison.Ordinal),
-                PlantUmlDiagnosticCodes.LimitExceeded => true,
+                PlantUmlDiagnosticCodes.RenderFailed or PlantUmlDiagnosticCodes.LimitExceeded => true,
                 _ => ex.Line > 0 && ex.Column > 0 && !string.IsNullOrEmpty(ex.Hint),
             };
-            return refused && ex.InnerException is null ? null : $"defect: {ex.Code} at {ex.Line}:{ex.Column} {ex}";
+            var readable = !ex.Message.Contains('\n') && !ex.Message.Contains("PlantUmlLimits", StringComparison.Ordinal);
+            return refused && readable && ex.InnerException is null ? null : $"defect: {ex.Code} at {ex.Line}:{ex.Column} {ex}";
         }
         catch (Exception ex)
         {

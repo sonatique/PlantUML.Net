@@ -142,7 +142,6 @@ internal sealed class StateModel : IPlantUmlDiagram
             var cluster = new SvekCluster(composite.Id)
             {
                 Parent = ClusterOf(composite),
-                Location = composite.Location,
                 Image = StateRenderer.CompositeImage(composite, Theme, context.Text),
                 Concurrency = concurrent ? composite.Concurrency : ClusterConcurrency.None,
             };
@@ -156,7 +155,7 @@ internal sealed class StateModel : IPlantUmlDiagram
                     continue;
                 }
 
-                var regionCluster = new SvekCluster(RegionClusterId(region)) { Parent = cluster, Location = composite.Location };
+                var regionCluster = new SvekCluster(RegionClusterId(region)) { Parent = cluster };
                 regions[region] = regionCluster;
                 clusters.Add(regionCluster);
             }
@@ -169,7 +168,6 @@ internal sealed class StateModel : IPlantUmlDiagram
             var entity = new SvekEntity(element.Id, StateRenderer.Image(element, HideEmptyDescription, RankDir, Theme, context.Text))
             {
                 Parent = ClusterOf(element),
-                Location = element.Location,
             };
             nodes[element] = entity;
             entities.Add(entity);

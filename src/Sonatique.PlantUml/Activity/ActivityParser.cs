@@ -154,7 +154,7 @@ internal sealed partial class ActivityParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} arrows (PlantUmlLimits.MaxEdges)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} arrows"),
                 keywordLocation,
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
         }
@@ -184,7 +184,7 @@ internal sealed partial class ActivityParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} instructions (PlantUmlLimits.MaxNodes)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} instructions"),
                 instruction.Location,
                 "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
         }
@@ -228,7 +228,7 @@ internal sealed partial class ActivityParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the blocks nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
+                string.Create(CultureInfo.InvariantCulture, $"the blocks nest more than {_limits.MaxNestingDepth} deep"),
                 block.Location,
                 "nest fewer blocks, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }
@@ -271,7 +271,7 @@ internal sealed partial class ActivityParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {_limits.MaxLabelLength} (PlantUmlLimits.MaxLabelLength)"),
+                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {_limits.MaxLabelLength}"),
                 location,
                 "shorten the text, or raise PlantUmlLimits.MaxLabelLength when the source is trusted");
         }

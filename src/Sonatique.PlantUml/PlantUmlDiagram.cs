@@ -29,10 +29,24 @@ public static class PlantUmlDiagram
     public static string ToSvg(string source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        try
+        return WrapDefects(() =>
         {
             var document = PlantUmlDocument.Parse(source, cancellationToken: cancellationToken);
             return SceneSvgWriter.Write(document.LayoutScene(cancellationToken), document.Title, cancellationToken);
+        });
+    }
+
+    /// <summary>
+    ///     Draws, and turns an exception that says nothing about the diagram into the one kind a caller has to show.
+    /// </summary>
+    /// <param name="draw">The work.</param>
+    /// <returns>What the work returns.</returns>
+    /// <exception cref="PlantUmlException">Thrown by the work, or around another exception of the work.</exception>
+    internal static string WrapDefects(Func<string> draw)
+    {
+        try
+        {
+            return draw();
         }
         catch (Exception ex) when (ex is not (PlantUmlException or OperationCanceledException))
         {

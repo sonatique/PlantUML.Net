@@ -842,7 +842,7 @@ public class SvekLayoutTests
     }
 
     /// <summary>
-    ///     Validates that a layout past a small work budget fails with a located limit error naming the limit.
+    ///     Validates that a layout past a small work budget fails with a located limit error.
     /// </summary>
     [Fact]
     public void PlantUmlSvekLayout_Run_SmallBudget_LocatedLimitExceeded()
@@ -859,7 +859,7 @@ public class SvekLayoutTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 1, 1), (ex.Code, ex.Line, ex.Column));
-        Assert.Contains("PlantUmlLimits.MaxLayoutWork", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("the layout needs more than 50 units of work", ex.Message);
     }
 
     /// <summary>
@@ -903,7 +903,7 @@ public class SvekLayoutTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 3, 1, 10L), (limit.Code, limit.Line, limit.Column, meter.Used));
-        Assert.Contains("PlantUmlLimits.MaxLayoutWork", limit.Message, StringComparison.Ordinal);
+        Assert.Equal("the layout needs more than 10 units of work", limit.Message);
         Assert.NotNull(limit.Hint);
     }
 

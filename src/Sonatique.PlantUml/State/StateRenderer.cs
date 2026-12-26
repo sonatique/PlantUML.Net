@@ -97,7 +97,7 @@ internal sealed class StateCompositeImage : ISvekClusterImage
         var (x, y, w, h) = (box.X, box.Y, box.Width, box.Height);
         var items = new List<SceneItem>();
         ScenePath Shape(IReadOnlyList<SceneSegment> segments, Rgba32? fill, SceneStroke? stroke) =>
-            new(segments) { Role = "cluster", Id = _element.Id, Location = _element.Location, Fill = fill, Stroke = stroke };
+            new(segments) { Role = "cluster", Id = _element.Id, Fill = fill, Stroke = stroke };
 
         // The header band filled, the outline (filled whole only when the state has its own color), the line under the
         // name and under the descriptions
@@ -110,9 +110,9 @@ internal sealed class StateCompositeImage : ISvekClusterImage
         }
 
         // The name centered 5 below the top, the descriptions 5 from the left below the name band
-        items.AddRange(_name.Draw(x + ((w - _name.Width) / 2), y + StateRenderer.Margin, TextAlign.Center, "cluster-title", _element.Location)
+        items.AddRange(_name.Draw(x + ((w - _name.Width) / 2), y + StateRenderer.Margin, TextAlign.Center, "cluster-title")
             .Select(t => t with { Id = _element.Id }));
-        items.AddRange(_description.Draw(x + StateRenderer.Margin, y + _nameHeight + (StateRenderer.Margin / 2), _element.Id, _element.Location, _stroke?.Color));
+        items.AddRange(_description.Draw(x + StateRenderer.Margin, y + _nameHeight + (StateRenderer.Margin / 2), _element.Id, _stroke?.Color));
         return items;
     }
 }
@@ -142,10 +142,9 @@ internal sealed record StateDescription(IReadOnlyList<TextBlock?> Parts)
     /// <param name="x">The left.</param>
     /// <param name="y">The top.</param>
     /// <param name="id">The id the items carry.</param>
-    /// <param name="location">The location the items carry.</param>
     /// <param name="rule">The color of the rules, or null for none.</param>
     /// <returns>The items.</returns>
-    public IEnumerable<SceneItem> Draw(double x, double y, string id, PlantUmlLocation location, Rgba32? rule)
+    public IEnumerable<SceneItem> Draw(double x, double y, string id, Rgba32? rule)
     {
         var width = Width;
         foreach (var part in Parts)
@@ -158,7 +157,6 @@ internal sealed record StateDescription(IReadOnlyList<TextBlock?> Parts)
                     {
                         Role = "state-rule",
                         Id = id,
-                        Location = location,
                         Stroke = new SceneStroke(color, 1),
                     };
                 }
@@ -167,7 +165,7 @@ internal sealed record StateDescription(IReadOnlyList<TextBlock?> Parts)
                 continue;
             }
 
-            foreach (var text in part.Draw(x, y, TextAlign.Left, "state-description", location))
+            foreach (var text in part.Draw(x, y, TextAlign.Left, "state-description"))
             {
                 yield return text with { Id = id };
             }
@@ -395,7 +393,7 @@ internal static class StateRenderer
         var stroke = style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) : null;
         var radius = style.RoundCorner / 2;
         ScenePath Path(IReadOnlyList<SceneSegment> segments, string role, Rgba32? pathFill) =>
-            new(segments) { Role = role, Id = element.Id, Location = element.Location, Fill = pathFill, Stroke = stroke };
+            new(segments) { Role = role, Id = element.Id, Fill = pathFill, Stroke = stroke };
         IEnumerable<SceneItem> Texts(IEnumerable<SceneText> texts) => texts.Select(t => t with { Id = element.Id });
 
         if (hideEmptyDescription && element.Descriptions.Count == 0)
@@ -404,7 +402,7 @@ internal static class StateRenderer
             return new StateImage(ew, eh, ClipShape.Rectangle, (x, y) =>
             {
                 var items = new List<SceneItem> { Path(SceneShapes.Rect(x, y, ew, eh, radius), "state", fill) };
-                items.AddRange(Texts(name.Draw(x + ((ew - name.Width) / 2), y + ((eh - name.Height) / 2), TextAlign.Center, "state-name", element.Location)));
+                items.AddRange(Texts(name.Draw(x + ((ew - name.Width) / 2), y + ((eh - name.Height) / 2), TextAlign.Center, "state-name")));
                 return items;
             });
         }
@@ -419,8 +417,8 @@ internal static class StateRenderer
                 Path(SceneShapes.Rect(x, y, width, height, radius), "state", fill),
                 Path(SceneShapes.Line(x, y + lineY, x + width, y + lineY), "state-separator", null),
             };
-            items.AddRange(Texts(name.Draw(x + ((width - name.Width) / 2), y + Margin, TextAlign.Center, "state-name", element.Location)));
-            items.AddRange(description.Draw(x + Margin, y + lineY + Margin, element.Id, element.Location, line));
+            items.AddRange(Texts(name.Draw(x + ((width - name.Width) / 2), y + Margin, TextAlign.Center, "state-name")));
+            items.AddRange(description.Draw(x + Margin, y + lineY + Margin, element.Id, line));
             return items;
         });
     }
@@ -441,7 +439,7 @@ internal static class StateRenderer
         [
             new ScenePath(SceneShapes.Ellipse(x + (size / 2), y + (size / 2), size / 2, size / 2))
             {
-                Role = role, Id = element.Id, Location = element.Location, Fill = fill, Stroke = stroke,
+                Role = role, Id = element.Id, Fill = fill, Stroke = stroke,
             },
         ]);
     }
@@ -461,11 +459,11 @@ internal static class StateRenderer
         [
             new ScenePath(SceneShapes.Ellipse(x + Half, y + Half, Half, Half))
             {
-                Role = "state-end", Id = element.Id, Location = element.Location, Stroke = stroke,
+                Role = "state-end", Id = element.Id, Stroke = stroke,
             },
             new ScenePath(SceneShapes.Ellipse(x + Half, y + Half, Half - EndInset, Half - EndInset))
             {
-                Role = "state-end", Id = element.Id, Location = element.Location, Fill = fill, Stroke = stroke,
+                Role = "state-end", Id = element.Id, Fill = fill, Stroke = stroke,
             },
         ]);
     }
@@ -485,7 +483,7 @@ internal static class StateRenderer
         [
             new ScenePath(SceneShapes.Polygon((x + Half, y), (x + ChoiceSize, y + Half), (x + Half, y + ChoiceSize), (x, y + Half)))
             {
-                Role = "state-choice", Id = element.Id, Location = element.Location, Fill = fill, Stroke = stroke,
+                Role = "state-choice", Id = element.Id, Fill = fill, Stroke = stroke,
             },
         ]);
     }
@@ -503,7 +501,7 @@ internal static class StateRenderer
         var (w, h) = rankDir == SvekRankDir.LeftToRight ? (BarThickness, BarLength) : (BarLength, BarThickness);
         return new StateImage(w, h, ClipShape.Rectangle, (x, y) =>
         [
-            new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "state-bar", Id = element.Id, Location = element.Location, Fill = fill },
+            new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "state-bar", Id = element.Id, Fill = fill },
         ]);
     }
 
@@ -526,10 +524,10 @@ internal static class StateRenderer
             {
                 new ScenePath(SceneShapes.Ellipse(x + Half, y + Half, Half, Half))
                 {
-                    Role = "state-history", Id = element.Id, Location = element.Location, Fill = fill, Stroke = stroke,
+                    Role = "state-history", Id = element.Id, Fill = fill, Stroke = stroke,
                 },
             };
-            items.AddRange(mark.Draw(x + ((HistorySize - mark.Width) / 2), y + ((HistorySize - mark.Height) / 2), TextAlign.Center, "state-history-text", element.Location)
+            items.AddRange(mark.Draw(x + ((HistorySize - mark.Width) / 2), y + ((HistorySize - mark.Height) / 2), TextAlign.Center, "state-history-text")
                 .Select(t => t with { Id = element.Id }));
             return items;
         });

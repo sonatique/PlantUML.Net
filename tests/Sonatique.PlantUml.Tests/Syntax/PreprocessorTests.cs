@@ -288,7 +288,8 @@ public class PreprocessorTests
         {
             var ex = Assert.Throws<PlantUmlException>(() => Run(text, limits));
             Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 0, 0), (ex.Code, ex.Line, ex.Column));
-            Assert.Contains("PlantUmlLimits.MaxTextSize", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("the limit of 40 characters", ex.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("PlantUmlLimits", ex.Message, StringComparison.Ordinal);
         });
     }
 

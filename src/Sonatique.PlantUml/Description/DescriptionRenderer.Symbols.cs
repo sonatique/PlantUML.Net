@@ -72,7 +72,7 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
         var color = line ?? style.Line ?? SkinTheme.LineColor;
         _stroke = style.LineWidth > 0 ? new SceneStroke(color, style.LineWidth) : null;
         _radius = style.RoundCorner / 2;
-        _sizes = new SvekClusterImage(ClusterSymbol.Rectangle, element.Id, _title, _stereotype, style, fill, line, element.Location);
+        _sizes = new SvekClusterImage(ClusterSymbol.Rectangle, element.Id, _title, _stereotype, style, fill, line);
     }
 
     /// <inheritdoc/>
@@ -89,9 +89,8 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
     {
         var (x, y, w, h) = (box.X, box.Y, box.Width, box.Height);
         var id = _element.Id;
-        var location = _element.Location;
         ScenePath Shape(IReadOnlyList<SceneSegment> segments, bool filled = true, bool stroked = true) =>
-            new(segments) { Role = "cluster", Id = id, Location = location, Fill = filled ? _fill : null, Stroke = stroked ? _stroke : null };
+            new(segments) { Role = "cluster", Id = id, Fill = filled ? _fill : null, Stroke = stroked ? _stroke : null };
 
         // The outline, and the top of the stereotypes and of the title below them
         var items = new List<SceneItem>();
@@ -116,7 +115,7 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
                 items.Add(Shape(DescriptionRenderer.FileFold(x, y, w, _radius)));
                 break;
             case DescriptionSymbol.Queue:
-                items.AddRange(SequenceRenderer.Queue(x, y, w - 10, h, _fill, _stroke).Select(p => p with { Role = "cluster", Id = id, Location = location }));
+                items.AddRange(SequenceRenderer.Queue(x, y, w - 10, h, _fill, _stroke).Select(p => p with { Role = "cluster", Id = id }));
                 break;
             case DescriptionSymbol.Stack:
                 items.Add(Shape(SceneShapes.Rect(x + 15, y, w - 30, h, _radius), stroked: false));
@@ -131,12 +130,12 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
         var stereoHeight = _stereotype?.Height ?? 0;
         if (_stereotype is not null)
         {
-            items.AddRange(_stereotype.Draw(x + ((w - _stereotype.Width) / 2), y + stereoTop, TextAlign.Center, "cluster-stereotype", location).Select(t => t with { Id = id }));
+            items.AddRange(_stereotype.Draw(x + ((w - _stereotype.Width) / 2), y + stereoTop, TextAlign.Center, "cluster-stereotype").Select(t => t with { Id = id }));
         }
 
         if (_title is not null)
         {
-            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + stereoTop + titleGap + stereoHeight, TextAlign.Center, "cluster-title", location).Select(t => t with { Id = id }));
+            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + stereoTop + titleGap + stereoHeight, TextAlign.Center, "cluster-title").Select(t => t with { Id = id }));
         }
 
         return items;

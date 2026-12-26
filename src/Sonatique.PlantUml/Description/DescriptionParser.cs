@@ -228,7 +228,7 @@ internal sealed partial class DescriptionParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes (PlantUmlLimits.MaxNodes)"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes"),
                 location,
                 "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
         }
@@ -344,7 +344,7 @@ internal sealed partial class DescriptionParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the containers nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
+                string.Create(CultureInfo.InvariantCulture, $"the containers nest more than {_limits.MaxNestingDepth} deep"),
                 block.Location,
                 "nest fewer containers, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }
@@ -381,6 +381,15 @@ internal sealed partial class DescriptionParser
     /// </summary>
     /// <returns>The name.</returns>
     private string NextAnonymousName() => "group\n" + (++_anonymousCount).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    ///     Names an element for a reason, by the name in the text and not by its id.
+    /// </summary>
+    /// <param name="kind">What it is.</param>
+    /// <param name="element">The element.</param>
+    /// <returns>The words, for example <c>the node 'Web'</c>.</returns>
+    private static string Called(string kind, DescriptionElement element) =>
+        element.Name.Contains('\n') ? "a container without a name" : $"the {kind} '{element.Name}'";
 
     /// <summary>
     ///     Gets the id of the next link.
