@@ -1,6 +1,6 @@
 # Notices
 
-The code of this library comes from CanvasNet 0.4.2. The library is not affiliated with, and is not endorsed by,
+The code of this library comes from CanvasNet 0.4.2, and its table of text widths from the Liberation fonts. The library is not affiliated with, and is not endorsed by,
 any of the projects named here. Their names only say where the code comes from.
 
 ## Origins
@@ -10,6 +10,7 @@ any of the projects named here. Their names only say where the code comes from.
 | CanvasNet | 0.4.2 (commit 755a2ee2) | MIT | Copyright (c) 2026 DEMA Consulting | `licenses/LICENSE-canvasnet.txt` |
 | dagre-d3-es (derived from dagre, graphlib and dagre-d3 by Chris Pettitt) | 7.0.14 | MIT | Copyright (c) 2012-2014 Chris Pettitt (dagre, graphlib); Copyright (c) 2013 Chris Pettitt (dagre-d3); Copyright (c) 2022-2024 Thibaut Lassalle, David Newell, Alois Klink, Sidharth Vinod and dagre-es contributors | `licenses/LICENSE-dagre.txt` |
 | lodash (`lodash-es`, as used by dagre-d3-es) | 4.18.1 | MIT | Copyright OpenJS Foundation and other contributors | `licenses/LICENSE-lodash.txt` |
+| Liberation fonts (Sans, Serif, Mono) | 2.1.5 | SIL OFL 1.1 | Digitized data copyright (c) 2010 Google Corporation with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation. | `licenses/LICENSE-liberation.txt` |
 
 ## What is ported
 
@@ -25,6 +26,7 @@ any of the projects named here. Their names only say where the code comes from.
 | `DagrePositioning` (`Dagre/`: `DagrePositioning.cs`, `.BrandesKoepf.cs`) | dagre-d3-es: `dagre/position/index.js` and `dagre/position/bk.js` (type-1 and type-2 conflicts, vertical alignment, horizontal compaction with the block graph, smallest-width alignment, alignment of coordinates, balance, `sep`) |
 | `DagreCoordinateSystem` (`Dagre/`) | dagre-d3-es: `dagre/coordinate-system.js` |
 | `Lodash`, `LayoutWorkMeter` (`Dagre/`) | lodash: the semantics that dagre's results depend on: `_.sortBy` (`baseSortBy`, `compareAscending`, `compareMultiple`), the extremum functions (`baseExtremum` behind `_.min`, `_.max`, `_.minBy`) and the shared counter of `_.uniqueId`. `Lodash.Sort` also reproduces the steps of V8's `Array.prototype.sort` (TimSort: natural runs, binary insertion to the minimum run length, the run-merge order), reimplemented from the published algorithm |
+| `FontWidths` with `widths.bin` (`Scenegraph/`) | Liberation fonts: the advance width of every character, the average width, the width of the empty box, and the ascent, descent and line gap. No font file and no glyph outline is taken |
 
 ## Original work of CanvasNet
 

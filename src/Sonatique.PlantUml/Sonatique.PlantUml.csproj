@@ -8,4 +8,8 @@
     <InternalsVisibleTo Include="Sonatique.PlantUml.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Scenegraph\widths.bin" LogicalName="widths.bin" />
+  </ItemGroup>
+
 </Project>
