@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Sonatique.PlantUml/Sonatique.PlantUml.csproj" />
+  <Project Path="tests/Sonatique.PlantUml.Tests/Sonatique.PlantUml.Tests.csproj" />
+</Solution>
