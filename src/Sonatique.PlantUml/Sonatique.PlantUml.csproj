@@ -4,12 +4,32 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <Authors>Sylvain Fasel</Authors>
+    <Copyright>Copyright (c) 2026 Sylvain Fasel</Copyright>
+    <Description>Draws PlantUML diagrams as SVG in .NET, with no Java, no Graphviz and no server. Not connected with the PlantUML project.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/sonatique/PlantUML.Net</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/sonatique/PlantUML.Net</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>plantuml;uml;diagram;svg;sequence;class-diagram</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Sonatique.PlantUml.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Scenegraph\widths.bin" LogicalName="widths.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md;..\..\NOTICES.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\licenses\LICENSE-*.txt" Pack="true" PackagePath="licenses\" />
   </ItemGroup>
 
 </Project>

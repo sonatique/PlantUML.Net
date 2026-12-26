@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  id-token: write  # required for trusted publishing OIDC
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: 'ga'
+
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify version matches Directory.Build.props
+        run: |
+          PROPS_VERSION=$(grep '<Version>' Directory.Build.props | sed 's/.*<Version>\(.*\)<\/Version>.*/\1/')
+          if [ "$PROPS_VERSION" != "${{ steps.version.outputs.VERSION }}" ]; then
+            echo "::error::Tag version (${{ steps.version.outputs.VERSION }}) does not match Directory.Build.props ($PROPS_VERSION)"
+            exit 1
+          fi
+
+      - name: Build
+        run: dotnet build -c Release
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      - name: Pack (NuGet + symbols)
+        run: dotnet pack -c Release --no-build -o artifacts/
+
+      # The licences ask that the notices travel with the library
+      - name: Check the notices in the package
+        run: |
+          files=$(unzip -Z1 artifacts/*.nupkg)
+          for file in NOTICES.md licenses/LICENSE-{canvasnet,dagre,liberation,lodash,plantuml}.txt; do
+            grep -qxF "$file" <<<"$files" || { echo "::error::$file is not in the package"; exit 1; }
+          done
+
+      # Trusted publishing: exchanges the job's OIDC token for a short-lived
+      # NuGet API key (policy on nuget.org: owner sonatique, workflow release.yml).
+      - name: NuGet login (OIDC)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: sonatique
+
+      - name: Publish to NuGet
+        run: |
+          for pkg in artifacts/*.nupkg artifacts/*.snupkg; do
+            dotnet nuget push "$pkg" \
+              --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
+              --source https://api.nuget.org/v3/index.json \
+              --skip-duplicate
+          done
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.snupkg --generate-notes

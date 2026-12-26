@@ -1,0 +1,76 @@
+# PlantUML.Net
+
+Draws PlantUML diagrams as SVG in .NET, with no Java, no Graphviz and no server.
+
+This library is not connected with the PlantUML project.
+
+```
+dotnet add package Sonatique.PlantUml
+```
+
+It needs .NET 10 and no other package.
+
+## Example
+
+```csharp
+using Sonatique.PlantUml;
+
+var source = """
+    @startuml
+    Alice -> Bob : Hello
+    Bob --> Alice : Hi
+    @enduml
+    """;
+
+try
+{
+    var svg = PlantUmlDiagram.ToSvg(source);
+    Console.WriteLine(svg);
+}
+catch (PlantUmlException e)
+{
+    Console.Error.WriteLine($"Line {e.Line}, column {e.Column}: {e.Message}");
+}
+```
+
+`ToSvg` also takes a `CancellationToken`. A canceled call throws `OperationCanceledException`. There is no time limit
+of its own, so pass a token with a timeout if the text comes from others.
+
+## What is drawn
+
+- Sequence diagrams
+- Activity diagrams (the new syntax only)
+- Class diagrams
+- Object diagrams
+- State diagrams
+- Use case diagrams
+- Component diagrams
+- Deployment diagrams
+
+For each kind, the library knows a subset of PlantUML's language, not all of it.
+
+## What is refused
+
+Anything else ends in a `PlantUmlException`: another kind of diagram, a statement that cannot be read or is not
+supported, or a diagram that is too large. Its `Message` is the reason. `Line` and `Column` give the place in your text,
+counted from 1. Both are 0 when the reason has no place.
+
+A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, shadows, a `skinparam`
+that the library does not know, or the colour in `alt#Gold`.
+
+## No files, no network
+
+The library reads no file and no address. `!include`, in every form, is refused. The SVG has no script and no links.
+An address written as `[[...]]` is never opened: it is left out, shown as text, or refused.
+
+The SVG text does not depend on the culture, the machine or the installed fonts. Several threads can draw at once.
+
+## Origins
+
+The code comes from CanvasNet, which ported parts of it from PlantUML, from dagre-d3-es (derived from dagre, graphlib
+and dagre-d3) and from lodash. The table of text widths comes from the Liberation fonts. `NOTICES.md` in the package
+names the versions, the copyrights and the licences.
+
+## Licence
+
+MIT.
