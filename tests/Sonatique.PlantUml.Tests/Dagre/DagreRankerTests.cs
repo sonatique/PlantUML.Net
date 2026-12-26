@@ -205,7 +205,7 @@ public class DagreRankerTests
 
     /// <summary>
     ///     Validates that a node without a label (the end of an edge at a subgraph, which the flat graph leaves out) fails
-    ///     the longest-path ranking as dagre's does, with an exception the layout reports as a located failure.
+    ///     the longest-path ranking as dagre's does.
     /// </summary>
     [Fact]
     public void DagreRanker_LongestPath_UnlabeledNode_Throws()

@@ -14,7 +14,7 @@ public class DiagramDetectorTests
     /// <param name="text">The text.</param>
     /// <returns>The detected type.</returns>
     private static DetectedDiagram Detect(string text) =>
-        DiagramDetector.Detect(Preprocessor.Run(text, null, PlantUmlLimits.Default));
+        DiagramDetector.Detect(Preprocessor.Run(text, PlantUmlLimits.Default, CancellationToken.None), CancellationToken.None);
 
     /// <summary>
     ///     Validates that a diagram whose statements are all sequence statements is a sequence diagram.
@@ -47,7 +47,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal("activity", detected.DiagramType);
-        Assert.True(detected.IsSupported);
     }
 
     /// <summary>
@@ -66,7 +65,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal(type, detected.DiagramType);
-        Assert.False(detected.IsSupported);
     }
 
     /// <summary>
@@ -98,7 +96,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal(type, detected.DiagramType);
-        Assert.True(detected.IsSupported);
     }
 
     /// <summary>
@@ -118,7 +115,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal("component", detected.DiagramType);
-        Assert.True(detected.IsSupported);
     }
 
     /// <summary>
@@ -139,13 +135,12 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal("usecase", detected.DiagramType);
-        Assert.True(detected.IsSupported);
     }
 
     /// <summary>
     ///     Validates that a deployment diagram (a description diagram without a use case or component construct) is
-    ///     detected and drawn: nodes, artifacts, and the other deployment symbols, also as containers, a queue
-    ///     before a symbol that no sequence diagram has, and an archimate element (drawn as a reported rectangle).
+    ///     detected: nodes, artifacts, and the other deployment symbols, also as containers, a queue
+    ///     before a symbol that no sequence diagram has, and an archimate element.
     /// </summary>
     /// <param name="text">The statements.</param>
     [Theory]
@@ -162,7 +157,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal("deployment", detected.DiagramType);
-        Assert.True(detected.IsSupported);
     }
     /// <summary>
     ///     Validates that an activity diagram whose action is never closed stays an activity diagram when no graph
@@ -233,7 +227,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal(type, detected.DiagramType);
-        Assert.True(detected.IsSupported);
         Assert.NotEqual("skinparam", detected.Keyword);
     }
 
@@ -246,7 +239,7 @@ public class DiagramDetectorTests
     public void PlantUmlDiagramDetector_OuterStatements_ManyUnclosedActions_VisitEachAtMostTwice()
     {
         // Arrange
-        var source = Preprocessor.Run("@startuml\n" + string.Join('\n', Enumerable.Repeat(":a", 2000)) + "\n@enduml\n", null, PlantUmlLimits.Default);
+        var source = Preprocessor.Run("@startuml\n" + string.Join('\n', Enumerable.Repeat(":a", 2000)) + "\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
         var statements = source.Block.Statements.Where(s => s.Text.Length > 0).ToList();
 
         // Act
@@ -277,7 +270,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal("sequence", detected.DiagramType);
-        Assert.True(detected.IsSupported);
     }
 
     /// <summary>
@@ -344,7 +336,7 @@ public class DiagramDetectorTests
         var detected = Detect("@startmindmap\n* root\n@endmindmap\n");
 
         // Assert
-        Assert.Equal(("mindmap", false, "@startmindmap"), (detected.DiagramType, detected.IsSupported, detected.Keyword));
+        Assert.Equal(("mindmap", "@startmindmap"), (detected.DiagramType, detected.Keyword));
     }
 
     /// <summary>
@@ -354,11 +346,11 @@ public class DiagramDetectorTests
     public void PlantUmlDiagramDetector_Detect_UnknownTag_ThrowsWithNearestTag()
     {
         // Arrange / Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Detect("\n@startMindMaps\n* x\n@endMindMaps\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => Detect("\n@startMindMaps\n* x\n@endMindMaps\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.UnknownDiagram, ex.Code);
-        Assert.Equal(2, ex.Location.Line);
+        Assert.Equal(2, ex.Line);
         Assert.Contains("@startmindmap", ex.Hint, StringComparison.Ordinal);
     }
 
@@ -369,12 +361,12 @@ public class DiagramDetectorTests
     public void PlantUmlDiagramDetector_Detect_EmptyDiagram_Throws()
     {
         // Arrange / Act
-        var empty = Assert.Throws<PlantUmlSyntaxException>(() => Detect("@startuml\n@enduml\n"));
-        var titleOnly = Assert.Throws<PlantUmlSyntaxException>(() => Detect("@startuml\ntitle Only\n@enduml\n"));
+        var empty = Assert.Throws<PlantUmlException>(() => Detect("@startuml\n@enduml\n"));
+        var titleOnly = Assert.Throws<PlantUmlException>(() => Detect("@startuml\ntitle Only\n@enduml\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, empty.Code);
-        Assert.Equal(2, titleOnly.Location.Line);
+        Assert.Equal(2, titleOnly.Line);
     }
 
     /// <summary>
@@ -384,11 +376,11 @@ public class DiagramDetectorTests
     public void PlantUmlDiagramDetector_Detect_UnknownStatement_ThrowsAtStatement()
     {
         // Arrange / Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Detect("@startuml\nAlice -> Bob\n   what is this\n@enduml\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => Detect("@startuml\nAlice -> Bob\n   what is this\n@enduml\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal((3, 4), (ex.Location.Line, ex.Location.Column));
+        Assert.Equal((3, 4), (ex.Line, ex.Column));
         Assert.Contains("sequence", ex.Message, StringComparison.Ordinal);
     }
 
@@ -419,11 +411,11 @@ public class DiagramDetectorTests
         var text = $"@startuml\nactor User\nparticipant {name}\nUser -> {name} : request\n{name} -> : call tool\n{name} --> User : answer\n@enduml\n";
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Detect(text));
+        var ex = Assert.Throws<PlantUmlException>(() => Detect(text));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal((5, 1), (ex.Location.Line, ex.Location.Column));
+        Assert.Equal((5, 1), (ex.Line, ex.Column));
         Assert.Contains($"'{name} -> : call tool' is not a statement of a sequence diagram", ex.Message, StringComparison.Ordinal);
     }
 
@@ -464,7 +456,7 @@ public class DiagramDetectorTests
         var detected = Detect($"@startuml\n{text}\n@enduml\n");
 
         // Assert: the drawn type of the declarations, recognized by the declaration keyword on line 2
-        Assert.Equal((type, true, 2), (detected.DiagramType, detected.IsSupported, detected.Location.Line));
+        Assert.Equal((type, 2), (detected.DiagramType, detected.Location.Line));
     }
 
     /// <summary>

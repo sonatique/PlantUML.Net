@@ -32,10 +32,10 @@ namespace Sonatique.PlantUml.Description;
 ///         written in links becomes an actor when the diagram has a use case or an actor, and an interface otherwise.
 ///         Declaring an element again with another symbol, a port outside a container, a statement of another diagram
 ///         type, and a name that several elements share are located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A
-///         statement PlantUML accepts but this version does not draw (ports and their links, the middle decoration of a
+///         statement PlantUML accepts but this version does not draw (ports, the middle decoration of a
 ///         link, roles, <c>together</c>, <c>hide</c>, <c>remove</c>, <c>archimate</c>, a symbol without its own
-///         drawing, ...) is reported as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/> and drawn without the
-///         unsupported part. The elements and notes, the links, the label lengths, and the container nesting are bounded
+///         drawing, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
+///         The elements and notes, the links, the label lengths, and the container nesting are bounded
 ///         by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
 ///     <para>
@@ -55,9 +55,6 @@ internal sealed partial class DescriptionParser
 
     /// <summary>The detected type (<c>usecase</c>, <c>component</c>, or <c>deployment</c>), for the messages.</summary>
     private readonly string _type;
-
-    /// <summary>The reports found while reading.</summary>
-    private readonly List<PlantUmlPendingReport> _reports = [];
 
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
@@ -80,13 +77,7 @@ internal sealed partial class DescriptionParser
     /// <summary>The links in order.</summary>
     private readonly List<DescriptionLink> _links = [];
 
-    /// <summary>The ids of the ports (read, not drawn).</summary>
-    private readonly HashSet<string> _portIds = new(StringComparer.Ordinal);
-
-    /// <summary>The names the ports were declared with.</summary>
-    private readonly HashSet<string> _portNames = new(StringComparer.Ordinal);
-
-    /// <summary>The open blocks (containers and <c>together</c> groups), innermost last.</summary>
+    /// <summary>The open containers, innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
 
     /// <summary>The page texts read so far.</summary>
@@ -126,7 +117,7 @@ internal sealed partial class DescriptionParser
     /// <summary>
     ///     Gets the container that receives the elements being read (the innermost open container), or null at the top.
     /// </summary>
-    private DescriptionElement? CurrentContainer => _open.LastOrDefault(b => b.Container is not null)?.Container;
+    private DescriptionElement? CurrentContainer => _open.LastOrDefault()?.Container;
 
     /// <summary>
     ///     Reads a description diagram.
@@ -134,26 +125,29 @@ internal sealed partial class DescriptionParser
     /// <param name="source">The preprocessed source.</param>
     /// <param name="detected">The detected type (use case, component, or deployment).</param>
     /// <param name="limits">The limits of the call.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when a statement is not valid or a limit is exceeded.</exception>
-    public static DescriptionModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits)
+    /// <exception cref="PlantUmlException">Thrown, located, when a statement is not valid or not drawn, or a limit is exceeded.</exception>
+    public static DescriptionModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
         var parser = new DescriptionParser(source.Block.Statements, limits, detected.DiagramType);
-        parser.ReadAll();
+        parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }
 
     /// <summary>
     ///     Reads every statement and checks that every block is closed.
     /// </summary>
-    private void ReadAll()
+    /// <param name="cancellationToken">A token that stops the reading.</param>
+    private void ReadAll(CancellationToken cancellationToken)
     {
         var i = 0;
         while (i < _statements.Count)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_statements[i].Text.Length > 0)
             {
                 i = ReadStatement(i);
@@ -170,9 +164,8 @@ internal sealed partial class DescriptionParser
     }
 
     /// <summary>
-    ///     Builds the model: gives the names only written in links their symbol (PlantUML's <c>makeDiagramReady</c>),
-    ///     reports the symbols that are drawn as rectangles, applies the skin parameters, and sorts the reports into text
-    ///     order.
+    ///     Builds the model: gives the names only written in links their symbol (PlantUML's <c>makeDiagramReady</c>)
+    ///     and applies the skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
@@ -185,16 +178,9 @@ internal sealed partial class DescriptionParser
             element.Symbol = usecase ? DescriptionSymbol.Actor : DescriptionSymbol.Interface;
         }
 
-        foreach (var element in _elements.Where(e => !DescriptionRenderer.IsDrawn(e.Symbol, e.IsContainer)))
-        {
-            var what = element.Symbol == DescriptionSymbol.Archimate ? "archimate element" : SymbolKeyword(element.Symbol) + " symbol";
-            Unsupported($"the {what} is not drawn; '{element.Id}' is drawn as a rectangle", element.Location);
-        }
-
-        var (nodeSep, rankSep) = SvekSyntax.TakeLayoutSettings(_skin, _reports);
-        var theme = SkinParams.Apply(SkinTheme.Description, _skin, _reports, graph: true, description: true);
-        var reports = _reports.OrderBy(r => r.Location.Line).ThenBy(r => r.Location.Column).ToList();
-        return new DescriptionModel(_elements, _notes, _links, _page, theme, reports, keywordLocation)
+        var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
+        var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true, description: true);
+        return new DescriptionModel(_elements, _notes, _links, _page, theme, keywordLocation)
         {
             RankDir = _rankDir,
             NodeSep = nodeSep,
@@ -217,11 +203,12 @@ internal sealed partial class DescriptionParser
     };
 
     /// <summary>
-    ///     Reports a statement that is not drawn.
+    ///     Creates the exception of a statement that is not drawn.
     /// </summary>
-    /// <param name="what">What is not drawn.</param>
+    /// <param name="reason">What is not drawn.</param>
     /// <param name="location">The location.</param>
-    private void Unsupported(string what, PlantUmlLocation location) => _reports.Add(SvekSyntax.Unsupported(what, location));
+    /// <returns>The exception.</returns>
+    private static PlantUmlException Unsupported(string reason, PlantUmlLocation location) => SvekSyntax.Unsupported(reason, location);
 
     /// <summary>
     ///     Checks a text against <see cref="PlantUmlLimits.MaxLabelLength"/>.
@@ -231,15 +218,15 @@ internal sealed partial class DescriptionParser
     private void CheckLabel(string? text, PlantUmlLocation location) => SvekSyntax.CheckLabel(text, location, _limits);
 
     /// <summary>
-    ///     Counts a node (an element, a note, or a port) against <see cref="PlantUmlLimits.MaxNodes"/>.
+    ///     Counts a node (an element or a note) against <see cref="PlantUmlLimits.MaxNodes"/>.
     /// </summary>
     /// <param name="location">The location of the statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has too many.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many.</exception>
     private void CountNode(PlantUmlLocation location)
     {
-        if (_elements.Count + _notes.Count + _portIds.Count >= _limits.MaxNodes)
+        if (_elements.Count + _notes.Count >= _limits.MaxNodes)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes (PlantUmlLimits.MaxNodes)"),
                 location,
@@ -254,7 +241,7 @@ internal sealed partial class DescriptionParser
     /// <param name="location">The location.</param>
     /// <param name="hint">The hint.</param>
     /// <returns>The exception.</returns>
-    private static PlantUmlSyntaxException Error(string description, PlantUmlLocation location, string hint) =>
+    private static PlantUmlException Error(string description, PlantUmlLocation location, string hint) =>
         SvekSyntax.Error(description, location, hint);
 
     /// <summary>
@@ -279,7 +266,7 @@ internal sealed partial class DescriptionParser
     /// <param name="name">The name.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The element, or null when the name identifies none.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when several elements in different containers have the name.</exception>
+    /// <exception cref="PlantUmlException">Thrown when several elements in different containers have the name.</exception>
     private DescriptionElement? Find(string name, PlantUmlLocation location)
     {
         var container = CurrentContainer;
@@ -315,45 +302,20 @@ internal sealed partial class DescriptionParser
     }
 
     /// <summary>
-    ///     Decides whether a name of a link or a note identifies a port (read, not drawn), in the current container,
-    ///     the containers around it, or by the name it was declared with.
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <returns>True when it does.</returns>
-    private bool IsPort(string name)
-    {
-        var container = CurrentContainer;
-        while (true)
-        {
-            if (_portIds.Contains(Join(container, name)))
-            {
-                return true;
-            }
-
-            if (container is null)
-            {
-                return _portNames.Contains(name);
-            }
-
-            container = container.Container;
-        }
-    }
-
-    /// <summary>
     ///     Creates an element in the current container.
     /// </summary>
     /// <param name="name">The name (the last part of the id).</param>
     /// <param name="symbol">The symbol.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The element.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is a note or a port, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is a note, or a limit is exceeded.</exception>
     private DescriptionElement Create(string name, DescriptionSymbol symbol, PlantUmlLocation location)
     {
         var container = CurrentContainer;
         var id = Join(container, name);
-        if (_noteByAlias.ContainsKey(id) || _portIds.Contains(id))
+        if (_noteByAlias.ContainsKey(id))
         {
-            throw Error($"the name '{id}' is already used by a note or a port", location, "give the element another name");
+            throw Error($"the name '{id}' is already used by a note", location, "give the element another name");
         }
 
         CheckLabel(name, location);
@@ -375,12 +337,12 @@ internal sealed partial class DescriptionParser
     ///     Opens a block, bounded by <see cref="PlantUmlLimits.MaxNestingDepth"/>.
     /// </summary>
     /// <param name="block">The block.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the blocks nest too deeply.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the blocks nest too deeply.</exception>
     private void Open(OpenBlock block)
     {
         if (_open.Count >= _limits.MaxNestingDepth)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the containers nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
                 block.Location,
@@ -394,7 +356,7 @@ internal sealed partial class DescriptionParser
     ///     Closes the innermost block.
     /// </summary>
     /// <param name="statement">The closing statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when no block is open.</exception>
+    /// <exception cref="PlantUmlException">Thrown when no block is open.</exception>
     private void Close(SourceStatement statement)
     {
         if (_open.Count == 0)
@@ -427,10 +389,10 @@ internal sealed partial class DescriptionParser
     private string NextLinkId() => "link#" + (_links.Count + 1).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    ///     An open block: a container, or a <c>together</c> group (no container).
+    ///     An open container.
     /// </summary>
-    /// <param name="Container">The container, or null for a group.</param>
+    /// <param name="Container">The container.</param>
     /// <param name="Location">The location of the opening statement.</param>
     /// <param name="Keyword">What the block is, for the error of an unclosed block.</param>
-    private sealed record OpenBlock(DescriptionElement? Container, PlantUmlLocation Location, string Keyword);
+    private sealed record OpenBlock(DescriptionElement Container, PlantUmlLocation Location, string Keyword);
 }

@@ -58,17 +58,16 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
     /// <param name="line">The line color, or null for the cluster style's.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call, or null.</param>
-    public DescriptionContainerImage(DescriptionElement element, string? title, Rgba32? fill, Rgba32? line, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    public DescriptionContainerImage(DescriptionElement element, string? title, Rgba32? fill, Rgba32? line, SkinTheme theme, TextLayout text)
     {
         _element = element;
         var style = theme[SkinElement.Container];
         _title = title is null
             ? null
-            : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, sink, element.Location);
+            : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, element.Location);
         _stereotype = element.Stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), style.FontColor, 0, sink, element.Location);
+            : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), style.FontColor, 0, element.Location);
         _fill = fill ?? style.Fill;
         var color = line ?? style.Line ?? SkinTheme.LineColor;
         _stroke = style.LineWidth > 0 ? new SceneStroke(color, style.LineWidth) : null;

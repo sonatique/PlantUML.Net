@@ -138,10 +138,9 @@ internal static class ScenePage
     /// <param name="page">The page texts.</param>
     /// <param name="theme">The theme that styles the texts.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call.</param>
     /// <param name="metrics">The spacing of the diagram type; <see cref="PageMetrics.Sequence"/> when null.</param>
     /// <returns>The page scene; the body itself when there is no page text.</returns>
-    public static Scene Decorate(Scene body, PageTexts page, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink, PageMetrics? metrics = null)
+    public static Scene Decorate(Scene body, PageTexts page, SkinTheme theme, TextLayout text, PageMetrics? metrics = null)
     {
         var spacing = metrics ?? PageMetrics.Sequence;
         ArgumentNullException.ThrowIfNull(body);
@@ -153,11 +152,11 @@ internal static class ScenePage
             return body;
         }
 
-        var header = Layout(page.Header, theme[SkinElement.Header], text, sink);
-        var title = Layout(page.Title, theme[SkinElement.Title], text, sink);
-        var legend = Layout(page.Legend, theme[SkinElement.Legend], text, sink);
-        var caption = Layout(page.Caption, theme[SkinElement.Caption], text, sink);
-        var footer = Layout(page.Footer, theme[SkinElement.Footer], text, sink);
+        var header = Layout(page.Header, theme[SkinElement.Header], text);
+        var title = Layout(page.Title, theme[SkinElement.Title], text);
+        var legend = Layout(page.Legend, theme[SkinElement.Legend], text);
+        var caption = Layout(page.Caption, theme[SkinElement.Caption], text);
+        var footer = Layout(page.Footer, theme[SkinElement.Footer], text);
 
         // The page is as wide as its widest part
         var width = body.ViewBox.Width;
@@ -260,9 +259,8 @@ internal static class ScenePage
     /// <param name="page">The page text, or null.</param>
     /// <param name="style">The style.</param>
     /// <param name="text">The text layout.</param>
-    /// <param name="sink">The report sink.</param>
     /// <returns>The block, or null.</returns>
-    private static TextBlock? Layout(PageText? page, ElementStyle style, TextLayout text, PlantUmlReportSink? sink)
+    private static TextBlock? Layout(PageText? page, ElementStyle style, TextLayout text)
     {
         if (page is null)
         {
@@ -270,7 +268,7 @@ internal static class ScenePage
         }
 
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        return text.Layout(page.Text, font, style.FontColor, 0, sink, page.Location);
+        return text.Layout(page.Text, font, style.FontColor, 0, page.Location);
     }
 
     /// <summary>

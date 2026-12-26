@@ -26,7 +26,7 @@ public class PlantUmlSequenceIntegrationTests
         var document = PlantUmlDocument.Parse("@startuml\nparticipant Alice\nparticipant Bob\nAlice -> Bob : hello\nnote over Alice : remember\n@enduml\n");
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal(SkinColors.White, scene.Background);
@@ -37,7 +37,7 @@ public class PlantUmlSequenceIntegrationTests
     /// <summary>
     ///     Validates that a sequence diagram with a skin parameter block (<c>skinparam participant { ... }</c>) is read as
     ///     a sequence diagram, with or without a participant declaration, and fills every participant head with the
-    ///     block's color, without reports.
+    ///     block's color.
     /// </summary>
     /// <param name="declaration">The statements between the block and the message.</param>
     [Theory]
@@ -47,15 +47,12 @@ public class PlantUmlSequenceIntegrationTests
     {
         // Arrange
         var document = PlantUmlDocument.Parse($"@startuml\nskinparam participant {{\n  BackgroundColor #DBEAFE\n}}\n{declaration}A -> B : x\n@enduml\n");
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("sequence", document.DiagramType);
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         var heads = scene.Items.OfType<ScenePath>().Where(p => p.Role == "participant-head").ToList();
         Assert.NotEmpty(heads);
         Assert.All(heads, head => Assert.Equal(new Rgba32(0xDB, 0xEA, 0xFE, 255), head.Fill));
@@ -65,7 +62,7 @@ public class PlantUmlSequenceIntegrationTests
     ///     Validates that the sequence skin parameters (<c>sequenceParticipantBackgroundColor</c>,
     ///     <c>sequenceParticipantBorderColor</c>, <c>sequenceActorBackgroundColor</c>, <c>sequenceActorBorderColor</c>,
     ///     and <c>sequenceArrowColor</c>), written on one line in any case or in a <c>skinparam sequence { ... }</c>
-    ///     block, color the participant box, the actor figure, and the message line and head, with no report.
+    ///     block, color the participant box, the actor figure, and the message line and head.
     /// </summary>
     /// <param name="skin">The skin parameters.</param>
     [Theory]
@@ -75,14 +72,11 @@ public class PlantUmlSequenceIntegrationTests
     {
         // Arrange
         var document = PlantUmlDocument.Parse($"@startuml\n{skin}participant P\nactor A\nP -> A\n@enduml\n");
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         var paths = scene.Items.OfType<ScenePath>().ToList();
         var box = paths.Single(p => p.Role == "participant-head" && p.Id == "P");
         Assert.Equal(new Rgba32(0x11, 0x22, 0x33, 255), box.Fill);
@@ -100,7 +94,7 @@ public class PlantUmlSequenceIntegrationTests
     ///     Validates that the <c>sequence</c> forms of the boundary, control, entity, database, collections, and queue
     ///     parameters (<c>BackgroundColor</c>, <c>BorderColor</c>, and <c>FontColor</c>), written on one line in mixed
     ///     case or in a <c>skinparam sequence { ... }</c> block, color the fill, the lines, and the text of a participant
-    ///     of that kind and no other, with no report.
+    ///     of that kind and no other.
     /// </summary>
     /// <param name="kind">The participant kind, which is also the name of its element.</param>
     /// <param name="block">Whether the parameters are written as a <c>skinparam sequence</c> block.</param>
@@ -125,14 +119,11 @@ public class PlantUmlSequenceIntegrationTests
             ? $"skinparam sequence {{\n  {name}BackgroundColor #112233\n  {name}BorderColor #223344\n  {name}FontColor #334455\n}}\n"
             : $"skinparam sequence{name}BackgroundColor #112233\nskinparam Sequence{name}BorderColor #223344\nskinparam sequence{name}FontColor #334455\n";
         var document = PlantUmlDocument.Parse($"@startuml\n{skin}{kind} K\nparticipant P\nK -> P\n@enduml\n");
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         var background = new Rgba32(0x11, 0x22, 0x33, 255);
         var border = new Rgba32(0x22, 0x33, 0x44, 255);
         var paths = scene.Items.OfType<ScenePath>().Where(p => p.Role == "participant-head" && p.Id == "K").ToList();
@@ -152,7 +143,7 @@ public class PlantUmlSequenceIntegrationTests
     /// <summary>
     ///     Validates that the <c>sequence</c> forms of the boundary, control, entity, database, collections, and queue
     ///     parameters change nothing outside sequence diagrams: a class diagram and a description diagram keep their
-    ///     colors, and each parameter is reported as <c>plantuml-skinparam-ignored</c>.
+    ///     colors.
     /// </summary>
     /// <param name="kind">The participant kind, which is also the name of its element.</param>
     /// <param name="body">The statements of the diagram.</param>
@@ -176,15 +167,13 @@ public class PlantUmlSequenceIntegrationTests
         var skin = $"skinparam sequence{name}BackgroundColor #112233\nskinparam sequence{name}BorderColor #223344\nskinparam sequence{name}FontColor #334455\n";
         var plain = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
         var styled = PlantUmlDocument.Parse($"@startuml\n{skin}{body}\n@enduml\n");
-        var (options, warnings, _) = PlantUmlTestHelpers.Collecting();
 
         // Act
-        var expected = plain.LayoutScene(cancellationToken: CancellationToken.None);
-        var scene = styled.LayoutScene(options, CancellationToken.None);
+        var expected = plain.LayoutScene();
+        var scene = styled.LayoutScene();
 
         // Assert
         Assert.NotEqual("sequence", styled.DiagramType);
-        Assert.Equal(3, warnings.Count(w => w.Code == PlantUmlDiagnosticCodes.SkinParamIgnored));
         static List<(Rgba32? Fill, Rgba32? Line)> Colors(Scene scene) =>
             [.. scene.Items.OfType<ScenePath>().Select(p => (p.Fill, p.Stroke?.Color))];
         Assert.NotEmpty(Colors(expected));
@@ -193,8 +182,7 @@ public class PlantUmlSequenceIntegrationTests
 
     /// <summary>
     ///     Validates that the sequence skin parameters change nothing outside sequence diagrams: a use case diagram's
-    ///     actor and links, an activity diagram's arrows, and a class diagram's links keep their default colors, and each
-    ///     of the five parameters is reported as <c>plantuml-skinparam-ignored</c>.
+    ///     actor and links, an activity diagram's arrows, and a class diagram's links keep their default colors.
     /// </summary>
     /// <param name="body">The statements of the diagram.</param>
     [Theory]
@@ -207,15 +195,13 @@ public class PlantUmlSequenceIntegrationTests
         const string skin = "skinparam sequenceParticipantBackgroundColor #112233\nskinparam sequenceParticipantBorderColor #223344\nskinparam sequenceActorBackgroundColor #334455\nskinparam sequenceActorBorderColor #445566\nskinparam sequenceArrowColor #556677\n";
         var plain = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
         var styled = PlantUmlDocument.Parse($"@startuml\n{skin}{body}\n@enduml\n");
-        var (options, warnings, _) = PlantUmlTestHelpers.Collecting();
 
         // Act
-        var expected = plain.LayoutScene(cancellationToken: CancellationToken.None);
-        var scene = styled.LayoutScene(options, CancellationToken.None);
+        var expected = plain.LayoutScene();
+        var scene = styled.LayoutScene();
 
         // Assert
         Assert.NotEqual("sequence", styled.DiagramType);
-        Assert.Equal(5, warnings.Count(w => w.Code == PlantUmlDiagnosticCodes.SkinParamIgnored));
         static List<(Rgba32? Fill, Rgba32? Line)> Colors(Scene scene) =>
             [.. scene.Items.OfType<ScenePath>().Select(p => (p.Fill, p.Stroke?.Color))];
         Assert.NotEmpty(Colors(expected));
@@ -237,8 +223,8 @@ public class PlantUmlSequenceIntegrationTests
         var plain = PlantUmlDocument.Parse("@startuml\nskinparam sequenceArrowThickness 3\n" + body);
 
         // Act
-        var sceneStyled = styled.LayoutScene(cancellationToken: CancellationToken.None);
-        var scenePlain = plain.LayoutScene(cancellationToken: CancellationToken.None);
+        var sceneStyled = styled.LayoutScene();
+        var scenePlain = plain.LayoutScene();
 
         // Assert
         var red = new Rgba32(255, 0, 0, 255);
@@ -272,7 +258,7 @@ public class PlantUmlSequenceIntegrationTests
         var document = PlantUmlDocument.Parse($"@startuml\nskinparam sequenceArrowThickness 4\nskinparam arrowFontSize 30\n{setting}A -> B : render\nB --> A : PNG\n@enduml\n");
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         static SceneRect Grown(ScenePath path)
@@ -293,26 +279,21 @@ public class PlantUmlSequenceIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that every original fixture renders with the features it uses drawn: no unsupported feature, no
-    ///     warning, a scene that is not empty.
+    ///     Validates that every original fixture is drawn.
     /// </summary>
     /// <param name="name">The fixture name.</param>
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void PlantUml_Sequence_Fixtures_RenderWithoutReports(string name)
+    public void PlantUml_Sequence_Fixtures_AreDrawn(string name)
     {
         // Arrange
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence", name + ".puml")));
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("sequence", document.DiagramType);
-        Assert.True(document.IsSupported);
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         Assert.NotEmpty(scene.Items);
     }
 
@@ -346,9 +327,9 @@ public class PlantUmlSequenceIntegrationTests
         var scaled = PlantUmlDocument.Parse(text.Replace("@startuml\n", "@startuml\nscale 2\n", StringComparison.Ordinal));
 
         // Act
-        var first = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var second = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var larger = scaled.LayoutScene(cancellationToken: CancellationToken.None);
+        var first = document.LayoutScene();
+        var second = document.LayoutScene();
+        var larger = scaled.LayoutScene();
 
         // Assert
         Assert.Equal(PlantUmlTestHelpers.Describe(first), PlantUmlTestHelpers.Describe(second));
@@ -357,52 +338,40 @@ public class PlantUmlSequenceIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that statements that are not drawn are reported at their lines, drawn without them, and fail in
-    ///     strict mode.
+    ///     Validates that a diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
-    [Fact]
-    public void PlantUml_Sequence_UnsupportedStatements_AreReported()
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the refusal.</param>
+    [Theory]
+    [InlineData("A -> B : one\nnewpage\nA -> B : two", 3)]
+    [InlineData("A -> B : one\nref over A, B : other", 3)]
+    public void PlantUml_Sequence_UnsupportedStatement_IsRefused(string body, int line)
     {
-        // Arrange
-        var document = PlantUmlDocument.Parse("@startuml\nA -> B : one\nnewpage\nref over A, B : other\nA -> B : two\n@enduml\n");
-        var (options, _, unsupported) = PlantUmlTestHelpers.Collecting();
-        var (strict, _, _) = PlantUmlTestHelpers.Collecting(strict: true);
-
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
-        var ex = Assert.Throws<PlantUmlUnsupportedFeatureException>(() => document.LayoutScene(strict, CancellationToken.None));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
 
         // Assert
-        Assert.Equal([3, 4], unsupported.Select(u => u.Location.Line));
-        Assert.All(unsupported, u => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, u.Feature));
-        Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, ex.Feature);
-        Assert.True(scene.ViewBox.Width > 20);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1), (ex.Code, ex.Line, ex.Column));
     }
 
     /// <summary>
-    ///     Validates that a diagram with messages to or from the diagram border is a sequence diagram whose border
-    ///     messages are reported at their lines and whose other statements are drawn.
+    ///     Validates that a diagram with messages to or from the diagram border is a sequence diagram, refused at the
+    ///     first of them.
     /// </summary>
     /// <param name="body">The statements.</param>
-    /// <param name="lines">The expected lines of the reports.</param>
+    /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("participant A\n[-> A : in\nA ->] : out", new[] { 3, 4 })]
-    [InlineData("A -> B\n[o-> A", new[] { 3 })]
-    [InlineData("A ->] : out", new[] { 2 })]
-    public void PlantUml_Sequence_BorderMessages_AreReported(string body, int[] lines)
+    [InlineData("participant A\n[-> A : in\nA ->] : out", 3)]
+    [InlineData("A -> B\n[o-> A", 3)]
+    [InlineData("A ->] : out", 2)]
+    public void PlantUml_Sequence_BorderMessages_AreRefused(string body, int line)
     {
-        // Arrange
-        var document = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
-        var (options, _, unsupported) = PlantUmlTestHelpers.Collecting();
-
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
 
         // Assert
-        Assert.Equal("sequence", document.DiagramType);
-        Assert.Equal(lines, unsupported.Select(u => u.Location.Line));
-        Assert.All(unsupported, u => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, u.Feature));
-        Assert.True(scene.ViewBox.Width >= 1);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1), (ex.Code, ex.Line, ex.Column));
+        Assert.Contains("diagram border", ex.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -412,11 +381,11 @@ public class PlantUmlSequenceIntegrationTests
     public void PlantUml_Sequence_LayoutWorkLimit_Fails()
     {
         // Arrange
-        var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence", "05-groups.puml")));
-        var options = new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 20 } };
+        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence", "05-groups.puml"));
+        var document = PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 20 });
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => document.LayoutScene(options, CancellationToken.None));
+        var ex = Assert.Throws<PlantUmlException>(() => document.LayoutScene());
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);

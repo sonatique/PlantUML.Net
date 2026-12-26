@@ -5,7 +5,7 @@ namespace Sonatique.PlantUml.Tests.Scenegraph;
 
 /// <summary>
 ///     Unit tests for the <c>TextLayout</c> unit: the metrics of the Liberation fonts as PlantUML measures them, the line
-///     breaks, the creole subset, wrapping and the reports.
+///     breaks, the creole subset, wrapping and the markup that is refused.
 /// </summary>
 public class TextLayoutTests
 {
@@ -115,24 +115,20 @@ public class TextLayoutTests
     }
 
     /// <summary>
-    ///     Validates that markup outside the subset is drawn as text and reported once.
+    ///     Validates that markup outside the subset is refused by name at the place of the text.
     /// </summary>
     [Fact]
-    public void PlantUmlTextLayout_Layout_UnsupportedMarkup_IsReportedAndKept()
+    public void PlantUmlTextLayout_Layout_UnsupportedMarkup_IsRefused()
     {
         // Arrange
         var layout = CreateLayout();
-        var sink = new PlantUmlReportSink(10, throwOnUnsupported: false);
-        var reports = new List<PlantUmlUnsupportedFeature>();
 
         // Act
-        var block = layout.Layout("see <img:x.png> and <$sprite>", Font14, SkinColors.Black, 0, sink, new PlantUmlLocation(null, 3, 1));
-        sink.Deliver(null, reports.Add);
+        var ex = Assert.Throws<PlantUmlException>(() => layout.Layout("see <img:x.png> and <$sprite>", Font14, SkinColors.Black, 0, new PlantUmlLocation(3, 1)));
 
         // Assert
-        Assert.Equal("see <img:x.png> and <$sprite>", block.Text);
-        var report = Assert.Single(reports);
-        Assert.Equal((PlantUmlDiagnosticCodes.MarkupUnsupported, 3), (report.Feature, report.Location.Line));
+        Assert.Equal((PlantUmlDiagnosticCodes.MarkupUnsupported, 3, 1), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("the creole markup '<img:x.png>' is not supported", ex.Message);
     }
 
     /// <summary>

@@ -7,7 +7,7 @@ namespace Sonatique.PlantUml.Tests.Class;
 
 /// <summary>
 ///     Unit tests for the <c>ClassParser</c> unit: declarations, bodies and members, qualified names and packages,
-///     relationships, notes, hide and show, the reports of what is not drawn, the located errors, and the limits.
+///     relationships, notes, hide and show, the refusal of what is not drawn, the located errors, and the limits.
 /// </summary>
 public class ClassParserTests
 {
@@ -79,21 +79,21 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a map reads its entries, and that a link from an entry is drawn from the map and reported.
+    ///     Validates that a map reads its entries, and that a link from an entry is refused at its line.
     /// </summary>
     [Fact]
-    public void PlantUmlClassParser_Map_ReadsEntriesAndReportsEntryLinks()
+    public void PlantUmlClassParser_Map_ReadsEntriesAndRefusesEntryLinks()
     {
         // Act
-        var model = Parse("object target\nmap M {\n  a => 1\n  +b => two words\n  c *--> target\n}");
+        var model = Parse("object target\nmap M {\n  a => 1\n  +b => two words\n}");
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("object target\nmap M {\n  a => 1\n  c *--> target\n}"));
 
         // Assert
         var map = model.Entities.Single(e => e.Id == "M");
         Assert.Equal(ClassKind.Map, map.Kind);
         Assert.Equal([("a", "1"), ("+b", "two words")], map.Entries);
-        var link = Assert.Single(model.Links);
-        Assert.Equal(("M", "target", LinkDecor.Composition), (link.From.Id, link.To.Id, link.TailDecor));
-        Assert.Contains(model.Reports, r => r.Message.Contains("map entry", StringComparison.Ordinal));
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 5, 3), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("a link from a map entry is not supported", ex.Message);
     }
 
     /// <summary>
@@ -159,22 +159,28 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that the parts of a link that are not drawn are reported at the statement and dropped: a crow's
-    ///     foot, roles, qualifiers, a middle decoration, <c>norank</c>, a link stereotype, a link to a member, and an
-    ///     association class.
+    ///     Validates that a link with a part that is not drawn is refused at the statement: a crow's foot, a role, a
+    ///     qualifier, a middle decoration, <c>norank</c>, a stereotype, a link to a member, and an association class.
     /// </summary>
-    [Fact]
-    public void PlantUmlClassParser_Links_ReportWhatIsNotDrawn()
+    /// <param name="statement">The statement.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("A }o--|| B", 2, "the 'CircleCrowfoot' end of a link is not drawn")]
+    [InlineData("A /r1 --> /r2 B", 2, "roles of a link ('/role') are not drawn")]
+    [InlineData("A [k] --> B", 2, "qualifiers of a link ('[key]') are not drawn")]
+    [InlineData("A -0- B", 2, "the middle decoration of a link is not drawn")]
+    [InlineData("A -[norank]-> B", 2, "'norank' is not supported")]
+    [InlineData("A --> B <<uses>>", 2, "stereotypes of a link are not drawn")]
+    [InlineData("A::x --> B", 2, "a link to the member 'A::x' is not supported")]
+    [InlineData("(A, B) .. C", 2, "association classes ('(A, B) .. C') are not drawn")]
+    public void PlantUmlClassParser_Links_RefuseWhatIsNotDrawn(string statement, int line, string reason)
     {
         // Act
-        var model = Parse("A }o--|| B\nA /r1 --> /r2 B\nA [k] --> B\nA -0- B\nA -[norank]-> B\nA --> B <<uses>>\nA::x --> B\n(A, B) .. C");
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(statement));
 
         // Assert
-        Assert.Equal([2, 2, 3, 4, 5, 6, 7, 8, 9], model.Reports.Select(r => r.Location.Line));
-        Assert.All(model.Reports, r => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, r.Code));
-        Assert.Equal((LinkDecor.None, LinkDecor.None), (model.Links[0].TailDecor, model.Links[0].HeadDecor));
-        Assert.Equal(7, model.Links.Count);
-        Assert.Equal("A", model.Links[6].From.Id);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
     }
 
     /// <summary>
@@ -220,14 +226,13 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates hide and show: the rules are kept in order with their gender and the empty flag, and the forms
-    ///     that are not applied are reported.
+    ///     Validates hide and show: the rules are kept in order with their gender and the empty flag.
     /// </summary>
     [Fact]
-    public void PlantUmlClassParser_HideShow_ReadsRulesAndReportsTheRest()
+    public void PlantUmlClassParser_HideShow_ReadsRules()
     {
         // Act
-        var model = Parse("hide empty members\nshow fields\nhide interface methods\nhide <<tag>> circle\nhide Foo stereotype\nhide @unlinked\nhide private members\nhide Foo\nclass Foo");
+        var model = Parse("hide empty members\nshow fields\nhide interface methods\nhide <<tag>> circle\nhide Foo stereotype\nclass Foo");
 
         // Assert
         Assert.Equal(
@@ -237,11 +242,11 @@ public class ClassParserTests
                 new ClassHideRule(false, "Foo", false, ClassPortion.Stereotype),
             ],
             model.Rules);
-        Assert.Equal([7, 8, 9], model.Reports.Select(r => r.Location.Line));
     }
 
     /// <summary>
-    ///     Validates the common statements: the direction, the scale, the layout skin parameters, and the page texts.
+    ///     Validates the common statements: the direction, the scale, the layout skin parameters, and the page
+    ///     texts; an unknown skin parameter changes nothing.
     /// </summary>
     [Fact]
     public void PlantUmlClassParser_CommonStatements_AreRead()
@@ -253,32 +258,47 @@ public class ClassParserTests
         Assert.Equal((SvekRankDir.LeftToRight, 2.0, 50.0, 70.0), (model.RankDir, model.Scale, model.NodeSep!.Value, model.RankSep!.Value));
         Assert.Equal(new Rgba32(0xFF, 0xEE, 0xDD, 255), model.Theme[SkinElement.Class].Fill);
         Assert.Equal("T", model.Title);
-        Assert.Equal(PlantUmlDiagnosticCodes.SkinParamIgnored, Assert.Single(model.Reports).Code);
     }
 
     /// <summary>
-    ///     Validates the statements that are recognized and reported, not drawn.
+    ///     Validates that a statement that is not drawn is refused at its line.
     /// </summary>
     /// <param name="statement">The statement.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("together {\nclass X\n}")]
-    [InlineData("remove A")]
-    [InlineData("allowmixing")]
-    [InlineData("skin rose")]
-    [InlineData("scale max 200 width")]
-    [InlineData("json J {\n\"a\": {\"b\": 1}\n}")]
-    [InlineData("diamond D")]
-    [InlineData("+class V")]
-    [InlineData("class W ##[dashed]blue")]
-    public void PlantUmlClassParser_RecognizedStatements_AreReported(string statement)
+    [InlineData("together {\nclass X\n}", 3, "'together' groups are not drawn")]
+    [InlineData("remove A", 3, "'remove' is not drawn")]
+    [InlineData("allowmixing", 3, "'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps")]
+    [InlineData("skin rose", 3, "'skin' is not drawn")]
+    [InlineData("scale max 200 width", 3, "this 'scale' form is not drawn")]
+    [InlineData("json J {\n\"a\": {\"b\": 1}\n}", 3, "'json' blocks are not drawn")]
+    [InlineData("diamond D", 3, "'diamond' elements are not drawn")]
+    [InlineData("+class V", 3, "the visibility of a class is not drawn")]
+    [InlineData("hide @unlinked", 3, "'hide @unlinked' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
+    [InlineData("hide private members", 3, "'hide private members' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
+    [InlineData("hide A", 3, "'hide A' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
+    public void PlantUmlClassParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
-        var model = Parse("class A\n" + statement);
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("class A\n" + statement));
 
         // Assert
-        var report = Assert.Single(model.Reports);
-        Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, report.Code);
-        Assert.Equal(3, report.Location.Line);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a line style in a declaration is refused at the style.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_LineStyle_IsRefusedAtItsColumn()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("class W ##[dashed]blue"));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, 9), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("the line style of a class is not drawn", ex.Message);
     }
 
     /// <summary>
@@ -303,11 +323,11 @@ public class ClassParserTests
     public void PlantUmlClassParser_MalformedStatements_AreLocatedErrors(string body, int line, string hint)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Parse("class First\n" + body));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("class First\n" + body));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(line + 2, ex.Location.Line);
+        Assert.Equal(line + 2, ex.Line);
         Assert.Contains(hint, ex.Hint, StringComparison.Ordinal);
     }
 
@@ -339,11 +359,11 @@ public class ClassParserTests
         };
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Parse(body, limits));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body, limits));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(line + 1, ex.Location.Line);
+        Assert.Equal(line + 1, ex.Line);
         Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
     }
 }

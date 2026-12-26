@@ -4,7 +4,7 @@ namespace Sonatique.PlantUml.Tests.Syntax;
 
 /// <summary>
 ///     Unit tests for the <c>Preprocessor</c> unit: framing, comments, continued lines, the supported directives, the
-///     reports of the unsupported ones, the limits and the location map.
+///     refusal of the unsupported ones, the limits and the location map.
 /// </summary>
 public class PreprocessorTests
 {
@@ -15,7 +15,7 @@ public class PreprocessorTests
     /// <param name="limits">The limits, or null for the defaults.</param>
     /// <returns>The preprocessed source.</returns>
     private static PreprocessedSource Run(string text, PlantUmlLimits? limits = null) =>
-        Preprocessor.Run(text, "test.puml", limits ?? PlantUmlLimits.Default);
+        Preprocessor.Run(text, limits ?? PlantUmlLimits.Default, CancellationToken.None);
 
     /// <summary>
     ///     Gets the non-empty statement texts of a run.
@@ -51,9 +51,8 @@ public class PreprocessorTests
 
         // Assert
         Assert.Equal("uml", source.Block.Tag);
-        Assert.Equal(new PlantUmlLocation("test.puml", 2, 3), source.Block.Location);
+        Assert.Equal(new PlantUmlLocation(2, 3), source.Block.Location);
         Assert.Equal(["A -> B"], Texts(source));
-        Assert.Empty(source.Reports);
     }
 
     /// <summary>
@@ -63,27 +62,26 @@ public class PreprocessorTests
     public void PlantUmlPreprocessor_Run_MissingEnd_ThrowsLocated()
     {
         // Arrange / Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Run("\n@startuml\nA -> B\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => Run("\n@startuml\nA -> B\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(2, ex.Location.Line);
+        Assert.Equal(2, ex.Line);
         Assert.Contains("@enduml", ex.Hint, StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     Validates that a second block is reported once and not read.
+    ///     Validates that a second block is refused at its start.
     /// </summary>
     [Fact]
-    public void PlantUmlPreprocessor_Run_SecondBlock_ReportsMultipleDiagrams()
+    public void PlantUmlPreprocessor_Run_SecondBlock_IsRefused()
     {
         // Arrange / Act
-        var source = Run("@startuml\nA -> B\n@enduml\n@startuml\nC -> D\n@enduml\n@startuml\n@enduml\n");
+        var ex = Assert.Throws<PlantUmlException>(() => Run("@startuml\nA -> B\n@enduml\n@startuml\nC -> D\n@enduml\n@startuml\n@enduml\n"));
 
         // Assert
-        Assert.Equal(["A -> B"], Texts(source));
-        var report = Assert.Single(source.Reports);
-        Assert.Equal((false, PlantUmlDiagnosticCodes.MultipleDiagrams, 4), (report.IsWarning, report.Code, report.Location.Line));
+        Assert.Equal((PlantUmlDiagnosticCodes.MultipleDiagrams, 4, 1), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("the text holds more than one diagram", ex.Message);
     }
 
     /// <summary>
@@ -111,9 +109,8 @@ public class PreprocessorTests
 
         // Assert
         Assert.Equal("uml", source.Block.Tag);
-        Assert.Equal(new PlantUmlLocation("test.puml", 6, 1), source.Block.Location);
+        Assert.Equal(new PlantUmlLocation(6, 1), source.Block.Location);
         Assert.Equal(["A -> B"], Texts(source));
-        Assert.Empty(source.Reports);
     }
 
     /// <summary>
@@ -129,8 +126,7 @@ public class PreprocessorTests
         // Assert
         Assert.Equal(["A -> B", "B -> A"], Texts(source));
         var last = source.Block.Statements.Single(s => s.Text == "B -> A");
-        Assert.Equal(new PlantUmlLocation("test.puml", 6, 1), last.Location);
-        Assert.Empty(source.Reports);
+        Assert.Equal((6, 1), (last.Location.Line, last.Location.Column));
     }
 
     /// <summary>
@@ -145,11 +141,10 @@ public class PreprocessorTests
         var opened = Run("@startuml /' title\n@enduml\n'/\nA -> B\n@enduml\n");
 
         // Assert
-        Assert.Equal(new PlantUmlLocation("test.puml", 2, 1), source.Block.Location);
+        Assert.Equal(new PlantUmlLocation(2, 1), source.Block.Location);
         Assert.Equal(["A -> B", "B -> C"], Texts(source));
-        Assert.Empty(source.Reports);
         Assert.Equal(["A -> B"], Texts(opened));
-        Assert.Equal(new PlantUmlLocation("test.puml", 4, 1), opened.Block.Statements.Single(s => s.Text == "A -> B").Location);
+        Assert.Equal(new PlantUmlLocation(4, 1), opened.Block.Statements.Single(s => s.Text == "A -> B").Location);
     }
 
     /// <summary>
@@ -163,9 +158,8 @@ public class PreprocessorTests
         var source = Run("' @startuml\n@startuml\nA -> B\n  ' @enduml\nB -> C\n@enduml\n' @startuml\n");
 
         // Assert
-        Assert.Equal(new PlantUmlLocation("test.puml", 2, 1), source.Block.Location);
+        Assert.Equal(new PlantUmlLocation(2, 1), source.Block.Location);
         Assert.Equal(["A -> B", "B -> C"], Texts(source));
-        Assert.Empty(source.Reports);
     }
 
     /// <summary>
@@ -176,11 +170,11 @@ public class PreprocessorTests
     public void PlantUmlPreprocessor_Run_EndInUnclosedBlockComment_ThrowsLocated()
     {
         // Arrange / Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Run("@startuml\nA -> B\n/' open\n@enduml\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => Run("@startuml\nA -> B\n/' open\n@enduml\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(new PlantUmlLocation("test.puml", 1, 1), ex.Location);
+        Assert.Equal((1, 1), (ex.Line, ex.Column));
         Assert.Contains("line 3", ex.Hint, StringComparison.Ordinal);
         Assert.Contains("@enduml", ex.Hint, StringComparison.Ordinal);
     }
@@ -198,8 +192,8 @@ public class PreprocessorTests
         // Assert
         Assert.Equal("A -> B : first   second", statement.Text);
         var second = statement.Text.IndexOf("second", StringComparison.Ordinal);
-        Assert.Equal(new PlantUmlLocation("test.puml", 2, 3), statement.Locate(second));
-        Assert.Equal(new PlantUmlLocation("test.puml", 1, 1), statement.Location);
+        Assert.Equal(new PlantUmlLocation(2, 3), statement.Locate(second));
+        Assert.Equal((1, 1), (statement.Location.Line, statement.Location.Column));
     }
 
     /// <summary>
@@ -213,7 +207,6 @@ public class PreprocessorTests
 
         // Assert
         Assert.Equal(["Client -> Website : Webmaster", "Client -> Web"], Texts(source));
-        Assert.Empty(source.Reports);
     }
 
     /// <summary>
@@ -227,7 +220,6 @@ public class PreprocessorTests
 
         // Assert
         Assert.Equal(["Alice -> Carol : 3 Alice $unknown"], Texts(source));
-        Assert.Empty(source.Reports);
     }
 
     /// <summary>
@@ -242,74 +234,48 @@ public class PreprocessorTests
 
         // Assert
         Assert.Equal("X -> Alice", statement.Text);
-        Assert.Equal(new PlantUmlLocation("test.puml", 2, 6), statement.Locate(7));
+        Assert.Equal(new PlantUmlLocation(2, 6), statement.Locate(7));
     }
 
     /// <summary>
-    ///     Validates the reports of the unsupported directives: a macro with parameters, an expression, a dropped block,
-    ///     a theme, a pragma (a warning), a dropped function and a built-in function.
+    ///     Validates that an unsupported directive is refused at its line: a macro with parameters, an expression, a
+    ///     block, a function, a theme, and a built-in function.
     /// </summary>
-    [Fact]
-    public void PlantUmlPreprocessor_Run_UnsupportedDirectives_AreReportedAndDropped()
+    /// <param name="line">The line.</param>
+    /// <param name="code">The code.</param>
+    /// <param name="column">The column.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("!define F(x) x", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the macro 'F' has parameters, which are not supported")]
+    [InlineData("!$sum = 1 + 2", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the value of the variable is an expression, which is not supported")]
+    [InlineData("!if %true()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!if' is not supported")]
+    [InlineData("!function $f()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!function' is not supported")]
+    [InlineData("!theme cerulean", PlantUmlDiagnosticCodes.ThemeUnsupported, 1, "'!theme' is not supported")]
+    [InlineData("B -> C : %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 10, "the built-in function '%date()' is not supported")]
+    public void PlantUmlPreprocessor_Run_UnsupportedDirective_IsRefused(string line, string code, int column, string reason)
     {
-        // Arrange
-        var text = string.Join('\n',
-            "!define F(x) x",
-            "!$sum = 1 + 2",
-            "!if %true()",
-            "A -> B : inside",
-            "!endif",
-            "!theme cerulean",
-            "!pragma teoz true",
-            "!function $f()",
-            "!return 1",
-            "!endfunction",
-            "B -> C : %date()",
-            string.Empty);
-
-        // Act
-        var source = Run(text);
+        // Arrange / Act
+        var ex = Assert.Throws<PlantUmlException>(() => Run("A -> B\n" + line + "\n!endif\n"));
 
         // Assert
-        Assert.Equal(["B -> C : %date()"], Texts(source));
-        Assert.Equal(
-            [
-                PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                PlantUmlDiagnosticCodes.ThemeUnsupported,
-                PlantUmlDiagnosticCodes.PragmaIgnored,
-                PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-            ],
-            source.Reports.Select(r => r.Code));
-        Assert.True(source.Reports.Single(r => r.Code == PlantUmlDiagnosticCodes.PragmaIgnored).IsWarning);
-        Assert.Equal([1, 2, 3, 6, 7, 8, 11], source.Reports.Select(r => r.Location.Line));
+        Assert.Equal((code, 2, column, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+        Assert.NotNull(ex.Hint);
     }
 
     /// <summary>
-    ///     Validates that dropped directive blocks nest only up to the nesting limit.
+    ///     Validates that a pragma changes nothing.
     /// </summary>
     [Fact]
-    public void PlantUmlPreprocessor_Run_DirectiveNestingOverLimit_Throws()
+    public void PlantUmlPreprocessor_Run_Pragma_IsIgnored()
     {
-        // Arrange
-        var text = string.Concat(Enumerable.Repeat("!if 1\n", 4)) + string.Concat(Enumerable.Repeat("!endif\n", 4));
-
-        // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Run(text, new PlantUmlLimits { MaxNestingDepth = 3 }));
-
-        // Assert
-        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Contains("MaxNestingDepth", ex.Message, StringComparison.Ordinal);
-        Assert.Equal(4, ex.Location.Line);
+        Assert.Equal(["A -> B"], Texts(Run("!pragma teoz true\nA -> B\n")));
     }
 
     /// <summary>
     ///     Validates the size limits: the original text (four times the limit) and the statements after substitution.
     /// </summary>
     [Fact]
-    public void PlantUmlPreprocessor_Run_SizeOverLimit_ThrowsInvalidData()
+    public void PlantUmlPreprocessor_Run_SizeOverLimit_IsRefused()
     {
         // Arrange
         var limits = new PlantUmlLimits { MaxTextSize = 40 };
@@ -318,8 +284,12 @@ public class PreprocessorTests
 
         // Act / Assert: comments do not count, a text over four times the limit is refused, growth is counted
         Assert.Equal(["A -> B"], Texts(Run(comments + "A -> B\n", limits)));
-        Assert.Throws<InvalidDataException>(() => Run(new string(' ', 161), limits));
-        Assert.Throws<InvalidDataException>(() => Run(growing, limits));
+        Assert.All([new string(' ', 161), growing], text =>
+        {
+            var ex = Assert.Throws<PlantUmlException>(() => Run(text, limits));
+            Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 0, 0), (ex.Code, ex.Line, ex.Column));
+            Assert.Contains("PlantUmlLimits.MaxTextSize", ex.Message, StringComparison.Ordinal);
+        });
     }
 
     /// <summary>
@@ -329,13 +299,13 @@ public class PreprocessorTests
     public void PlantUmlPreprocessor_SourceLines_LocatesEveryLineEnding()
     {
         // Arrange
-        var lines = new SourceLines("a\r\nb\rc\nd", "f");
+        var lines = new SourceLines("a\r\nb\rc\nd");
 
         // Act / Assert
         Assert.Equal(4, lines.Count);
-        Assert.Equal(new PlantUmlLocation("f", 2, 1), lines.Locate(3));
-        Assert.Equal(new PlantUmlLocation("f", 3, 1), lines.Locate(5));
-        Assert.Equal(new PlantUmlLocation("f", 4, 1), lines.Locate(7));
+        Assert.Equal(new PlantUmlLocation(2, 1), lines.Locate(3));
+        Assert.Equal(new PlantUmlLocation(3, 1), lines.Locate(5));
+        Assert.Equal(new PlantUmlLocation(4, 1), lines.Locate(7));
         Assert.Equal("b", lines.LineText(1));
     }
 }

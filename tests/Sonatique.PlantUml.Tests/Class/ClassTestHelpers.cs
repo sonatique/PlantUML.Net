@@ -18,21 +18,17 @@ internal static class ClassTestHelpers
     /// <returns>The model.</returns>
     public static ClassModel Parse(string body, PlantUmlLimits? limits = null)
     {
-        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", null, limits ?? PlantUmlLimits.Default);
-        return ClassParser.Parse(source, DiagramDetector.Detect(source), limits ?? PlantUmlLimits.Default);
+        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", limits ?? PlantUmlLimits.Default, CancellationToken.None);
+        return ClassParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), limits ?? PlantUmlLimits.Default, CancellationToken.None);
     }
 
     /// <summary>
     ///     Creates the context of a layout call with the test's cancellation token.
     /// </summary>
-    /// <param name="options">The options, or null for the defaults.</param>
+    /// <param name="limits">The limits, or null for the defaults.</param>
     /// <returns>The context.</returns>
-    public static DiagramRenderContext Context(PlantUmlRenderOptions? options = null) =>
-        new(
-            options ?? new PlantUmlRenderOptions(),
-            new PlantUmlReportSink(100, false),
-            new TextLayout(),
-            CancellationToken.None);
+    public static DiagramRenderContext Context(PlantUmlLimits? limits = null) =>
+        new(limits ?? PlantUmlLimits.Default, new TextLayout(), CancellationToken.None);
 
     /// <summary>
     ///     Builds the image of an entity of a model, with the portions its rules give it.
@@ -43,7 +39,7 @@ internal static class ClassTestHelpers
     public static ClassImage Image(ClassModel model, string id)
     {
         var entity = model.Entities.Single(e => e.Id == id);
-        return ClassRenderer.Image(entity, model.PortionsOf(entity), model.Theme, new TextLayout(), null);
+        return ClassRenderer.Image(entity, model.PortionsOf(entity), model.Theme, new TextLayout());
     }
 
     /// <summary>

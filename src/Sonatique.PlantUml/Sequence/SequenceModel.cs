@@ -18,7 +18,7 @@ namespace Sonatique.PlantUml.Sequence;
 ///     <para>
 ///         For the document's facts, the nodes are the participants, the edges are the messages, and the subgraphs are
 ///         the boxes. The model is immutable and safe for concurrent use; every <see cref="Layout"/> call lays the
-///         diagram out afresh under the options of the call.
+///         diagram out afresh under the limits of the call.
 ///     </para>
 /// </remarks>
 internal sealed class SequenceModel : IPlantUmlDiagram
@@ -31,7 +31,6 @@ internal sealed class SequenceModel : IPlantUmlDiagram
     /// <param name="events">The events from top to bottom.</param>
     /// <param name="page">The page texts.</param>
     /// <param name="theme">The look, with the diagram's skin parameters applied.</param>
-    /// <param name="reports">The reports the parser found.</param>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     public SequenceModel(
         IReadOnlyList<SequenceParticipant> participants,
@@ -39,7 +38,6 @@ internal sealed class SequenceModel : IPlantUmlDiagram
         IReadOnlyList<SequenceEvent> events,
         PageTexts page,
         SkinTheme theme,
-        IReadOnlyList<PlantUmlPendingReport> reports,
         PlantUmlLocation keywordLocation)
     {
         ArgumentNullException.ThrowIfNull(participants);
@@ -47,13 +45,11 @@ internal sealed class SequenceModel : IPlantUmlDiagram
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(theme);
-        ArgumentNullException.ThrowIfNull(reports);
         Participants = participants;
         Boxes = boxes;
         Events = events;
         Page = page;
         Theme = theme;
-        Reports = reports;
         KeywordLocation = keywordLocation;
         EdgeCount = events.OfType<SequenceMessage>().Count();
     }
@@ -106,15 +102,12 @@ internal sealed class SequenceModel : IPlantUmlDiagram
     public int SubgraphCount => Boxes.Count;
 
     /// <inheritdoc/>
-    public IReadOnlyList<PlantUmlPendingReport> Reports { get; }
-
-    /// <inheritdoc/>
     public Scene Layout(DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var geometry = SequenceLayout.Run(this, context);
         var body = SequenceRenderer.Render(this, geometry);
-        var scene = ScenePage.Decorate(body, Page, Theme, context.Text, context.Sink);
+        var scene = ScenePage.Decorate(body, Page, Theme, context.Text);
         return scene with { Background = Theme.Background, Scale = Scale };
     }
 }

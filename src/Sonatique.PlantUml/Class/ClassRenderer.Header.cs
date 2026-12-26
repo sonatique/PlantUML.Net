@@ -92,7 +92,7 @@ internal static partial class ClassRenderer
             var cy = y + ((header.Height - header.CircleHeight) / 2) + 5 + spot.Radius;
             yield return painter.Path(SceneShapes.Ellipse(cx, cy, spot.Radius, spot.Radius), "class-spot", spot.Color, new SceneStroke(SkinTheme.LineColor, 1));
             var font = new SceneFont(SpotFontFamily, SpotFontSize, true, false);
-            var letter = painter.Text.Layout(spot.Character.ToString(), font, painter.Style.FontColor, 0, painter.Sink, painter.Location);
+            var letter = painter.Text.Layout(spot.Character.ToString(), font, painter.Style.FontColor, 0, painter.Location);
             if (letter.Lines.Count == 1)
             {
                 var line = letter.Lines[0];

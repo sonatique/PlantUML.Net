@@ -7,7 +7,7 @@ namespace Sonatique.PlantUml.Tests.State;
 
 /// <summary>
 ///     Unit tests for the <c>StateParser</c> unit: declarations, descriptions, transitions, pseudo-states, composite
-///     states and their regions, notes, the common statements, the reports, and the errors.
+///     states and their regions, notes, the common statements, the refusal of what is not drawn, and the errors.
 /// </summary>
 public class StateParserTests
 {
@@ -48,7 +48,6 @@ public class StateParserTests
         Assert.Equal((new Rgba32(0xFF, 0, 0, 255), 2.0), (t[4].Color!.Value, t[4].Thickness!.Value));
         Assert.Equal((LinkDecor.Arrow, LinkDecor.None), (t[5].TailDecor, t[5].HeadDecor));
         Assert.All(t.Take(5), x => Assert.Equal((LinkDecor.None, LinkDecor.Arrow), (x.TailDecor, x.HeadDecor)));
-        Assert.Empty(model.Reports);
     }
 
     /// <summary>
@@ -115,63 +114,54 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates the stereotypes that make a state a pseudo-state, and that the symbols PlantUML draws on a border are
-    ///     reported and drawn as states.
+    ///     Validates the stereotypes that make a state a pseudo-state, and that another stereotype leaves it a state.
     /// </summary>
     /// <param name="stereotype">The stereotype.</param>
     /// <param name="kind">The expected kind (a <see cref="StateKind"/> name).</param>
-    /// <param name="reported">Whether it is reported.</param>
     [Theory]
-    [InlineData("choice", "Choice", false)]
-    [InlineData("fork", "ForkJoin", false)]
-    [InlineData("join", "ForkJoin", false)]
-    [InlineData("end", "End", false)]
-    [InlineData("start", "Start", false)]
-    [InlineData("junction", "Junction", false)]
-    [InlineData("history", "History", false)]
-    [InlineData("history*", "DeepHistory", false)]
-    [InlineData("entryPoint", "State", true)]
-    [InlineData("exitPoint", "State", true)]
-    [InlineData("inputPin", "State", true)]
-    [InlineData("expansionOutput", "State", true)]
-    [InlineData("sdlreceive", "State", true)]
-    [InlineData("Custom", "State", false)]
-    public void PlantUmlStateParser_Parse_Stereotypes_ChooseTheKind(string stereotype, string kind, bool reported)
+    [InlineData("choice", "Choice")]
+    [InlineData("fork", "ForkJoin")]
+    [InlineData("join", "ForkJoin")]
+    [InlineData("end", "End")]
+    [InlineData("start", "Start")]
+    [InlineData("junction", "Junction")]
+    [InlineData("history", "History")]
+    [InlineData("history*", "DeepHistory")]
+    [InlineData("Custom", "State")]
+    public void PlantUmlStateParser_Parse_Stereotypes_ChooseTheKind(string stereotype, string kind)
     {
         // Act
         var model = Parse($"state P <<{stereotype}>>\nP --> Q");
 
         // Assert
         Assert.Equal(Enum.Parse<StateKind>(kind), ElementOf(model, "P").Kind);
-        Assert.Equal(reported, model.Reports.Any(r => r.Code == PlantUmlDiagnosticCodes.StatementUnsupported));
     }
 
     /// <summary>
     ///     Validates the descriptions: after a colon in the declaration, with <c>Name : text</c> (creating the state),
-    ///     and in a quoted name; a description of a pseudo-state is reported.
+    ///     and in a quoted name.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_Descriptions_AddLines()
     {
         // Act
-        var model = Parse("state Heating : the element is on\nHeating : keeps 21 degrees\nCooling : the fan runs\n\"Cooling\" : ----\nstate J <<join>>\nJ : ignored");
+        var model = Parse("state Heating : the element is on\nHeating : keeps 21 degrees\nCooling : the fan runs\n\"Cooling\" : ----");
 
         // Assert
         Assert.Equal(["the element is on", "keeps 21 degrees"], ElementOf(model, "Heating").Descriptions);
         Assert.Equal(["the fan runs", "----"], ElementOf(model, "Cooling").Descriptions);
-        Assert.Empty(ElementOf(model, "J").Descriptions);
-        Assert.Equal(7, Assert.Single(model.Reports).Location.Line);
     }
 
     /// <summary>
-    ///     Validates the colors of a declaration: a fill, a line color with <c>##</c> or <c>line:</c>, and a line style
-    ///     that is reported.
+    ///     Validates the colors of a declaration: a fill, and a line color with <c>##</c> or <c>line:</c>; a line style is
+    ///     refused at the style.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_Colors_AreRead()
     {
         // Act
-        var model = Parse("state A #FFDDDD\nstate B ##[dashed]blue\nstate C #lightgreen;line:red {\n}\nstate D #pink : text");
+        var model = Parse("state A #FFDDDD\nstate B ##blue\nstate C #lightgreen;line:red {\n}\nstate D #pink : text");
+        var style = Assert.Throws<PlantUmlException>(() => Parse("state B ##[dashed]blue"));
 
         // Assert
         Assert.Equal(new Rgba32(0xFF, 0xDD, 0xDD, 255), ElementOf(model, "A").Fill);
@@ -179,18 +169,19 @@ public class StateParserTests
         Assert.Equal(new Rgba32(0xFF, 0, 0, 255), ElementOf(model, "C").Line);
         Assert.True(ElementOf(model, "C").IsComposite);
         Assert.Equal(["text"], ElementOf(model, "D").Descriptions);
-        Assert.Equal(3, Assert.Single(model.Reports).Location.Line);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, 9), (style.Code, style.Line, style.Column));
+        Assert.Equal("the line style of a state is not drawn", style.Message);
     }
 
     /// <summary>
-    ///     Validates the notes: on each side of a state, on the last transition, floating with an alias (and linked), on
-    ///     the last element, and on a composite state (reported and drawn floating in its region).
+    ///     Validates the notes: on each side of a state, on the last transition, floating with an alias (and linked), and
+    ///     on the last element.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_Notes_AreAttached()
     {
         // Act
-        var model = Parse("A --> B : go\nnote on link : buffered\nnote left of A : left\nnote right of B\nline one\nline two\nend note\nnote \"shared\" as N\nN --> A\nstate C {\nstate X\n}\nnote top of C : on composite\nstate D\nnote bottom : last");
+        var model = Parse("A --> B : go\nnote on link : buffered\nnote left of A : left\nnote right of B\nline one\nline two\nend note\nnote \"shared\" as N\nN --> A\nstate D\nnote bottom : last");
 
         // Assert
         var notes = model.Notes;
@@ -200,10 +191,7 @@ public class StateParserTests
         Assert.True(notes[3].IsFloating);
         Assert.Equal("N", notes[3].Id);
         Assert.True(model.Transitions[1].TouchesNote);
-        Assert.True(notes[4].IsFloating);
-        Assert.Null(notes[4].Region);
-        Assert.Equal((NotePosition.Bottom, "D"), (notes[5].Position, notes[5].Target!.Id));
-        Assert.Equal(14, Assert.Single(model.Reports).Location.Line);
+        Assert.Equal((NotePosition.Bottom, "D"), (notes[4].Position, notes[4].Target!.Id));
         Assert.Equal(1, model.EdgeCount);
     }
 
@@ -229,14 +217,13 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates the common statements: <c>hide empty description</c> (other <c>hide</c> forms are reported), page
-    ///     texts, the direction, <c>scale</c>, the layout skin parameters, and the state skin parameters.
+    ///     Validates the common statements: <c>hide empty description</c>, page texts, the direction, <c>scale</c>, the layout skin parameters, and the state skin parameters.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_CommonStatements_AreRead()
     {
         // Act
-        var model = Parse("hide empty description\nhide stereotype\ntitle Door\nleft to right direction\nscale 2\nskinparam nodesep 50\nskinparam stateBackgroundColor #EEEEFF\nskinparam stateStartColor green\nA --> B");
+        var model = Parse("hide empty description\ntitle Door\nleft to right direction\nscale 2\nskinparam nodesep 50\nskinparam stateBackgroundColor #EEEEFF\nskinparam stateStartColor green\nA --> B");
 
         // Assert
         Assert.True(model.HideEmptyDescription);
@@ -244,24 +231,39 @@ public class StateParserTests
         Assert.Equal((SvekRankDir.LeftToRight, 2.0, 50.0), (model.RankDir, model.Scale, model.NodeSep!.Value));
         Assert.Equal(new Rgba32(0xEE, 0xEE, 0xFF, 255), model.Theme[SkinElement.State].Fill);
         Assert.Equal(new Rgba32(0, 0x80, 0, 255), model.Theme[SkinElement.StateStart].Fill);
-        Assert.Equal(3, Assert.Single(model.Reports).Location.Line);
     }
 
     /// <summary>
-    ///     Validates the parts of statements that are read but not drawn: a cross at the start of a transition, a
-    ///     stereotype of a transition, a concurrent separator outside a composite state, a <c>json</c> block, and
-    ///     <c>remove</c>.
+    ///     Validates that a statement that is not drawn is refused at its line: a cross at the start of a transition, a
+    ///     stereotype of a transition, a concurrent separator outside a composite state, a <c>json</c> block,
+    ///     <c>remove</c>, a <c>hide</c> of another thing, a description of a pseudo-state, a note on a composite state, a
+    ///     transition that leaves a concurrent state, and the symbols without a drawing.
     /// </summary>
-    [Fact]
-    public void PlantUmlStateParser_Parse_UnsupportedParts_AreReported()
+    /// <param name="statement">The statement.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("A x--> B", 3, "the cross at the start of a transition is not drawn")]
+    [InlineData("A --> B <<event>>", 3, "stereotypes of a transition are not drawn")]
+    [InlineData("--", 3, "a concurrent separator outside a composite state is not drawn")]
+    [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a state diagram")]
+    [InlineData("remove B", 3, "'remove' is not drawn")]
+    [InlineData("hide stereotype", 3, "'hide stereotype' is not supported; only 'hide empty description' is")]
+    [InlineData("state J <<join>>\nJ : text", 4, "the description of the pseudo-state 'J' is not drawn")]
+    [InlineData("state C {\nstate X\n}\nnote top of C : on composite", 6, "a note on the composite state 'C' is not supported")]
+    [InlineData("state C {\nstate X\n--\nstate Y\n}\nX --> D", 8, "the transition from 'X' to 'D' leaves the concurrent state 'C', which is not supported")]
+    [InlineData("state P <<entryPoint>>", 3, "the <<entryPoint>> symbol is not drawn")]
+    [InlineData("state P <<exitPoint>>", 3, "the <<exitPoint>> symbol is not drawn")]
+    [InlineData("state P <<inputPin>>", 3, "the <<inputPin>> symbol is not drawn")]
+    [InlineData("state P <<expansionOutput>>", 3, "the <<expansionOutput>> symbol is not drawn")]
+    [InlineData("state P <<sdlreceive>>", 3, "the <<sdlreceive>> symbol is not drawn")]
+    public void PlantUmlStateParser_Parse_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
-        var model = Parse("A x--> B\nA --> B <<event>>\n--\njson J {\n\"a\": 1\n}\nremove B");
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("[*] --> A\n" + statement));
 
         // Assert
-        Assert.Equal([2, 3, 4, 5, 8], model.Reports.Select(r => r.Location.Line));
-        Assert.All(model.Reports, r => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, r.Code));
-        Assert.Equal(LinkDecor.None, model.Transitions[0].TailDecor);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
     }
 
     /// <summary>
@@ -290,27 +292,12 @@ public class StateParserTests
     public void PlantUmlStateParser_Parse_Errors_AreLocated(string body, int line)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Parse(body));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
         Assert.False(string.IsNullOrEmpty(ex.Hint));
-    }
-
-    /// <summary>
-    ///     Validates that a transition from the first region of a composite state with concurrent regions to a state
-    ///     outside it is kept (drawn from the composite state's border) and reported.
-    /// </summary>
-    [Fact]
-    public void PlantUmlStateParser_Parse_TransitionLeavingFirstRegion_IsReported()
-    {
-        // Act
-        var model = Parse("state A {\nstate B\n--\nstate C\n}\nB --> D");
-
-        // Assert
-        Assert.Equal(7, Assert.Single(model.Reports).Location.Line);
-        Assert.Single(model.Transitions);
     }
 
     /// <summary>
@@ -337,11 +324,11 @@ public class StateParserTests
         };
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Parse(body, limits));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body, limits));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
         Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
     }
 

@@ -27,7 +27,7 @@ public class PlantUmlStateIntegrationTests
         var document = PlantUmlDocument.Parse("@startuml\n[*] --> Idle\nIdle --> Busy : go\n@enduml\n");
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("state", document.DiagramType);
@@ -37,26 +37,21 @@ public class PlantUmlStateIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that every original state fixture renders with the features it uses drawn: no unsupported feature,
-    ///     no warning, a scene that is not empty.
+    ///     Validates that every original state fixture is drawn.
     /// </summary>
     /// <param name="name">The fixture name.</param>
     [Theory]
     [MemberData(nameof(StateFixtures))]
-    public void PlantUml_State_Fixtures_RenderWithoutReports(string name)
+    public void PlantUml_State_Fixtures_AreDrawn(string name)
     {
         // Arrange
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "state", name + ".puml")));
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("state", document.DiagramType);
-        Assert.True(document.IsSupported);
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         Assert.NotEmpty(scene.Items);
     }
 
@@ -93,9 +88,9 @@ public class PlantUmlStateIntegrationTests
         var scaled = PlantUmlDocument.Parse(text.Replace("@startuml\n", "@startuml\nscale 2\n", StringComparison.Ordinal));
 
         // Act
-        var first = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var second = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var larger = scaled.LayoutScene(cancellationToken: CancellationToken.None);
+        var first = document.LayoutScene();
+        var second = document.LayoutScene();
+        var larger = scaled.LayoutScene();
 
         // Assert
         Assert.Equal(PlantUmlTestHelpers.Describe(first), PlantUmlTestHelpers.Describe(second));
@@ -104,26 +99,21 @@ public class PlantUmlStateIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that statements that are read but not drawn are reported at their lines with a stable code, drawn
-    ///     without them, and fail in strict mode.
+    ///     Validates that a diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
-    [Fact]
-    public void PlantUml_State_UnsupportedStatements_AreReported()
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the refusal.</param>
+    [Theory]
+    [InlineData("state A {\nstate In <<entryPoint>>\nstate B\n}\nIn --> B", 3)]
+    [InlineData("[*] --> A\nA x--> C", 3)]
+    [InlineData("[*] --> A\nhide A", 3)]
+    public void PlantUml_State_UnsupportedStatement_IsRefused(string body, int line)
     {
-        // Arrange
-        var document = PlantUmlDocument.Parse("@startuml\nstate A {\nstate In <<entryPoint>>\nstate B\n}\nIn --> B\nA x--> C\nhide C\n@enduml\n");
-        var (options, _, unsupported) = PlantUmlTestHelpers.Collecting();
-        var (strict, _, _) = PlantUmlTestHelpers.Collecting(strict: true);
-
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
-        var ex = Assert.Throws<PlantUmlUnsupportedFeatureException>(() => document.LayoutScene(strict, CancellationToken.None));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
 
         // Assert
-        Assert.Equal([3, 7, 8], unsupported.Select(u => u.Location.Line));
-        Assert.All(unsupported, u => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, u.Feature));
-        Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, ex.Feature);
-        Assert.True(scene.ViewBox.Width > 20);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1), (ex.Code, ex.Line, ex.Column));
     }
 
     /// <summary>
@@ -134,15 +124,15 @@ public class PlantUmlStateIntegrationTests
     public void PlantUml_State_SyntaxErrors_AreLocated()
     {
         // Act
-        var unclosed = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse("@startuml\n[*] --> A\nstate A {\n[*] --> B\n@enduml\n"));
-        var regions = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse("@startuml\nstate A {\n[*] --> B\n--\n[*] --> C\n}\nC --> D\n@enduml\n"));
+        var unclosed = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse("@startuml\n[*] --> A\nstate A {\n[*] --> B\n@enduml\n"));
+        var regions = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse("@startuml\nstate A {\n[*] --> B\n--\n[*] --> C\n}\nC --> D\n@enduml\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, unclosed.Code);
-        Assert.Equal(3, unclosed.Location.Line);
+        Assert.Equal(3, unclosed.Line);
         Assert.Contains("}", unclosed.Hint, StringComparison.Ordinal);
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, regions.Code);
-        Assert.Equal(7, regions.Location.Line);
+        Assert.Equal(7, regions.Line);
         Assert.Contains("concurrent", regions.Message, StringComparison.Ordinal);
     }
 
@@ -172,7 +162,7 @@ public class PlantUmlStateIntegrationTests
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "state", "05-concurrent.puml")));
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
         var model = Assert.IsType<StateModel>(document.Diagram);
 
         // Assert
@@ -201,7 +191,7 @@ public class PlantUmlStateIntegrationTests
         var document = PlantUmlDocument.Parse("@startuml\n[*] --> Draft\nDraft --> Review : submit\nReview -left-> Rejected : declined\nstate Shipping {\n  [*] -right-> Packed\n  Packed -right-> Moving : picked up\n}\nReview --> Shipping\n@enduml\n");
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         var labels = scene.Items.OfType<SceneText>().Where(t => t.Role == "link-label").ToList();

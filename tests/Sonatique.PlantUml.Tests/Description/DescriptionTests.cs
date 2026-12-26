@@ -40,18 +40,16 @@ public class DescriptionTests
         Assert.Contains(first.Items, i => i is SceneText { Role: "title", Text: "Shop" });
         Assert.Equal(first.ViewBox, second.ViewBox);
         Assert.Equal(first.Items.Count, second.Items.Count);
-        Assert.Empty(model.Reports);
     }
 
     /// <summary>
-    ///     Validates that the reports of the parser are kept by the model in text order, and that the theme of the
-    ///     diagram's skin parameters reaches the drawing.
+    ///     Validates that the theme of the diagram's skin parameters reaches the drawing.
     /// </summary>
     [Fact]
-    public void PlantUmlDescription_SkinAndReports_ReachTheDrawing()
+    public void PlantUmlDescription_Skin_ReachesTheDrawing()
     {
         // Arrange
-        var model = Parse("skinparam componentBackgroundColor #FFEEDD\nskinparam componentBorderColor #884422\nskinparam interfaceFontColor #0000FF\n[A] --> I\naction X\n[A] -(0)- [B]");
+        var model = Parse("skinparam componentBackgroundColor #FFEEDD\nskinparam componentBorderColor #884422\nskinparam interfaceFontColor #0000FF\n[A] --> I");
 
         // Act
         var scene = model.Layout(Context());
@@ -60,7 +58,6 @@ public class DescriptionTests
         var box = scene.Items.OfType<ScenePath>().First(p => p.Role == "description" && p.Id == "A");
         Assert.Equal((new Rgba32(0xFF, 0xEE, 0xDD, 255), new Rgba32(0x88, 0x44, 0x22, 255)), (box.Fill!.Value, box.Stroke!.Color));
         Assert.Equal(new Rgba32(0, 0, 0xFF, 255), scene.Items.OfType<SceneText>().Single(t => t.Role == "description-name" && t.Id == "I").Runs[0].Color);
-        Assert.Equal([6, 7], model.Reports.Select(r => r.Location.Line));
     }
 
     /// <summary>
@@ -87,13 +84,12 @@ public class DescriptionTests
         Assert.Contains(scene.Items, i => i.Role == "description-detail" && i.Id == "Shop.Pay");
         Assert.Contains(scene.Items, i => i is SceneText { Role: "link-label", Text: "\u00ABinclude\u00BB" });
         Assert.Contains(scene.Items, i => i is SceneText { Role: "cluster-title", Text: "Shop" });
-        Assert.Empty(model.Reports);
     }
 
     /// <summary>
     ///     Validates the whole subsystem on a deployment diagram: the deployment symbols as elements and containers are
     ///     read, laid out with their links, and drawn with their own outlines (a label without one) in the skin
-    ///     parameters of their symbols, with no report.
+    ///     parameters of their symbols.
     /// </summary>
     [Fact]
     public void PlantUmlDescription_Deployment_DrawsSymbolsAndContainers()
@@ -107,7 +103,6 @@ public class DescriptionTests
 
         // Assert
         Assert.Equal((5, 3, 2), (model.NodeCount, model.EdgeCount, model.SubgraphCount));
-        Assert.Empty(model.Reports);
         Assert.Equal(new Rgba32(0xFF, 0xF0, 0xF0, 255), scene.Items.OfType<ScenePath>().Single(p => p.Role == "description" && p.Id == "Host.App").Fill);
         Assert.Equal(new Rgba32(0, 0x64, 0, 255), scene.Items.OfType<ScenePath>().Single(p => p.Role == "description" && p.Id == "Jobs").Stroke!.Color);
         Assert.Contains(scene.Items, i => i.Role == "description" && i.Id == "Layers.Core");

@@ -228,7 +228,7 @@ internal static partial class SvekSyntax
     /// <param name="statement">The statement.</param>
     /// <param name="link">Receives the link.</param>
     /// <returns>True when the statement is a link statement.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the statement is a link whose style in brackets or color cannot be read.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the statement is a link whose style in brackets or color cannot be read.</exception>
     public static bool TryReadLink(SourceStatement statement, out SvekLinkStatement link)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -643,7 +643,7 @@ internal static partial class SvekSyntax
     /// <param name="statement">The statement.</param>
     /// <param name="arrowStart">The index of the arrow in the statement.</param>
     /// <returns>The arrow with its style.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when an item in the brackets is not a style.</exception>
+    /// <exception cref="PlantUmlException">Thrown when an item in the brackets is not a style.</exception>
     private static SvekArrow CheckStyle(SvekArrow arrow, SourceStatement statement, int arrowStart)
     {
         if (arrow.StyleText is not { } styleText)
@@ -696,7 +696,7 @@ internal static partial class SvekSyntax
     /// <param name="start">The index of the hash.</param>
     /// <param name="statement">The statement.</param>
     /// <returns>The color.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the text after the hash is not a color.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the text after the hash is not a color.</exception>
     private static Rgba32? ReadColorAt(string text, int start, SourceStatement statement)
     {
         var end = start;

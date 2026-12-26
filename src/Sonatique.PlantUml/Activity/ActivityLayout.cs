@@ -106,7 +106,7 @@ internal sealed partial class ActivityLayout
     /// <param name="model">The model.</param>
     /// <param name="context">The context of the call.</param>
     /// <returns>The geometry.</returns>
-    /// <exception cref="PlantUmlRenderException">Thrown when the layout needs more work than the limit allows.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the layout needs more work than the limit allows.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     public static ActivityGeometry Run(ActivityModel model, DiagramRenderContext context)
     {
@@ -128,15 +128,15 @@ internal sealed partial class ActivityLayout
     ///     Counts work and checks the limit and the cancellation.
     /// </summary>
     /// <param name="units">The units of work.</param>
-    /// <exception cref="PlantUmlRenderException">Thrown when the work exceeds the limit.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the work exceeds the limit.</exception>
     public void Tick(long units = 1)
     {
         var before = _work;
         _work += units;
-        var limit = Context.Options.Limits.MaxLayoutWork;
+        var limit = Context.Limits.MaxLayoutWork;
         if (_work > limit)
         {
-            throw new PlantUmlRenderException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {limit} units of work (PlantUmlLimits.MaxLayoutWork)"),
                 _model.KeywordLocation,
@@ -154,14 +154,14 @@ internal sealed partial class ActivityLayout
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="element">The element whose style is used.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <returns>The block.</returns>
     public TextBlock Text(string text, SkinElement element, PlantUmlLocation location)
     {
         Tick(1 + (text.Length / 64));
         var style = Theme[element];
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        return Context.Text.Layout(text, font, style.FontColor, 0, Context.Sink, location);
+        return Context.Text.Layout(text, font, style.FontColor, 0, location);
     }
 
     /// <summary>

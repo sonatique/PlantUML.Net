@@ -62,7 +62,7 @@ internal sealed class DescriptionImage(double width, double height, SvekClip cli
 ///         <b>Deployment symbols.</b> Artifact, storage, file, queue, stack, agent, hexagon, person, boundary, control,
 ///         entity, collections, and label are drawn with their symbol's outline and margins (a label has none, a hexagon
 ///         the outline Graphviz gives it); a circle is drawn as an interface. The action, the process, and archimate
-///         elements are drawn as rectangles (and reported by the parser).
+///         elements are not drawn (the parser refuses them).
 ///     </para>
 ///     <para>
 ///         <b>Containers.</b> A component container is a rectangle (corners of 5, <c>#181818</c> one pixel wide, not
@@ -112,7 +112,7 @@ internal static partial class DescriptionRenderer
     ];
 
     /// <summary>
-    ///     Decides whether a symbol has its own drawing (otherwise it is drawn as a rectangle).
+    ///     Decides whether a symbol has its own drawing (otherwise the parser refuses it).
     /// </summary>
     /// <param name="symbol">The symbol.</param>
     /// <param name="container">Whether the element is a container.</param>
@@ -130,7 +130,6 @@ internal static partial class DescriptionRenderer
         DescriptionSymbol.Component => SkinElement.Component,
         DescriptionSymbol.Interface or DescriptionSymbol.Circle => SkinElement.Interface,
         DescriptionSymbol.Node => SkinElement.Node,
-        DescriptionSymbol.Rectangle => SkinElement.Rectangle,
         DescriptionSymbol.Folder or DescriptionSymbol.Package => SkinElement.Folder,
         DescriptionSymbol.Frame => SkinElement.Frame,
         DescriptionSymbol.Cloud => SkinElement.Cloud,
@@ -151,7 +150,7 @@ internal static partial class DescriptionRenderer
         DescriptionSymbol.Entity => SkinElement.Entity,
         DescriptionSymbol.Collections => SkinElement.Collections,
         DescriptionSymbol.Label => SkinElement.Label,
-        _ => SkinElement.Description,
+        _ => SkinElement.Rectangle,
     };
 
     /// <summary>
@@ -160,14 +159,13 @@ internal static partial class DescriptionRenderer
     /// <param name="element">The element.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call, or null.</param>
     /// <returns>The image.</returns>
-    public static DescriptionImage Image(DescriptionElement element, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    public static DescriptionImage Image(DescriptionElement element, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
-        var painter = new Painter(element, theme, text, sink);
+        var painter = new Painter(element, theme, text);
         return element.Symbol switch
         {
             DescriptionSymbol.Component => ComponentImage(painter),
@@ -205,9 +203,8 @@ internal static partial class DescriptionRenderer
     /// <param name="element">The container.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call, or null.</param>
     /// <returns>The image.</returns>
-    public static ISvekClusterImage ContainerImage(DescriptionElement element, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    public static ISvekClusterImage ContainerImage(DescriptionElement element, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
@@ -217,7 +214,7 @@ internal static partial class DescriptionRenderer
         if (element.Symbol is DescriptionSymbol.Component or DescriptionSymbol.Artifact or DescriptionSymbol.Storage or DescriptionSymbol.File
             or DescriptionSymbol.Queue or DescriptionSymbol.Stack or DescriptionSymbol.Hexagon)
         {
-            return new DescriptionContainerImage(element, title, fill, line, theme, text, sink);
+            return new DescriptionContainerImage(element, title, fill, line, theme, text);
         }
 
         var symbol = element.Symbol switch
@@ -230,7 +227,7 @@ internal static partial class DescriptionRenderer
             DescriptionSymbol.Card => ClusterSymbol.Card,
             _ => ClusterSymbol.Rectangle,
         };
-        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, sink, element.Location, fill, line, stereotypeSize: 14);
+        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, fill, line, stereotypeSize: 14);
     }
 
     /// <summary>
@@ -317,8 +314,7 @@ internal static partial class DescriptionRenderer
     }
 
     /// <summary>
-    ///     Builds the image of a rectangle (<c>USymbolRectangle</c>): margins of 10. Every symbol without its own drawing
-    ///     is drawn this way.
+    ///     Builds the image of a rectangle (<c>USymbolRectangle</c>) or an agent: margins of 10.
     /// </summary>
     /// <param name="p">The painter.</param>
     /// <returns>The image.</returns>
@@ -352,8 +348,7 @@ internal static partial class DescriptionRenderer
         /// <param name="element">The element.</param>
         /// <param name="theme">The look.</param>
         /// <param name="text">The text layout.</param>
-        /// <param name="sink">The report sink, or null.</param>
-        public Painter(DescriptionElement element, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+        public Painter(DescriptionElement element, SkinTheme theme, TextLayout text)
         {
             _element = element;
             Style = theme[StyleOf(element.Symbol)];
@@ -362,11 +357,11 @@ internal static partial class DescriptionRenderer
             _stroke = Style.LineWidth > 0 ? new SceneStroke(line, Style.LineWidth) : null;
             Radius = Style.RoundCorner / 2;
             var color = element.TextColor ?? Style.FontColor;
-            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), color, 0, sink, element.Location);
-            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), color, 0, sink, element.Location);
+            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), color, 0, element.Location);
+            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), color, 0, element.Location);
             Stereotypes = element.Stereotypes.Count == 0
                 ? null
-                : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), color, 0, sink, element.Location);
+                : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), color, 0, element.Location);
         }
 
         /// <summary>Gets the style.</summary>

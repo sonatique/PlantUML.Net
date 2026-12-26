@@ -29,8 +29,7 @@ namespace Sonatique.PlantUml.State;
 ///         between two concurrent regions is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML
 ///         refuses it. A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a
 ///         cross or a circle at an end of a transition, a stereotype of a transition, other <c>hide</c> forms, ...)
-///         is reported as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/> and drawn without the
-///         unsupported part. The elements and notes, the transitions, the label lengths, and the nesting of composite
+///         is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the transitions, the label lengths, and the nesting of composite
 ///         states are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
 ///     <para>
@@ -44,9 +43,6 @@ internal sealed partial class StateParser
 
     /// <summary>The limits of the call.</summary>
     private readonly PlantUmlLimits _limits;
-
-    /// <summary>The reports found while reading.</summary>
-    private readonly List<PlantUmlPendingReport> _reports = [];
 
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
@@ -119,26 +115,29 @@ internal sealed partial class StateParser
     /// <param name="source">The preprocessed source.</param>
     /// <param name="detected">The detected type.</param>
     /// <param name="limits">The limits of the call.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when a statement is not valid or a limit is exceeded.</exception>
-    public static StateModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits)
+    /// <exception cref="PlantUmlException">Thrown, located, when a statement is not valid or not drawn, or a limit is exceeded.</exception>
+    public static StateModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
         var parser = new StateParser(source.Block.Statements, limits);
-        parser.ReadAll();
+        parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }
 
     /// <summary>
     ///     Reads every statement and checks that every composite state is closed.
     /// </summary>
-    private void ReadAll()
+    /// <param name="cancellationToken">A token that stops the reading.</param>
+    private void ReadAll(CancellationToken cancellationToken)
     {
         var i = 0;
         while (i < _statements.Count)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_statements[i].Text.Length > 0)
             {
                 i = ReadStatement(i);
@@ -155,28 +154,25 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Builds the model: checks the transitions between concurrent regions, moves the notes of composite states,
-    ///     applies the skin parameters, and sorts the reports into text order.
+    ///     Builds the model: checks the transitions between concurrent regions and the notes of composite states, and
+    ///     applies the skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a transition leaves a concurrent region.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a transition leaves a concurrent region or a note is on a composite state.</exception>
     private StateModel Build(PlantUmlLocation keywordLocation)
     {
         CheckConcurrentTransitions();
 
-        // A note on a composite state floats in the composite's region (the engine attaches notes to simple elements)
-        foreach (var note in _notes.Where(n => n.Target is { IsComposite: true }))
+        // The engine attaches notes to simple elements; a state can become a composite state after its note
+        if (_notes.Find(n => n.Target is { IsComposite: true }) is { } note)
         {
-            Unsupported($"a note on the composite state '{note.Target!.Display}' is drawn as a floating note", note.Location);
-            note.Region = note.Target.Region;
-            note.Target = null;
+            throw Unsupported($"a note on the composite state '{note.Target!.Display}' is not supported", note.Location);
         }
 
-        var (nodeSep, rankSep) = SvekSyntax.TakeLayoutSettings(_skin, _reports);
-        var theme = SkinParams.Apply(SkinTheme.Default, _skin, _reports, graph: true);
-        var reports = _reports.OrderBy(r => r.Location.Line).ThenBy(r => r.Location.Column).ToList();
-        return new StateModel(_elements, _notes, _transitions, _page, theme, reports, keywordLocation)
+        var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
+        var theme = SkinParams.Apply(SkinTheme.Default, _skin, graph: true);
+        return new StateModel(_elements, _notes, _transitions, _page, theme, keywordLocation)
         {
             RankDir = _rankDir,
             NodeSep = nodeSep,
@@ -187,11 +183,10 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>), and reports a
-    ///     transition that leaves the first region of a composite state with concurrent regions, which is drawn from
-    ///     the composite state's border.
+    ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>), and a
+    ///     transition that leaves the first region of a composite state with concurrent regions, which is not drawn.
     /// </summary>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a transition leaves a concurrent region.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a transition leaves a concurrent region.</exception>
     private void CheckConcurrentTransitions()
     {
         static StateRegion? ConcurrentRegionOf(StateNode node)
@@ -246,7 +241,7 @@ internal sealed partial class StateParser
                 .FirstOrDefault(c => !ReferenceEquals(c, from) && !ReferenceEquals(c, to) && IsInside(from, c) != IsInside(to, c));
             if (left is not null)
             {
-                Unsupported($"the transition from '{NameOf(from)}' to '{NameOf(to)}' leaves the concurrent state '{left.Display}'; it is drawn from its border", transition.Location);
+                throw Unsupported($"the transition from '{NameOf(from)}' to '{NameOf(to)}' leaves the concurrent state '{left.Display}', which is not supported", transition.Location);
             }
         }
     }
@@ -259,11 +254,12 @@ internal sealed partial class StateParser
     private static string NameOf(StateNode node) => node is StateElement { Display.Length: > 0 } element ? element.Display : node.Id;
 
     /// <summary>
-    ///     Reports a statement that is not drawn.
+    ///     Creates the exception of a statement that is not drawn.
     /// </summary>
-    /// <param name="what">What is not drawn.</param>
+    /// <param name="reason">What is not drawn.</param>
     /// <param name="location">The location.</param>
-    private void Unsupported(string what, PlantUmlLocation location) => _reports.Add(SvekSyntax.Unsupported(what, location));
+    /// <returns>The exception.</returns>
+    private static PlantUmlException Unsupported(string reason, PlantUmlLocation location) => SvekSyntax.Unsupported(reason, location);
 
     /// <summary>
     ///     Checks a text against <see cref="PlantUmlLimits.MaxLabelLength"/>.
@@ -276,12 +272,12 @@ internal sealed partial class StateParser
     ///     Counts a node (an element or a note) against <see cref="PlantUmlLimits.MaxNodes"/>.
     /// </summary>
     /// <param name="location">The location of the statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has too many.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many.</exception>
     private void CountNode(PlantUmlLocation location)
     {
         if (_elements.Count + _notes.Count >= _limits.MaxNodes)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} states and notes (PlantUmlLimits.MaxNodes)"),
                 location,
@@ -296,7 +292,7 @@ internal sealed partial class StateParser
     /// <param name="location">The location.</param>
     /// <param name="hint">The hint.</param>
     /// <returns>The exception.</returns>
-    private static PlantUmlSyntaxException Error(string description, PlantUmlLocation location, string hint) =>
+    private static PlantUmlException Error(string description, PlantUmlLocation location, string hint) =>
         SvekSyntax.Error(description, location, hint);
 
     /// <summary>
@@ -373,7 +369,7 @@ internal sealed partial class StateParser
     /// <param name="name">The name.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The state.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is a note, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is a note, or a limit is exceeded.</exception>
     private StateElement Resolve(string name, PlantUmlLocation location)
     {
         if (Find(name) is { } existing)
@@ -466,7 +462,7 @@ internal sealed partial class StateParser
     /// </summary>
     /// <param name="element">The state.</param>
     /// <param name="location">The location of the statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the element is a pseudo-state or the composite states nest too deeply.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the element is a pseudo-state or the composite states nest too deeply.</exception>
     private void EnsureComposite(StateElement element, PlantUmlLocation location)
     {
         if (element.IsComposite)
@@ -481,7 +477,7 @@ internal sealed partial class StateParser
 
         if (element.Depth + 1 > _limits.MaxNestingDepth)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the composite states nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
                 location,

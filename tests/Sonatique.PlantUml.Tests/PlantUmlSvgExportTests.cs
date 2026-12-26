@@ -3,8 +3,8 @@ using System.Xml.Linq;
 namespace Sonatique.PlantUml.Tests;
 
 /// <summary>
-///     System-level tests of the SVG of whole diagrams: the size, the shapes and text, the background, the title, the
-///     strict policy and cancellation.
+///     System-level tests of the SVG of whole diagrams: the size, the shapes and text, the background, the title and
+///     cancellation.
 /// </summary>
 public class PlantUmlSvgExportTests
 {
@@ -26,7 +26,7 @@ public class PlantUmlSvgExportTests
     public void PlantUml_SvgExport_Sequence_HasItsSizeShapesAndText()
     {
         // Arrange
-        var viewBox = PlantUmlDocument.Parse(Sequence).LayoutScene(null, CancellationToken.None).ViewBox;
+        var viewBox = PlantUmlDocument.Parse(Sequence).LayoutScene().ViewBox;
 
         // Act
         var root = Root(Sequence);
@@ -56,15 +56,6 @@ public class PlantUmlSvgExportTests
 
         Assert.Equal("#eeeeff", (string)own.Elements().First().Attribute("fill")!);
         Assert.Equal(Svg + "g", Assert.Single(transparent.Elements()).Name);
-    }
-
-    /// <summary>Validates that a type that is not drawn ends in the strict failure.</summary>
-    [Fact]
-    public void PlantUml_SvgExport_TypeNotDrawn_Throws()
-    {
-        var failure = Assert.Throws<PlantUmlUnsupportedFeatureException>(() => PlantUmlDiagram.ToSvg(PlantUmlTestHelpers.UnsupportedText));
-
-        Assert.Equal(PlantUmlDiagnosticCodes.DiagramUnsupported, failure.Feature);
     }
 
     /// <summary>Validates that a canceled token stops the export.</summary>

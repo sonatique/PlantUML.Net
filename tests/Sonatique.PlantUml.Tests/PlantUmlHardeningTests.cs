@@ -3,21 +3,12 @@ using System.Text;
 namespace Sonatique.PlantUml.Tests;
 
 /// <summary>
-///     Hardening tests: every limit fails closed with a documented exception, located where the
-///     text crosses it, and a seeded mutation fuzzer over the original fixtures only ever sees the documented
-///     exceptions, each with a <c>plantuml-*</c> code, a location, and a hint.
+///     Hardening tests: every limit fails closed, located where the text crosses it, and a seeded mutation fuzzer
+///     over the original fixtures only ever sees a drawing or a <see cref="PlantUmlException"/> that is no defect of
+///     the library.
 /// </summary>
 public class PlantUmlHardeningTests
 {
-    /// <summary>The codes a syntax exception may carry.</summary>
-    private static readonly HashSet<string> SyntaxCodes = new(StringComparer.Ordinal)
-    {
-        PlantUmlDiagnosticCodes.SyntaxError,
-        PlantUmlDiagnosticCodes.UnknownDiagram,
-        PlantUmlDiagnosticCodes.IncludeUnsupported,
-        PlantUmlDiagnosticCodes.LimitExceeded,
-    };
-
     /// <summary>
     ///     Gets the structural limits with a text that crosses each of them and the line it crosses at.
     /// </summary>
@@ -32,7 +23,6 @@ public class PlantUmlHardeningTests
         { "MaxLabelLength", 10, "@startuml\nstart\n:" + new string('x', 40) + ";\n@enduml\n", 3 },
         { "MaxNestingDepth", 1, "@startuml\nalt one\nalt two\nA -> B\nend\nend\n@enduml\n", 3 },
         { "MaxNestingDepth", 1, "@startuml\nstart\nif (a) then\nif (b) then\n:x;\nendif\nendif\n@enduml\n", 4 },
-        { "MaxNestingDepth", 1, "@startuml\n!if 1\n!if 2\n!endif\n!endif\nA -> B\n@enduml\n", 3 },
         { "MaxNodes", 2, "@startuml\nclass A\nclass B\nclass C\n@enduml\n", 4 },
         { "MaxEdges", 1, "@startuml\nA <|-- B\nB *-- C\n@enduml\n", 3 },
         { "MaxLabelLength", 10, "@startuml\nclass A {\n+ " + new string('x', 40) + "\n}\n@enduml\n", 3 },
@@ -77,15 +67,14 @@ public class PlantUmlHardeningTests
         };
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse(text, limits));
-        var document = PlantUmlDocument.Parse(text);
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, limits));
+        PlantUmlDocument.Parse(text);
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
         Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
         Assert.False(string.IsNullOrEmpty(ex.Hint));
-        Assert.True(document.IsSupported);
     }
 
     /// <summary>
@@ -101,85 +90,76 @@ public class PlantUmlHardeningTests
         var growing = "@startuml\n!define X " + new string('y', 150) + "\nA -> B : X\nA -> B : X\n@enduml\n";
 
         // Act / Assert
-        Assert.Throws<InvalidDataException>(() => PlantUmlDocument.Parse(huge, limits));
-        Assert.Throws<InvalidDataException>(() => PlantUmlDocument.Parse(growing, limits));
+        foreach (var text in new[] { huge, growing })
+        {
+            var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, limits));
+            Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 0, 0), (ex.Code, ex.Line, ex.Column));
+        }
     }
 
     /// <summary>
-    ///     Validates the limits of the layout: the layout work fails closed with a located
-    ///     plantuml-limit-exceeded render error, and reports beyond the cap are collapsed into one notice.
+    ///     Validates that the layout work fails closed with a located plantuml-limit-exceeded error.
     /// </summary>
     [Fact]
-    public void PlantUml_Hardening_RenderLimits_FailClosed()
+    public void PlantUml_Hardening_LayoutWork_FailsClosed()
     {
         // Arrange
-        var activity = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "activity", "08-fork.puml")));
-        var noisy = PlantUmlDocument.Parse("@startuml\nstart\ngoto a\ngoto b\ngoto c\ngoto d\ngoto e\nstop\n@enduml\n");
-        var reports = new List<string>();
-        var capped = new PlantUmlRenderOptions
-        {
-            Limits = new PlantUmlLimits { MaxDiagnostics = 2 },
-            WarningHandler = w => reports.Add(w.Code),
-            UnsupportedFeatureHandler = u => reports.Add(u.Feature),
-        };
+        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "activity", "08-fork.puml"));
+        var activity = PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 50 });
 
         // Act
-        var work = Assert.Throws<PlantUmlRenderException>(() => activity.LayoutScene(new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 50 } }, CancellationToken.None));
-        noisy.LayoutScene(capped, CancellationToken.None);
+        var ex = Assert.Throws<PlantUmlException>(() => activity.LayoutScene());
 
         // Assert
-        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, work.Code);
-        Assert.True(work.Location.IsKnown);
-        Assert.Equal(
-            [PlantUmlDiagnosticCodes.StatementUnsupported, PlantUmlDiagnosticCodes.StatementUnsupported, PlantUmlDiagnosticCodes.DiagnosticsSuppressed],
-            reports);
+        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
+        Assert.True(ex.Line > 0);
     }
 
     /// <summary>
     ///     Validates that the layout work of a dense class diagram is bounded: a small budget fails closed with a located
-    ///     plantuml-limit-exceeded render error, and the default budget lays it out.
+    ///     plantuml-limit-exceeded error, and the default budget lays it out.
     /// </summary>
     [Fact]
     public void PlantUml_Hardening_DenseClassGraph_LayoutWorkIsBounded()
     {
         // Arrange
         var links = Enumerable.Range(0, 60).SelectMany(i => new[] { $"C{i} --> C{(i * 7 + 3) % 60}\n", $"C{i} ..> C{(i * 11 + 5) % 60}\n" });
-        var document = PlantUmlDocument.Parse("@startuml\npackage p {\nclass C0\n}\n" + string.Concat(links) + "@enduml\n");
+        var text = "@startuml\npackage p {\nclass C0\n}\n" + string.Concat(links) + "@enduml\n";
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => document.LayoutScene(new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 1000 } }, CancellationToken.None));
-        var size = document.LayoutScene(cancellationToken: CancellationToken.None).ViewBox;
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 1000 }).LayoutScene());
+        var size = PlantUmlDocument.Parse(text).LayoutScene().ViewBox;
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(2, ex.Location.Line);
+        Assert.Equal(2, ex.Line);
         Assert.True(size.Width >= 1 && size.Height >= 1);
     }
 
     /// <summary>
     ///     Validates that the layout work of a dense state diagram with nested composite states is bounded: a small budget
-    ///     fails closed with a located plantuml-limit-exceeded render error, and the default budget lays it out.
+    ///     fails closed with a located plantuml-limit-exceeded error, and the default budget lays it out.
     /// </summary>
     [Fact]
     public void PlantUml_Hardening_DenseStateGraph_LayoutWorkIsBounded()
     {
         // Arrange
         var inner = string.Concat(Enumerable.Range(0, 30).Select(i => $"S{i} --> S{(i * 7 + 3) % 30} : e{i}\n"));
-        var document = PlantUmlDocument.Parse("@startuml\nstate Outer {\nstate Inner {\n[*] --> S0\n" + inner + "}\n--\n[*] --> T\n}\n[*] --> Outer\n@enduml\n");
+        var text = "@startuml\nstate Outer {\nstate Inner {\n[*] --> S0\n" + inner + "}\n--\n[*] --> T\n}\n[*] --> Outer\n@enduml\n";
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => document.LayoutScene(new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 1000 } }, CancellationToken.None));
-        var size = document.LayoutScene(cancellationToken: CancellationToken.None).ViewBox;
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 1000 }).LayoutScene());
+        var size = PlantUmlDocument.Parse(text).LayoutScene().ViewBox;
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(2, ex.Location.Line);
+        Assert.Equal(2, ex.Line);
         Assert.True(size.Width >= 1 && size.Height >= 1);
     }
 
     /// <summary>
     ///     Validates that the layout work of a dense component diagram with nested containers is bounded: a small budget
-    ///     fails closed with a located plantuml-limit-exceeded render error, and the default budget lays it out.
+    ///     fails closed with a located plantuml-limit-exceeded error, and the default budget lays it out.
     /// </summary>
     [Fact]
     public void PlantUml_Hardening_DenseComponentGraph_LayoutWorkIsBounded()
@@ -187,21 +167,21 @@ public class PlantUmlHardeningTests
         // Arrange
         var members = string.Concat(Enumerable.Range(0, 20).Select(i => $"[C{i}]\n"));
         var links = string.Concat(Enumerable.Range(0, 40).Select(i => $"[C{i % 20}] --> I{(i * 7 + 3) % 25}\n"));
-        var document = PlantUmlDocument.Parse("@startuml\nnode Server {\nfolder Inner {\n" + members + "}\n}\n" + links + "@enduml\n");
+        var text = "@startuml\nnode Server {\nfolder Inner {\n" + members + "}\n}\n" + links + "@enduml\n";
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => document.LayoutScene(new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 1000 } }, CancellationToken.None));
-        var size = document.LayoutScene(cancellationToken: CancellationToken.None).ViewBox;
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 1000 }).LayoutScene());
+        var size = PlantUmlDocument.Parse(text).LayoutScene().ViewBox;
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(2, ex.Location.Line);
+        Assert.Equal(2, ex.Line);
         Assert.True(size.Width >= 1 && size.Height >= 1);
     }
 
     /// <summary>
     ///     Validates that a use case diagram with many actors and use cases in a boundary is bounded: a small layout
-    ///     budget fails closed with a located plantuml-limit-exceeded render error, and the default budget lays it out,
+    ///     budget fails closed with a located plantuml-limit-exceeded error, and the default budget lays it out,
     ///     with the ellipse of a use case of more than a thousand lines (the longest text the default limits allow)
     ///     holding every line.
     /// </summary>
@@ -211,17 +191,17 @@ public class PlantUmlHardeningTests
         // Arrange
         var members = string.Concat(Enumerable.Range(0, 20).Select(i => $"usecase U{i}\n"));
         var links = string.Concat(Enumerable.Range(0, 40).Select(i => $"A{(i * 7 + 3) % 15} --> U{i % 20}\n"));
-        var document = PlantUmlDocument.Parse("@startuml\nrectangle Shop {\n" + members + "}\n" + links + "@enduml\n");
+        var text = "@startuml\nrectangle Shop {\n" + members + "}\n" + links + "@enduml\n";
         var tall = PlantUmlDocument.Parse("@startuml\nusecase \"" + string.Concat(Enumerable.Repeat("a\\n", 1300)) + "\" as T\nactor A\nA --> T\n@enduml\n");
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => document.LayoutScene(new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 1000 } }, CancellationToken.None));
-        var size = document.LayoutScene(cancellationToken: CancellationToken.None).ViewBox;
-        var tallSize = tall.LayoutScene(cancellationToken: CancellationToken.None).ViewBox;
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 1000 }).LayoutScene());
+        var size = PlantUmlDocument.Parse(text).LayoutScene().ViewBox;
+        var tallSize = tall.LayoutScene().ViewBox;
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(2, ex.Location.Line);
+        Assert.Equal(2, ex.Line);
         Assert.True(size.Width >= 1 && size.Height >= 1);
 
         // the ellipse holds all 1300 lines (14-pixel font)
@@ -242,7 +222,7 @@ public class PlantUmlHardeningTests
         var wide = "@startuml\n" + string.Concat(Enumerable.Range(0, 200).Select(i => $"P{i} -> P{i + 1} : m\n")) + "@enduml\n";
 
         // Act
-        var sizes = new[] { chain, nested, wide }.Select(t => PlantUmlDocument.Parse(t).LayoutScene(cancellationToken: CancellationToken.None).ViewBox).ToList();
+        var sizes = new[] { chain, nested, wide }.Select(t => PlantUmlDocument.Parse(t).LayoutScene().ViewBox).ToList();
 
         // Assert
         Assert.All(sizes, s => Assert.True(s.Width >= 1 && s.Height >= 1));
@@ -252,11 +232,11 @@ public class PlantUmlHardeningTests
 
     /// <summary>
     ///     Validates with a seeded mutation fuzzer over the original fixtures (truncated texts, deleted ranges, inserted
-    ///     tokens, duplicated and swapped lines, unbalanced blocks) that reading and laying out only ever throw
-    ///     the documented exceptions, every syntax error with a code, a location, and a hint, and no layout defect.
+    ///     tokens, duplicated and swapped lines, unbalanced blocks) that every text ends in a drawing or in a
+    ///     <see cref="PlantUmlException"/> that is no defect of the library.
     /// </summary>
     [Fact]
-    public void PlantUml_Hardening_MutatedFixtures_ThrowOnlyDocumentedExceptions()
+    public void PlantUml_Hardening_MutatedFixtures_AreDrawnOrRefused()
     {
         // Arrange
         string[] tokens =
@@ -308,38 +288,31 @@ public class PlantUmlHardeningTests
 
         // Assert
         Assert.True(fixtures.Count >= 60);
-        Assert.Empty(unexpected);
+        Assert.True(unexpected.Count == 0, $"{unexpected.Count} defects, the first: {unexpected.FirstOrDefault()}");
     }
 
     /// <summary>
-    ///     Reads and lays out a text and checks every exception against the documented ones.
+    ///     Draws a text and checks how it ends. A size that is not finite and an inner exception are defects of the
+    ///     layout; a refusal without a place is one only for the size of the text or of the drawing.
     /// </summary>
     /// <param name="text">The text.</param>
-    /// <returns>A description of an undocumented outcome, or null.</returns>
+    /// <returns>A description of an outcome that is a defect, or null.</returns>
     private static string? Exercise(string text)
     {
         try
         {
-            var document = PlantUmlDocument.Parse(text);
-            document.LayoutScene(cancellationToken: CancellationToken.None);
+            PlantUmlDiagram.ToSvg(text);
             return null;
         }
-        catch (PlantUmlSyntaxException ex)
+        catch (PlantUmlException ex)
         {
-            if (!SyntaxCodes.Contains(ex.Code) || !ex.Location.IsKnown || string.IsNullOrEmpty(ex.Hint))
+            var refused = ex.Code switch
             {
-                return $"syntax error without a code, a location, or a hint: {ex.Message} (hint: {ex.Hint})";
-            }
-
-            return null;
-        }
-        catch (PlantUmlRenderException ex)
-        {
-            return ex.Code == PlantUmlDiagnosticCodes.LimitExceeded && ex.Location.IsKnown ? null : $"render error: {ex.Code} {ex.Message} {ex.InnerException}";
-        }
-        catch (InvalidDataException)
-        {
-            return null;
+                PlantUmlDiagnosticCodes.RenderFailed => ex.Message.Contains("each side must be between 1 and 8192", StringComparison.Ordinal),
+                PlantUmlDiagnosticCodes.LimitExceeded => true,
+                _ => ex.Line > 0 && ex.Column > 0 && !string.IsNullOrEmpty(ex.Hint),
+            };
+            return refused && ex.InnerException is null ? null : $"defect: {ex.Code} at {ex.Line}:{ex.Column} {ex}";
         }
         catch (Exception ex)
         {

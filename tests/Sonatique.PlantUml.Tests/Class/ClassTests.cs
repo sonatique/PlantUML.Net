@@ -43,14 +43,13 @@ public class ClassTests
     }
 
     /// <summary>
-    ///     Validates that the reports of the parser are kept by the model in text order, and that the theme of the
-    ///     diagram's skin parameters reaches the drawing.
+    ///     Validates that the theme of the diagram's skin parameters reaches the drawing.
     /// </summary>
     [Fact]
-    public void PlantUmlClass_SkinAndReports_ReachTheDrawing()
+    public void PlantUmlClass_Skin_ReachesTheDrawing()
     {
         // Arrange
-        var model = Parse("skinparam classBackgroundColor #FFEEDD\nskinparam classBorderColor #884422\nskinparam classAttributeFontColor #0000FF\nclass A {\n  x : int\n}\nA }o-- B\nremove B");
+        var model = Parse("skinparam classBackgroundColor #FFEEDD\nskinparam classBorderColor #884422\nskinparam classAttributeFontColor #0000FF\nclass A {\n  x : int\n}\nA o-- B");
 
         // Act
         var scene = model.Layout(Context());
@@ -59,6 +58,5 @@ public class ClassTests
         var box = scene.Items.OfType<ScenePath>().First(p => p.Role == "class" && p.Id == "A");
         Assert.Equal((new Rgba32(0xFF, 0xEE, 0xDD, 255), new Rgba32(0x88, 0x44, 0x22, 255)), (box.Fill!.Value, box.Stroke!.Color));
         Assert.Equal(new Rgba32(0, 0, 0xFF, 255), scene.Items.OfType<SceneText>().Single(t => t.Role == "class-member").Runs[0].Color);
-        Assert.Equal([8, 9], model.Reports.Select(r => r.Location.Line));
     }
 }

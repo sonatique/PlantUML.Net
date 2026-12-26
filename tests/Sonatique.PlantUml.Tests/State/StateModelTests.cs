@@ -112,7 +112,7 @@ public class StateModelTests
         var model = Parse("state A {\nstate B\n}");
         using var source = new CancellationTokenSource();
         source.Cancel();
-        var context = new DiagramRenderContext(new PlantUmlRenderOptions(), new PlantUmlReportSink(10, false), new TextLayout(), source.Token);
+        var context = new DiagramRenderContext(PlantUmlLimits.Default, new TextLayout(), source.Token);
 
         // Act / Assert
         Assert.ThrowsAny<OperationCanceledException>(() => model.Lower(context));

@@ -116,7 +116,7 @@ internal static class DagreGoldens
         {
             layoutGraph = new LayoutGraphCheck(DagreLayout.Run(g, new TestLayoutWorkMeter(long.MaxValue, CancellationToken.None)));
         }
-        catch (LayoutTestException ex)
+        catch (InvalidOperationException ex)
         {
             return expected["error"] is not null ? null : $"layout failed: {ex.Message}";
         }

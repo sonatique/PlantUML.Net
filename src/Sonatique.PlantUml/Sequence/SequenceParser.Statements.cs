@@ -109,13 +109,13 @@ internal sealed partial class SequenceParser
             {
                 order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'");
             }
-            else if (reader.TrySkipDelimited("<<", ">>"))
+            else if (reader.Rest.StartsWith("<<", StringComparison.Ordinal))
             {
-                Unsupported("stereotypes of participants are not drawn", statement.Location);
+                throw Unsupported("stereotypes of participants are not drawn", statement.Location);
             }
-            else if (reader.TrySkipDelimited("[[", "]]"))
+            else if (reader.Rest.StartsWith("[[", StringComparison.Ordinal))
             {
-                Unsupported("links of participants are not drawn", statement.Location);
+                throw Unsupported("links of participants are not drawn", statement.Location);
             }
             else
             {
@@ -176,7 +176,7 @@ internal sealed partial class SequenceParser
     {
         if (_events.OfType<SequenceMessage>().Count() >= _limits.MaxEdges)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} messages (PlantUmlLimits.MaxEdges)"),
                 message.Location,
@@ -208,8 +208,7 @@ internal sealed partial class SequenceParser
                     Attach(index, new LifeChange(message.To, LifeAction.Destroy, null));
                     break;
                 default:
-                    Unsupported("participant creation (**) is not drawn; the participant is drawn at the top", message.Location);
-                    break;
+                    throw Unsupported("participant creation (**) is not drawn", message.Location);
             }
         }
     }
@@ -355,7 +354,7 @@ internal sealed partial class SequenceParser
 
         if (!reader.AtEnd)
         {
-            Unsupported($"'autonumber {reader.Rest}' is not drawn; the messages are numbered 1, 2, 3, ...", statement.Location);
+            throw Unsupported($"'autonumber {reader.Rest}' is not drawn", statement.Location);
         }
 
         _numbering = true;
@@ -632,7 +631,7 @@ internal sealed partial class SequenceParser
     {
         if (_groups.Count >= _limits.MaxNestingDepth)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the groups nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
                 statement.Location,
@@ -777,7 +776,7 @@ internal sealed partial class SequenceParser
 
         if (_boxes.Count >= _limits.MaxNodes)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} boxes (PlantUmlLimits.MaxNodes)"),
                 statement.Location,
@@ -817,7 +816,7 @@ internal sealed partial class SequenceParser
             return;
         }
 
-        Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
+        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
     }
 
     /// <summary>
@@ -848,25 +847,7 @@ internal sealed partial class SequenceParser
             return;
         }
 
-        Unsupported($"'{Shorten(statement.Text)}' is not drawn; only 'scale N' from 0 to {MaxScale.ToString(CultureInfo.InvariantCulture)} is", statement.Location);
-    }
-
-
-    /// <summary>
-    ///     Skips a <c>ref over</c> statement (and its block) and reports it.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <returns>The index of the last statement read.</returns>
-    private int SkipRef(int index)
-    {
-        var statement = _statements[index];
-        Unsupported("references (ref over) are not drawn", statement.Location);
-        if (DiagramDetector.BlockCloser(statement.Text) is { } closer)
-        {
-            (_, index) = ReadBlock(index, closer, "the reference");
-        }
-
-        return index;
+        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn; only 'scale N' from 0 to {MaxScale.ToString(CultureInfo.InvariantCulture)} is", statement.Location);
     }
 
     /// <summary>
@@ -1067,25 +1048,6 @@ internal sealed partial class SequenceParser
             text = _text[begin.._pos];
             var colorText = text.Split(';')[0];
             color = SkinParams.TryParseColor(colorText, out var parsed) ? parsed : null;
-            return true;
-        }
-
-        /// <summary>
-        ///     Skips a delimited part (<c>&lt;&lt;...&gt;&gt;</c>) when it is next.
-        /// </summary>
-        /// <param name="open">The opening delimiter.</param>
-        /// <param name="close">The closing delimiter.</param>
-        /// <returns>True when it was skipped.</returns>
-        public bool TrySkipDelimited(string open, string close)
-        {
-            SkipSpace();
-            if (string.CompareOrdinal(_text, _pos, open, 0, open.Length) != 0)
-            {
-                return false;
-            }
-
-            var end = _text.IndexOf(close, _pos + open.Length, StringComparison.Ordinal);
-            _pos = end < 0 ? _text.Length : end + close.Length;
             return true;
         }
 

@@ -102,9 +102,6 @@ internal enum DescriptionSymbol
 
     /// <summary>A circle (<c>circle</c>).</summary>
     Circle,
-
-    /// <summary>An archimate element (<c>archimate</c>).</summary>
-    Archimate,
 }
 
 /// <summary>

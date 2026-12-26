@@ -27,7 +27,6 @@ public class DescriptionParserTests
         Assert.Equal(DescriptionSymbol.Component, ElementOf(model, "DA").Symbol);
         Assert.Equal(DescriptionSymbol.Database, ElementOf(model, "Main DB").Symbol);
         Assert.Equal(["s"], ElementOf(model, "C1").Stereotypes);
-        Assert.Empty(model.Reports);
     }
 
     /// <summary>
@@ -57,7 +56,7 @@ public class DescriptionParserTests
     ///     Validates the use case forms: actors written <c>:name:</c> with an alias and as business actors, quoted
     ///     multi-line displays, use cases in parentheses with an alias and as business use cases, a display after
     ///     <c>as</c>, the <c>&lt;&lt;include&gt;&gt;</c> labels written with guillemets, and the actor and use case skin
-    ///     parameters; every symbol is drawn, so nothing is reported.
+    ///     parameters; every symbol is drawn.
     /// </summary>
     [Fact]
     public void PlantUmlDescriptionParser_Parse_UseCaseForms_ReadNamesAndSymbols()
@@ -78,7 +77,6 @@ public class DescriptionParserTests
         Assert.Equal((LinkStyle.Dashed, 1), (model.Links[2].Style, model.Links[2].Length));
         Assert.Equal(new Rgba32(0xFF, 0xEE, 0xAA, 255), model.Theme[SkinElement.Actor].Fill);
         Assert.Equal(new Rgba32(0x33, 0x66, 0x99, 255), model.Theme[SkinElement.UseCase].Line);
-        Assert.Empty(model.Reports);
     }
     /// <summary>
     ///     Validates the multi-line descriptions: lines in brackets after a component, with text on the opening and the
@@ -198,31 +196,28 @@ public class DescriptionParserTests
         Assert.Equal(LinkStyle.Hidden, links[9].Style);
         Assert.Equal(1, links[10].Length);
         Assert.Equal(11, model.EdgeCount);
-        Assert.Empty(model.Reports);
     }
 
     /// <summary>
     ///     Validates the notes: attached to a side of an element (named plainly or in brackets), after a declaration,
-    ///     on the last link, floating with a link to it, and on a container (drawn floating in it and reported).
+    ///     on the last link, and floating with a link to it.
     /// </summary>
     [Fact]
     public void PlantUmlDescriptionParser_Parse_Notes_AreAttached()
     {
         // Act
-        var model = Parse("[Client] --> [Server]\nnote left of Client : browser\nnote right of [Server]\nhandles\nend note\nnote on link : link\nnote \"shared\" as N\nN .. Client\n[Cache]\nnote bottom : last\nnode Box {\n[In]\n}\nnote top of Box : box");
+        var model = Parse("[Client] --> [Server]\nnote left of Client : browser\nnote right of [Server]\nhandles\nend note\nnote on link : link\nnote \"shared\" as N\nN .. Client\n[Cache]\nnote bottom : last");
 
         // Assert
         var notes = model.Notes;
-        Assert.Equal(["browser", "handles", "link", "shared", "last", "box"], notes.Select(n => n.Text));
+        Assert.Equal(["browser", "handles", "link", "shared", "last"], notes.Select(n => n.Text));
         Assert.Equal(("Client", NotePosition.Left), (notes[0].Target!.Id, notes[0].Position));
         Assert.Equal("Server", notes[1].Target!.Id);
         Assert.Same(model.Links[0], notes[2].OnLink);
         Assert.True(notes[3].IsFloating);
         Assert.Same(notes[3], model.Links[1].From);
         Assert.Equal("Cache", notes[4].Target!.Id);
-        Assert.Equal(("Box", true), (notes[5].Container!.Id, notes[5].IsFloating));
         Assert.Equal(1, model.EdgeCount);
-        Assert.Equal(15, Assert.Single(model.Reports).Location.Line);
     }
 
     /// <summary>
@@ -242,25 +237,48 @@ public class DescriptionParserTests
         Assert.Equal((40, 50), (model.NodeSep!.Value, model.RankSep!.Value));
         Assert.Equal(new Rgba32(0xAB, 0xCD, 0xEF, 255), model.Theme[SkinElement.Component].Fill);
         Assert.Equal(new Rgba32(0xFF, 0, 0, 255), model.Theme[SkinElement.Node].Line);
-        Assert.Empty(model.Reports);
     }
 
     /// <summary>
-    ///     Validates that the statements that are read but not drawn are reported at their lines: a port and a link to
-    ///     it, a middle decoration, <c>together</c>, <c>hide</c>, <c>remove</c>, a symbol without its own drawing, an
-    ///     archimate element, a json block, a URL, and a stereotype of a link.
+    ///     Validates that a statement that is not drawn is refused at its line: a port, a middle decoration,
+    ///     <c>together</c>, <c>hide</c>, <c>remove</c>, a symbol without its own drawing, an archimate element, a json
+    ///     block, a stereotype of a link, and a note on a container.
     /// </summary>
-    [Fact]
-    public void PlantUmlDescriptionParser_Parse_UnsupportedParts_AreReported()
+    /// <param name="statement">The statement.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("node N {\nport p1\n}", 4, "ports are not drawn")]
+    [InlineData("[A] -(0)- [B]", 3, "the middle decoration of a link is not drawn")]
+    [InlineData("together {\n[T]\n}", 3, "'together' groups are not drawn")]
+    [InlineData("hide stereotype", 3, "'hide stereotype' is not supported")]
+    [InlineData("remove [A]", 3, "'remove' is not supported")]
+    [InlineData("process Art", 3, "the process symbol is not drawn")]
+    [InlineData("archimate #Business \"Biz\" as biz", 3, "the archimate element is not drawn")]
+    [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
+    [InlineData("[A] --> [B] <<uses>>", 3, "stereotypes of a link are not drawn")]
+    [InlineData("node Box {\n[In]\n}\nnote top of Box : box", 6, "a note on the container 'Box' is not supported")]
+    public void PlantUmlDescriptionParser_Parse_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
-        var model = Parse("node N {\nport p1\n}\np1 --> [X]\n[A] -(0)- [B]\ntogether {\n[T]\n}\nhide stereotype\nremove [A]\nprocess Art\narchimate #Business \"Biz\" as biz\njson J {\n\"a\": 1\n}\n[U] [[http://x]]\n[A] --> [B] <<uses>>");
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("[A] --> [X]\n" + statement));
 
         // Assert
-        Assert.Equal([3, 5, 6, 7, 10, 11, 12, 13, 14, 17, 18], model.Reports.Select(r => r.Location.Line));
-        Assert.All(model.Reports, r => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, r.Code));
-        Assert.Equal(2, model.Links.Count);
-        Assert.Equal(DescriptionSymbol.Archimate, ElementOf(model, "biz").Symbol);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a URL is refused at its column.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_Url_IsRefusedAtItsColumn()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("[U] [[http://x]]"));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, 5), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("URLs ('[[...]]') are not drawn", ex.Message);
     }
 
     /// <summary>
@@ -298,11 +316,11 @@ public class DescriptionParserTests
     public void PlantUmlDescriptionParser_Parse_Errors_AreLocated(string body, int line)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Parse(body));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
         Assert.False(string.IsNullOrEmpty(ex.Hint));
     }
 
@@ -320,11 +338,11 @@ public class DescriptionParserTests
     public void PlantUmlDescriptionParser_Parse_PseudoStateEnd_NamesTheMark(string body, string mark)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Parse(body));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(3, ex.Location.Line);
+        Assert.Equal(3, ex.Line);
         Assert.Contains(mark, ex.Message, StringComparison.Ordinal);
     }
 
@@ -352,11 +370,11 @@ public class DescriptionParserTests
         };
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => Parse(body, limits));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body, limits));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
         Assert.Contains(limit, ex.Message, StringComparison.Ordinal);
     }
 }

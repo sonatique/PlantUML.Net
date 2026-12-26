@@ -55,13 +55,13 @@ internal static partial class DiagramDetector
             var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter[0];
             var declaration = classOuter.FirstOrDefault(s => ClassFamilyKeywords.Contains(DeclarationWord(s.Text)) && FirstWord(s.Text) is not ("package" or "namespace" or "together" or "set"));
             var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
-            return new DetectedDiagram(type, SupportedTypes.Contains(type), FirstWord(first.Text), first.Location);
+            return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
 
         // The legacy activity diagram: a statement with (*)
         if (outer.FirstOrDefault(s => s.Text.Contains("(*)", StringComparison.Ordinal)) is { } legacy)
         {
-            return new DetectedDiagram("activity-legacy", SupportedTypes.Contains("activity-legacy"), FirstWord(legacy.Text), legacy.Location);
+            return new DetectedDiagram("activity-legacy", FirstWord(legacy.Text), legacy.Location);
         }
 
         // The description family: use case, then component, then deployment by the constructs it uses
@@ -78,14 +78,14 @@ internal static partial class DiagramDetector
                 type = "component";
             }
 
-            return new DetectedDiagram(type, SupportedTypes.Contains(type), FirstWord(first.Text), first.Location);
+            return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
 
         // The state diagram
         if (outer.All(AcceptsState) && outer.Any(s => Classify(s.Text) != StatementFamily.Common))
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            return new DetectedDiagram("state", SupportedTypes.Contains("state"), FirstWord(first.Text), first.Location);
+            return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
         }
 
         return null;

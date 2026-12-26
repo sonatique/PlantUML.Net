@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -64,10 +65,114 @@ public class PlantUmlDiagramTests
     [Fact]
     public void ToSvg_SideOverTheLimit_IsRefused()
     {
-        var failure = Assert.Throws<PlantUmlRenderException>(() => PlantUmlDiagram.ToSvg("@startuml\nscale 100\nA -> B\n@enduml"));
+        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nscale 100\nA -> B\n@enduml"));
 
-        Assert.Equal(PlantUmlDiagnosticCodes.RenderFailed, failure.Code);
-        Assert.Contains("8192", failure.Message);
+        Assert.Equal((PlantUmlDiagnosticCodes.RenderFailed, 0, 0), (error.Code, error.Line, error.Column));
+        Assert.Contains("each side must be between 1 and 8192", error.Message);
+    }
+
+    [Fact]
+    public void ToSvg_TextOverTheLimit_IsRefused()
+    {
+        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(new string('x', 200_001)));
+
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 0, 0), (error.Code, error.Line, error.Column));
+        Assert.Null(error.InnerException);
+    }
+
+    [Fact]
+    public void ToSvg_StatementNotSupported_SaysWhereAndWhy()
+    {
+        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\n[-> A : x\n@enduml"));
+        Assert.Equal((3, 1), (error.Line, error.Column));
+        Assert.StartsWith("messages from or to the diagram border", error.Message);
+    }
+
+    [Theory]
+    [InlineData("skinparam actorStyle awesome")]
+    [InlineData("skinparam handwritten true")]
+    [InlineData("!pragma layout smetana")]
+    public void ToSvg_SettingThatIsNotRead_ChangesNothing(string setting) =>
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nactor A\nA --> (U)\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{setting}\nactor A\nA --> (U)\n@enduml"));
+
+    /// <summary>One short diagram of each of the eight kinds.</summary>
+    public static TheoryData<string> EachKind() =>
+    [
+        "@startuml\nA -> B\n@enduml",
+        "@startuml\nstart\n:a;\n@enduml",
+        "@startuml\nclass A\n@enduml",
+        "@startuml\nobject A\n@enduml",
+        "@startuml\n[*] --> A\n@enduml",
+        "@startuml\n(U) --> (V)\n@enduml",
+        "@startuml\n[A] --> [B]\n@enduml",
+        "@startuml\nnode A\n@enduml",
+    ];
+
+    [Theory]
+    [MemberData(nameof(EachKind))]
+    public void Parse_TimeIsUp_StopsWhileReading(string source)
+    {
+        var read = Preprocessor.Run(source, PlantUmlLimits.Default, CancellationToken.None);
+        var kind = DiagramDetector.Detect(read, CancellationToken.None);
+        var timeIsUp = new CancellationToken(canceled: true);
+        Assert.Throws<OperationCanceledException>(() => Preprocessor.Run(source, PlantUmlLimits.Default, timeIsUp));
+        Assert.Throws<OperationCanceledException>(() => DiagramDetector.Detect(read, timeIsUp));
+        Assert.Throws<OperationCanceledException>(() => DiagramRegistry.Parse(kind, read, PlantUmlLimits.Default, timeIsUp));
+    }
+
+    /// <summary>The deepest and the longest diagrams that the limits let through.</summary>
+    public static TheoryData<string> LongestAndDeepest()
+    {
+        return new TheoryData<string>(new[]
+        {
+            Nested("alt c{0}", "A -> B", "end"),
+            "start\n" + Nested("if (c{0}) then (yes)", ":x;", "endif"),
+            "start\n" + Nested("while (c{0})", ":x;", "endwhile"),
+            Nested("package p{0} {{", "class A", "}"),
+            Nested("state s{0} {{", "state X", "}"),
+            Nested("node n{0} {{", "[A]", "}"),
+            "start\n" + Repeated(499, ":a{0};"),
+            "class N0\n" + Repeated(500, "N{0} --> N{1}"),
+            "state N0\n" + Repeated(500, "N{0} --> N{1}"),
+            Repeated(500, "[N{0}] --> [N{1}]"),
+            "start\nif (a) then\n:x;\n" + Repeated(200, "elseif (c{0}) then\n:x{0};") + "endif\n",
+        }.Select(body => $"@startuml\n{body}@enduml"));
+
+        static string Nested(string open, string inner, string close) =>
+            Repeated(32, open) + inner + "\n" + Repeated(32, close.Replace("}", "}}"));
+
+        static string Repeated(int count, string line) =>
+            string.Concat(Enumerable.Range(0, count).Select(i => string.Format(CultureInfo.InvariantCulture, line, i, i + 1) + "\n"));
+    }
+
+    [Theory]
+    [MemberData(nameof(LongestAndDeepest))]
+    public void ToSvg_LongestAndDeepest_FitsAnOrdinaryStack(string source)
+    {
+        Exception? error = null;
+        var thread = new Thread(() => error = Record.Exception(() => PlantUmlDiagram.ToSvg(source)), 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.True(error is null or PlantUmlException, error?.ToString());
+    }
+
+    /// <summary>One statement as long as the limits let through, of the kinds that once took seconds to read.</summary>
+    public static TheoryData<string> LongStatements() =>
+    [
+        "state S\nS " + new string('.', 48_000),
+        "class S\nS " + string.Concat(Enumerable.Repeat("-[]", 16_000)),
+        "A " + string.Concat(Enumerable.Repeat(".[.]", 12_000)),
+        "!define X " + new string('y', 20_000) + "\nA -> B : " + string.Concat(Enumerable.Repeat("X ", 5_000)),
+    ];
+
+    [Theory]
+    [MemberData(nameof(LongStatements))]
+    public void ToSvg_OneLongStatement_IsRefusedWithLittleWork(string body)
+    {
+        // The token is not checked within a statement. The memory stands for the time, which a test cannot rely on
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
     }
 
     [Fact]

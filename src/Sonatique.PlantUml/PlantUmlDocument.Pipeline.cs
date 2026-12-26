@@ -9,8 +9,7 @@ using Sonatique.PlantUml.Syntax;
 namespace Sonatique.PlantUml;
 
 /// <summary>
-///     A parsed diagram of a supported type: its metadata, the reports its parser found, and the layout that turns it
-///     into a scene.
+///     A parsed diagram: its metadata and the layout that turns it into a scene.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -45,18 +44,12 @@ internal interface IPlantUmlDiagram
     int SubgraphCount { get; }
 
     /// <summary>
-    ///     Gets the reports the parser found (unsupported statements, ignored skin parameters), in text order.
-    /// </summary>
-    IReadOnlyList<PlantUmlPendingReport> Reports { get; }
-
-    /// <summary>
-    ///     Lays the diagram out under the options of a call and describes it as a scene, whose view box is the natural
+    ///     Lays the diagram out under the limits of a call and describes it as a scene, whose view box is the natural
     ///     size.
     /// </summary>
-    /// <param name="context">The context of the call: options, report sink, text layout and cancellation.</param>
+    /// <param name="context">The context of the call: limits, text layout and cancellation.</param>
     /// <returns>The scene.</returns>
-    /// <exception cref="PlantUmlRenderException">Thrown, located, when a limit is exceeded or the layout fails.</exception>
-    /// <exception cref="PlantUmlUnsupportedFeatureException">Thrown in strict mode at the first unsupported feature.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a limit is exceeded, a text uses markup that is not supported, or the layout fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     Scene Layout(DiagramRenderContext context);
 }
@@ -64,16 +57,11 @@ internal interface IPlantUmlDiagram
 /// <summary>
 ///     The context of one layout, handed to <see cref="IPlantUmlDiagram.Layout"/>.
 /// </summary>
-/// <remarks>
-///     The context belongs to one call on one thread: the sink buffers the reports of the call.
-/// </remarks>
-/// <param name="Options">The effective options of the call.</param>
-/// <param name="Sink">The report sink of the call.</param>
+/// <param name="Limits">The limits of the call.</param>
 /// <param name="Text">The text layout of the call.</param>
 /// <param name="CancellationToken">The token that stops the work.</param>
 internal sealed record DiagramRenderContext(
-    PlantUmlRenderOptions Options,
-    PlantUmlReportSink Sink,
+    PlantUmlLimits Limits,
     TextLayout Text,
     CancellationToken CancellationToken);
 
@@ -89,27 +77,31 @@ internal sealed record DiagramRenderContext(
 internal static class DiagramRegistry
 {
     /// <summary>
-    ///     Parses the diagram of a supported type.
+    ///     Parses the diagram of a detected type.
     /// </summary>
-    /// <param name="detected">The detected type; it must be supported.</param>
+    /// <param name="detected">The detected type.</param>
     /// <param name="source">The preprocessed text.</param>
     /// <param name="limits">The limits of the call.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The parsed diagram.</returns>
-    /// <exception cref="ArgumentException">Thrown when the type is not supported.</exception>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when the diagram does not follow its syntax.</exception>
-    public static IPlantUmlDiagram Parse(DetectedDiagram detected, PreprocessedSource source, PlantUmlLimits limits)
+    /// <exception cref="PlantUmlException">Thrown when the type is not drawn or the diagram does not follow its syntax.</exception>
+    public static IPlantUmlDiagram Parse(DetectedDiagram detected, PreprocessedSource source, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
         return detected.DiagramType switch
         {
-            "sequence" => SequenceParser.Parse(source, detected, limits),
-            "activity" => ActivityParser.Parse(source, detected, limits),
-            "class" or "object" => ClassParser.Parse(source, detected, limits),
-            "state" => StateParser.Parse(source, detected, limits),
-            "usecase" or "component" or "deployment" => DescriptionParser.Parse(source, detected, limits),
-            _ => throw new ArgumentException($"The diagram type '{detected.DiagramType}' is not supported.", nameof(detected)),
+            "sequence" => SequenceParser.Parse(source, detected, limits, cancellationToken),
+            "activity" => ActivityParser.Parse(source, detected, limits, cancellationToken),
+            "class" or "object" => ClassParser.Parse(source, detected, limits, cancellationToken),
+            "state" => StateParser.Parse(source, detected, limits, cancellationToken),
+            "usecase" or "component" or "deployment" => DescriptionParser.Parse(source, detected, limits, cancellationToken),
+            _ => throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.DiagramUnsupported,
+                $"'{detected.DiagramType}' diagrams are not drawn by this version",
+                detected.Location,
+                DiagramDetector.UnsupportedHint(detected)),
         };
     }
 }

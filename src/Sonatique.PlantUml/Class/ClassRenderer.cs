@@ -80,14 +80,13 @@ internal static partial class ClassRenderer
     /// <param name="portions">What is shown of it.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call, or null.</param>
     /// <returns>The image.</returns>
-    public static ClassImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    public static ClassImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
-        var context = new Painter(entity, theme, text, sink);
+        var context = new Painter(entity, theme, text);
         return entity.Kind switch
         {
             ClassKind.Object => ObjectImage(context, portions),
@@ -169,10 +168,9 @@ internal static partial class ClassRenderer
         /// <param name="entity">The entity.</param>
         /// <param name="theme">The look.</param>
         /// <param name="text">The text layout.</param>
-        /// <param name="sink">The report sink, or null.</param>
-        public Painter(ClassEntity entity, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+        public Painter(ClassEntity entity, SkinTheme theme, TextLayout text)
         {
-            (Entity, Theme, Text, Sink) = (entity, theme, text, sink);
+            (Entity, Theme, Text) = (entity, theme, text);
             Style = theme[entity.IsObjectLike ? SkinElement.Object : SkinElement.Class];
             StereotypeStyle = theme[SkinElement.ClassStereotype];
             MemberStyle = theme[SkinElement.ClassAttribute];
@@ -188,9 +186,6 @@ internal static partial class ClassRenderer
 
         /// <summary>Gets the text layout.</summary>
         public TextLayout Text { get; }
-
-        /// <summary>Gets the report sink, or null.</summary>
-        public PlantUmlReportSink? Sink { get; }
 
         /// <summary>Gets the style of the box.</summary>
         public ElementStyle Style { get; }
@@ -224,7 +219,7 @@ internal static partial class ClassRenderer
         public TextBlock Layout(string value, ElementStyle style, bool italic = false)
         {
             var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic || italic);
-            return Text.Layout(value, font, Entity.TextColor ?? style.FontColor, 0, Sink, Location);
+            return Text.Layout(value, font, Entity.TextColor ?? style.FontColor, 0, Location);
         }
 
         /// <summary>

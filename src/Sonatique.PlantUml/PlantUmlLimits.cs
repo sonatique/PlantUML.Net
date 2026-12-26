@@ -8,12 +8,10 @@ namespace Sonatique.PlantUml;
 /// <remarks>
 ///     <para>
 ///         PlantUML text is untrusted input, so every resource the pipeline can consume is limited and exceeding a limit
-///         fails closed rather than exhausting memory, time or the call stack: oversized text with an
-///         <see cref="InvalidDataException"/>, a structural limit met while the text is read with a located
-///         <see cref="PlantUmlSyntaxException"/>, and a limit met while the diagram is laid out with a located
-///         <see cref="PlantUmlRenderException"/>; the code of both exceptions is
-///         <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> and the message names the property. PlantUML itself
-///         has no such limits, so a very large but valid diagram that PlantUML draws can fail here.
+///         fails closed rather than exhausting memory, time or the call stack: with a <see cref="PlantUmlException"/>
+///         whose code is <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> and whose message names the property. It
+///         has the place where the text crosses the limit, except for a text that is too long. PlantUML itself has no
+///         such limits, so a very large but valid diagram that PlantUML draws can fail here.
 ///     </para>
 ///     <para>
 ///         The limits bound the work, not the clock: the only wall-clock bound is the cancellation token of a call, and
@@ -48,9 +46,6 @@ internal sealed class PlantUmlLimits
     /// <summary>The backing field of <see cref="MaxLayoutWork"/>.</summary>
     private readonly long _maxLayoutWork = 50_000_000;
 
-    /// <summary>The backing field of <see cref="MaxDiagnostics"/>.</summary>
-    private readonly int _maxDiagnostics = 1_000;
-
     /// <summary>
     ///     Gets the shared instance that holds the default limits.
     /// </summary>
@@ -65,9 +60,6 @@ internal sealed class PlantUmlLimits
     ///         directives and substituted the variables and macros, so comments do not count but text that a macro
     ///         produces does. The whole text, as supplied, may be at most four times the limit, so that a hostile text is
     ///         refused before it is preprocessed.
-    ///     </para>
-    ///     <para>
-    ///         Text over the limit is an <see cref="InvalidDataException"/>.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>
@@ -135,18 +127,6 @@ internal sealed class PlantUmlLimits
     {
         get => _maxLayoutWork;
         init => _maxLayoutWork = RequireAtLeastOne(value);
-    }
-
-    /// <summary>
-    ///     Gets the maximum number of distinct warnings and unsupported-feature reports that are kept per call; further
-    ///     reports are collapsed into a single <see cref="PlantUmlDiagnosticCodes.DiagnosticsSuppressed"/> notice and
-    ///     rendering continues. 1,000 by default.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>
-    public int MaxDiagnostics
-    {
-        get => _maxDiagnostics;
-        init => _maxDiagnostics = (int)RequireAtLeastOne(value);
     }
 
     /// <summary>

@@ -182,9 +182,6 @@ internal enum SkinElement
 
     /// <summary>A use case ellipse of a description diagram (<c>usecase</c>, <c>(x)</c>) and its texts.</summary>
     UseCase,
-
-    /// <summary>The other elements of a description diagram (action, process, and archimate, drawn as rectangles).</summary>
-    Description,
 }
 
 /// <summary>
@@ -292,7 +289,7 @@ internal sealed record SkinTheme
         SkinElement.Component, SkinElement.Interface, SkinElement.Node, SkinElement.Rectangle, SkinElement.Folder,
         SkinElement.Frame, SkinElement.Cloud, SkinElement.Card, SkinElement.Artifact, SkinElement.Storage,
         SkinElement.File, SkinElement.Stack, SkinElement.Agent, SkinElement.Hexagon, SkinElement.Person,
-        SkinElement.Label, SkinElement.UseCase, SkinElement.Description,
+        SkinElement.Label, SkinElement.UseCase,
     ];
 
     /// <summary>

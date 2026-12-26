@@ -72,7 +72,7 @@ public class ActivityTests
 
         // Act
         var documents = files.Select(f => PlantUmlDocument.Parse(File.ReadAllText(f))).ToList();
-        var scenes = documents.Select(d => d.LayoutScene(cancellationToken: CancellationToken.None)).ToList();
+        var scenes = documents.Select(d => d.LayoutScene()).ToList();
 
         // Assert
         Assert.True(documents.Count >= 15);

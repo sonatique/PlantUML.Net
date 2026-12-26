@@ -269,11 +269,11 @@ public class SvekSyntaxTests
     public void PlantUmlSvekSyntax_TryReadLink_UnknownStyle_ThrowsLocated()
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SvekSyntax.TryReadLink(Statement("A -[wavy]-> B"), out _));
+        var ex = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadLink(Statement("A -[wavy]-> B"), out _));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal((2, 3), (ex.Location.Line, ex.Location.Column));
+        Assert.Equal((2, 3), (ex.Line, ex.Column));
         Assert.Contains("wavy", ex.Message, StringComparison.Ordinal);
         Assert.NotNull(ex.Hint);
     }
@@ -285,10 +285,10 @@ public class SvekSyntaxTests
     public void PlantUmlSvekSyntax_TryReadLink_BadColor_ThrowsLocated()
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SvekSyntax.TryReadLink(Statement("A --> B #nocolor"), out _));
+        var ex = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadLink(Statement("A --> B #nocolor"), out _));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 2, 9), (ex.Code, ex.Location.Line, ex.Location.Column));
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 2, 9), (ex.Code, ex.Line, ex.Column));
     }
 
     /// <summary>
@@ -458,13 +458,12 @@ public class SvekSyntaxTests
     {
         // Arrange
         var i = 0;
-        var location = new PlantUmlLocation("d.puml", 4, 7);
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SvekSyntax.ReadColor("#nope", ref i, location));
+        var ex = Assert.Throws<PlantUmlException>(() => SvekSyntax.ReadColor("#nope", ref i, new PlantUmlLocation(4, 7)));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, location), (ex.Code, ex.Location));
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 4, 7), (ex.Code, ex.Line, ex.Column));
     }
 
     /// <summary>
@@ -529,11 +528,11 @@ public class SvekSyntaxTests
         var j = 0;
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SvekSyntax.TryReadNote(unclosed, ref i, out _));
+        var ex = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadNote(unclosed, ref i, out _));
         var read = SvekSyntax.TryReadNote(other, ref j, out _);
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 2), (ex.Code, ex.Location.Line));
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 2), (ex.Code, ex.Line));
         Assert.Contains("end note", ex.Hint, StringComparison.Ordinal);
         Assert.False(read);
     }
@@ -581,8 +580,8 @@ public class SvekSyntaxTests
         var (i, j) = (0, 0);
 
         // Act
-        var notClosed = Assert.Throws<PlantUmlSyntaxException>(() => SvekSyntax.TryReadPageText(unclosed, ref i, ref page, PlantUmlLimits.Default));
-        var overLimit = Assert.Throws<PlantUmlSyntaxException>(() => SvekSyntax.TryReadPageText(tooLong, ref j, ref page, limits));
+        var notClosed = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadPageText(unclosed, ref i, ref page, PlantUmlLimits.Default));
+        var overLimit = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadPageText(tooLong, ref j, ref page, limits));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, notClosed.Code);
@@ -615,29 +614,25 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
-    ///     Validates that the layout skin parameters are taken out of the parameters, a value that is not a number is
-    ///     reported, and <c>linetype</c> is reported as not drawn.
+    ///     Validates that the layout skin parameters are read, and that a value that is not a number changes nothing.
     /// </summary>
     [Fact]
-    public void PlantUmlSvekSyntax_TakeLayoutSettings_NodesepRanksepLinetype()
+    public void PlantUmlSvekSyntax_ReadLayoutSettings_NodesepAndRanksep()
     {
         // Arrange
         var entries = new List<SkinParamEntry>
         {
-            new("nodesep", "20", default),
-            new("classBackgroundColor", "#red", default),
-            new("RankSep", "70", default),
-            new("ranksep", "abc", default),
-            new("linetype", "ortho", default),
+            new("nodesep", "20"),
+            new("classBackgroundColor", "#red"),
+            new("RankSep", "70"),
+            new("ranksep", "abc"),
+            new("linetype", "ortho"),
         };
-        var reports = new List<PlantUmlPendingReport>();
 
         // Act
-        var (nodeSep, rankSep) = SvekSyntax.TakeLayoutSettings(entries, reports);
+        var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(entries);
 
         // Assert
         Assert.Equal(((double?)20.0, (double?)70.0), (nodeSep, rankSep));
-        Assert.Equal(["classBackgroundColor"], entries.Select(e => e.Name));
-        Assert.Equal(2, reports.Count);
     }
 }

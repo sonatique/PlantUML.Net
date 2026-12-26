@@ -60,7 +60,7 @@ internal static partial class SvekSyntax
     /// <param name="index">The index of the statement; advanced to the last statement read when it is a note.</param>
     /// <param name="note">Receives the note.</param>
     /// <returns>True when the statement is a note.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a note is not closed, its color cannot be read, or its form is not one PlantUML knows.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a note is not closed, its color cannot be read, or its form is not one PlantUML knows.</exception>
     public static bool TryReadNote(IReadOnlyList<SourceStatement> statements, ref int index, out SvekNoteStatement note)
     {
         ArgumentNullException.ThrowIfNull(statements);
@@ -168,7 +168,7 @@ internal static partial class SvekSyntax
     /// <param name="index">The index of the opening quote.</param>
     /// <param name="note">Receives the note.</param>
     /// <returns>True.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the quote is not closed, the alias is missing, or the color cannot be read.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the quote is not closed, the alias is missing, or the color cannot be read.</exception>
     private static bool ReadFloatingNote(SourceStatement statement, int index, out SvekNoteStatement note)
     {
         var text = statement.Text;

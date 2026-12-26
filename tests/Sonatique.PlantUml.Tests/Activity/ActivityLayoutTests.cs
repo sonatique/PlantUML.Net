@@ -133,13 +133,13 @@ public class ActivityLayoutTests
     {
         // Arrange
         var model = ActivityTestHelpers.Parse(ActivityTestHelpers.Fixture("08-fork").Replace("@startuml\n", string.Empty, StringComparison.Ordinal).Replace("@enduml\n", string.Empty, StringComparison.Ordinal));
-        var limited = new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 20 } };
+        var limited = new PlantUmlLimits { MaxLayoutWork = 20 };
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
-        var context = new DiagramRenderContext(new PlantUmlRenderOptions(), new PlantUmlReportSink(100, false), new PlantUml.Scenegraph.TextLayout(), canceled.Token);
+        var context = new DiagramRenderContext(PlantUmlLimits.Default, new PlantUml.Scenegraph.TextLayout(), canceled.Token);
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => ActivityLayout.Run(model, ActivityTestHelpers.Context(limited)));
+        var ex = Assert.Throws<PlantUmlException>(() => ActivityLayout.Run(model, ActivityTestHelpers.Context(limited)));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);

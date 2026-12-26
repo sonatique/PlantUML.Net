@@ -39,7 +39,7 @@ internal sealed partial class StateParser
     {
         var statement = _statements[index];
         var text = statement.Text;
-        if (SkinParams.TryRead(_statements, ref index, _skin) || SkinParams.TrySkipStyle(_statements, ref index, _reports))
+        if (SkinParams.TryRead(_statements, ref index, _skin))
         {
             return index;
         }
@@ -108,32 +108,20 @@ internal sealed partial class StateParser
             case "note":
                 return ReadNote(index);
             case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow):
-                if (hideShow.What == "empty description")
+                if (hideShow.What != "empty description")
                 {
-                    _hideEmptyDescription = !hideShow.Show;
-                }
-                else
-                {
-                    Unsupported($"'{Shorten(text)}' is not applied; only 'hide empty description' is", statement.Location);
+                    throw Unsupported($"'{Shorten(text)}' is not supported; only 'hide empty description' is", statement.Location);
                 }
 
+                _hideEmptyDescription = !hideShow.Show;
                 return index;
             case "scale":
-                if (SvekSyntax.ReadScale(text) is { } scale)
-                {
-                    _scale = scale;
-                }
-                else
-                {
-                    Unsupported("this 'scale' form is not drawn; the diagram is drawn at its natural size", statement.Location);
-                }
-
+                _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
                 return index;
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
-                return SkipBlock(index, word);
+                throw Unsupported($"'{word}' blocks are not drawn in a state diagram", statement.Location);
             case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe" or "allowmixing" or "allow_mixing" or "set":
-                Unsupported($"'{word}' is not drawn", statement.Location);
-                return index;
+                throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
         return null;
@@ -162,35 +150,10 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Skips a <c>json</c> or <c>map</c> block, counting its braces, and reports it.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <param name="word">The keyword.</param>
-    /// <returns>The index of the last statement of the block.</returns>
-    private int SkipBlock(int index, string word)
-    {
-        var statement = _statements[index];
-        Unsupported($"'{word}' blocks are not drawn in a state diagram", statement.Location);
-        var depth = statement.Text.Count(c => c == '{') - statement.Text.Count(c => c == '}');
-        while (depth > 0 && index + 1 < _statements.Count)
-        {
-            index++;
-            depth += _statements[index].Text.Count(c => c == '{') - _statements[index].Text.Count(c => c == '}');
-        }
-
-        if (depth > 0)
-        {
-            throw Error($"the {word} block is not closed", statement.Location, "close it with '}'");
-        }
-
-        return index;
-    }
-
-    /// <summary>
     ///     Closes the innermost composite state.
     /// </summary>
     /// <param name="statement">The closing statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when no composite state is open.</exception>
+    /// <exception cref="PlantUmlException">Thrown when no composite state is open.</exception>
     private void Close(SourceStatement statement)
     {
         if (_open.Count == 0)
@@ -210,8 +173,7 @@ internal sealed partial class StateParser
     {
         if (_open.Count == 0)
         {
-            Unsupported("a concurrent separator outside a composite state is not drawn", statement.Location);
-            return;
+            throw Unsupported("a concurrent separator outside a composite state is not drawn", statement.Location);
         }
 
         var composite = _open[^1].Composite;
@@ -231,7 +193,7 @@ internal sealed partial class StateParser
     ///     (<c>{</c> or <c>begin</c>) or a description after a colon.
     /// </summary>
     /// <param name="statement">The statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the declaration cannot be read.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the declaration cannot be read.</exception>
     private void ReadState(SourceStatement statement)
     {
         var text = statement.Text;
@@ -290,7 +252,7 @@ internal sealed partial class StateParser
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index of the name; advanced past it and the white space after it.</param>
     /// <returns>The name that identifies the state and its display (or null for the name's).</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when there is no name.</exception>
+    /// <exception cref="PlantUmlException">Thrown when there is no name.</exception>
     private static (string Name, string? Display) ReadStateName(SourceStatement statement, ref int i)
     {
         var text = statement.Text;
@@ -323,13 +285,13 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Applies the first stereotype of a declaration: a pseudo-state kind, or a border symbol that is reported.
+    ///     Applies the first stereotype of a declaration: a pseudo-state kind; a border symbol is refused.
     /// </summary>
     /// <param name="element">The element.</param>
     /// <param name="stereotype">The stereotype.</param>
     /// <param name="statement">The statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a composite state is made a pseudo-state.</exception>
-    private void ApplyStereotype(StateElement element, string stereotype, SourceStatement statement)
+    /// <exception cref="PlantUmlException">Thrown when a composite state is made a pseudo-state.</exception>
+    private static void ApplyStereotype(StateElement element, string stereotype, SourceStatement statement)
     {
         if (PseudoStereotypes.TryGetValue(stereotype, out var kind))
         {
@@ -344,19 +306,19 @@ internal sealed partial class StateParser
 
         if (BorderStereotypes.Contains(stereotype))
         {
-            Unsupported($"the <<{stereotype}>> symbol is not drawn; '{element.Display}' is drawn as a state", statement.Location);
+            throw Unsupported($"the <<{stereotype}>> symbol is not drawn", statement.Location);
         }
     }
 
     /// <summary>
     ///     Reads the colors of a declaration: <c>#back</c> (or <c>#back;line:color</c>) and <c>##line</c> (a line style in
-    ///     brackets, <c>##[dashed]</c>, is reported, not drawn).
+    ///     brackets, <c>##[dashed]</c>, is not drawn).
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past the colors and the white space after them.</param>
     /// <param name="element">The element that receives them.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a color cannot be read.</exception>
-    private void ReadStateColors(SourceStatement statement, ref int i, StateElement element)
+    /// <exception cref="PlantUmlException">Thrown when a color cannot be read.</exception>
+    private static void ReadStateColors(SourceStatement statement, ref int i, StateElement element)
     {
         var text = statement.Text;
         while (i < text.Length && text[i] == '#')
@@ -375,9 +337,7 @@ internal sealed partial class StateParser
                 var line = token[2..];
                 if (line.StartsWith('['))
                 {
-                    var close = line.IndexOf(']', StringComparison.Ordinal);
-                    Unsupported("the line style of a state is not drawn", statement.Locate(start));
-                    line = close < 0 ? string.Empty : line[(close + 1)..];
+                    throw Unsupported("the line style of a state is not drawn", statement.Locate(start));
                 }
 
                 if (line.Length > 0)
@@ -401,8 +361,7 @@ internal sealed partial class StateParser
                             element.Line = Color(value, statement, start);
                             break;
                         default:
-                            Unsupported($"'{part}' is not drawn", statement.Locate(start));
-                            break;
+                            throw Unsupported($"'{part}' is not drawn", statement.Locate(start));
                     }
                 }
             }
@@ -419,7 +378,7 @@ internal sealed partial class StateParser
     /// <param name="statement">The statement.</param>
     /// <param name="at">The index of the colors in the statement.</param>
     /// <returns>The color.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the value is not a color.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the value is not a color.</exception>
     private static Rgba32 Color(string value, SourceStatement statement, int at)
     {
         var token = value.StartsWith('#') ? value : "#" + value;
@@ -442,8 +401,7 @@ internal sealed partial class StateParser
         CheckLabel(line, location);
         if (element.Kind != StateKind.State)
         {
-            Unsupported($"the description of the pseudo-state '{NameOf(element)}' is not drawn", location);
-            return;
+            throw Unsupported($"the description of the pseudo-state '{NameOf(element)}' is not drawn", location);
         }
 
         element.Descriptions.Add(line);
@@ -479,11 +437,11 @@ internal sealed partial class StateParser
     /// <summary>
     ///     Reads a transition: checks its arrow (a body of dashes with an arrow head at one end), resolves its ends
     ///     (<c>[*]</c> as the start or the end of the current region, the history pseudo-states, a floating note, or a
-    ///     state), and adds it, reporting the parts that are not drawn.
+    ///     state), and adds it, refusing the parts that are not drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="read">The link statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the arrow is not a transition arrow or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the arrow is not a transition arrow or a limit is exceeded.</exception>
     private void ReadTransition(SourceStatement statement, SvekLinkStatement read)
     {
         var arrow = read.Arrow;
@@ -503,18 +461,17 @@ internal sealed partial class StateParser
 
         if (tail == LinkDecor.NotNavigable)
         {
-            Unsupported("the cross at the start of a transition is not drawn", location);
-            tail = LinkDecor.None;
+            throw Unsupported("the cross at the start of a transition is not drawn", location);
         }
 
         if (arrow.NoRank)
         {
-            Unsupported("'norank' is not applied; the transition is laid out like the others", location);
+            throw Unsupported("'norank' is not supported", location);
         }
 
         if (read.Stereotypes.Count > 0)
         {
-            Unsupported("stereotypes of a transition are not drawn", location);
+            throw Unsupported("stereotypes of a transition are not drawn", location);
         }
 
         var label = RawLabel(statement.Text, read);
@@ -523,7 +480,7 @@ internal sealed partial class StateParser
         var to = ResolveEnd(read.To, source: false, statement);
         if (_transitions.Count >= _limits.MaxEdges)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} transitions (PlantUmlLimits.MaxEdges)"),
                 location,
@@ -556,7 +513,7 @@ internal sealed partial class StateParser
     /// <param name="text">The statement.</param>
     /// <param name="read">The link statement.</param>
     /// <returns>The trimmed label, or null when there is none.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a quoted label is written beside the arrow.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a quoted label is written beside the arrow.</exception>
     private static string? RawLabel(string text, SvekLinkStatement read)
     {
         var hasLabel = read.Label is not null || read.LabelArrow != LinkLabelArrow.None;
@@ -583,7 +540,7 @@ internal sealed partial class StateParser
     /// <param name="source">Whether the end is the source (<c>[*]</c> is then the start, else the end).</param>
     /// <param name="statement">The statement.</param>
     /// <returns>The node.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is an element of another diagram type.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is an element of another diagram type.</exception>
     private StateNode ResolveEnd(SvekName name, bool source, SourceStatement statement)
     {
         var location = statement.Location;

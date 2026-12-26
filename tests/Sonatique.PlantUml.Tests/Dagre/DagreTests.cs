@@ -59,7 +59,6 @@ public class DagreTests
         var ex = Assert.Throws<LayoutTestException>(() => DagreLayout.Run(g, meter));
 
         // Assert
-        Assert.True(ex.IsLimit);
         Assert.Equal(1_000_000, ex.MaxWork);
         Assert.Equal(1_000_000, meter.Used);
     }

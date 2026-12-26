@@ -50,14 +50,10 @@ internal static class SvekTestHelpers
     /// <summary>
     ///     Creates the context of a layout call with the test's cancellation token.
     /// </summary>
-    /// <param name="options">The options, or null for the defaults.</param>
+    /// <param name="limits">The limits, or null for the defaults.</param>
     /// <returns>The context.</returns>
-    public static DiagramRenderContext Context(PlantUmlRenderOptions? options = null) =>
-        new(
-            options ?? new PlantUmlRenderOptions(),
-            new PlantUmlReportSink(100, false),
-            new TextLayout(),
-            CancellationToken.None);
+    public static DiagramRenderContext Context(PlantUmlLimits? limits = null) =>
+        new(limits ?? PlantUmlLimits.Default, new TextLayout(), CancellationToken.None);
 
     /// <summary>
     ///     Lays a diagram out with the default context.
@@ -73,7 +69,7 @@ internal static class SvekTestHelpers
     /// <param name="body">The lines.</param>
     /// <returns>The statements.</returns>
     public static List<SourceStatement> Statements(string body) =>
-        Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", null, PlantUmlLimits.Default)
+        Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None)
             .Block.Statements.Where(s => s.Text.Length > 0).ToList();
 
     /// <summary>

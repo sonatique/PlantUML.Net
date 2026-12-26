@@ -19,12 +19,12 @@ public class SyntaxTests
         const string text = "notes before\n@startuml\n' comment\n!define WHO Alice\n\n  participant WHO\nWHO -> Bob : hi\n@enduml\n";
 
         // Act
-        var source = Preprocessor.Run(text, "full.puml", PlantUmlLimits.Default);
-        var detected = DiagramDetector.Detect(source);
+        var source = Preprocessor.Run(text, PlantUmlLimits.Default, CancellationToken.None);
+        var detected = DiagramDetector.Detect(source, CancellationToken.None);
 
         // Assert
         Assert.Equal("sequence", detected.DiagramType);
-        Assert.Equal(new PlantUmlLocation("full.puml", 6, 3), detected.Location);
+        Assert.Equal(new PlantUmlLocation(6, 3), detected.Location);
         Assert.Contains(source.Block.Statements, s => s.Text == "Alice -> Bob : hi");
     }
 
@@ -38,7 +38,7 @@ public class SyntaxTests
         const string text = "@startuml\n!define DECLARE class\nDECLARE Car\n@enduml\n";
 
         // Act
-        var detected = DiagramDetector.Detect(Preprocessor.Run(text, null, PlantUmlLimits.Default));
+        var detected = DiagramDetector.Detect(Preprocessor.Run(text, PlantUmlLimits.Default, CancellationToken.None), CancellationToken.None);
 
         // Assert
         Assert.Equal("class", detected.DiagramType);

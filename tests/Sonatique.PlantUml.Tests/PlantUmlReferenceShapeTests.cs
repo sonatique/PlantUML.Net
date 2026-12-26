@@ -304,7 +304,7 @@ public partial class PlantUmlReferenceShapeTests
         var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "state", name + ".puml"));
         var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "state", name + ".svg"));
         var document = PlantUmlDocument.Parse(text);
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
         return (golden, scene, Assert.IsType<StateModel>(document.Diagram));
     }
 
@@ -444,7 +444,7 @@ public partial class PlantUmlReferenceShapeTests
         var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
         var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", type, name + ".svg"));
         var document = PlantUmlDocument.Parse(text);
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
         return (golden, scene, Assert.IsType<ClassModel>(document.Diagram));
     }
 

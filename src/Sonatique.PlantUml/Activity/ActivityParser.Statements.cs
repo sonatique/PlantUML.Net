@@ -19,10 +19,11 @@ internal sealed partial class ActivityParser
     {
         ["goto"] = "'goto' jumps are not drawn",
         ["label"] = "'label' targets of 'goto' are not drawn",
-        ["break"] = "'break' is not drawn; the loop is drawn without it",
+        ["break"] = "'break' is not drawn",
         ["hide"] = "'hide' is not drawn",
         ["show"] = "'show' is not drawn",
-        ["skin"] = "'skin' is not drawn; the default look is drawn",
+        ["skin"] = "'skin' is not drawn",
+        ["switch"] = "'switch' blocks are not drawn",
         ["mainframe"] = "the main frame (mainframe) is not drawn",
     };
 
@@ -35,7 +36,7 @@ internal sealed partial class ActivityParser
     {
         var statement = _statements[index];
         var text = statement.Text;
-        if (SkinParams.TryRead(_statements, ref index, _skin) || SkinParams.TrySkipStyle(_statements, ref index, _reports))
+        if (SkinParams.TryRead(_statements, ref index, _skin))
         {
             return index;
         }
@@ -172,14 +173,11 @@ internal sealed partial class ActivityParser
             case "scale":
                 ReadScale(statement);
                 return index;
-            case "switch":
-                return SkipSwitch(index);
         }
 
-        if (UnsupportedKeywords.TryGetValue(word, out var what))
+        if (UnsupportedKeywords.TryGetValue(word, out var reason))
         {
-            Unsupported(what, statement.Location);
-            return index;
+            throw Unsupported(reason, statement.Location);
         }
 
         throw Error(
@@ -194,7 +192,7 @@ internal sealed partial class ActivityParser
     /// <param name="statement">The statement.</param>
     /// <param name="rest">The text after the keyword.</param>
     /// <param name="keyword">The keyword.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when something else follows.</exception>
+    /// <exception cref="PlantUmlException">Thrown when something else follows.</exception>
     private static void RequireEnd(SourceStatement statement, string rest, string keyword)
     {
         var trimmed = rest.Trim();
@@ -254,14 +252,14 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads the end of an action: the text up to a semicolon followed by nothing, a stereotype or a link, or up to
-    ///     a box style character at the end of the line.
+    ///     Reads the end of an action: the text up to a semicolon followed by nothing. A stereotype or a link after it,
+    ///     or a box style character at the end of the line, is refused.
     /// </summary>
     /// <param name="text">The text of the line after the colon (or a continuation line).</param>
     /// <param name="location">The location of the line.</param>
     /// <param name="label">Receives the text of the line that belongs to the action.</param>
     /// <returns>True when the line ends the action.</returns>
-    private bool TryEndAction(string text, PlantUmlLocation location, out string label)
+    private static bool TryEndAction(string text, PlantUmlLocation location, out string label)
     {
         // The first semicolon after which only a stereotype or a link follows ends the action
         for (var i = text.IndexOf(';', StringComparison.Ordinal); i >= 0; i = text.IndexOf(';', i + 1))
@@ -271,7 +269,7 @@ internal sealed partial class ActivityParser
             {
                 if (rest.Length > 0)
                 {
-                    Unsupported($"the decoration '{Shorten(rest)}' of the action is not drawn; the action is drawn as a plain box", location);
+                    throw Unsupported($"the decoration '{Shorten(rest)}' of the action is not drawn", location);
                 }
 
                 label = text[..i];
@@ -279,12 +277,10 @@ internal sealed partial class ActivityParser
             }
         }
 
-        // A box style character at the end selects one of PlantUML's SDL shapes, drawn here as a plain box
+        // A box style character at the end selects one of PlantUML's SDL shapes
         if (text.Length > 0 && StyleTerminators.Contains(text[^1], StringComparison.Ordinal))
         {
-            Unsupported($"the box style '{text[^1]}' is not drawn; the action is drawn as a plain box", location);
-            label = text[..^1];
-            return true;
+            throw Unsupported($"the box style '{text[^1]}' is not drawn", location);
         }
 
         label = text;
@@ -724,12 +720,12 @@ internal sealed partial class ActivityParser
     ///     optional arrow back.
     /// </summary>
     /// <param name="rest">The text after the closing parenthesis of the test.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <param name="yes">Receives the label of the arrow back.</param>
     /// <param name="exit">Receives the label of the exit arrow.</param>
     /// <param name="back">Receives the arrow back.</param>
     /// <returns>True when the text is valid.</returns>
-    private bool TryRepeatRest(string rest, PlantUmlLocation location, out string? yes, out string? exit, out ActivityLink back)
+    private static bool TryRepeatRest(string rest, PlantUmlLocation location, out string? yes, out string? exit, out ActivityLink back)
     {
         yes = null;
         exit = null;
@@ -790,10 +786,10 @@ internal sealed partial class ActivityParser
     ///     <c>-[#color]-&gt; label</c>.
     /// </summary>
     /// <param name="rest">The end of the statement.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <param name="back">Receives the arrow.</param>
     /// <returns>True when the text is valid.</returns>
-    private bool TryArrowEnd(string rest, PlantUmlLocation location, out ActivityLink back)
+    private static bool TryArrowEnd(string rest, PlantUmlLocation location, out ActivityLink back)
     {
         back = ActivityLink.None;
         var trimmed = rest.Trim();
@@ -981,8 +977,8 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads a group: <c>partition Name {</c>, <c>group Name {</c>, or <c>package</c>, <c>rectangle</c> and
-    ///     <c>card</c>, which are drawn without their frame.
+    ///     Reads a group: <c>partition Name {</c> or <c>group Name {</c>; <c>package</c>, <c>rectangle</c> and
+    ///     <c>card</c> are not drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="keyword">The keyword.</param>
@@ -1012,9 +1008,7 @@ internal sealed partial class ActivityParser
 
         if (name.StartsWith("<<", StringComparison.Ordinal) || name.EndsWith(">>", StringComparison.Ordinal))
         {
-            Unsupported("stereotypes of groups are not drawn", statement.Location);
-            var open = name.IndexOf("<<", StringComparison.Ordinal);
-            name = open >= 0 ? name[..open].TrimEnd() : name;
+            throw Unsupported("stereotypes of groups are not drawn", statement.Location);
         }
 
         if (name.Length >= 2 && name[0] == '"' && name[^1] == '"')
@@ -1028,16 +1022,15 @@ internal sealed partial class ActivityParser
         }
 
         CheckLabel(name, statement.Location);
-        var framed = keyword is "partition" or "group";
-        if (!framed)
+        if (keyword is not ("partition" or "group"))
         {
-            Unsupported($"'{keyword}' frames are not drawn; the instructions inside are drawn without the frame", statement.Location);
+            throw Unsupported($"'{keyword}' frames are not drawn", statement.Location);
         }
 
         Started();
 
         // PlantUML keeps the pending arrow for the first instruction of the group as well
-        Open(new ActivityGroup(_lane, name, fill, framed, _next, statement.Location));
+        Open(new ActivityGroup(_lane, name, fill, _next, statement.Location));
     }
 
     /// <summary>
@@ -1174,11 +1167,11 @@ internal sealed partial class ActivityParser
     ///     Reads the head of an arrow: <c>-&gt;</c> or <c>-[options]-&gt;</c>.
     /// </summary>
     /// <param name="text">The text, which starts with the arrow.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <param name="link">Receives the arrow's color and style.</param>
     /// <param name="after">Receives the text after the arrow.</param>
     /// <returns>True when the text starts with an arrow.</returns>
-    private bool TryReadArrowHead(string text, PlantUmlLocation location, out ActivityLink link, out string after)
+    private static bool TryReadArrowHead(string text, PlantUmlLocation location, out ActivityLink link, out string after)
     {
         link = ActivityLink.None with { Location = location };
         after = string.Empty;
@@ -1208,9 +1201,9 @@ internal sealed partial class ActivityParser
     ///     Reads the options of an arrow: colors and styles separated by commas or semicolons.
     /// </summary>
     /// <param name="options">The text between the brackets.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <returns>The arrow's color and style.</returns>
-    private ActivityLink ReadArrowOptions(string options, PlantUmlLocation location)
+    private static ActivityLink ReadArrowOptions(string options, PlantUmlLocation location)
     {
         Rgba32? color = null;
         var style = ActivityLinkStyle.Normal;
@@ -1239,15 +1232,14 @@ internal sealed partial class ActivityParser
             {
                 if (color is not null)
                 {
-                    Unsupported("arrows with several colors are drawn with their first color", location);
-                    continue;
+                    throw Unsupported("arrows with several colors are not supported", location);
                 }
 
                 color = parsed;
                 continue;
             }
 
-            Unsupported($"the arrow option '{option}' is not drawn", location);
+            throw Unsupported($"the arrow option '{option}' is not drawn", location);
         }
 
         return new ActivityLink(null, color, style, location);
@@ -1332,7 +1324,7 @@ internal sealed partial class ActivityParser
         {
             if (_lanes.Count >= _limits.MaxNodes)
             {
-                throw new PlantUmlSyntaxException(
+                throw new PlantUmlException(
                     PlantUmlDiagnosticCodes.LimitExceeded,
                     string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} swimlanes (PlantUmlLimits.MaxNodes)"),
                     statement.Location,
@@ -1378,15 +1370,9 @@ internal sealed partial class ActivityParser
 
         SkipSpace(text, ref i);
         var fill = ReadLeadingColor(text, ref i, statement.Location);
-        if (text.AsSpan(i).StartsWith("<<", StringComparison.Ordinal))
+        if (text.AsSpan(i).StartsWith("<<", StringComparison.Ordinal) && text.IndexOf(">>", i, StringComparison.Ordinal) > 0)
         {
-            var close = text.IndexOf(">>", i, StringComparison.Ordinal);
-            if (close > 0)
-            {
-                Unsupported("stereotypes of notes are not drawn", statement.Location);
-                i = close + 2;
-                SkipSpace(text, ref i);
-            }
+            throw Unsupported("stereotypes of notes are not drawn", statement.Location);
         }
 
         string note;
@@ -1443,37 +1429,6 @@ internal sealed partial class ActivityParser
         }
 
         return ReadNote(index, true, i);
-    }
-
-    /// <summary>
-    ///     Skips a <c>switch</c> block up to its <c>endswitch</c> and reports it.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <returns>The index of the last statement read.</returns>
-    private int SkipSwitch(int index)
-    {
-        var statement = _statements[index];
-        Unsupported("'switch' blocks are not drawn; the flow continues after 'endswitch'", statement.Location);
-        var depth = 0;
-        for (var i = index; i < _statements.Count; i++)
-        {
-            var word = DiagramDetector.FirstWord(_statements[i].Text).ToLowerInvariant();
-            var compact = string.Join(' ', _statements[i].Text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
-            if (word == "switch")
-            {
-                depth++;
-            }
-            else if (word == "endswitch" || compact.StartsWith("end switch", StringComparison.Ordinal))
-            {
-                depth--;
-                if (depth == 0)
-                {
-                    return i;
-                }
-            }
-        }
-
-        throw Error("the switch is not closed", statement.Location, "close it with 'endswitch'");
     }
 
     /// <summary>
@@ -1612,6 +1567,6 @@ internal sealed partial class ActivityParser
             return;
         }
 
-        Unsupported($"'{Shorten(statement.Text)}' is not drawn; only 'scale N' from 0 to {MaxScale.ToString(CultureInfo.InvariantCulture)} is", statement.Location);
+        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn; only 'scale N' from 0 to {MaxScale.ToString(CultureInfo.InvariantCulture)} is", statement.Location);
     }
 }

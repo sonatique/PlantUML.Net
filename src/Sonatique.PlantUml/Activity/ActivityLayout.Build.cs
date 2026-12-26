@@ -118,7 +118,7 @@ internal sealed partial class ActivityLayout
             inner = new NotesTile(inner, [group.Notes[0]]);
         }
 
-        return group.Framed ? new GroupTile(inner, group) : inner;
+        return new GroupTile(inner, group);
     }
 
     /// <summary>

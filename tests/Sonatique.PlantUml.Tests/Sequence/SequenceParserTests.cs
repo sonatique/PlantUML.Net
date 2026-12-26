@@ -5,8 +5,8 @@ using Sonatique.PlantUml.Styling;
 namespace Sonatique.PlantUml.Tests.Sequence;
 
 /// <summary>
-///     Unit tests for the <c>SequenceParser</c> unit: the statements of a sequence diagram, their errors, their reports,
-///     and their limits.
+///     Unit tests for the <c>SequenceParser</c> unit: the statements of a sequence diagram, their errors, the refusal
+///     of what is not drawn, and their limits.
 /// </summary>
 public class SequenceParserTests
 {
@@ -127,7 +127,7 @@ public class SequenceParserTests
     {
         // Act
         var model = SequenceTestHelpers.Parse("A -> B ++ : ask\nreturn answer");
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse("participant A\nreturn x"));
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("participant A\nreturn x"));
 
         // Assert
         var reply = model.Events.OfType<SequenceMessage>().Last();
@@ -136,7 +136,7 @@ public class SequenceParserTests
         Assert.Equal("answer", reply.Label);
         Assert.Contains(new LifeChange(1, LifeAction.Deactivate, null), reply.Changes);
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(3, ex.Location.Line);
+        Assert.Equal(3, ex.Line);
     }
 
     /// <summary>
@@ -215,11 +215,11 @@ public class SequenceParserTests
     public void PlantUmlSequenceParser_Blocks_InvalidFailLocated(string body, int line)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse(body));
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse(body));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
     }
 
     /// <summary>
@@ -247,7 +247,7 @@ public class SequenceParserTests
     {
         // Act
         var model = SequenceTestHelpers.Parse("A -> B\n== Step ==\n...\n... later ...\n|||\n||45||");
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse("A -> B\n||x||"));
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\n||x||"));
 
         // Assert
         Assert.Equal("Step", Assert.IsType<SequenceDivider>(model.Events[1]).Text);
@@ -255,7 +255,7 @@ public class SequenceParserTests
         Assert.Equal("later", Assert.IsType<SequenceDelay>(model.Events[3]).Text);
         Assert.Equal(25, Assert.IsType<SequenceSpace>(model.Events[4]).Height);
         Assert.Equal(45, Assert.IsType<SequenceSpace>(model.Events[5]).Height);
-        Assert.Equal(3, ex.Location.Line);
+        Assert.Equal(3, ex.Line);
     }
 
     /// <summary>
@@ -292,38 +292,52 @@ public class SequenceParserTests
     }
 
     /// <summary>
-    ///     Validates that statements PlantUML accepts but this version does not draw are reported and skipped.
+    ///     Validates that a statement PlantUML accepts but this version does not draw is refused at its line.
     /// </summary>
-    [Fact]
-    public void PlantUmlSequenceParser_UnsupportedStatements_AreReported()
+    /// <param name="statement">The statement.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("participant C <<stereo>>", 3, "stereotypes of participants are not drawn")]
+    [InlineData("participant C [[http://x]]", 3, "links of participants are not drawn")]
+    [InlineData("A -> C ** : make", 3, "participant creation (**) is not drawn")]
+    [InlineData("create C", 3, "participant creation (create) is not drawn")]
+    [InlineData("ref over A, B : see other", 3, "references (ref over) are not drawn")]
+    [InlineData("ref over A\nbody\nend ref", 3, "references (ref over) are not drawn")]
+    [InlineData("newpage", 3, "page breaks (newpage) are not drawn")]
+    [InlineData("[-> A : in", 3, "messages from or to the diagram border ([->, ->], ?->) are not drawn")]
+    [InlineData("hide unlinked", 3, "'hide unlinked' is not drawn")]
+    [InlineData("scale 200 width", 3, "'scale 200 width' is not drawn; only 'scale N' from 0 to 100 is")]
+    [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 5' is not drawn")]
+    [InlineData("& B -> A : together", 3, "parallel statements (&) are not drawn")]
+    public void PlantUmlSequenceParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
-        var model = SequenceTestHelpers.Parse(
-            "participant A <<stereo>>\nA -> B ** : make\nref over A, B : see other\nnewpage\n[-> A : in\nhide unlinked\nscale 200 width\nref over A\nbody\nend ref\nA -> B\n& B -> A : together");
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\n" + statement));
 
         // Assert
-        Assert.Equal(9, model.Reports.Count(r => r.Code == PlantUmlDiagnosticCodes.StatementUnsupported));
-        Assert.Equal(3, model.Events.OfType<SequenceMessage>().Count());
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
     }
 
     /// <summary>
-    ///     Validates that messages to or from the diagram border are reported at their lines in every form (a circle or
-    ///     a cross at the border, a lost message to '?' with a label), and that a message whose label holds brackets and
+    ///     Validates that a message to or from the diagram border is refused at its line in every form (a circle or a
+    ///     cross at the border, a lost message to '?' with a label), and that a message whose label holds brackets and
     ///     arrows is drawn.
     /// </summary>
     [Fact]
-    public void PlantUmlSequenceParser_BorderMessages_AreReported()
+    public void PlantUmlSequenceParser_BorderMessages_AreRefused()
     {
         // Act
-        var model = SequenceTestHelpers.Parse("A -> B\n[o-> A\nA ->x] : y\nA ->? : r\nA ->o? : s\n?o-> A\nA -> B : see [-x] and x->]");
+        var model = SequenceTestHelpers.Parse("A -> B\nA -> B : see [-x] and x->]");
 
         // Assert
-        Assert.Equal(
-            [3, 4, 5, 6, 7],
-            model.Reports.Where(r => r.Code == PlantUmlDiagnosticCodes.StatementUnsupported).Select(r => r.Location.Line));
-        var messages = model.Events.OfType<SequenceMessage>().ToList();
-        Assert.Equal(2, messages.Count);
-        Assert.Equal("see [-x] and x->]", messages[1].Label);
+        Assert.Equal("see [-x] and x->]", model.Events.OfType<SequenceMessage>().Last().Label);
+        Assert.All(["[o-> A", "A ->x] : y", "A ->? : r", "A ->o? : s", "?o-> A"], message =>
+        {
+            var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\n" + message));
+            Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 3, 1), (ex.Code, ex.Line, ex.Column));
+            Assert.Equal("messages from or to the diagram border ([->, ->], ?->) are not drawn", ex.Message);
+        });
     }
 
     /// <summary>
@@ -346,11 +360,11 @@ public class SequenceParserTests
     public void PlantUmlSequenceParser_InvalidStatement_FailsLocated(string body, int line)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse(body));
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse(body));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
         Assert.NotNull(ex.Hint);
     }
 
@@ -361,15 +375,15 @@ public class SequenceParserTests
     public void PlantUmlSequenceParser_Limits_AreEnforced()
     {
         // Act
-        var nodes = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse("A -> B\nB -> C", new PlantUmlLimits { MaxNodes = 2 }));
-        var edges = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse("A -> B\nB -> A", new PlantUmlLimits { MaxEdges = 1 }));
-        var label = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse("A -> B : " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
-        var depth = Assert.Throws<PlantUmlSyntaxException>(() => SequenceTestHelpers.Parse("alt\nalt\nA -> B\nend\nend", new PlantUmlLimits { MaxNestingDepth = 1 }));
+        var nodes = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nB -> C", new PlantUmlLimits { MaxNodes = 2 }));
+        var edges = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nB -> A", new PlantUmlLimits { MaxEdges = 1 }));
+        var label = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B : " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
+        var depth = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("alt\nalt\nA -> B\nend\nend", new PlantUmlLimits { MaxNestingDepth = 1 }));
 
         // Assert
         Assert.All([nodes, edges, label, depth], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
-        Assert.Equal(3, nodes.Location.Line);
-        Assert.Equal(3, edges.Location.Line);
-        Assert.Equal(3, depth.Location.Line);
+        Assert.Equal(3, nodes.Line);
+        Assert.Equal(3, edges.Line);
+        Assert.Equal(3, depth.Line);
     }
 }

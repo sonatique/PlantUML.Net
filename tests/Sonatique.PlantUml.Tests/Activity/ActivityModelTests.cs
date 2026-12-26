@@ -63,20 +63,6 @@ public class ActivityModelTests
     }
 
     /// <summary>
-    ///     Validates that the reports of the parser are kept in text order on the model.
-    /// </summary>
-    [Fact]
-    public void PlantUmlActivityModel_Reports_AreInTextOrder()
-    {
-        // Act
-        var model = ActivityTestHelpers.Parse("skinparam unknownThing 3\ngoto x\n:a;\nlabel y");
-
-        // Assert
-        Assert.Equal(model.Reports.OrderBy(r => r.Location.Line).Select(r => r.Location.Line), model.Reports.Select(r => r.Location.Line));
-        Assert.True(model.Reports.Count >= 3);
-    }
-
-    /// <summary>
     ///     Validates that the model is a diagram of the pipeline: the registry hands an activity diagram to it.
     /// </summary>
     [Fact]
@@ -86,9 +72,8 @@ public class ActivityModelTests
         var document = PlantUmlDocument.Parse("@startuml\nstart\n:a;\nstop\n@enduml\n");
 
         // Assert
-        Assert.True(document.IsSupported);
         Assert.Equal("activity", document.DiagramType);
         Assert.IsType<ActivityModel>(document.Diagram);
-        Assert.IsType<Scene>(document.LayoutScene(cancellationToken: CancellationToken.None));
+        Assert.IsType<Scene>(document.LayoutScene());
     }
 }

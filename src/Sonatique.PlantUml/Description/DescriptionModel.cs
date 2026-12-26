@@ -34,7 +34,6 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
     /// <param name="links">The links in order.</param>
     /// <param name="page">The page texts.</param>
     /// <param name="theme">The look, with the diagram's skin parameters applied.</param>
-    /// <param name="reports">The reports the parser found, in text order.</param>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     public DescriptionModel(
         IReadOnlyList<DescriptionElement> elements,
@@ -42,7 +41,6 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         IReadOnlyList<DescriptionLink> links,
         PageTexts page,
         SkinTheme theme,
-        IReadOnlyList<PlantUmlPendingReport> reports,
         PlantUmlLocation keywordLocation)
     {
         ArgumentNullException.ThrowIfNull(elements);
@@ -50,8 +48,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         ArgumentNullException.ThrowIfNull(links);
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(theme);
-        ArgumentNullException.ThrowIfNull(reports);
-        (Elements, Notes, Links, Page, Theme, Reports, KeywordLocation) = (elements, notes, links, page, theme, reports, keywordLocation);
+        (Elements, Notes, Links, Page, Theme, KeywordLocation) = (elements, notes, links, page, theme, keywordLocation);
         NodeCount = elements.Count(e => !e.IsContainer);
         EdgeCount = links.Count(l => !l.TouchesNote);
         SubgraphCount = elements.Count(e => e.IsContainer);
@@ -100,16 +97,13 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
     public int SubgraphCount { get; }
 
     /// <inheritdoc/>
-    public IReadOnlyList<PlantUmlPendingReport> Reports { get; }
-
-    /// <inheritdoc/>
     public Scene Layout(DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var diagram = Lower(context);
         var placement = SvekLayout.Run(diagram, context);
         var body = SvekRenderer.Render(diagram, placement);
-        var scene = ScenePage.Decorate(body, Page, Theme, context.Text, context.Sink, PageMetrics.Svek);
+        var scene = ScenePage.Decorate(body, Page, Theme, context.Text, PageMetrics.Svek);
         return scene with { Background = Theme.Background, Scale = Scale };
     }
 
@@ -133,7 +127,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             {
                 Parent = ClusterOf(container),
                 Location = container.Location,
-                Image = DescriptionRenderer.ContainerImage(container, Theme, context.Text, context.Sink),
+                Image = DescriptionRenderer.ContainerImage(container, Theme, context.Text),
             };
             nodes[container] = cluster;
             clusters.Add(cluster);
@@ -143,7 +137,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         foreach (var element in Elements.Where(e => !e.IsContainer))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var entity = new SvekEntity(element.Id, DescriptionRenderer.Image(element, Theme, context.Text, context.Sink))
+            var entity = new SvekEntity(element.Id, DescriptionRenderer.Image(element, Theme, context.Text))
             {
                 Parent = ClusterOf(element),
                 Location = element.Location,

@@ -92,7 +92,7 @@ internal sealed record SvekHideShow(bool Show, string What, PlantUmlLocation Loc
 ///         <c>CommandLinkElement</c>, <c>CommandCreateClass</c>, the note commands, and the common commands). A reader
 ///         that does not recognize a statement returns false and leaves the index unchanged; a statement it recognizes
 ///         but cannot read (a malformed color, an unclosed block) is refused with a located
-///         <see cref="PlantUmlSyntaxException"/> whose code is <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>.
+///         <see cref="PlantUmlException"/> whose code is <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>.
 ///     </para>
 ///     <para>
 ///         The class is stateless and safe for concurrent use.
@@ -451,7 +451,7 @@ internal static partial class SvekSyntax
     /// <param name="index">The index of the hash; advanced past the color and the white space after it.</param>
     /// <param name="location">The location for the error.</param>
     /// <returns>The color, or null when there is no hash at the index.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the hash is not followed by a color.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the hash is not followed by a color.</exception>
     public static Rgba32? ReadColor(string text, ref int index, PlantUmlLocation location)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -556,7 +556,7 @@ internal static partial class SvekSyntax
     /// <param name="page">The page texts; the text read replaces the one of its kind.</param>
     /// <param name="limits">The limits of the call (the label length).</param>
     /// <returns>True when the statement is a page text.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a block is not closed, an alignment has no header or footer, or the text is too long.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a block is not closed, an alignment has no header or footer, or the text is too long.</exception>
     public static bool TryReadPageText(IReadOnlyList<SourceStatement> statements, ref int index, ref PageTexts page, PlantUmlLimits limits)
     {
         ArgumentNullException.ThrowIfNull(statements);
@@ -627,40 +627,22 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Takes the layout skin parameters (<c>nodesep</c>, <c>ranksep</c>) out of the parameters of a diagram, so that
-    ///     the look does not report them as ignored, and reports the layout parameters that are not drawn
-    ///     (<c>linetype</c>).
+    ///     Reads the layout skin parameters (<c>nodesep</c>, <c>ranksep</c>) of a diagram; a value that cannot be read
+    ///     has no effect.
     /// </summary>
-    /// <param name="entries">The skin parameters; the layout parameters are removed.</param>
-    /// <param name="reports">The pending reports, which receive a warning for a value that cannot be read or is not drawn.</param>
+    /// <param name="entries">The skin parameters.</param>
     /// <returns>The space between neighbors and between ranks, each null when not set.</returns>
-    public static (double? NodeSep, double? RankSep) TakeLayoutSettings(List<SkinParamEntry> entries, List<PlantUmlPendingReport> reports)
+    public static (double? NodeSep, double? RankSep) ReadLayoutSettings(IEnumerable<SkinParamEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        ArgumentNullException.ThrowIfNull(reports);
         double? nodeSep = null;
         double? rankSep = null;
-        static bool IsLayout(SkinParamEntry e) => e.Name.ToLowerInvariant() is "nodesep" or "ranksep" or "linetype";
-        var layout = entries.Where(IsLayout).ToList();
-        entries.RemoveAll(IsLayout);
-        foreach (var entry in layout)
+        foreach (var entry in entries)
         {
             var name = entry.Name.ToLowerInvariant();
-            if (name == "linetype")
+            if (name is not ("nodesep" or "ranksep") ||
+                !double.TryParse(entry.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !(value >= 0) || value > 10_000)
             {
-                reports.Add(PlantUmlPendingReport.Warning(
-                    PlantUmlDiagnosticCodes.SkinParamIgnored,
-                    $"skinparam '{entry.Name}' is ignored: links are drawn as splines",
-                    entry.Location));
-                continue;
-            }
-
-            if (!double.TryParse(entry.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !(value >= 0) || value > 10_000)
-            {
-                reports.Add(PlantUmlPendingReport.Warning(
-                    PlantUmlDiagnosticCodes.SkinParamIgnored,
-                    $"skinparam '{entry.Name}' is ignored: '{entry.Value}' is not a number of pixels from 0 to 10000",
-                    entry.Location));
                 continue;
             }
 
@@ -683,13 +665,13 @@ internal static partial class SvekSyntax
     /// <param name="text">The text, or null.</param>
     /// <param name="location">The location of the statement.</param>
     /// <param name="limits">The limits.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, with the code <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>, when the text is too long.</exception>
+    /// <exception cref="PlantUmlException">Thrown, with the code <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>, when the text is too long.</exception>
     public static void CheckLabel(string? text, PlantUmlLocation location, PlantUmlLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits);
         if (text is not null && text.Length > limits.MaxLabelLength)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {limits.MaxLabelLength} (PlantUmlLimits.MaxLabelLength)"),
                 location,
@@ -704,17 +686,17 @@ internal static partial class SvekSyntax
     /// <param name="location">The location.</param>
     /// <param name="hint">The hint.</param>
     /// <returns>The exception, with the code <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>.</returns>
-    public static PlantUmlSyntaxException Error(string description, PlantUmlLocation location, string hint) =>
+    public static PlantUmlException Error(string description, PlantUmlLocation location, string hint) =>
         new(PlantUmlDiagnosticCodes.SyntaxError, description, location, hint);
 
     /// <summary>
-    ///     Creates the pending report of a statement that is read but not drawn.
+    ///     Creates the exception of a statement that PlantUML knows and this version does not draw.
     /// </summary>
-    /// <param name="what">What is not drawn (the message).</param>
+    /// <param name="reason">What is not drawn (the message).</param>
     /// <param name="location">The location.</param>
-    /// <returns>The report, with the code <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.</returns>
-    public static PlantUmlPendingReport Unsupported(string what, PlantUmlLocation location) =>
-        PlantUmlPendingReport.Unsupported(PlantUmlDiagnosticCodes.StatementUnsupported, what, location, UnsupportedHint);
+    /// <returns>The exception, with the code <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.</returns>
+    public static PlantUmlException Unsupported(string reason, PlantUmlLocation location) =>
+        new(PlantUmlDiagnosticCodes.StatementUnsupported, reason, location, UnsupportedHint);
 
     /// <summary>
     ///     Gets the first word of a statement in lower case (up to white space, a colon, a brace, a quote, or a hash).
@@ -781,7 +763,7 @@ internal static partial class SvekSyntax
     /// <param name="closer">The closing keyword (for example <c>end note</c>).</param>
     /// <param name="what">What the block is, for the error.</param>
     /// <returns>The text (lines joined with line feeds) and the index of the closing statement.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the block is not closed.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the block is not closed.</exception>
     public static (string Text, int Index) ReadBlock(IReadOnlyList<SourceStatement> statements, int index, string closer, string what)
     {
         ArgumentNullException.ThrowIfNull(statements);

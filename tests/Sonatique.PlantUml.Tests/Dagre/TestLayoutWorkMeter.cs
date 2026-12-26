@@ -1,16 +1,14 @@
-using System.Globalization;
 using Sonatique.PlantUml.Dagre;
 
 namespace Sonatique.PlantUml.Tests.Dagre;
 
 /// <summary>
 ///     The work meter the layout tests run the layout with: a consumer of the abstract <see cref="LayoutWorkMeter"/>
-///     whose failures are <see cref="LayoutTestException"/>, so the tests need no diagram.
+///     whose failure is a <see cref="LayoutTestException"/>, so the tests need no diagram.
 /// </summary>
 /// <remarks>
-///     It stands in for the meter of the diagrams, which creates its own located
-///     exceptions: the tests check that the layout throws exactly what the consumer's meter creates, and lets the
-///     consumer's own failures pass unchanged.
+///     It stands in for the meter of the diagrams, which creates its own located exception: the tests check that the
+///     layout throws exactly what the consumer's meter creates.
 /// </remarks>
 internal sealed class TestLayoutWorkMeter : LayoutWorkMeter
 {
@@ -26,24 +24,8 @@ internal sealed class TestLayoutWorkMeter : LayoutWorkMeter
     }
 
     /// <summary>
-    ///     Creates the test failure of a layout that dagre itself would fail.
-    /// </summary>
-    /// <param name="description">The description of the failure.</param>
-    /// <returns>A render failure (not a limit failure) whose message contains the description.</returns>
-    public override LayoutTestException Failure(string description) =>
-        new(isLimit: false, "the layout failed: " + description, MaxWork);
-
-    /// <summary>
     ///     Creates the test failure of a layout past the work budget.
     /// </summary>
-    /// <returns>A limit failure that records the budget.</returns>
-    public override LayoutTestException LimitExceeded() =>
-        new(isLimit: true, string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {MaxWork} steps"), MaxWork);
-
-    /// <summary>
-    ///     Tells whether an exception is a test failure.
-    /// </summary>
-    /// <param name="exception">The exception.</param>
-    /// <returns>True when the exception is a <see cref="LayoutTestException"/>.</returns>
-    public override bool IsFailure(Exception exception) => exception is LayoutTestException;
+    /// <returns>A failure that records the budget.</returns>
+    public override LayoutTestException LimitExceeded() => new(MaxWork);
 }

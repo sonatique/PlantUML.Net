@@ -23,7 +23,6 @@ public class LayoutWorkMeterTests
         var ex = Assert.Throws<LayoutTestException>(() => meter.Charge(1));
 
         // Assert
-        Assert.True(ex.IsLimit);
         Assert.Equal(10, ex.MaxWork);
         Assert.Equal(10, meter.Used);
     }
@@ -70,29 +69,11 @@ public class LayoutWorkMeterTests
     }
 
     /// <summary>
-    ///     Validates that the render failure the layout reports for a graph dagre cannot lay out is the one the consumer
-    ///     creates.
-    /// </summary>
-    [Fact]
-    public void LayoutWorkMeter_Failure_Description_CreatedByConsumer()
-    {
-        // Arrange
-        LayoutWorkMeter meter = new TestLayoutWorkMeter(1, CancellationToken.None);
-
-        // Act
-        var ex = Assert.IsType<LayoutTestException>(meter.Failure("no route"));
-
-        // Assert
-        Assert.False(ex.IsLimit);
-        Assert.Contains("no route", ex.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     ///     Validates that the consumer's limit failure, raised inside a layout by the meter, passes through the layout
-    ///     unchanged instead of being wrapped as a render failure (although it is an invalid operation).
+    ///     unchanged.
     /// </summary>
     [Fact]
-    public void LayoutWorkMeter_IsFailure_ConsumerFailureInLayout_PassesUnchanged()
+    public void LayoutWorkMeter_LimitExceeded_ConsumerFailureInLayout_PassesUnchanged()
     {
         // Arrange: a two-node graph and a budget of one step, which the first charge of the layout passes
         var g = new Graph<DagreGraph, DagreNode, DagreEdge>(multigraph: true, compound: true)
@@ -103,30 +84,7 @@ public class LayoutWorkMeterTests
         g.SetEdge("a", "b");
         var meter = new TestLayoutWorkMeter(1, CancellationToken.None);
 
-        // Act
-        var ex = Assert.Throws<LayoutTestException>(() => DagreLayout.Run(g, meter));
-
-        // Assert: the limit failure itself, not a render failure wrapping its message
-        Assert.True(ex.IsLimit);
-        Assert.DoesNotContain("the layout failed", ex.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Validates that the meter recognizes the consumer's failures and nothing else, so that other invalid operations
-    ///     of a layout are wrapped as the consumer's render failure.
-    /// </summary>
-    [Fact]
-    public void LayoutWorkMeter_IsFailure_ConsumerAndOtherExceptions_Classified()
-    {
-        // Arrange
-        LayoutWorkMeter meter = new TestLayoutWorkMeter(1, CancellationToken.None);
-
-        // Act
-        var consumer = meter.IsFailure(new LayoutTestException());
-        var other = meter.IsFailure(new InvalidOperationException("dagre"));
-
-        // Assert
-        Assert.True(consumer);
-        Assert.False(other);
+        // Act / Assert
+        Assert.Throws<LayoutTestException>(() => DagreLayout.Run(g, meter));
     }
 }

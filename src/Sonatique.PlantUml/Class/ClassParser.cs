@@ -24,8 +24,8 @@ namespace Sonatique.PlantUml.Class;
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (a role or a qualifier, a crow's foot, an
-///         association class, <c>together</c>, <c>remove</c>, hiding single elements, ...) is reported as
-///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/> and drawn without the unsupported part. An element
+///         association class, <c>together</c>, <c>remove</c>, hiding single elements, ...) is refused as
+///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
 ///         of a description diagram (an actor, a use case, a component, ...) is a located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses to mix them without <c>allowmixing</c>.
 ///         The entities and notes, the links, the label lengths, and the package nesting are bounded by
@@ -53,9 +53,6 @@ internal sealed partial class ClassParser
 
     /// <summary>The limits of the call.</summary>
     private readonly PlantUmlLimits _limits;
-
-    /// <summary>The reports found while reading.</summary>
-    private readonly List<PlantUmlPendingReport> _reports = [];
 
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
@@ -87,7 +84,7 @@ internal sealed partial class ClassParser
     /// <summary>The hide and show rules in order.</summary>
     private readonly List<ClassHideRule> _rules = [];
 
-    /// <summary>The open blocks (packages, namespaces, and <c>together</c> groups), innermost last.</summary>
+    /// <summary>The open blocks (packages and namespaces), innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
 
     /// <summary>The page texts read so far.</summary>
@@ -128,7 +125,7 @@ internal sealed partial class ClassParser
     /// <summary>
     ///     Gets the package that receives the elements being read (the innermost open package), or null at the top.
     /// </summary>
-    private ClassPackage? CurrentPackage => _open.LastOrDefault(b => b.Package is not null)?.Package;
+    private ClassPackage? CurrentPackage => _open.LastOrDefault()?.Package;
 
     /// <summary>
     ///     Reads a class or object diagram.
@@ -136,26 +133,29 @@ internal sealed partial class ClassParser
     /// <param name="source">The preprocessed source.</param>
     /// <param name="detected">The detected type (class or object).</param>
     /// <param name="limits">The limits of the call.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when a statement is not valid or a limit is exceeded.</exception>
-    public static ClassModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits)
+    /// <exception cref="PlantUmlException">Thrown, located, when a statement is not valid or not drawn, or a limit is exceeded.</exception>
+    public static ClassModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
         var parser = new ClassParser(source.Block.Statements, limits);
-        parser.ReadAll();
+        parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }
 
     /// <summary>
     ///     Reads every statement and checks that every block is closed.
     /// </summary>
-    private void ReadAll()
+    /// <param name="cancellationToken">A token that stops the reading.</param>
+    private void ReadAll(CancellationToken cancellationToken)
     {
         var i = 0;
         while (i < _statements.Count)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_statements[i].Text.Length > 0)
             {
                 i = ReadStatement(i);
@@ -172,16 +172,15 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds the model: applies the skin parameters and sorts the reports into text order.
+    ///     Builds the model and applies the skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
     private ClassModel Build(PlantUmlLocation keywordLocation)
     {
-        var (nodeSep, rankSep) = SvekSyntax.TakeLayoutSettings(_skin, _reports);
-        var theme = SkinParams.Apply(SkinTheme.Default, _skin, _reports, graph: true);
-        var reports = _reports.OrderBy(r => r.Location.Line).ThenBy(r => r.Location.Column).ToList();
-        return new ClassModel(_entities, _packages, _notes, _links, _rules, _page, theme, reports, keywordLocation)
+        var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
+        var theme = SkinParams.Apply(SkinTheme.Default, _skin, graph: true);
+        return new ClassModel(_entities, _packages, _notes, _links, _rules, _page, theme, keywordLocation)
         {
             RankDir = _rankDir,
             NodeSep = nodeSep,
@@ -199,7 +198,7 @@ internal sealed partial class ClassParser
     {
         var statement = _statements[index];
         var text = statement.Text;
-        if (SkinParams.TryRead(_statements, ref index, _skin) || SkinParams.TrySkipStyle(_statements, ref index, _reports))
+        if (SkinParams.TryRead(_statements, ref index, _skin))
         {
             return index;
         }
@@ -241,8 +240,7 @@ internal sealed partial class ClassParser
 
         if (text.StartsWith('(') && text.Contains(',', StringComparison.Ordinal))
         {
-            Unsupported("association classes ('(A, B) .. C') are not drawn", statement.Location);
-            return index;
+            throw Unsupported("association classes ('(A, B) .. C') are not drawn", statement.Location);
         }
 
         if (MixingKeywords.Contains(word))
@@ -269,9 +267,11 @@ internal sealed partial class ClassParser
         switch (word)
         {
             case "class" or "abstract" or "interface" or "enum" or "annotation" or "entity" or "exception" or "struct" or "protocol"
-                or "metaclass" or "stereotype" or "record" or "dataclass" or "static" or "circle" or "diamond"
+                or "metaclass" or "stereotype" or "record" or "dataclass" or "static"
                 when IsDeclaration(text, word):
-                return ReadDeclaration(index, 0);
+                return ReadDeclaration(index);
+            case "circle" or "diamond" when IsDeclaration(text, word):
+                throw Unsupported($"'{word}' elements are not drawn", statement.Location);
             case "object" when IsDeclaration(text, word):
                 return ReadObject(index);
             case "map" when IsDeclaration(text, word):
@@ -285,44 +285,25 @@ internal sealed partial class ClassParser
                 ReadHideShow(statement, hideShow);
                 return index;
             case "scale":
-                if (SvekSyntax.ReadScale(text) is { } scale)
-                {
-                    _scale = scale;
-                }
-                else
-                {
-                    Unsupported("this 'scale' form is not drawn; the diagram is drawn at its natural size", statement.Location);
-                }
-
+                _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
                 return index;
             case "together" when text.TrimEnd().EndsWith('{'):
-                Unsupported("'together' groups are not drawn; their members are drawn", statement.Location);
-                Open(new OpenBlock(null, statement.Location, "together group"));
-                return index;
+                throw Unsupported("'together' groups are not drawn", statement.Location);
             case "set":
                 ReadSet(statement);
                 return index;
             case "json":
-                return SkipJson(index);
-            case "remove" or "restore":
-                Unsupported($"'{word}' is not drawn; every element is drawn", statement.Location);
-                return index;
+                throw Unsupported("'json' blocks are not drawn", statement.Location);
             case "allowmixing" or "allow_mixing":
-                Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
-                return index;
-            case "skin":
-                Unsupported("'skin' is not drawn; the default look is drawn", statement.Location);
-                return index;
-            case "url" or "newpage" or "mainframe":
-                Unsupported($"'{word}' is not drawn", statement.Location);
-                return index;
+                throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
+            case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe":
+                throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
         // A declaration after a visibility character (+class A): the visibility is not drawn
         if (text.Length > 1 && text[0] is '+' or '-' or '#' or '~' && SvekSyntax.FirstWord(text[1..]) is { } after && IsClassKeyword(after) && IsDeclaration(text[1..], after))
         {
-            Unsupported("the visibility of a class is not drawn", statement.Location);
-            return ReadDeclaration(index, 1);
+            throw Unsupported("the visibility of a class is not drawn", statement.Location);
         }
 
         return null;
@@ -330,7 +311,7 @@ internal sealed partial class ClassParser
 
     /// <summary>
     ///     Reads a <c>set</c> statement: <c>set namespaceSeparator X</c> (or <c>none</c>) changes how qualified names are
-    ///     split into packages; anything else is reported.
+    ///     split into packages; anything else is refused.
     /// </summary>
     /// <param name="statement">The statement.</param>
     private void ReadSet(SourceStatement statement)
@@ -342,38 +323,14 @@ internal sealed partial class ClassParser
             return;
         }
 
-        Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
-    }
-
-    /// <summary>
-    ///     Skips a <c>json</c> block, counting its braces, and reports it.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <returns>The index of the last statement of the block.</returns>
-    private int SkipJson(int index)
-    {
-        var statement = _statements[index];
-        Unsupported("'json' blocks are not drawn", statement.Location);
-        var depth = statement.Text.Count(c => c == '{') - statement.Text.Count(c => c == '}');
-        while (depth > 0 && index + 1 < _statements.Count)
-        {
-            index++;
-            depth += _statements[index].Text.Count(c => c == '{') - _statements[index].Text.Count(c => c == '}');
-        }
-
-        if (depth > 0)
-        {
-            throw Error("the json block is not closed", statement.Location, "close it with '}'");
-        }
-
-        return index;
+        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
     }
 
     /// <summary>
     ///     Opens a block, bounded by <see cref="PlantUmlLimits.MaxNestingDepth"/>.
     /// </summary>
     /// <param name="block">The block.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the blocks nest too deeply.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the blocks nest too deeply.</exception>
     private void Open(OpenBlock block)
     {
         if (_open.Count >= _limits.MaxNestingDepth)
@@ -388,7 +345,7 @@ internal sealed partial class ClassParser
     ///     Closes the innermost block.
     /// </summary>
     /// <param name="statement">The closing statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when no block is open.</exception>
+    /// <exception cref="PlantUmlException">Thrown when no block is open.</exception>
     private void Close(SourceStatement statement)
     {
         if (_open.Count == 0)
@@ -400,11 +357,12 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reports a statement that is not drawn.
+    ///     Creates the exception of a statement that is not drawn.
     /// </summary>
-    /// <param name="what">What is not drawn.</param>
+    /// <param name="reason">What is not drawn.</param>
     /// <param name="location">The location.</param>
-    private void Unsupported(string what, PlantUmlLocation location) => _reports.Add(SvekSyntax.Unsupported(what, location));
+    /// <returns>The exception.</returns>
+    private static PlantUmlException Unsupported(string reason, PlantUmlLocation location) => SvekSyntax.Unsupported(reason, location);
 
     /// <summary>
     ///     Checks a text against <see cref="PlantUmlLimits.MaxLabelLength"/>.
@@ -417,12 +375,12 @@ internal sealed partial class ClassParser
     ///     Counts a node (an entity or a note) against <see cref="PlantUmlLimits.MaxNodes"/>.
     /// </summary>
     /// <param name="location">The location of the statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has too many.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many.</exception>
     private void CountNode(PlantUmlLocation location)
     {
         if (_entities.Count + _notes.Count >= _limits.MaxNodes)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes (PlantUmlLimits.MaxNodes)"),
                 location,
@@ -435,7 +393,7 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <param name="location">The location.</param>
     /// <returns>The exception.</returns>
-    private PlantUmlSyntaxException NestingError(PlantUmlLocation location) =>
+    private PlantUmlException NestingError(PlantUmlLocation location) =>
         new(
             PlantUmlDiagnosticCodes.LimitExceeded,
             string.Create(CultureInfo.InvariantCulture, $"the packages nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
@@ -449,7 +407,7 @@ internal sealed partial class ClassParser
     /// <param name="location">The location.</param>
     /// <param name="hint">The hint.</param>
     /// <returns>The exception.</returns>
-    private static PlantUmlSyntaxException Error(string description, PlantUmlLocation location, string hint) =>
+    private static PlantUmlException Error(string description, PlantUmlLocation location, string hint) =>
         SvekSyntax.Error(description, location, hint);
 
     /// <summary>
@@ -468,7 +426,7 @@ internal sealed partial class ClassParser
     /// <param name="display">The display written with <c>as</c>, or null.</param>
     /// <param name="statement">The statement.</param>
     /// <returns>The entity.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is a package or a note, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is a package or a note, or a limit is exceeded.</exception>
     private ClassEntity Declare(SvekName name, ClassKind kind, string? display, SourceStatement statement)
     {
         CheckLabel(display, statement.Location);
@@ -492,7 +450,7 @@ internal sealed partial class ClassParser
     /// <param name="name">The name as written.</param>
     /// <param name="statement">The statement.</param>
     /// <returns>The node.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is an element of another diagram type, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is an element of another diagram type, or a limit is exceeded.</exception>
     private ClassNode ResolveEnd(SvekName name, SourceStatement statement)
     {
         var (what, example) = name.Kind switch
@@ -509,11 +467,9 @@ internal sealed partial class ClassParser
             throw Error($"'{example}' is {what}, not an element of a class diagram", statement.Location, MixingHint);
         }
 
-        // A link to a member (A::field) is drawn from its class
-        if (name.Kind == SvekNameKind.Plain && _separator != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) is var member and > 0)
+        if (name.Kind == SvekNameKind.Plain && _separator != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0)
         {
-            Unsupported($"a link to the member '{name.Text}' is drawn from its class", statement.Location);
-            name = name with { Text = name.Text[..member] };
+            throw Unsupported($"a link to the member '{name.Text}' is not supported", statement.Location);
         }
 
         return Lookup(name, shortNames: true) ?? Create(name, ClassKind.Class, statement);
@@ -627,7 +583,7 @@ internal sealed partial class ClassParser
     /// <param name="name">The short name.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The package.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is a class, or the packages nest too deeply.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is a class, or the packages nest too deeply.</exception>
     private ClassPackage EnsurePackage(ClassPackage? parent, string name, PlantUmlLocation location)
     {
         var id = Join(parent?.Id, [name]);
@@ -710,7 +666,7 @@ internal sealed partial class ClassParser
     /// <param name="node">The node that uses it.</param>
     /// <param name="statement">The statement.</param>
     /// <returns>The exception.</returns>
-    private static PlantUmlSyntaxException NameUsed(SvekName name, ClassNode node, SourceStatement statement)
+    private static PlantUmlException NameUsed(SvekName name, ClassNode node, SourceStatement statement)
     {
         var what = node switch
         {
@@ -735,10 +691,10 @@ internal sealed partial class ClassParser
     private string NextNoteId() => "note\"" + (++_noteCount).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    ///     An open block: a package or namespace, or a <c>together</c> group (no package).
+    ///     An open block: a package or namespace.
     /// </summary>
-    /// <param name="Package">The package, or null for a group.</param>
+    /// <param name="Package">The package.</param>
     /// <param name="Location">The location of the opening statement.</param>
     /// <param name="Keyword">What the block is, for the error of an unclosed block.</param>
-    private sealed record OpenBlock(ClassPackage? Package, PlantUmlLocation Location, string Keyword);
+    private sealed record OpenBlock(ClassPackage Package, PlantUmlLocation Location, string Keyword);
 }

@@ -39,18 +39,16 @@ public class StateTests
         Assert.Contains(first.Items, i => i is SceneText { Role: "title", Text: "Player" });
         Assert.Equal(first.ViewBox, second.ViewBox);
         Assert.Equal(first.Items.Count, second.Items.Count);
-        Assert.Empty(model.Reports);
     }
 
     /// <summary>
-    ///     Validates that the reports of the parser are kept by the model in text order, and that the theme of the
-    ///     diagram's skin parameters reaches the drawing.
+    ///     Validates that the theme of the diagram's skin parameters reaches the drawing.
     /// </summary>
     [Fact]
-    public void PlantUmlState_SkinAndReports_ReachTheDrawing()
+    public void PlantUmlState_Skin_ReachesTheDrawing()
     {
         // Arrange
-        var model = Parse("skinparam stateBackgroundColor #FFEEDD\nskinparam stateBorderColor #884422\nskinparam stateAttributeFontColor #0000FF\nstate A : text\nA x--> B\nstate E <<entryPoint>>");
+        var model = Parse("skinparam stateBackgroundColor #FFEEDD\nskinparam stateBorderColor #884422\nskinparam stateAttributeFontColor #0000FF\nstate A : text\nA --> B");
 
         // Act
         var scene = model.Layout(Context());
@@ -59,6 +57,5 @@ public class StateTests
         var box = scene.Items.OfType<ScenePath>().First(p => p.Role == "state" && p.Id == "A");
         Assert.Equal((new Rgba32(0xFF, 0xEE, 0xDD, 255), new Rgba32(0x88, 0x44, 0x22, 255)), (box.Fill!.Value, box.Stroke!.Color));
         Assert.Equal(new Rgba32(0, 0, 0xFF, 255), scene.Items.OfType<SceneText>().Single(t => t.Role == "state-description").Runs[0].Color);
-        Assert.Equal([6, 7], model.Reports.Select(r => r.Location.Line));
     }
 }

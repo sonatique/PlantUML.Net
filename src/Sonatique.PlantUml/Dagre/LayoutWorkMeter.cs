@@ -16,12 +16,10 @@ namespace Sonatique.PlantUml.Dagre;
 ///         minutes. The charges are deterministic, so the same graph always uses the same work.
 ///     </para>
 ///     <para>
-///         The meter is abstract because the failures belong to the consumer: each diagram package derives its own
-///         meter that creates its own located exceptions (with its own diagnostic codes, the name of its own limit and
-///         the location of the diagram), so the layout reports errors in the words of the package that called it and
-///         needs no reference to any diagram package. <see cref="IsFailure"/> lets <see cref="DagreLayout"/> tell the
-///         consumer's failures, which pass through unchanged, from the invalid operations of a layout that dagre itself
-///         would fail.
+///         The meter is abstract because its failure belongs to the consumer: each diagram package derives its own
+///         meter that creates its own located exception (with its own diagnostic code, the name of its own limit and
+///         the location of the diagram), so the layout reports the limit in the words of the package that called it and
+///         needs no reference to any diagram package.
 ///     </para>
 ///     <para>
 ///         The meter also holds the counter of lodash's <c>_.uniqueId</c>, which dagre uses to name its dummy nodes.
@@ -92,32 +90,11 @@ internal abstract class LayoutWorkMeter
         prefix + (++_idCounter).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    ///     Creates the failure of a layout that dagre itself would fail (for example an edge whose route ends at the
-    ///     center of its node).
-    /// </summary>
-    /// <remarks>
-    ///     The consumer creates its own located render failure; <see cref="IsFailure"/> must recognize it.
-    /// </remarks>
-    /// <param name="description">The description of the failure.</param>
-    /// <returns>The exception to throw; never null.</returns>
-    public abstract Exception Failure(string description);
-
-    /// <summary>
     ///     Creates the failure of a layout that needs more work than allowed, or nests deeper than the stack allows.
     /// </summary>
     /// <remarks>
-    ///     The consumer creates its own located limit failure, naming its own limit; <see cref="IsFailure"/> must
-    ///     recognize it.
+    ///     The consumer creates its own located limit failure, naming its own limit.
     /// </remarks>
     /// <returns>The exception to throw; never null.</returns>
     public abstract Exception LimitExceeded();
-
-    /// <summary>
-    ///     Tells whether an exception is one of the failures this meter's consumer creates (by <see cref="Failure"/>,
-    ///     <see cref="LimitExceeded"/>, or the consumer's own code that the layout calls back), which
-    ///     <see cref="DagreLayout"/> lets pass unchanged instead of wrapping it as a layout failure.
-    /// </summary>
-    /// <param name="exception">The exception; not null.</param>
-    /// <returns>True when the exception is the consumer's own failure.</returns>
-    public abstract bool IsFailure(Exception exception);
 }

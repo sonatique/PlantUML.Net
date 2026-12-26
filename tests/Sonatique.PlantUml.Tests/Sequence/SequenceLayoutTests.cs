@@ -224,16 +224,16 @@ public class SequenceLayoutTests
     {
         // Arrange
         var model = SequenceTestHelpers.Parse(string.Join('\n', Enumerable.Range(0, 300).Select(i => $"P{i % 20} -> P{(i + 1) % 20} : m{i}")));
-        var tight = new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 100 } };
+        var tight = new PlantUmlLimits { MaxLayoutWork = 100 };
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => SequenceLayout.Run(model, SequenceTestHelpers.Context(tight)));
-        Assert.ThrowsAny<OperationCanceledException>(() => SequenceLayout.Run(model, SequenceTestHelpers.Canceling(null, canceled.Token)));
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceLayout.Run(model, SequenceTestHelpers.Context(tight)));
+        Assert.ThrowsAny<OperationCanceledException>(() => SequenceLayout.Run(model, SequenceTestHelpers.Context(cancellationToken: canceled.Token)));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-        Assert.Equal(2, ex.Location.Line);
+        Assert.Equal(2, ex.Line);
     }
 }

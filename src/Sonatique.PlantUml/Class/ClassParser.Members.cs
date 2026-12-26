@@ -75,16 +75,14 @@ internal sealed partial class ClassParser
     ///     [##line] [extends A] [implements B] [{ ... }]</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
-    /// <param name="start">The index of the keyword in the statement.</param>
     /// <returns>The index of the last statement read (the closing brace of a body).</returns>
-    private int ReadDeclaration(int index, int start)
+    private int ReadDeclaration(int index)
     {
         var statement = _statements[index];
         var text = statement.Text;
-        var i = start;
-        var word = SvekSyntax.FirstWord(text[i..]);
+        var word = SvekSyntax.FirstWord(text);
         var kind = ClassKeywords[word];
-        i += word.Length;
+        var i = word.Length;
         SvekSyntax.SkipSpaces(text, ref i);
         if (word is "abstract" or "static")
         {
@@ -94,11 +92,6 @@ internal sealed partial class ClassParser
                 i = afterKeyword;
                 SvekSyntax.SkipSpaces(text, ref i);
             }
-        }
-
-        if (word is "circle" or "diamond")
-        {
-            Unsupported($"'{word}' elements are not drawn; it is drawn as a class", statement.Location);
         }
 
         var (name, display, generic) = ReadEntityName(statement, ref i, allowGeneric: true);
@@ -183,7 +176,7 @@ internal sealed partial class ClassParser
     /// <param name="at">The index in the statement after the declaration.</param>
     /// <param name="entity">The entity declared.</param>
     /// <returns>The index of the last statement read.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when something else follows, or the body is not closed.</exception>
+    /// <exception cref="PlantUmlException">Thrown when something else follows, or the body is not closed.</exception>
     private int ReadBodyOpener(int index, int at, ClassEntity entity)
     {
         var statement = _statements[index];
@@ -230,13 +223,12 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads a line of a map body: <c>key =&gt; value</c>, or <c>key arrow Name</c>, a link from the key, drawn from
-    ///     the map and reported.
+    ///     Reads a line of a map body: <c>key =&gt; value</c>.
     /// </summary>
     /// <param name="map">The map.</param>
     /// <param name="line">The line.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the line is neither.</exception>
-    private void ReadMapLine(ClassEntity map, SourceStatement line)
+    /// <exception cref="PlantUmlException">Thrown when the line is not an entry.</exception>
+    private static void ReadMapLine(ClassEntity map, SourceStatement line)
     {
         var text = line.Text;
         var arrow = text.IndexOf("=>", StringComparison.Ordinal);
@@ -251,12 +243,9 @@ internal sealed partial class ClassParser
             return;
         }
 
-        if (SvekSyntax.TryReadLink(line, out var link))
+        if (SvekSyntax.TryReadLink(line, out _))
         {
-            Unsupported("a link from a map entry is drawn from the map", line.Location);
-            var target = ResolveEnd(link.To, line);
-            AddLink(LinkFrom(link, map, target));
-            return;
+            throw Unsupported("a link from a map entry is not supported", line.Location);
         }
 
         throw Error($"'{Shorten(text)}' is not a map entry", line.Location, "write an entry as 'key => value'");
@@ -307,7 +296,7 @@ internal sealed partial class ClassParser
     /// <param name="i">The index of the name; advanced past it and the white space after it.</param>
     /// <param name="allowGeneric">Whether generic parameters may follow the name.</param>
     /// <returns>The name that identifies the entity, its display (or null for the name's), and the generic parameters (or null).</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when there is no name.</exception>
+    /// <exception cref="PlantUmlException">Thrown when there is no name.</exception>
     private static (SvekName Name, string? Display, string? Generic) ReadEntityName(SourceStatement statement, ref int i, bool allowGeneric)
     {
         var text = statement.Text;
@@ -426,13 +415,13 @@ internal sealed partial class ClassParser
 
     /// <summary>
     ///     Reads the colors of a declaration: <c>#back</c>, <c>#back;line:color;text:color</c>, and <c>##line</c> (a line
-    ///     style in brackets, <c>##[dashed]</c>, or <c>line.dashed</c>, is reported, not drawn).
+    ///     style in brackets, <c>##[dashed]</c>, or <c>line.dashed</c>, is not drawn).
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past the colors and the white space after them.</param>
     /// <param name="entity">The entity that receives them.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a color cannot be read.</exception>
-    private void ReadColors(SourceStatement statement, ref int i, ClassEntity entity)
+    /// <exception cref="PlantUmlException">Thrown when a color cannot be read or a line style is given.</exception>
+    private static void ReadColors(SourceStatement statement, ref int i, ClassEntity entity)
     {
         var text = statement.Text;
         while (i < text.Length && text[i] == '#')
@@ -450,9 +439,7 @@ internal sealed partial class ClassParser
                 var line = token[2..];
                 if (line.StartsWith('['))
                 {
-                    var close = line.IndexOf(']', StringComparison.Ordinal);
-                    Unsupported("the line style of a class is not drawn", statement.Locate(start));
-                    line = close < 0 ? string.Empty : line[(close + 1)..];
+                    throw Unsupported("the line style of a class is not drawn", statement.Locate(start));
                 }
 
                 if (line.Length > 0)
@@ -479,8 +466,7 @@ internal sealed partial class ClassParser
                             entity.TextColor = Color(value, statement, start);
                             break;
                         default:
-                            Unsupported($"'{part}' is not drawn", statement.Locate(start));
-                            break;
+                            throw Unsupported($"'{part}' is not drawn", statement.Locate(start));
                     }
                 }
             }
@@ -497,7 +483,7 @@ internal sealed partial class ClassParser
     /// <param name="statement">The statement.</param>
     /// <param name="at">The index of the colors in the statement.</param>
     /// <returns>The color.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the value is not a color.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the value is not a color.</exception>
     private static Rgba32 Color(string value, SourceStatement statement, int at)
     {
         var token = value.StartsWith('#') ? value : "#" + value;
@@ -607,10 +593,8 @@ internal sealed partial class ClassParser
                 case ClassEntity entity:
                     note.Target = entity;
                     break;
-                case ClassPackage package:
-                    Unsupported("a note on a package is drawn as a floating note", statement.Location);
-                    note.Package = package;
-                    break;
+                case ClassPackage:
+                    throw Unsupported("a note on a package is not supported", statement.Location);
                 default:
                     throw Error($"'{target.Text}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to a class");
             }
@@ -625,7 +609,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads a relationship and adds it, reporting the parts that are not drawn.
+    ///     Reads a relationship and adds it.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="read">The link statement.</param>
@@ -633,8 +617,7 @@ internal sealed partial class ClassParser
     {
         if (read.From.Kind == SvekNameKind.Parenthesized && read.From.Text.Contains(',', StringComparison.Ordinal))
         {
-            Unsupported("association classes ('(A, B) .. C') are not drawn", read.Location);
-            return;
+            throw Unsupported("association classes ('(A, B) .. C') are not drawn", read.Location);
         }
 
         var from = ResolveEnd(read.From, statement);
@@ -643,7 +626,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, reporting the decorations, roles, qualifiers, middle decorations,
+    ///     Builds a link from a link statement, refusing the decorations, roles, qualifiers, middle decorations,
     ///     <c>norank</c>, and stereotypes that are not drawn.
     /// </summary>
     /// <param name="read">The link statement.</param>
@@ -654,40 +637,29 @@ internal sealed partial class ClassParser
     {
         var arrow = read.Arrow;
         var location = read.Location;
-        LinkDecor Drawn(LinkDecor decor)
-        {
-            if (SvekGeometry.IsDrawn(decor))
-            {
-                return decor;
-            }
-
-            Unsupported($"the '{decor}' end of a link is not drawn; the line ends plain", location);
-            return LinkDecor.None;
-        }
-
         if (read.TailRole is not null || read.HeadRole is not null)
         {
-            Unsupported("roles of a link ('/role') are not drawn", location);
+            throw Unsupported("roles of a link ('/role') are not drawn", location);
         }
 
         if (read.TailQualifier is not null || read.HeadQualifier is not null)
         {
-            Unsupported("qualifiers of a link ('[key]') are not drawn", location);
+            throw Unsupported("qualifiers of a link ('[key]') are not drawn", location);
         }
 
         if (arrow.Middle is not null)
         {
-            Unsupported("the middle decoration of a link is not drawn", location);
+            throw Unsupported("the middle decoration of a link is not drawn", location);
         }
 
         if (arrow.NoRank)
         {
-            Unsupported("'norank' is not applied; the link is laid out like the others", location);
+            throw Unsupported("'norank' is not supported", location);
         }
 
         if (read.Stereotypes.Count > 0)
         {
-            Unsupported("stereotypes of a link are not drawn", location);
+            throw Unsupported("stereotypes of a link are not drawn", location);
         }
 
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
@@ -695,10 +667,18 @@ internal sealed partial class ClassParser
             CheckLabel(label, location);
         }
 
+        foreach (var decor in new[] { arrow.TailDecor, arrow.HeadDecor })
+        {
+            if (!SvekGeometry.IsDrawn(decor))
+            {
+                throw Unsupported($"the '{decor}' end of a link is not drawn", location);
+            }
+        }
+
         return new ClassLink(NextLinkId(), from, to, location)
         {
-            TailDecor = Drawn(arrow.TailDecor),
-            HeadDecor = Drawn(arrow.HeadDecor),
+            TailDecor = arrow.TailDecor,
+            HeadDecor = arrow.HeadDecor,
             Style = arrow.ResolveStyle(doubledIsBold: false),
             Thickness = arrow.Thickness,
             Color = read.Color ?? arrow.Color,
@@ -716,12 +696,12 @@ internal sealed partial class ClassParser
     ///     Adds a link, bounded by <see cref="PlantUmlLimits.MaxEdges"/>.
     /// </summary>
     /// <param name="link">The link.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has too many links.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many links.</exception>
     private void AddLink(ClassLink link)
     {
         if (_links.Count >= _limits.MaxEdges)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links (PlantUmlLimits.MaxEdges)"),
                 link.Location,
@@ -735,7 +715,7 @@ internal sealed partial class ClassParser
     /// <summary>
     ///     Reads a <c>hide</c> or <c>show</c> statement: <c>[hide|show] [kind|Name|&lt;&lt;S&gt;&gt;] [empty]
     ///     members|fields|attributes|methods|circle|stereotype</c>; anything else (hiding an element, by visibility,
-    ///     <c>@unlinked</c>) is reported.
+    ///     <c>@unlinked</c>) is refused.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="command">The statement as the shared reader read it.</param>
@@ -755,8 +735,7 @@ internal sealed partial class ClassParser
         var genders = words.Take(words.Count - (empty ? 2 : 1)).ToList();
         if (portion is null || genders.Count > 1 || (genders.Count == 1 && genders[0].ToLowerInvariant() is "private" or "protected" or "package" or "public"))
         {
-            Unsupported($"'{Shorten(statement.Text)}' is not applied; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown", statement.Location);
-            return;
+            throw Unsupported($"'{Shorten(statement.Text)}' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown", statement.Location);
         }
 
         _rules.Add(new ClassHideRule(command.Show, genders.Count == 0 ? null : genders[0].Trim('"'), empty, portion.Value));

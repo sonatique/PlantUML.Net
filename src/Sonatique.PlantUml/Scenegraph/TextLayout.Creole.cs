@@ -29,7 +29,7 @@ internal sealed partial class TextLayout
     /// </summary>
     /// <remarks>
     ///     Markup outside the subset (images, sprites, icons, tables, lists, headings, rules, and the background tag) is
-    ///     kept as text and remembered in <see cref="Unsupported"/>. The parser is used by one layout on one thread.
+    ///     remembered in <see cref="Unsupported"/>, which ends the layout. The parser is used by one layout on one thread.
     /// </remarks>
     /// <param name="font">The base font.</param>
     /// <param name="color">The base color.</param>
@@ -184,7 +184,7 @@ internal sealed partial class TextLayout
         /// <param name="line">The line.</param>
         /// <param name="i">The position of the opening bracket.</param>
         /// <param name="end">Receives the position after the tag.</param>
-        /// <returns>True when a tag was read (or recognized as unsupported and kept as text).</returns>
+        /// <returns>True when a tag was read.</returns>
         private bool TryTag(string line, int i, out int end)
         {
             end = i;
@@ -212,7 +212,7 @@ internal sealed partial class TextLayout
                 return true;
             }
 
-            // Images, sprites, icons and the background are kept as text
+            // Images, sprites, icons and the background are not drawn
             if (lower.StartsWith("img", StringComparison.Ordinal) || lower.StartsWith('$') || lower.StartsWith('&') ||
                 lower.StartsWith("back", StringComparison.Ordinal) || lower.StartsWith("/back", StringComparison.Ordinal))
             {
@@ -300,7 +300,7 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Remembers the line-level markup that is kept as text: tables, lists, headings, and rules.
+        ///     Remembers the line-level markup that is not drawn: tables, lists, headings, and rules.
         /// </summary>
         /// <param name="line">The line.</param>
         private void NoteLineMarkup(string line)

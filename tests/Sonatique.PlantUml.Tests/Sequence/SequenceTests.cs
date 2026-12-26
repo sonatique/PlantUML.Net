@@ -72,7 +72,7 @@ public class SequenceTests
         var files = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence"), "*.puml");
 
         // Act
-        var scenes = files.Select(f => PlantUmlDocument.Parse(File.ReadAllText(f)).LayoutScene(cancellationToken: CancellationToken.None)).ToList();
+        var scenes = files.Select(f => PlantUmlDocument.Parse(File.ReadAllText(f)).LayoutScene()).ToList();
 
         // Assert
         Assert.NotEmpty(scenes);
@@ -89,7 +89,6 @@ public class SequenceTests
         var document = PlantUmlDocument.Parse("@startuml\nA -> B\n@enduml\n");
 
         // Assert
-        Assert.True(document.IsSupported);
         Assert.IsType<SequenceModel>(document.Diagram);
     }
 

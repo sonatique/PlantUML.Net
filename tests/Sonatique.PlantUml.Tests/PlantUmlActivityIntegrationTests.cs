@@ -26,7 +26,7 @@ public class PlantUmlActivityIntegrationTests
         var document = PlantUmlDocument.Parse("@startuml\nstart\n:Open the file;\nstop\n@enduml\n");
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal(SkinColors.White, scene.Background);
@@ -35,26 +35,21 @@ public class PlantUmlActivityIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that every original fixture renders with the features it uses drawn: no unsupported feature, no
-    ///     warning, a scene that is not empty.
+    ///     Validates that every original fixture is drawn.
     /// </summary>
     /// <param name="name">The fixture name.</param>
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void PlantUml_Activity_Fixtures_RenderWithoutReports(string name)
+    public void PlantUml_Activity_Fixtures_AreDrawn(string name)
     {
         // Arrange
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "activity", name + ".puml")));
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("activity", document.DiagramType);
-        Assert.True(document.IsSupported);
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         Assert.NotEmpty(scene.Items);
     }
 
@@ -87,9 +82,9 @@ public class PlantUmlActivityIntegrationTests
         var scaled = PlantUmlDocument.Parse(text.Replace("@startuml\n", "@startuml\nscale 2\n", StringComparison.Ordinal));
 
         // Act
-        var first = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var second = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var larger = scaled.LayoutScene(cancellationToken: CancellationToken.None);
+        var first = document.LayoutScene();
+        var second = document.LayoutScene();
+        var larger = scaled.LayoutScene();
 
         // Assert
         Assert.Equal(PlantUmlTestHelpers.Describe(first), PlantUmlTestHelpers.Describe(second));
@@ -98,26 +93,20 @@ public class PlantUmlActivityIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that statements that are not drawn are reported at their lines, drawn without them, and fail in
-    ///     strict mode.
+    ///     Validates that a diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
-    [Fact]
-    public void PlantUml_Activity_UnsupportedStatements_AreReported()
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the refusal.</param>
+    [Theory]
+    [InlineData("start\n:one|\n:two;\nstop", 3)]
+    [InlineData("start\n:one;\ngoto there\nstop", 4)]
+    public void PlantUml_Activity_UnsupportedStatement_IsRefused(string body, int line)
     {
-        // Arrange
-        var document = PlantUmlDocument.Parse("@startuml\nstart\n:one|\ngoto there\n:two;\nstop\n@enduml\n");
-        var (options, _, unsupported) = PlantUmlTestHelpers.Collecting();
-        var (strict, _, _) = PlantUmlTestHelpers.Collecting(strict: true);
-
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
-        var ex = Assert.Throws<PlantUmlUnsupportedFeatureException>(() => document.LayoutScene(strict, CancellationToken.None));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
 
         // Assert
-        Assert.Equal([3, 4], unsupported.Select(u => u.Location.Line));
-        Assert.All(unsupported, u => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, u.Feature));
-        Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, ex.Feature);
-        Assert.True(scene.ViewBox.Width > 20);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1), (ex.Code, ex.Line, ex.Column));
     }
 
     /// <summary>
@@ -127,11 +116,11 @@ public class PlantUmlActivityIntegrationTests
     public void PlantUml_Activity_SyntaxError_IsLocated()
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse("@startuml\nstart\nif (x) then\n:a;\nstop\n@enduml\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse("@startuml\nstart\nif (x) then\n:a;\nstop\n@enduml\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal((3, 1), (ex.Location.Line, ex.Location.Column));
+        Assert.Equal((3, 1), (ex.Line, ex.Column));
         Assert.Contains("endif", ex.Hint, StringComparison.Ordinal);
     }
 }

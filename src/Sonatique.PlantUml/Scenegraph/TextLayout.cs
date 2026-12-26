@@ -173,10 +173,10 @@ internal sealed partial class TextLayout
     /// <param name="font">The base font.</param>
     /// <param name="color">The base color.</param>
     /// <param name="wrapWidth">The width at which lines are wrapped, or zero for no wrapping.</param>
-    /// <param name="sink">The report sink of the call, or null to report nothing.</param>
-    /// <param name="location">The location of the construct, for the reports.</param>
+    /// <param name="location">The location of the construct, for the exception.</param>
     /// <returns>The block; empty for an empty text.</returns>
-    public TextBlock Layout(string display, SceneFont font, Rgba32 color, double wrapWidth = 0, PlantUmlReportSink? sink = null, PlantUmlLocation location = default)
+    /// <exception cref="PlantUmlException">Thrown when the text uses creole markup outside the supported subset.</exception>
+    public TextBlock Layout(string display, SceneFont font, Rgba32 color, double wrapWidth = 0, PlantUmlLocation location = default)
     {
         ArgumentNullException.ThrowIfNull(display);
         ArgumentNullException.ThrowIfNull(font);
@@ -198,9 +198,9 @@ internal sealed partial class TextLayout
 
         if (parser.Unsupported is { } markup)
         {
-            sink?.Unsupported(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.MarkupUnsupported,
-                $"the creole markup '{markup}' is not supported; it is drawn as text",
+                $"the creole markup '{markup}' is not supported",
                 location,
                 "use **bold**, //italic//, \"\"mono\"\", __underline__, --strike--, <color>, <size> and <font>");
         }

@@ -1013,7 +1013,7 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="text">The label text, or null.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <param name="route">The route.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
     /// <returns>The label, or null.</returns>

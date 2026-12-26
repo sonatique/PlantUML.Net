@@ -22,7 +22,6 @@ public class PlantUmlLimitsTests
         Assert.Equal(4_096, limits.MaxLabelLength);
         Assert.Equal(32, limits.MaxNestingDepth);
         Assert.Equal(50_000_000L, limits.MaxLayoutWork);
-        Assert.Equal(1_000, limits.MaxDiagnostics);
     }
 
     /// <summary>
@@ -37,7 +36,6 @@ public class PlantUmlLimitsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PlantUmlLimits { MaxNodes = -1 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PlantUmlLimits { MaxLabelLength = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PlantUmlLimits { MaxLayoutWork = 0 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PlantUmlLimits { MaxDiagnostics = 0 });
         Assert.Equal(7, new PlantUmlLimits { MaxEdges = 7 }.MaxEdges);
     }
 

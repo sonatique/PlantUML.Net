@@ -315,26 +315,16 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
-    ///     Validates that a symbol without its own drawing is drawn as a rectangle with margins of 10, in the style of
-    ///     the other description elements.
+    ///     Validates which symbols have a drawing: an action and a process have none, neither as an element nor as a
+    ///     container.
     /// </summary>
     [Fact]
-    public void PlantUmlDescriptionRenderer_Image_SymbolWithoutDrawing_IsARectangle()
+    public void PlantUmlDescriptionRenderer_IsDrawn_ActionAndProcess_AreNot()
     {
-        // Arrange
-        var model = Parse("action Act");
-
-        // Act
-        var (image, items) = Draw(model, "Act");
-
-        // Assert
+        // Act / Assert
         Assert.False(DescriptionRenderer.IsDrawn(DescriptionSymbol.Action, container: false));
         Assert.False(DescriptionRenderer.IsDrawn(DescriptionSymbol.Process, container: true));
         Assert.True(DescriptionRenderer.IsDrawn(DescriptionSymbol.Component, container: true));
-        Assert.Equal(SkinElement.Description, DescriptionRenderer.StyleOf(DescriptionSymbol.Action));
-        var name = items.OfType<SceneText>().Single();
-        Assert.Equal(name.Box.Width + 20, image.Width, 3);
-        Assert.Single(items.OfType<ScenePath>());
     }
 
     /// <summary>
@@ -367,7 +357,7 @@ public class DescriptionRendererTests
         var text = new TextLayout();
 
         // Act
-        var image = DescriptionRenderer.ContainerImage(ElementOf(model, "K"), model.Theme, text, null);
+        var image = DescriptionRenderer.ContainerImage(ElementOf(model, "K"), model.Theme, text);
         var items = image.Draw(new SceneRect(0, 0, 100, 120));
 
         // Assert
@@ -395,7 +385,7 @@ public class DescriptionRendererTests
         var text = new TextLayout();
 
         // Act
-        var node = DescriptionRenderer.ContainerImage(ElementOf(model, "N"), model.Theme, text, null);
+        var node = DescriptionRenderer.ContainerImage(ElementOf(model, "N"), model.Theme, text);
         var items = node.Draw(new SceneRect(0, 0, 100, 120));
 
         // Assert
@@ -549,7 +539,7 @@ public class DescriptionRendererTests
         var text = new TextLayout();
 
         // Act
-        var image = DescriptionRenderer.ContainerImage(ElementOf(model, "K"), model.Theme, text, null);
+        var image = DescriptionRenderer.ContainerImage(ElementOf(model, "K"), model.Theme, text);
         var items = image.Draw(new SceneRect(0, 0, 100, 120));
 
         // Assert

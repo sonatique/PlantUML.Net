@@ -53,7 +53,7 @@ public class SvekTests
     {
         // Arrange
         var text = new TextLayout();
-        ISvekClusterImage Image(ClusterSymbol symbol, string title) => SvekRenderer.ClusterImage(symbol, title, title, [], SkinTheme.Default, text, null, default);
+        ISvekClusterImage Image(ClusterSymbol symbol, string title) => SvekRenderer.ClusterImage(symbol, title, title, [], SkinTheme.Default, text, default);
         var geo = new SvekCluster("geo") { Image = Image(ClusterSymbol.Folder, "geo") };
         var node = new SvekCluster("srv") { Image = Image(ClusterSymbol.Node, "srv") };
         var composite = new SvekCluster("S") { Image = Image(ClusterSymbol.Rectangle, "S"), Concurrency = ClusterConcurrency.SideBySide };
@@ -107,16 +107,16 @@ public class SvekTests
     {
         // Arrange
         var (diagram, _) = Lower("A --> B\nB --> C\nC --> D\nD --> A\nA --> C : x");
-        var limited = Context(new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 100 } });
+        var limited = Context(new PlantUmlLimits { MaxLayoutWork = 100 });
         using var source = new CancellationTokenSource();
         source.Cancel();
         var canceled = Context() with { CancellationToken = source.Token };
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => SvekLayout.Run(diagram, limited));
+        var ex = Assert.Throws<PlantUmlException>(() => SvekLayout.Run(diagram, limited));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 2), (ex.Code, ex.Location.Line));
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 2), (ex.Code, ex.Line));
         Assert.Contains("PlantUmlLimits.MaxLayoutWork", ex.Message, StringComparison.Ordinal);
         Assert.ThrowsAny<OperationCanceledException>(() => SvekLayout.Run(diagram, canceled));
     }

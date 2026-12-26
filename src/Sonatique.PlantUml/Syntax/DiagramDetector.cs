@@ -11,10 +11,9 @@ namespace Sonatique.PlantUml.Syntax;
 ///     <c>usecase</c>, <c>component</c>, <c>deployment</c>, or a recognized type that is not drawn (<c>timing</c>,
 ///     <c>activity-legacy</c>, <c>mindmap</c>, <c>gantt</c>, <c>wbs</c>, <c>json</c>, <c>yaml</c>, <c>salt</c>, ...).
 /// </param>
-/// <param name="IsSupported">Whether this version draws the type.</param>
 /// <param name="Keyword">The construct the type was recognized by (an <c>@start</c> tag or a statement keyword).</param>
 /// <param name="Location">The location of that construct.</param>
-internal sealed record DetectedDiagram(string DiagramType, bool IsSupported, string Keyword, PlantUmlLocation Location);
+internal sealed record DetectedDiagram(string DiagramType, string Keyword, PlantUmlLocation Location);
 
 /// <summary>
 ///     Detects the type of a diagram from its <c>@start</c> tag and, for <c>@startuml</c>, from its statements, in the
@@ -23,7 +22,7 @@ internal sealed record DetectedDiagram(string DiagramType, bool IsSupported, str
 /// <remarks>
 ///     <para>
 ///         A tag other than <c>@startuml</c> names its type directly (<c>@startmindmap</c> is a mindmap, ...); an unknown
-///         tag is a <see cref="PlantUmlSyntaxException"/> with <see cref="PlantUmlDiagnosticCodes.UnknownDiagram"/> and a
+///         tag is a <see cref="PlantUmlException"/> with <see cref="PlantUmlDiagnosticCodes.UnknownDiagram"/> and a
 ///         hint that names the nearest known tag. Inside <c>@startuml</c> (or a text without a tag), PlantUML tries the
 ///         sequence diagram first: when every statement is a sequence statement, the diagram is a sequence diagram;
 ///         else, when every statement is an activity statement of the new syntax, it is an activity diagram; else the
@@ -33,7 +32,7 @@ internal sealed record DetectedDiagram(string DiagramType, bool IsSupported, str
 ///     </para>
 ///     <para>
 ///         The statements are recognized by their leading keywords and arrows only; the diagram parser then reads them
-///         strictly and reports a located syntax error for a statement it cannot read. Detection runs no regular
+///         strictly and refuses a statement it cannot read or draw at its place. Detection runs no regular
 ///         expression. The class is stateless and safe for concurrent use.
 ///     </para>
 /// </remarks>
@@ -158,9 +157,10 @@ internal static partial class DiagramDetector
     ///     Detects the type of a preprocessed diagram.
     /// </summary>
     /// <param name="source">The preprocessed source.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The detected type.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, for an unknown tag, an empty diagram, or statements that no type accepts.</exception>
-    public static DetectedDiagram Detect(PreprocessedSource source)
+    /// <exception cref="PlantUmlException">Thrown, located, for an unknown tag, an empty diagram, or statements that no type accepts.</exception>
+    public static DetectedDiagram Detect(PreprocessedSource source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         var block = source.Block;
@@ -170,20 +170,19 @@ internal static partial class DiagramDetector
         {
             if (TagTypes.TryGetValue(tag, out var tagType))
             {
-                return new DetectedDiagram(tagType, SupportedTypes.Contains(tagType), "@start" + tag, block.Location);
+                return new DetectedDiagram(tagType, "@start" + tag, block.Location);
             }
 
             var nearest = TagTypes.Keys.Append("uml").MinBy(known => EditDistance(known, tag))!;
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.UnknownDiagram,
                 $"'@start{tag}' is not a PlantUML diagram tag",
                 block.Location,
-                $"did you mean '@start{nearest}'?",
-                ["@startuml"]);
+                $"did you mean '@start{nearest}'?");
         }
 
         var statements = block.Statements.Where(s => s.Text.Length > 0).ToList();
-        return DetectUml(statements, block.Location);
+        return DetectUml(statements, block.Location, cancellationToken);
     }
 
     /// <summary>
@@ -191,28 +190,32 @@ internal static partial class DiagramDetector
     /// </summary>
     /// <param name="statements">The non-empty statements.</param>
     /// <param name="location">The location of the diagram start.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The detected type.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when the diagram is empty or no type accepts it.</exception>
-    private static DetectedDiagram DetectUml(List<SourceStatement> statements, PlantUmlLocation location)
+    /// <exception cref="PlantUmlException">Thrown, located, when the diagram is empty or no type accepts it.</exception>
+    private static DetectedDiagram DetectUml(List<SourceStatement> statements, PlantUmlLocation location, CancellationToken cancellationToken)
     {
         // The statements inside multi-line blocks (notes, legends, titles) are text, not statements
         var outer = OuterStatements(statements);
         if (outer.All(s => Classify(s.Text) == StatementFamily.Common))
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.SyntaxError,
                 "the diagram has no statement that draws something",
                 outer.Count > 0 ? outer[0].Location : location,
-                "add a participant and a message, for example 'Alice -> Bob : hello'",
-                ["a participant", "a message"]);
+                "add a participant and a message, for example 'Alice -> Bob : hello'");
         }
 
         // PlantUML tries the sequence diagram first, then the activity diagram of the new syntax
-        var sequenceReject = outer.FirstOrDefault(s => !AcceptsSequence(s.Text) || IsClassOnlyLink(s));
+        var sequenceReject = outer.FirstOrDefault(s =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return !AcceptsSequence(s.Text) || IsClassOnlyLink(s);
+        });
         if (sequenceReject is null)
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            return new DetectedDiagram("sequence", SupportedTypes.Contains("sequence"), FirstWord(first.Text), first.Location);
+            return new DetectedDiagram("sequence", FirstWord(first.Text), first.Location);
         }
 
         // (an action that is never closed refuses the activity diagram when a graph family accepts the text, as
@@ -235,7 +238,7 @@ internal static partial class DiagramDetector
             && !(EndsInOpenAction(statements) && Graph() is not null))
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            return new DetectedDiagram("activity", SupportedTypes.Contains("activity"), FirstWord(first.Text), first.Location);
+            return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
         }
 
         // Then the graph families in PlantUML's order: class, legacy activity, description, and state
@@ -249,7 +252,7 @@ internal static partial class DiagramDetector
         {
             if (OtherType(statement.Text) is { } other)
             {
-                return new DetectedDiagram(other, SupportedTypes.Contains(other), FirstWord(statement.Text), statement.Location);
+                return new DetectedDiagram(other, FirstWord(statement.Text), statement.Location);
             }
         }
 
@@ -259,14 +262,13 @@ internal static partial class DiagramDetector
         var (reject, family) = activityScore > sequenceScore && activityReject is not null
             ? (activityReject, "an activity")
             : (sequenceReject, "a sequence");
-        throw new PlantUmlSyntaxException(
+        throw new PlantUmlException(
             PlantUmlDiagnosticCodes.SyntaxError,
             $"'{Shorten(reject.Text)}' is not a statement of {family} diagram",
             reject.Location,
             family == "a sequence"
                 ? "write a message as 'A -> B : text' and declare participants with 'participant', 'actor', ..."
-                : "write an action as ':text;' and use start, stop, if, while, repeat, fork and partition",
-            null);
+                : "write an action as ':text;' and use start, stop, if, while, repeat, fork and partition");
     }
 
     /// <summary>
@@ -840,13 +842,21 @@ internal static partial class DiagramDetector
         var head = colon >= 0 ? text[..colon] : text;
         for (var i = 0; i < head.Length; i++)
         {
-            if (head[i] is '-' or '.' && IsArrowRun(head, i, out var runStart, out var runEnd))
+            if (head[i] is not ('-' or '.'))
+            {
+                continue;
+            }
+
+            if (IsArrowRun(head, i, out var runStart, out var runEnd))
             {
                 left = head[..runStart].Trim();
                 run = head[runStart..runEnd];
                 right = head[runEnd..].Trim();
                 return true;
             }
+
+            // When a run is no arrow, no part of it is one. Reading each part of a long run again would take seconds
+            i = runEnd - 1;
         }
 
         left = run = right = string.Empty;

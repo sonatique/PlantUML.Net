@@ -41,7 +41,7 @@ internal static partial class SvekGeometry
 {
     /// <summary>
     ///     Decides whether a decoration is drawn by this version (the crow's foot family and the redefinition
-    ///     triangles are read but not drawn, so a diagram reports them).
+    ///     triangles are read but not drawn, so a diagram refuses them).
     /// </summary>
     /// <param name="decor">The decoration.</param>
     /// <returns>True when <see cref="Extremity"/> draws it.</returns>

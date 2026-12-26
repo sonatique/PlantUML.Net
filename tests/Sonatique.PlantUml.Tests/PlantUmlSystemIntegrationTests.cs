@@ -18,11 +18,11 @@ public class PlantUmlSystemIntegrationTests
         const string text = "@startuml\nAlice -> Bob\nthis is not a statement\n@enduml\n";
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse(text));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(new PlantUmlLocation(null, 3, 1), ex.Location);
+        Assert.Equal((3, 1), (ex.Line, ex.Column));
         Assert.NotNull(ex.Hint);
     }
 
@@ -37,11 +37,11 @@ public class PlantUmlSystemIntegrationTests
         const string text = "@startuml\nactor User\nparticipant Agent\nUser -> Agent : request\nAgent -> : call tool\nAgent --> User : answer\n@enduml\n";
 
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse(text));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(new PlantUmlLocation(null, 5, 1), ex.Location);
+        Assert.Equal((5, 1), (ex.Line, ex.Column));
         Assert.Contains("'Agent -> : call tool' is not a statement of a sequence diagram", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("deployment", ex.Message, StringComparison.Ordinal);
     }
@@ -73,39 +73,13 @@ public class PlantUmlSystemIntegrationTests
         var text = "@startuml\n" + string.Concat(Enumerable.Repeat("Alice -> Bob : a message\n", 50)) + "@enduml\n";
 
         // Act / Assert
-        Assert.Throws<InvalidDataException>(() => PlantUmlDocument.Parse(text, limits));
-    }
-
-    /// <summary>
-    ///     Validates that every other PlantUML diagram type is recognized and named.
-    /// </summary>
-    [Fact]
-    public void PlantUml_OtherDiagramTypes_AreRecognized()
-    {
-        // Arrange
-        var texts = new Dictionary<string, string>
-        {
-            ["activity-legacy"] = "@startuml\n(*) --> A\n@enduml\n",
-            ["timing"] = "@startuml\nrobust \"Web\" as W\n@enduml\n",
-            ["mindmap"] = "@startmindmap\n* a\n@endmindmap\n",
-            ["gantt"] = "@startgantt\n[T] lasts 1 day\n@endgantt\n",
-            ["json"] = "@startjson\n{}\n@endjson\n",
-        };
-
-        // Act
-        var types = texts.ToDictionary(pair => pair.Key, pair => PlantUmlDocument.Parse(pair.Value));
-
-        // Assert
-        Assert.All(types, pair =>
-        {
-            Assert.Equal(pair.Key, pair.Value.DiagramType);
-            Assert.False(pair.Value.IsSupported);
-        });
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, limits));
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 0, 0), (ex.Code, ex.Line, ex.Column));
     }
 
     /// <summary>
     ///     Validates that a skin parameter block (<c>skinparam element { BackgroundColor ... }</c>) is read in every drawn
-    ///     type: the diagram keeps its type, renders without reports, and fills its element with the block's color.
+    ///     type: the diagram keeps its type and fills its element with the block's color.
     /// </summary>
     /// <param name="type">The expected type.</param>
     /// <param name="element">The element the block styles.</param>
@@ -123,15 +97,12 @@ public class PlantUmlSystemIntegrationTests
     {
         // Arrange
         var document = PlantUmlDocument.Parse($"@startuml\nskinparam {element} {{\n  BackgroundColor #DBEAFE\n}}\n{body}\n@enduml\n");
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal(type, document.DiagramType);
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         Assert.Contains(scene.Items.OfType<ScenePath>(), path => path.Fill == new Rgba32(0xDB, 0xEA, 0xFE, 255));
     }
 }

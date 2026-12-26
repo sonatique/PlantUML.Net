@@ -18,22 +18,18 @@ internal static class ActivityTestHelpers
     public static ActivityModel Parse(string body, PlantUmlLimits? limits = null)
     {
         var effective = limits ?? PlantUmlLimits.Default;
-        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", null, effective);
-        var detected = DiagramDetector.Detect(source);
-        return ActivityParser.Parse(source, detected, effective);
+        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", effective, CancellationToken.None);
+        var detected = DiagramDetector.Detect(source, CancellationToken.None);
+        return ActivityParser.Parse(source, detected, effective, CancellationToken.None);
     }
 
     /// <summary>
     ///     Creates the context of a layout call with the test's cancellation token.
     /// </summary>
-    /// <param name="options">The options, or null for the defaults.</param>
+    /// <param name="limits">The limits, or null for the defaults.</param>
     /// <returns>The context.</returns>
-    public static DiagramRenderContext Context(PlantUmlRenderOptions? options = null) =>
-        new(
-            options ?? new PlantUmlRenderOptions(),
-            new PlantUmlReportSink(100, false),
-            new TextLayout(),
-            CancellationToken.None);
+    public static DiagramRenderContext Context(PlantUmlLimits? limits = null) =>
+        new(limits ?? PlantUmlLimits.Default, new TextLayout(), CancellationToken.None);
 
     /// <summary>
     ///     Lays out the body of an activity diagram.

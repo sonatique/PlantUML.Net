@@ -51,7 +51,8 @@ internal static class SceneSvgWriter
     /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The SVG text, without an XML declaration or indentation.</returns>
     /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
-    /// <exception cref="PlantUmlRenderException">Thrown when the size cannot be drawn, or an item has no SVG form.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the size cannot be drawn.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when an item has no SVG form.</exception>
     public static string Write(Scene scene, string? title, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -104,11 +105,7 @@ internal static class SceneSvgWriter
                         WriteText(xml, line, scale, offsetX, offsetY);
                         break;
                     default:
-                        throw new PlantUmlRenderException(
-                            PlantUmlDiagnosticCodes.RenderFailed,
-                            $"the SVG export cannot draw a scene item of kind {item.GetType().Name}",
-                            item.Location,
-                            "report the diagram at https://github.com/sonatique/PlantUML.Net/issues");
+                        throw new InvalidOperationException($"the SVG export cannot draw a scene item of kind {item.GetType().Name}");
                 }
             }
 
@@ -133,12 +130,12 @@ internal static class SceneSvgWriter
         var (width, height) = (Side(scene.ViewBox.Width), Side(scene.ViewBox.Height));
         if (!double.IsFinite(width) || !double.IsFinite(height))
         {
-            throw new PlantUmlRenderException(PlantUmlDiagnosticCodes.RenderFailed, "the diagram has no finite size", default);
+            throw new PlantUmlException(PlantUmlDiagnosticCodes.RenderFailed, "the diagram has no finite size", default);
         }
 
         if (width is < 1 or > MaxSide || height is < 1 or > MaxSide)
         {
-            throw new PlantUmlRenderException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.RenderFailed,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram is {width} by {height} pixels; each side must be between 1 and {MaxSide}"),
                 default);
@@ -341,7 +338,7 @@ internal static class SceneSvgWriter
         var single = (float)value;
         if (!float.IsFinite(single))
         {
-            throw new PlantUmlRenderException(PlantUmlDiagnosticCodes.RenderFailed, "the diagram holds a number that is not finite", default);
+            throw new PlantUmlException(PlantUmlDiagnosticCodes.RenderFailed, "the diagram holds a number that is not finite", default);
         }
 
         return single == 0 ? "0" : single.ToString("R", CultureInfo.InvariantCulture);

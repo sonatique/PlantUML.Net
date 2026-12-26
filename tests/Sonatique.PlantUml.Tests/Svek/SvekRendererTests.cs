@@ -23,7 +23,7 @@ public class SvekRendererTests
     public void PlantUmlSvekRenderer_Render_MarginsBackgroundAndOrder()
     {
         // Arrange
-        var package = new SvekCluster("P") { Image = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "P", "P", [], SkinTheme.Default, Text, null, default) };
+        var package = new SvekCluster("P") { Image = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "P", "P", [], SkinTheme.Default, Text, default) };
         var (a, b) = (Entity("A", parent: package), Entity("B"));
         var note = new SvekNote("N", "note") { Target = b };
         var diagram = new SvekDiagram { Entities = [a, b], Clusters = [package], Notes = [note], Links = [new SvekLink("l", a, b)] };
@@ -152,7 +152,7 @@ public class SvekRendererTests
     public void PlantUmlSvekRenderer_ClusterImage_Folder_MatchesPlantUml()
     {
         // Arrange
-        var image = SvekRenderer.ClusterImage(ClusterSymbol.Folder, "geo", "geo", [], SkinTheme.Default, Text, null, default);
+        var image = SvekRenderer.ClusterImage(ClusterSymbol.Folder, "geo", "geo", [], SkinTheme.Default, Text, default);
         var box = new SceneRect(123.5, 50.609, 110, 108);
 
         // Act
@@ -185,7 +185,7 @@ public class SvekRendererTests
     {
         // Arrange
         var kind = Enum.Parse<ClusterSymbol>(symbol);
-        var image = SvekRenderer.ClusterImage(kind, "C", "Title", ["stereo"], SkinTheme.Default, Text, null, default);
+        var image = SvekRenderer.ClusterImage(kind, "C", "Title", ["stereo"], SkinTheme.Default, Text, default);
         var box = new SceneRect(10, 20, 160, 120);
 
         // Act
@@ -211,7 +211,7 @@ public class SvekRendererTests
     public void PlantUmlSvekRenderer_ClusterImage_NoneAndCloud()
     {
         // Arrange
-        var none = SvekRenderer.ClusterImage(ClusterSymbol.None, "R", "Region", [], SkinTheme.Default, Text, null, default);
+        var none = SvekRenderer.ClusterImage(ClusterSymbol.None, "R", "Region", [], SkinTheme.Default, Text, default);
 
         // Act
         var first = SvekRenderer.CloudOutline(0, 0, 150, 120);
@@ -234,8 +234,8 @@ public class SvekRendererTests
     public void PlantUmlSvekRenderer_ClusterImage_StereotypeSize_IsTheCallers()
     {
         // Arrange
-        var small = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "R", "Title", ["s"], SkinTheme.Default, Text, null, default);
-        var large = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "R", "Title", ["s"], SkinTheme.Default, Text, null, default, stereotypeSize: 14);
+        var small = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "R", "Title", ["s"], SkinTheme.Default, Text, default);
+        var large = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "R", "Title", ["s"], SkinTheme.Default, Text, default, stereotypeSize: 14);
 
         // Act
         var smallStereo = small.Draw(new SceneRect(0, 0, 100, 100)).OfType<SceneText>().Single(t => t.Role == "cluster-stereotype");

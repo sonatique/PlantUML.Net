@@ -24,7 +24,7 @@ public class ActivityRendererTests
             Radius = 12.5,
             Fill = SkinColors.White,
             Stroke = new SceneStroke(SkinColors.White, 0.5),
-            Location = new PlantUmlLocation(null, 3, 1),
+            Location = new PlantUmlLocation(3, 1),
         };
 
         // Act

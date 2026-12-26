@@ -850,15 +850,15 @@ public class SvekLayoutTests
         // Arrange
         var entities = Enumerable.Range(0, 8).Select(k => Entity("E" + k)).ToList();
         var links = entities.Skip(1).Select((e, k) => new SvekLink("l" + k, entities[k], e)).ToList();
-        var location = new PlantUmlLocation("d.puml", 1, 1);
+        var location = new PlantUmlLocation(1, 1);
         var diagram = new SvekDiagram { Entities = entities, Links = links, Location = location };
-        var options = new PlantUmlRenderOptions { Limits = new PlantUmlLimits { MaxLayoutWork = 50 } };
+        var limits = new PlantUmlLimits { MaxLayoutWork = 50 };
 
         // Act
-        var ex = Assert.Throws<PlantUmlRenderException>(() => SvekLayout.Run(diagram, Context(options)));
+        var ex = Assert.Throws<PlantUmlException>(() => SvekLayout.Run(diagram, Context(limits)));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, location), (ex.Code, ex.Location));
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 1, 1), (ex.Code, ex.Line, ex.Column));
         Assert.Contains("PlantUmlLimits.MaxLayoutWork", ex.Message, StringComparison.Ordinal);
     }
 
@@ -889,29 +889,22 @@ public class SvekLayoutTests
     }
 
     /// <summary>
-    ///     Validates the located failures of the PlantUML work meter: past the limit, a layout failure, and the
-    ///     recognition of PlantUML's own failures.
+    ///     Validates the located failure of the PlantUML work meter past the limit.
     /// </summary>
     [Fact]
-    public void PlantUmlLayoutWorkMeter_Failures_AreLocatedPlantUmlErrors()
+    public void PlantUmlLayoutWorkMeter_PastTheLimit_IsLocated()
     {
         // Arrange
-        var location = new PlantUmlLocation("d.puml", 3, 1);
-        var meter = new PlantUmlLayoutWorkMeter(10, location, CancellationToken.None);
+        var meter = new PlantUmlLayoutWorkMeter(10, new PlantUmlLocation(3, 1), CancellationToken.None);
 
         // Act
         meter.Charge(10);
-        var limit = Assert.Throws<PlantUmlRenderException>(() => meter.Charge(1));
-        var failure = meter.Failure("no route");
+        var limit = Assert.Throws<PlantUmlException>(() => meter.Charge(1));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, location, 10L), (limit.Code, limit.Location, meter.Used));
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 3, 1, 10L), (limit.Code, limit.Line, limit.Column, meter.Used));
         Assert.Contains("PlantUmlLimits.MaxLayoutWork", limit.Message, StringComparison.Ordinal);
         Assert.NotNull(limit.Hint);
-        Assert.Equal((PlantUmlDiagnosticCodes.RenderFailed, location), (failure.Code, failure.Location));
-        Assert.Contains("no route", failure.Message, StringComparison.Ordinal);
-        Assert.True(meter.IsFailure(failure));
-        Assert.False(meter.IsFailure(new InvalidOperationException("dagre")));
     }
 
     /// <summary>

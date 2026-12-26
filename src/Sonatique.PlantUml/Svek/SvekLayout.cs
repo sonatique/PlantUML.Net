@@ -146,7 +146,7 @@ internal sealed record SvekPlacement(
 ///     <para>
 ///         <b>Limits.</b> One <see cref="PlantUmlLayoutWorkMeter"/> bounds the dagre runs and the engine's own loops;
 ///         a layout past <see cref="PlantUmlLimits.MaxLayoutWork"/> fails with a located
-///         <see cref="PlantUmlRenderException"/>, and the meter observes the cancellation token. The layout is
+///         <see cref="PlantUmlException"/>, and the meter observes the cancellation token. The layout is
 ///         deterministic and keeps no state between calls.
 ///     </para>
 /// </remarks>
@@ -263,16 +263,16 @@ internal sealed partial class SvekLayout
     ///     Lays a diagram out under the limits and the cancellation token of a call.
     /// </summary>
     /// <param name="diagram">The diagram.</param>
-    /// <param name="context">The context of the call (text layout, report sink, limits, cancellation).</param>
+    /// <param name="context">The context of the call (text layout, limits, cancellation).</param>
     /// <returns>The placement.</returns>
     /// <exception cref="ArgumentException">Thrown when the diagram is not consistent (<see cref="SvekDiagram.Validate"/>).</exception>
-    /// <exception cref="PlantUmlRenderException">Thrown, located, when the layout needs more work than the limit allows or fails.</exception>
+    /// <exception cref="PlantUmlException">Thrown, located, when the layout needs more work than the limit allows or fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     public static SvekPlacement Run(SvekDiagram diagram, DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(diagram);
         ArgumentNullException.ThrowIfNull(context);
-        return Run(diagram, context, new PlantUmlLayoutWorkMeter(context.Options.Limits.MaxLayoutWork, diagram.Location, context.CancellationToken));
+        return Run(diagram, context, new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, diagram.Location, context.CancellationToken));
     }
 
     /// <summary>
@@ -283,7 +283,7 @@ internal sealed partial class SvekLayout
     /// <param name="meter">The work meter of the call.</param>
     /// <returns>The placement.</returns>
     /// <exception cref="ArgumentException">Thrown when the diagram is not consistent.</exception>
-    /// <exception cref="PlantUmlRenderException">Thrown, located, when the layout needs more work than the meter allows or fails.</exception>
+    /// <exception cref="PlantUmlException">Thrown, located, when the layout needs more work than the meter allows or fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     public static SvekPlacement Run(SvekDiagram diagram, DiagramRenderContext context, PlantUmlLayoutWorkMeter meter)
     {
@@ -419,13 +419,13 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="element">The element whose style is used.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <returns>The laid-out text.</returns>
     private TextBlock Measure(string text, SkinElement element, PlantUmlLocation location)
     {
         var style = _diagram.Theme[element];
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        return _context.Text.Layout(text, font, style.FontColor, 0, _context.Sink, location);
+        return _context.Text.Layout(text, font, style.FontColor, 0, location);
     }
 
     /// <summary>

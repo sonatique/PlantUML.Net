@@ -290,7 +290,7 @@ public class SceneSvgWriterTests
     {
         var scene = new Scene(new SceneRect(0, 0, width, height), []) { Scale = scale };
 
-        var failure = Assert.Throws<PlantUmlRenderException>(() => Write(scene));
+        var failure = Assert.Throws<PlantUmlException>(() => Write(scene));
 
         Assert.Equal(PlantUmlDiagnosticCodes.RenderFailed, failure.Code);
         Assert.Contains(said, failure.Message, StringComparison.Ordinal);
@@ -306,9 +306,8 @@ public class SceneSvgWriterTests
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
 
-        var failure = Assert.Throws<PlantUmlRenderException>(() => Write(SceneOf(new UnknownItem { Role = "mystery" })));
+        var failure = Assert.Throws<InvalidOperationException>(() => Write(SceneOf(new UnknownItem { Role = "mystery" })));
 
-        Assert.Equal(PlantUmlDiagnosticCodes.RenderFailed, failure.Code);
         Assert.Contains(nameof(UnknownItem), failure.Message, StringComparison.Ordinal);
         Assert.Throws<OperationCanceledException>(() => SceneSvgWriter.Write(SceneOf(), null, canceled.Token));
     }

@@ -5,13 +5,11 @@ using Sonatique.PlantUml.Syntax;
 namespace Sonatique.PlantUml.Styling;
 
 /// <summary>
-///     One skin parameter of a diagram: its full name (a block's name and the inner name joined), its value, and its
-///     location.
+///     One skin parameter of a diagram: its full name (a block's name and the inner name joined) and its value.
 /// </summary>
 /// <param name="Name">The full parameter name as written (for example <c>participantBackgroundColor</c>).</param>
 /// <param name="Value">The value text, trimmed.</param>
-/// <param name="Location">The location of the statement.</param>
-internal sealed record SkinParamEntry(string Name, string Value, PlantUmlLocation Location);
+internal sealed record SkinParamEntry(string Name, string Value);
 
 /// <summary>
 ///     Reads the <c>skinparam</c> statements of a diagram and applies the supported subset to a <see cref="SkinTheme"/>.
@@ -40,8 +38,7 @@ internal sealed record SkinParamEntry(string Name, string Value, PlantUmlLocatio
 ///         <c>file</c>, <c>stack</c>, <c>agent</c>, <c>hexagon</c>, <c>person</c>, <c>label</c>, and <c>usecase</c> (and
 ///         draw their actors, databases, queues, boundaries, controls, entities, and collections with the shared
 ///         prefixes). Every other parameter, a stereotyped parameter, and a value that cannot be
-///         read is reported as the warning <see cref="PlantUmlDiagnosticCodes.SkinParamIgnored"/> and has no effect. A
-///         <c>&lt;style&gt;</c> block is reported as <see cref="PlantUmlDiagnosticCodes.StyleUnsupported"/> and skipped.
+///         read has no effect. A <c>&lt;style&gt;</c> block is refused.
 ///     </para>
 ///     <para>
 ///         The class is stateless and safe for concurrent use.
@@ -99,7 +96,7 @@ internal static partial class SkinParams
         SkinElement.State, SkinElement.StateAttribute, SkinElement.StatePseudo, SkinElement.Component, SkinElement.Interface,
         SkinElement.Node, SkinElement.Rectangle, SkinElement.Folder, SkinElement.Frame, SkinElement.Cloud, SkinElement.Card,
         SkinElement.Artifact, SkinElement.Storage, SkinElement.File, SkinElement.Stack, SkinElement.Agent,
-        SkinElement.Hexagon, SkinElement.Person, SkinElement.Label, SkinElement.UseCase, SkinElement.Description,
+        SkinElement.Hexagon, SkinElement.Person, SkinElement.Label, SkinElement.UseCase,
     ];
 
     /// <summary>
@@ -164,18 +161,29 @@ internal static partial class SkinParams
     ];
 
     /// <summary>
-    ///     Reads a <c>skinparam</c> statement (one line, or a block up to its closing brace).
+    ///     Reads a <c>skinparam</c> statement (one line, or a block up to its closing brace), and refuses a
+    ///     <c>&lt;style&gt;</c> block, the other way to set the look.
     /// </summary>
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="index">The index of the statement; advanced to the last statement read.</param>
     /// <param name="entries">The list that receives the parameters.</param>
     /// <returns>True when the statement is a <c>skinparam</c> statement.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the statement opens a <c>&lt;style&gt;</c> block.</exception>
     public static bool TryRead(IReadOnlyList<SourceStatement> statements, ref int index, List<SkinParamEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(statements);
         ArgumentNullException.ThrowIfNull(entries);
         var statement = statements[index];
         var text = statement.Text;
+        if (text.StartsWith("<style", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.StyleUnsupported,
+                "<style> blocks are not supported",
+                statement.Location,
+                "set the look with 'skinparam' statements");
+        }
+
         if (!IsKeyword(text, "skinparam"))
         {
             return false;
@@ -207,7 +215,7 @@ internal static partial class SkinParams
                 else if (innerText.Length > 0)
                 {
                     var (name, value) = Split(innerText);
-                    entries.Add(new SkinParamEntry(prefixes.Peek() + name, value, inner.Location));
+                    entries.Add(new SkinParamEntry(prefixes.Peek() + name, value));
                 }
             }
 
@@ -215,37 +223,7 @@ internal static partial class SkinParams
         }
 
         var (single, singleValue) = Split(rest);
-        entries.Add(new SkinParamEntry(single, singleValue, statement.Location));
-        return true;
-    }
-
-    /// <summary>
-    ///     Skips a <c>&lt;style&gt;</c> block and reports it.
-    /// </summary>
-    /// <param name="statements">The statements of the diagram.</param>
-    /// <param name="index">The index of the statement; advanced to the closing <c>&lt;/style&gt;</c>.</param>
-    /// <param name="reports">The pending reports.</param>
-    /// <returns>True when the statement opens a style block.</returns>
-    public static bool TrySkipStyle(IReadOnlyList<SourceStatement> statements, ref int index, List<PlantUmlPendingReport> reports)
-    {
-        ArgumentNullException.ThrowIfNull(statements);
-        ArgumentNullException.ThrowIfNull(reports);
-        var statement = statements[index];
-        if (!statement.Text.StartsWith("<style", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        reports.Add(PlantUmlPendingReport.Unsupported(
-            PlantUmlDiagnosticCodes.StyleUnsupported,
-            "<style> blocks are not supported; the default look is drawn",
-            statement.Location,
-            "set the look with 'skinparam' statements"));
-        while (index < statements.Count && !statements[index].Text.Contains("</style>", StringComparison.OrdinalIgnoreCase))
-        {
-            index++;
-        }
-
+        entries.Add(new SkinParamEntry(single, singleValue));
         return true;
     }
 
@@ -254,7 +232,6 @@ internal static partial class SkinParams
     /// </summary>
     /// <param name="theme">The theme to start from.</param>
     /// <param name="entries">The parameters.</param>
-    /// <param name="reports">The pending reports, which receive a warning for every parameter that has no effect.</param>
     /// <param name="graph">
     ///     Whether the diagram is one that PlantUML lays out with Graphviz (a class, object, state, or description
     ///     diagram), which also reads the <c>class</c>, <c>object</c>, <c>map</c>, <c>package</c>, <c>state</c>, and
@@ -274,24 +251,13 @@ internal static partial class SkinParams
     ///     <c>sequenceArrow</c>; false by default.
     /// </param>
     /// <returns>The theme with the parameters applied.</returns>
-    public static SkinTheme Apply(SkinTheme theme, IEnumerable<SkinParamEntry> entries, List<PlantUmlPendingReport> reports, bool graph = false, bool description = false, bool sequence = false)
+    public static SkinTheme Apply(SkinTheme theme, IEnumerable<SkinParamEntry> entries, bool graph = false, bool description = false, bool sequence = false)
     {
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(entries);
-        ArgumentNullException.ThrowIfNull(reports);
         foreach (var entry in entries)
         {
-            var applied = TryApply(theme, entry, graph, description, sequence, out var reason);
-            if (applied is null)
-            {
-                reports.Add(PlantUmlPendingReport.Warning(
-                    PlantUmlDiagnosticCodes.SkinParamIgnored,
-                    $"skinparam '{entry.Name}' is ignored: {reason}",
-                    entry.Location));
-                continue;
-            }
-
-            theme = applied;
+            theme = TryApply(theme, entry, graph, description, sequence) ?? theme;
         }
 
         return theme;
@@ -406,41 +372,38 @@ internal static partial class SkinParams
     /// <param name="graph">Whether the diagram also reads the graph prefixes and settings.</param>
     /// <param name="description">Whether the diagram also reads the prefixes of the description symbols.</param>
     /// <param name="sequence">Whether the diagram also reads the <c>sequence</c> prefixes.</param>
-    /// <param name="reason">Receives why the parameter has no effect.</param>
     /// <returns>The new theme, or null when the parameter has no effect.</returns>
-    private static SkinTheme? TryApply(SkinTheme theme, SkinParamEntry entry, bool graph, bool description, bool sequence, out string reason)
+    private static SkinTheme? TryApply(SkinTheme theme, SkinParamEntry entry, bool graph, bool description, bool sequence)
     {
-        reason = "it is not supported by this version";
         var name = entry.Name;
         var value = Unquote(entry.Value);
         if (name.Contains("<<", StringComparison.Ordinal))
         {
-            reason = "stereotyped skin parameters are not supported";
             return null;
         }
 
         // The document and sequence settings
         if (Settings.TryGetValue(name, out var setting))
         {
-            return ApplySetting(theme, setting, value, ref reason);
+            return ApplySetting(theme, setting, value);
         }
 
         // The class settings of the graph diagrams
         if (graph && name.Equals("classAttributeIconSize", StringComparison.OrdinalIgnoreCase))
         {
-            return Number(value, 0, 100, ref reason) is { } iconSize ? theme with { ClassAttributeIconSize = iconSize } : null;
+            return Number(value, 0, 100) is { } iconSize ? theme with { ClassAttributeIconSize = iconSize } : null;
         }
 
         if (graph && name.Equals("circledCharacterRadius", StringComparison.OrdinalIgnoreCase))
         {
-            return Number(value, 1, 100, ref reason) is { } radius ? theme with { CircledCharacterRadius = radius } : null;
+            return Number(value, 1, 100) is { } radius ? theme with { CircledCharacterRadius = radius } : null;
         }
 
         // The start and end circles of a state diagram: one color for the fill and the line
         if (graph && (name.Equals("stateStartColor", StringComparison.OrdinalIgnoreCase) || name.Equals("stateEndColor", StringComparison.OrdinalIgnoreCase)))
         {
             var circle = name.StartsWith("stateStart", StringComparison.OrdinalIgnoreCase) ? SkinElement.StateStart : SkinElement.StateEnd;
-            return Color(value, ref reason) is { } color ? theme.With(circle, s => s with { Fill = color, Line = color }) : null;
+            return Color(value) is { } color ? theme.With(circle, s => s with { Fill = color, Line = color }) : null;
         }
 
         // An element property: the longest element prefix whose rest is a property name (a description prefix
@@ -460,7 +423,7 @@ internal static partial class SkinParams
         {
             if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && Properties.TryGetValue(name[prefix.Length..], out var property))
             {
-                return ApplyProperty(theme, Targets(prefix, elements, property), property, value, ref reason);
+                return ApplyProperty(theme, Targets(prefix, elements, property), property, value);
             }
         }
 
@@ -473,30 +436,29 @@ internal static partial class SkinParams
     /// <param name="theme">The theme.</param>
     /// <param name="setting">The setting.</param>
     /// <param name="value">The value.</param>
-    /// <param name="reason">Receives why the value has no effect.</param>
     /// <returns>The new theme, or null.</returns>
-    private static SkinTheme? ApplySetting(SkinTheme theme, Setting setting, string value, ref string reason)
+    private static SkinTheme? ApplySetting(SkinTheme theme, Setting setting, string value)
     {
         switch (setting)
         {
             case Setting.BackgroundColor:
-                return Color(value, ref reason) is { } background ? theme with { Background = Visible(background) } : null;
+                return Color(value) is { } background ? theme with { Background = Visible(background) } : null;
             case Setting.DefaultFontName:
                 return AllElements(theme, s => s with { FontFamily = value });
             case Setting.DefaultFontSize:
-                return Number(value, 1, MaxFontSize, ref reason) is { } size
+                return Number(value, 1, MaxFontSize) is { } size
                     ? RootSizedElements.Aggregate(theme, (t, e) => t.With(e, s => s with { FontSize = size }))
                     : null;
             case Setting.DefaultFontColor:
-                return Color(value, ref reason) is { } fontColor ? AllElements(theme, s => s with { FontColor = fontColor }) : null;
+                return Color(value) is { } fontColor ? AllElements(theme, s => s with { FontColor = fontColor }) : null;
             case Setting.RoundCorner:
-                return Number(value, 0, MaxWrapWidth, ref reason) is { } corner
+                return Number(value, 0, MaxWrapWidth) is { } corner
                     ? SkinTheme.ParticipantElements.Aggregate(theme, (t, e) => t.With(e, s => s with { RoundCorner = corner }))
                     : null;
             case Setting.Shadowing:
-                return Flag(value, ref reason) is { } shadowing ? theme with { Shadowing = shadowing } : null;
+                return Flag(value) is { } shadowing ? theme with { Shadowing = shadowing } : null;
             case Setting.ArrowThickness:
-                return Number(value, 0, MaxLineWidth, ref reason) is { } thickness ? theme with { ArrowThickness = thickness } : null;
+                return Number(value, 0, MaxLineWidth) is { } thickness ? theme with { ArrowThickness = thickness } : null;
             case Setting.MessageAlign:
                 var align = MessageAlignments.FirstOrDefault(a => a.Equals(value, StringComparison.OrdinalIgnoreCase));
                 if (align is not null)
@@ -504,12 +466,11 @@ internal static partial class SkinParams
                     return theme with { MessageAlign = align };
                 }
 
-                reason = $"'{value}' is not one of {string.Join(", ", MessageAlignments)}";
                 return null;
             case Setting.ResponseBelowArrow:
-                return Flag(value, ref reason) is { } below ? theme with { ResponseBelowArrow = below } : null;
+                return Flag(value) is { } below ? theme with { ResponseBelowArrow = below } : null;
             case Setting.MaxMessageSize:
-                return Number(value, 1, MaxWrapWidth, ref reason) is { } wrap ? theme with { MaxMessageSize = wrap } : null;
+                return Number(value, 1, MaxWrapWidth) is { } wrap ? theme with { MaxMessageSize = wrap } : null;
             default:
                 var footbox = value.ToLowerInvariant();
                 if (footbox is "show" or "true" or "hide" or "false")
@@ -517,7 +478,6 @@ internal static partial class SkinParams
                     return theme with { Footbox = footbox is "show" or "true" };
                 }
 
-                reason = $"'{value}' is not show or hide";
                 return null;
         }
     }
@@ -552,19 +512,18 @@ internal static partial class SkinParams
     /// <param name="elements">The elements.</param>
     /// <param name="property">The property.</param>
     /// <param name="value">The value.</param>
-    /// <param name="reason">Receives why the value has no effect.</param>
     /// <returns>The new theme, or null.</returns>
-    private static SkinTheme? ApplyProperty(SkinTheme theme, SkinElement[] elements, Property property, string value, ref string reason)
+    private static SkinTheme? ApplyProperty(SkinTheme theme, SkinElement[] elements, Property property, string value)
     {
         Func<ElementStyle, ElementStyle>? change = property switch
         {
-            Property.Fill => Color(value, ref reason) is { } fill ? s => s with { Fill = Visible(fill) } : null,
-            Property.Line => Color(value, ref reason) is { } line ? s => s with { Line = Visible(line) } : null,
-            Property.FontColor => Color(value, ref reason) is { } font ? s => s with { FontColor = font } : null,
-            Property.FontSize => Number(value, 1, MaxFontSize, ref reason) is { } size ? s => s with { FontSize = size } : null,
+            Property.Fill => Color(value) is { } fill ? s => s with { Fill = Visible(fill) } : null,
+            Property.Line => Color(value) is { } line ? s => s with { Line = Visible(line) } : null,
+            Property.FontColor => Color(value) is { } font ? s => s with { FontColor = font } : null,
+            Property.FontSize => Number(value, 1, MaxFontSize) is { } size ? s => s with { FontSize = size } : null,
             Property.FontName => s => s with { FontFamily = value },
-            Property.FontStyle => FontStyle(value, ref reason) is { } style ? s => s with { Bold = style.Bold, Italic = style.Italic } : null,
-            _ => Number(value, 0, MaxLineWidth, ref reason) is { } width ? s => s with { LineWidth = width } : null,
+            Property.FontStyle => FontStyle(value) is { } style ? s => s with { Bold = style.Bold, Italic = style.Italic } : null,
+            _ => Number(value, 0, MaxLineWidth) is { } width ? s => s with { LineWidth = width } : null,
         };
 
         return change is null ? null : elements.Aggregate(theme, (t, e) => t.With(e, change));
@@ -589,16 +548,14 @@ internal static partial class SkinParams
     ///     Reads a color value.
     /// </summary>
     /// <param name="value">The value.</param>
-    /// <param name="reason">Receives why it cannot be read.</param>
     /// <returns>The color, or null.</returns>
-    private static Rgba32? Color(string value, ref string reason)
+    private static Rgba32? Color(string value)
     {
         if (TryParseColor(value, out var color))
         {
             return color;
         }
 
-        reason = $"'{value}' is not a color";
         return null;
     }
 
@@ -608,9 +565,8 @@ internal static partial class SkinParams
     /// <param name="value">The value.</param>
     /// <param name="minimum">The smallest accepted value.</param>
     /// <param name="maximum">The largest accepted value.</param>
-    /// <param name="reason">Receives why it cannot be read.</param>
     /// <returns>The number, or null.</returns>
-    private static double? Number(string value, double minimum, double maximum, ref string reason)
+    private static double? Number(string value, double minimum, double maximum)
     {
         if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
             double.IsFinite(number) && number >= minimum && number <= maximum)
@@ -618,7 +574,6 @@ internal static partial class SkinParams
             return number;
         }
 
-        reason = string.Create(CultureInfo.InvariantCulture, $"'{value}' is not a number from {minimum} to {maximum}");
         return null;
     }
 
@@ -626,9 +581,8 @@ internal static partial class SkinParams
     ///     Reads a boolean value (<c>true</c>, <c>false</c>, <c>on</c>, <c>off</c>, <c>yes</c>, <c>no</c>).
     /// </summary>
     /// <param name="value">The value.</param>
-    /// <param name="reason">Receives why it cannot be read.</param>
     /// <returns>The flag, or null.</returns>
-    private static bool? Flag(string value, ref string reason)
+    private static bool? Flag(string value)
     {
         switch (value.ToLowerInvariant())
         {
@@ -637,7 +591,6 @@ internal static partial class SkinParams
             case "false" or "off" or "no":
                 return false;
             default:
-                reason = $"'{value}' is not true or false";
                 return null;
         }
     }
@@ -646,9 +599,8 @@ internal static partial class SkinParams
     ///     Reads a font style (<c>plain</c>, <c>bold</c>, <c>italic</c>, or both).
     /// </summary>
     /// <param name="value">The value.</param>
-    /// <param name="reason">Receives why it cannot be read.</param>
     /// <returns>The style, or null.</returns>
-    private static (bool Bold, bool Italic)? FontStyle(string value, ref string reason)
+    private static (bool Bold, bool Italic)? FontStyle(string value)
     {
         var words = value.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length > 0 && words.All(w => w is "plain" or "normal" or "bold" or "italic"))
@@ -656,7 +608,6 @@ internal static partial class SkinParams
             return (words.Contains("bold"), words.Contains("italic"));
         }
 
-        reason = $"'{value}' is not plain, bold or italic";
         return null;
     }
 

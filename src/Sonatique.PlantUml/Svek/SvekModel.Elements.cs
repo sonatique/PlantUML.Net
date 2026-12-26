@@ -10,8 +10,8 @@ namespace Sonatique.PlantUml.Svek;
 /// <remarks>
 ///     The names follow PlantUML's. The crow's foot family (<see cref="Crowfoot"/>, <see cref="CircleCrowfoot"/>,
 ///     <see cref="CircleLine"/>, <see cref="DoubleLine"/>, <see cref="LineCrowfoot"/>) and the extension variants
-///     <see cref="Redefines"/> and <see cref="DefinedBy"/> are read but not drawn (the line ends plain);
-///     <see cref="SvekGeometry.IsDrawn(LinkDecor)"/> tells a diagram which ones to report.
+///     <see cref="Redefines"/> and <see cref="DefinedBy"/> are read but not drawn;
+///     <see cref="SvekGeometry.IsDrawn(LinkDecor)"/> tells a diagram which ones to refuse.
 /// </remarks>
 internal enum LinkDecor
 {

@@ -123,7 +123,7 @@ public class SkinThemeTests
         var theme = SkinTheme.Description;
 
         // Act / Assert
-        Assert.Equal(18, SkinTheme.DescriptionElements.Count);
+        Assert.Equal(17, SkinTheme.DescriptionElements.Count);
         foreach (var element in SkinTheme.DescriptionElements)
         {
             Assert.Equal((SkinTheme.CommonBackground, SkinTheme.LineColor, 0.5, 5.0, 14.0), (theme[element].Fill!.Value, theme[element].Line!.Value, theme[element].LineWidth, theme[element].RoundCorner, theme[element].FontSize));

@@ -88,7 +88,7 @@ public class PlantUmlReferenceLayoutTests
         var document = PlantUmlDocument.Parse(text);
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("activity", document.DiagramType);
@@ -132,7 +132,7 @@ public class PlantUmlReferenceLayoutTests
         var document = PlantUmlDocument.Parse(text);
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         AssertSize(golden, scene.ViewBox);

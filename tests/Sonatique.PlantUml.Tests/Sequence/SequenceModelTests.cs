@@ -5,8 +5,7 @@ using Sonatique.PlantUml.Styling;
 namespace Sonatique.PlantUml.Tests.Sequence;
 
 /// <summary>
-///     Unit tests for the <c>SequenceModel</c> unit: the facts of a sequence diagram, its reports, and its layout entry
-///     point.
+///     Unit tests for the <c>SequenceModel</c> unit: the facts of a sequence diagram and its layout entry point.
 /// </summary>
 public class SequenceModelTests
 {
@@ -25,21 +24,6 @@ public class SequenceModelTests
         Assert.Equal(2, model.EdgeCount);
         Assert.Equal(1, model.SubgraphCount);
         Assert.True(model.Events.OfType<SequenceMessage>().Last().IsSelf);
-    }
-
-    /// <summary>
-    ///     Validates that a model keeps the reports of its parser in text order.
-    /// </summary>
-    [Fact]
-    public void PlantUmlSequenceModel_Reports_KeepParserReportsInOrder()
-    {
-        // Act
-        var model = SequenceTestHelpers.Parse("skinparam unknownThing 3\nnewpage\nA -> B");
-
-        // Assert
-        Assert.Equal(
-            [PlantUmlDiagnosticCodes.SkinParamIgnored, PlantUmlDiagnosticCodes.StatementUnsupported],
-            model.Reports.Select(r => r.Code));
     }
 
     /// <summary>
@@ -68,8 +52,8 @@ public class SequenceModelTests
     public void PlantUmlSequenceModel_Constructor_RejectsNull()
     {
         // Act and Assert
-        Assert.Throws<ArgumentNullException>(() => new SequenceModel(null!, [], [], PageTexts.None, SkinTheme.Default, [], default));
-        Assert.Throws<ArgumentNullException>(() => new SequenceModel([], [], [], PageTexts.None, null!, [], default));
+        Assert.Throws<ArgumentNullException>(() => new SequenceModel(null!, [], [], PageTexts.None, SkinTheme.Default, default));
+        Assert.Throws<ArgumentNullException>(() => new SequenceModel([], [], [], PageTexts.None, null!, default));
         Assert.Throws<ArgumentNullException>(() => SequenceTestHelpers.Parse("A -> B").Layout(null!));
     }
 }

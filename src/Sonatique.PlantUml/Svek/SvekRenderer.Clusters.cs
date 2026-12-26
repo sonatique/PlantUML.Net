@@ -219,7 +219,6 @@ internal static partial class SvekRenderer
     /// <param name="stereotypes">The stereotypes, without the guillemets.</param>
     /// <param name="theme">The theme.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call, or null.</param>
     /// <param name="location">The location of the cluster.</param>
     /// <param name="fill">The fill (<c>#color</c> of the cluster), or null for none.</param>
     /// <param name="line">The line color, or null for the style's.</param>
@@ -232,7 +231,6 @@ internal static partial class SvekRenderer
         IReadOnlyList<string> stereotypes,
         SkinTheme theme,
         TextLayout text,
-        PlantUmlReportSink? sink,
         PlantUmlLocation location,
         Rgba32? fill = null,
         Rgba32? line = null,
@@ -244,10 +242,10 @@ internal static partial class SvekRenderer
         var style = theme[symbol == ClusterSymbol.Folder ? SkinElement.Package : SkinElement.Container];
         var titleBlock = string.IsNullOrEmpty(title)
             ? null
-            : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, sink, location);
+            : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
         var stereoBlock = stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), style.FontColor, 0, sink, location);
+            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), style.FontColor, 0, location);
         return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style, fill, line, location);
     }
 

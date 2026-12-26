@@ -45,7 +45,7 @@ Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(
             catch (Exception e)
             {
                 error = e.GetType().Name + ": " + e.Message.Split('\n')[0];
-                File.WriteAllText(target + ".txt", error);
+                File.WriteAllText(target + ".txt", (e is PlantUmlException { Line: > 0 } p ? $"line {p.Line}, column {p.Column}: " : "") + error);
             }
         },
         64 << 20);
@@ -58,9 +58,9 @@ foreach (var set in results.GroupBy(r => r.Set).OrderBy(g => g.Key, StringCompar
 {
     Console.WriteLine($"{set.Key}: {set.Count(r => r.Error is null)} of {set.Count()} drawn, slowest {set.Max(r => r.Ms):0} ms");
 
-    // Without the place and the long quoted words, so that one reason counts once
+    // Without the long quoted words, so that one reason counts once
     var reasons = set.Where(r => r.Error is not null)
-        .GroupBy(r => Regex.Replace(Regex.Replace(r.Error!, @"^(\w+): \d+:\d+: ", "$1: "), "'[^']*'", m => m.Value.Length > 32 ? "'…'" : m.Value))
+        .GroupBy(r => Regex.Replace(r.Error!, "'[^']*'", m => m.Value.Length > 32 ? "'…'" : m.Value))
         .OrderByDescending(g => g.Count())
         .ThenBy(g => g.Key, StringComparer.Ordinal);
     foreach (var reason in reasons)

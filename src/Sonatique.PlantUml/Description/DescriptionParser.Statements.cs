@@ -72,7 +72,7 @@ internal sealed partial class DescriptionParser
     {
         var statement = _statements[index];
         var text = statement.Text;
-        if (SkinParams.TryRead(_statements, ref index, _skin) || SkinParams.TrySkipStyle(_statements, ref index, _reports))
+        if (SkinParams.TryRead(_statements, ref index, _skin))
         {
             return index;
         }
@@ -144,41 +144,26 @@ internal sealed partial class DescriptionParser
         switch (word)
         {
             case "port" or "portin" or "portout" when IsDeclaration(text, word.Length):
-                ReadPort(statement, word);
-                return index;
+                throw PortError(statement, word);
             case "archimate" when IsDeclaration(text, word.Length):
-                return ReadArchimate(index);
+                throw Unsupported("the archimate element is not drawn", statement.Location);
             case "note":
                 return ReadNote(index);
             case "scale":
-                if (SvekSyntax.ReadScale(text) is { } scale)
-                {
-                    _scale = scale;
-                }
-                else
-                {
-                    Unsupported("this 'scale' form is not drawn; the diagram is drawn at its natural size", statement.Location);
-                }
-
+                _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
                 return index;
             case "together" when text.TrimEnd().EndsWith('{'):
-                Unsupported("'together' groups are not drawn; their members are drawn", statement.Location);
-                Open(new OpenBlock(null, statement.Location, "together group"));
-                return index;
+                throw Unsupported("'together' groups are not drawn", statement.Location);
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
-                return SkipBlock(index, word);
+                throw Unsupported($"'{word}' blocks are not drawn in a {_type} diagram", statement.Location);
             case "hide" or "show":
-                Unsupported($"'{Shorten(text)}' is not applied; every element is drawn", statement.Location);
-                return index;
+                throw Unsupported($"'{Shorten(text)}' is not supported", statement.Location);
             case "remove" or "restore":
-                Unsupported($"'{word}' is not applied; every element is drawn", statement.Location);
-                return index;
+                throw Unsupported($"'{word}' is not supported", statement.Location);
             case "allowmixing" or "allow_mixing":
-                Unsupported($"'allowmixing' is not applied; a {_type} diagram draws only its own elements", statement.Location);
-                return index;
+                throw Unsupported($"'allowmixing' is not supported; a {_type} diagram draws only its own elements", statement.Location);
             case "set" or "skin" or "url" or "newpage" or "mainframe":
-                Unsupported($"'{word}' is not drawn", statement.Location);
-                return index;
+                throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
         return null;
@@ -236,7 +221,7 @@ internal sealed partial class DescriptionParser
     /// <param name="start">The index after the keyword, or 0 without one.</param>
     /// <param name="keyword">The symbol of the keyword, or null without one.</param>
     /// <returns>The index of the last statement read.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the declaration cannot be read.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the declaration cannot be read.</exception>
     private int ReadDeclaration(int index, int start, DescriptionSymbol? keyword)
     {
         var statement = _statements[index];
@@ -305,7 +290,7 @@ internal sealed partial class DescriptionParser
     ///     The code, the display (or null for the code), the symbol, whether a quoted display continues on the next lines,
     ///     and the stereotypes written before <c>as</c>.
     /// </returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the names cannot be read.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the names cannot be read.</exception>
     private (string Code, string? Display, DescriptionSymbol Symbol, bool Multiline, IReadOnlyList<string> Stereotypes) ReadNames(SourceStatement statement, ref int i, DescriptionSymbol? keyword)
     {
         var text = statement.Text;
@@ -427,9 +412,14 @@ internal sealed partial class DescriptionParser
     /// <param name="statement">The statement.</param>
     /// <param name="container">Whether the declaration opens a container.</param>
     /// <returns>The element.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is already used otherwise, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the symbol has no drawing, the name is already used otherwise, or a limit is exceeded.</exception>
     private DescriptionElement Declare(string code, DescriptionSymbol symbol, string? display, SourceStatement statement, bool container)
     {
+        if (!DescriptionRenderer.IsDrawn(symbol, container))
+        {
+            throw Unsupported($"the {SymbolKeyword(symbol)} symbol is not drawn", statement.Location);
+        }
+
         var id = Join(CurrentContainer, code);
         if (_byId.TryGetValue(id, out var existing))
         {
@@ -489,7 +479,7 @@ internal sealed partial class DescriptionParser
     }
 
     /// <summary>
-    ///     Reads what may follow the names of a declaration: stereotypes, a URL (reported, not drawn), and colors.
+    ///     Reads what may follow the names of a declaration: stereotypes, a URL (not drawn), and colors.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past what was read.</param>
@@ -498,11 +488,9 @@ internal sealed partial class DescriptionParser
     {
         var text = statement.Text;
         AddStereotypes(element, SvekSyntax.ReadStereotypes(text, ref i), statement);
-        if (string.CompareOrdinal(text, i, "[[", 0, 2) == 0 && text.IndexOf("]]", i + 2, StringComparison.Ordinal) is var close and > 0)
+        if (string.CompareOrdinal(text, i, "[[", 0, 2) == 0 && text.IndexOf("]]", i + 2, StringComparison.Ordinal) > 0)
         {
-            Unsupported("URLs ('[[...]]') are not drawn", statement.Locate(i));
-            i = close + 2;
-            SvekSyntax.SkipSpaces(text, ref i);
+            throw Unsupported("URLs ('[[...]]') are not drawn", statement.Locate(i));
         }
 
         ReadColors(statement, ref i, element);
@@ -516,7 +504,7 @@ internal sealed partial class DescriptionParser
     /// <param name="i">The index of the rest.</param>
     /// <param name="element">The element.</param>
     /// <param name="symbol">The symbol of the declaration.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when something else follows.</exception>
+    /// <exception cref="PlantUmlException">Thrown when something else follows.</exception>
     private void ReadOpener(SourceStatement statement, int i, DescriptionElement element, DescriptionSymbol symbol)
     {
         var rest = statement.Text[i..].Trim();
@@ -547,7 +535,7 @@ internal sealed partial class DescriptionParser
     /// <param name="first">The text after the opener on the first line.</param>
     /// <param name="closer">The closer: <c>]</c> or <c>"</c>.</param>
     /// <returns>The lines joined with line feeds, and the index of the closing statement.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the description is not closed.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the description is not closed.</exception>
     private (string Text, int Index) ReadMultiline(int index, string first, char closer)
     {
         var lines = new List<string>();
@@ -587,8 +575,8 @@ internal sealed partial class DescriptionParser
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past the colors and the white space after them.</param>
     /// <param name="element">The element that receives them.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when a color cannot be read.</exception>
-    private void ReadColors(SourceStatement statement, ref int i, DescriptionElement element)
+    /// <exception cref="PlantUmlException">Thrown when a color cannot be read.</exception>
+    private static void ReadColors(SourceStatement statement, ref int i, DescriptionElement element)
     {
         var text = statement.Text;
         while (i < text.Length && text[i] == '#')
@@ -630,8 +618,7 @@ internal sealed partial class DescriptionParser
                         element.TextColor = Color(value, statement, start);
                         break;
                     default:
-                        Unsupported($"'{part}' is not drawn", statement.Locate(start));
-                        break;
+                        throw Unsupported($"'{part}' is not drawn", statement.Locate(start));
                 }
             }
 
@@ -647,7 +634,7 @@ internal sealed partial class DescriptionParser
     /// <param name="statement">The statement.</param>
     /// <param name="at">The index of the colors in the statement.</param>
     /// <returns>The color.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the value is not a color.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the value is not a color.</exception>
     private static Rgba32 Color(string value, SourceStatement statement, int at)
     {
         var token = value.StartsWith('#') ? value : "#" + value;
@@ -660,92 +647,35 @@ internal sealed partial class DescriptionParser
     }
 
     /// <summary>
-    ///     Reads an archimate element (<c>archimate #color "Display" as code &lt;&lt;stereotype&gt;&gt;</c>), which is
-    ///     drawn as a rectangle and reported.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <returns>The index of the last statement read.</returns>
-    private int ReadArchimate(int index)
-    {
-        var text = _statements[index].Text;
-        var i = "archimate".Length;
-        SvekSyntax.SkipSpaces(text, ref i);
-        if (i < text.Length && text[i] == '#')
-        {
-            while (i < text.Length && !char.IsWhiteSpace(text[i]))
-            {
-                i++;
-            }
-        }
-
-        return ReadDeclaration(index, i, DescriptionSymbol.Archimate);
-    }
-
-    /// <summary>
-    ///     Reads a port (<c>port</c>, <c>portin</c>, <c>portout</c>): ports are read but not drawn, nor the links that
-    ///     end at them; PlantUML refuses a port outside an element.
+    ///     Creates the exception of a port (<c>port</c>, <c>portin</c>, <c>portout</c>): ports are not drawn, and
+    ///     PlantUML refuses a port outside an element.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="word">The keyword.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the port is not inside a container or has no name.</exception>
-    private void ReadPort(SourceStatement statement, string word)
+    /// <returns>The exception.</returns>
+    private PlantUmlException PortError(SourceStatement statement, string word)
     {
-        var text = statement.Text;
+        if (CurrentContainer is null)
+        {
+            return Error("a port can only be declared inside an element", statement.Location, "declare the port inside a container, such as 'component C {' ... '}'");
+        }
+
         var i = word.Length;
-        SvekSyntax.SkipSpaces(text, ref i);
-        if (CurrentContainer is not { } container)
-        {
-            throw Error("a port can only be declared inside an element", statement.Location, "declare the port inside a container, such as 'component C {' ... '}'");
-        }
-
-        if (!SvekSyntax.TryReadName(text, ref i, out var name) || name.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted))
-        {
-            throw Error("the port needs a name", statement.Locate(i), "write for example 'port p1'");
-        }
-
-        var code = SvekSyntax.TryReadAlias(text, ref i, out var alias) ? alias : name.Text;
-        CheckLabel(code, statement.Location);
-        CountNode(statement.Location);
-        _portIds.Add(Join(container, code));
-        _portNames.Add(code);
-        Unsupported($"ports are not drawn; the {word} '{code}' and its links are left out", statement.Location);
+        SvekSyntax.SkipSpaces(statement.Text, ref i);
+        return SvekSyntax.TryReadName(statement.Text, ref i, out var name) && name.Kind is (SvekNameKind.Plain or SvekNameKind.Quoted)
+            ? Unsupported("ports are not drawn", statement.Location)
+            : Error("the port needs a name", statement.Locate(i), "write for example 'port p1'");
     }
 
     /// <summary>
-    ///     Skips a <c>json</c> or <c>map</c> block, counting its braces, and reports it.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <param name="word">The keyword.</param>
-    /// <returns>The index of the last statement of the block.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the block is not closed.</exception>
-    private int SkipBlock(int index, string word)
-    {
-        var statement = _statements[index];
-        Unsupported($"'{word}' blocks are not drawn in a {_type} diagram", statement.Location);
-        var depth = statement.Text.Count(c => c == '{') - statement.Text.Count(c => c == '}');
-        while (depth > 0 && index + 1 < _statements.Count)
-        {
-            index++;
-            depth += _statements[index].Text.Count(c => c == '{') - _statements[index].Text.Count(c => c == '}');
-        }
-
-        if (depth > 0)
-        {
-            throw Error($"the {word} block is not closed", statement.Location, "close it with '}'");
-        }
-
-        return index;
-    }
-
-    /// <summary>
-    ///     Resolves an end of a link or the target of a note: a floating note, an element (found, or created with the
-    ///     symbol its shape gives), or a port (null: not drawn).
+    ///     Resolves an end of a link or the target of a note: a floating note, or an element (found, or created with
+    ///     the symbol its shape gives).
     /// </summary>
     /// <param name="name">The name as written.</param>
     /// <param name="location">The location of the statement.</param>
-    /// <returns>The node, or null for a port.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the name is a pseudo-state of a state diagram, or a limit is exceeded.</exception>
-    private DescriptionNode? ResolveEnd(SvekName name, PlantUmlLocation location)
+    /// <returns>The node.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is a pseudo-state of a state diagram, or a limit is exceeded.</exception>
+    private DescriptionNode ResolveEnd(SvekName name, PlantUmlLocation location)
     {
         name = Normalize(name);
         if (name.Kind is SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory)
@@ -764,71 +694,43 @@ internal sealed partial class DescriptionParser
             return note;
         }
 
-        if (Find(name.Text, location) is { } found)
-        {
-            return found;
-        }
-
-        if (IsPort(name.Text))
-        {
-            return null;
-        }
-
-        return Create(name.Text, ShapeSymbol(name) ?? DescriptionSymbol.Unknown, location);
+        return Find(name.Text, location) ?? Create(name.Text, ShapeSymbol(name) ?? DescriptionSymbol.Unknown, location);
     }
 
     /// <summary>
-    ///     Reads a link and adds it, reporting the parts that are not drawn; a link that ends at a port is reported and
-    ///     left out.
+    ///     Reads a link and adds it, refusing the parts that are not drawn.
     /// </summary>
     /// <param name="read">The link statement.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when an end cannot be resolved or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when an end cannot be resolved or a limit is exceeded.</exception>
     private void ReadLink(SvekLinkStatement read)
     {
         var location = read.Location;
         var from = ResolveEnd(read.From, location);
         var to = ResolveEnd(read.To, location);
-        if (from is null || to is null)
-        {
-            Unsupported("a link to a port is not drawn", location);
-            return;
-        }
-
         var arrow = read.Arrow;
-        LinkDecor Drawn(LinkDecor decor)
-        {
-            if (SvekGeometry.IsDrawn(decor))
-            {
-                return decor;
-            }
-
-            Unsupported($"the '{decor}' end of a link is not drawn; the line ends plain", location);
-            return LinkDecor.None;
-        }
-
         if (read.TailRole is not null || read.HeadRole is not null)
         {
-            Unsupported("roles of a link ('/role') are not drawn", location);
+            throw Unsupported("roles of a link ('/role') are not drawn", location);
         }
 
         if (read.TailQualifier is not null || read.HeadQualifier is not null)
         {
-            Unsupported("qualifiers of a link ('[key]') are not drawn", location);
+            throw Unsupported("qualifiers of a link ('[key]') are not drawn", location);
         }
 
         if (arrow.Middle is not null)
         {
-            Unsupported("the middle decoration of a link is not drawn", location);
+            throw Unsupported("the middle decoration of a link is not drawn", location);
         }
 
         if (arrow.NoRank)
         {
-            Unsupported("'norank' is not applied; the link is laid out like the others", location);
+            throw Unsupported("'norank' is not supported", location);
         }
 
         if (read.Stereotypes.Count > 0)
         {
-            Unsupported("stereotypes of a link are not drawn", location);
+            throw Unsupported("stereotypes of a link are not drawn", location);
         }
 
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
@@ -836,9 +738,17 @@ internal sealed partial class DescriptionParser
             CheckLabel(label, location);
         }
 
+        foreach (var decor in new[] { arrow.TailDecor, arrow.HeadDecor })
+        {
+            if (!SvekGeometry.IsDrawn(decor))
+            {
+                throw Unsupported($"the '{decor}' end of a link is not drawn", location);
+            }
+        }
+
         if (_links.Count >= _limits.MaxEdges)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links (PlantUmlLimits.MaxEdges)"),
                 location,
@@ -847,8 +757,8 @@ internal sealed partial class DescriptionParser
 
         var link = new DescriptionLink(NextLinkId(), from, to, location)
         {
-            TailDecor = Drawn(arrow.TailDecor),
-            HeadDecor = Drawn(arrow.HeadDecor),
+            TailDecor = arrow.TailDecor,
+            HeadDecor = arrow.HeadDecor,
             Style = arrow.ResolveStyle(doubledIsBold: true),
             Thickness = arrow.Thickness,
             Color = read.Color ?? arrow.Color,
@@ -870,11 +780,11 @@ internal sealed partial class DescriptionParser
 
     /// <summary>
     ///     Reads a note statement and attaches the note to its element, to the last link, or keeps it floating; a note
-    ///     on a container floats in it, as the engine attaches notes to leaf elements only.
+    ///     on a container is refused, as the engine attaches notes to leaf elements only.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the note cannot be read or attached, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the note cannot be read or attached, or a limit is exceeded.</exception>
     private int ReadNote(int index)
     {
         var statement = _statements[index];
@@ -909,23 +819,17 @@ internal sealed partial class DescriptionParser
             switch (ResolveEnd(target, statement.Location))
             {
                 case DescriptionElement { IsContainer: true } container:
-                    Unsupported($"a note on the container '{container.Id}' is drawn as a floating note", statement.Location);
-                    note.Container = container;
-                    break;
+                    throw Unsupported($"a note on the container '{container.Id}' is not supported", statement.Location);
                 case DescriptionElement element:
                     note.Target = element;
                     break;
-                case DescriptionNote:
-                    throw Error($"'{target.Text}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to an element");
                 default:
-                    Unsupported($"a note on the port '{target.Text}' is not drawn", statement.Location);
-                    return index;
+                    throw Error($"'{target.Text}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to an element");
             }
         }
         else if (_lastElement is { IsContainer: true } last)
         {
-            Unsupported($"a note on the container '{last.Id}' is drawn as a floating note", statement.Location);
-            note.Container = last;
+            throw Unsupported($"a note on the container '{last.Id}' is not supported", statement.Location);
         }
         else
         {

@@ -5,7 +5,7 @@ namespace Sonatique.PlantUml.Tests.Activity;
 
 /// <summary>
 ///     Unit tests for the <c>ActivityParser</c> unit: the statements of an activity diagram of the new syntax, their
-///     errors, their reports, and their limits.
+///     errors, the refusal of what is not drawn, and their limits.
 /// </summary>
 public class ActivityParserTests
 {
@@ -123,19 +123,16 @@ public class ActivityParserTests
     public void PlantUmlActivityParser_NotesConnectorsGroupsAndKill_AreRead()
     {
         // Act
-        var model = ActivityTestHelpers.Parse("partition Work {\n:a;\nnote right: hi\nfloating note left\nfree\nend note\n}\n(A)\n:b;\nkill\npackage P {\n:c;\n}");
+        var model = ActivityTestHelpers.Parse("partition Work {\n:a;\nnote right: hi\nfloating note left\nfree\nend note\n}\n(A)\n:b;\nkill");
 
         // Assert
         var group = Assert.IsType<ActivityGroup>(model.Root.Items[0]);
-        Assert.True(group.Framed);
         Assert.Equal("Work", group.Title);
         var notes = group.Body.Items[0].Notes;
         Assert.Equal([ActivityNotePosition.Right, ActivityNotePosition.Left], notes.Select(n => n.Position));
         Assert.Equal([false, true], notes.Select(n => n.Floating));
         Assert.Equal("A", Assert.IsType<ActivitySpot>(model.Root.Items[1]).Text);
         Assert.True(Assert.IsType<ActivityAction>(model.Root.Items[2]).Killed);
-        Assert.False(Assert.IsType<ActivityGroup>(model.Root.Items[3]).Framed);
-        Assert.Single(model.Reports, r => r.Code == PlantUmlDiagnosticCodes.StatementUnsupported && r.Location.Line == 12);
     }
 
     /// <summary>
@@ -154,17 +151,24 @@ public class ActivityParserTests
     }
 
     /// <summary>
-    ///     Validates that statements that are not drawn are reported at their lines and skipped.
+    ///     Validates that a statement that is not drawn is refused at its line.
     /// </summary>
-    [Fact]
-    public void PlantUmlActivityParser_UnsupportedStatements_AreReportedAndSkipped()
+    /// <param name="statement">The statement.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("switch (x)\ncase (1)\n:b;\nendswitch", 3, "'switch' blocks are not drawn")]
+    [InlineData(":c|", 3, "the box style '|' is not drawn")]
+    [InlineData("goto here", 3, "'goto' jumps are not drawn")]
+    [InlineData("label here", 3, "'label' targets of 'goto' are not drawn")]
+    [InlineData("package P {\n:c;\n}", 3, "'package' frames are not drawn")]
+    public void PlantUmlActivityParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
-        var model = ActivityTestHelpers.Parse(":a;\nswitch (x)\ncase (1)\n:b;\nendswitch\n:c|\ngoto here\n:d;");
+        var ex = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":a;\n" + statement + "\n:d;"));
 
         // Assert
-        Assert.Equal([3, 7, 8], model.Reports.Where(r => r.Code == PlantUmlDiagnosticCodes.StatementUnsupported).Select(r => r.Location.Line));
-        Assert.Equal(["a", "c", "d"], model.Root.Items.OfType<ActivityAction>().Select(a => a.Text));
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
     }
 
     /// <summary>
@@ -182,11 +186,11 @@ public class ActivityParserTests
     public void PlantUmlActivityParser_InvalidStatements_FailLocated(string body, int line)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlSyntaxException>(() => ActivityTestHelpers.Parse(body));
+        var ex = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(body));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal(line, ex.Location.Line);
+        Assert.Equal(line, ex.Line);
         Assert.False(string.IsNullOrEmpty(ex.Hint));
     }
 
@@ -197,15 +201,15 @@ public class ActivityParserTests
     public void PlantUmlActivityParser_Limits_AreEnforced()
     {
         // Act
-        var nodes = Assert.Throws<PlantUmlSyntaxException>(() => ActivityTestHelpers.Parse(":a;\n:b;\n:c;", new PlantUmlLimits { MaxNodes = 2 }));
-        var edges = Assert.Throws<PlantUmlSyntaxException>(() => ActivityTestHelpers.Parse(":a;\n:b;\n:c;", new PlantUmlLimits { MaxEdges = 1 }));
-        var depth = Assert.Throws<PlantUmlSyntaxException>(() => ActivityTestHelpers.Parse("if (a) then\nif (b) then\nendif\nendif", new PlantUmlLimits { MaxNestingDepth = 1 }));
-        var label = Assert.Throws<PlantUmlSyntaxException>(() => ActivityTestHelpers.Parse(":" + new string('x', 40) + ";", new PlantUmlLimits { MaxLabelLength = 10 }));
+        var nodes = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":a;\n:b;\n:c;", new PlantUmlLimits { MaxNodes = 2 }));
+        var edges = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":a;\n:b;\n:c;", new PlantUmlLimits { MaxEdges = 1 }));
+        var depth = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse("if (a) then\nif (b) then\nendif\nendif", new PlantUmlLimits { MaxNestingDepth = 1 }));
+        var label = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":" + new string('x', 40) + ";", new PlantUmlLimits { MaxLabelLength = 10 }));
 
         // Assert
         Assert.All([nodes, edges, depth, label], e => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, e.Code));
-        Assert.Equal(4, nodes.Location.Line);
-        Assert.Equal(3, depth.Location.Line);
+        Assert.Equal(4, nodes.Line);
+        Assert.Equal(3, depth.Line);
         Assert.Contains("MaxEdges", edges.Message, StringComparison.Ordinal);
     }
 }

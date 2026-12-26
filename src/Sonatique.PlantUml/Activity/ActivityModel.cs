@@ -20,7 +20,7 @@ namespace Sonatique.PlantUml.Activity;
 ///         the edges are the arrows between them (one per instruction that follows another in its list, two per
 ///         branch of an if, fork or split, and three per loop); the subgraphs are the swimlanes and the groups. The
 ///         model is not changed after parsing and is safe for concurrent use; every <see cref="Layout"/> call lays the
-///         diagram out afresh under the options of the call.
+///         diagram out afresh under the limits of the call.
 ///     </para>
 /// </remarks>
 internal sealed class ActivityModel : IPlantUmlDiagram
@@ -32,26 +32,22 @@ internal sealed class ActivityModel : IPlantUmlDiagram
     /// <param name="lanes">The swimlanes in order of declaration.</param>
     /// <param name="page">The page texts.</param>
     /// <param name="theme">The look, with the diagram's skin parameters applied.</param>
-    /// <param name="reports">The reports the parser found.</param>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     public ActivityModel(
         ActivityList root,
         IReadOnlyList<ActivityLane> lanes,
         PageTexts page,
         SkinTheme theme,
-        IReadOnlyList<PlantUmlPendingReport> reports,
         PlantUmlLocation keywordLocation)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(lanes);
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(theme);
-        ArgumentNullException.ThrowIfNull(reports);
         Root = root;
         Lanes = lanes;
         Page = page;
         Theme = theme;
-        Reports = reports;
         KeywordLocation = keywordLocation;
         var counts = new Counts();
         counts.Visit(root);
@@ -103,15 +99,12 @@ internal sealed class ActivityModel : IPlantUmlDiagram
     public int SubgraphCount { get; }
 
     /// <inheritdoc/>
-    public IReadOnlyList<PlantUmlPendingReport> Reports { get; }
-
-    /// <inheritdoc/>
     public Scene Layout(DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var geometry = ActivityLayout.Run(this, context);
         var body = ActivityRenderer.Render(this, geometry);
-        var scene = ScenePage.Decorate(body, Page, Theme, context.Text, context.Sink, PageMetrics.Activity);
+        var scene = ScenePage.Decorate(body, Page, Theme, context.Text, PageMetrics.Activity);
         return scene with { Background = Theme.Background, Scale = Scale };
     }
 
@@ -177,7 +170,7 @@ internal sealed class ActivityModel : IPlantUmlDiagram
                     VisitBranches(split.Branches);
                     break;
                 case ActivityGroup group:
-                    Groups += group.Framed ? 1 : 0;
+                    Groups++;
                     Visit(group.Body);
                     break;
                 default:

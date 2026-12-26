@@ -16,23 +16,21 @@ namespace Sonatique.PlantUml.Syntax;
 internal sealed record DiagramBlock(string? Tag, PlantUmlLocation Location, IReadOnlyList<SourceStatement> Statements);
 
 /// <summary>
-///     The result of preprocessing a text: its line table, its first diagram block and the reports found on the way.
+///     The result of preprocessing a text: its diagram block.
 /// </summary>
-/// <param name="Lines">The line table of the original text.</param>
-/// <param name="Block">The first diagram block.</param>
-/// <param name="Reports">The pending reports in text order (ignored directives, more than one diagram).</param>
-internal sealed record PreprocessedSource(SourceLines Lines, DiagramBlock Block, IReadOnlyList<PlantUmlPendingReport> Reports);
+/// <param name="Block">The diagram block.</param>
+internal sealed record PreprocessedSource(DiagramBlock Block);
 
 /// <summary>
-///     Prepares a PlantUML text for detection and parsing: finds the first diagram block, removes the comments, joins
+///     Prepares a PlantUML text for detection and parsing: finds the diagram block, removes the comments, joins
 ///     continued lines, and applies the supported subset of the PlantUML preprocessor, keeping the original location of
 ///     every character.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>Framing.</b> The first <c>@startXXX</c> ... <c>@endXXX</c> block is the diagram; text before it is ignored. A
-///         text without any <c>@start</c> tag is one diagram, as PlantUML reads a piped text. A further block is reported
-///         as <see cref="PlantUmlDiagnosticCodes.MultipleDiagrams"/> and not read. A tag line counts only outside the
+///         text without any <c>@start</c> tag is one diagram, as PlantUML reads a piped text. A text with a further block
+///         is refused. A tag line counts only outside the
 ///         comments described below: an <c>@start</c> or <c>@end</c> inside a block comment, or after the apostrophe of
 ///         a line comment, is comment text.
 ///     </para>
@@ -46,39 +44,21 @@ internal sealed record PreprocessedSource(SourceLines Lines, DiagramBlock Block,
 ///         <b>Directives.</b> <c>!define NAME [value]</c> (no parameters), <c>!undef NAME</c>, <c>!$name = value</c> and
 ///         <c>!$name ?= value</c> (a quoted text, a number or another variable) are applied: every later <c>$name</c> and
 ///         every later <c>NAME</c> on word boundaries is replaced, once (a substituted value is not expanded again).
-///         An include, in every form, is refused at its line, because a diagram reads no file. Every other directive is
-///         reported and dropped: <c>!theme</c> as
-///         <see cref="PlantUmlDiagnosticCodes.ThemeUnsupported"/>, <c>!pragma</c> as the warning
-///         <see cref="PlantUmlDiagnosticCodes.PragmaIgnored"/>, and the rest (<c>!if</c>, <c>!function</c>, ...) as
-///         <see cref="PlantUmlDiagnosticCodes.PreprocessorUnsupported"/>; a directive that opens a block
-///         (<c>!if</c> ... <c>!endif</c>, <c>!function</c> ... <c>!endfunction</c>, ...) is dropped with its whole block.
-///         A built-in function call (<c>%date()</c>, ...) is reported and left as text.
+///         An include, in every form, is refused at its line, because a diagram reads no file. <c>!pragma</c> is ignored,
+///         because it has no effect on the drawing. Every other directive (<c>!theme</c>, <c>!if</c>, <c>!function</c>,
+///         ...) and a built-in function call (<c>%date()</c>, ...) is refused.
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> The original text may be at most <see cref="SourceLengthFactor"/> times
-///         <see cref="PlantUmlLimits.MaxTextSize"/> and the statements at most <see cref="PlantUmlLimits.MaxTextSize"/>
-///         (an <see cref="InvalidDataException"/> otherwise); the nesting of dropped directive blocks is bounded by
-///         <see cref="PlantUmlLimits.MaxNestingDepth"/>. No regular expression runs on the text and no file is
-///         read. The class is stateless and safe for concurrent use.
+///         <see cref="PlantUmlLimits.MaxTextSize"/> and the statements at most <see cref="PlantUmlLimits.MaxTextSize"/>.
+///         No regular expression runs on the text and no file is read. The class is stateless and safe for concurrent
+///         use.
 ///     </para>
 /// </remarks>
 internal static class Preprocessor
 {
     /// <summary>How many times <see cref="PlantUmlLimits.MaxTextSize"/> the original text may be.</summary>
     public const int SourceLengthFactor = 4;
-
-    /// <summary>The directives that open a block, with the directive that closes it.</summary>
-    private static readonly Dictionary<string, string> BlockDirectives = new(StringComparer.Ordinal)
-    {
-        ["if"] = "endif",
-        ["ifdef"] = "endif",
-        ["ifndef"] = "endif",
-        ["while"] = "endwhile",
-        ["foreach"] = "endfor",
-        ["function"] = "endfunction",
-        ["procedure"] = "endprocedure",
-        ["definelong"] = "enddefinelong",
-    };
 
     /// <summary>The directives that read a file.</summary>
     private static readonly HashSet<string> Includes = new(StringComparer.Ordinal)
@@ -90,12 +70,11 @@ internal static class Preprocessor
     ///     Preprocesses a text.
     /// </summary>
     /// <param name="text">The original text.</param>
-    /// <param name="sourceName">The source name placed in every location, or null.</param>
     /// <param name="limits">The limits of the call.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The preprocessed source.</returns>
-    /// <exception cref="InvalidDataException">Thrown when the text or its statements are longer than the limits allow.</exception>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when a block has no end tag, the directives nest too deeply, or the text includes a file.</exception>
-    public static PreprocessedSource Run(string text, string? sourceName, PlantUmlLimits limits)
+    /// <exception cref="PlantUmlException">Thrown when the text or its statements are too long, the block has no end tag or is not the only one, or a directive is not supported.</exception>
+    public static PreprocessedSource Run(string text, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(limits);
@@ -103,29 +82,30 @@ internal static class Preprocessor
         // Refuse a hostile text before any work on it
         if ((long)text.Length > (long)limits.MaxTextSize * SourceLengthFactor)
         {
-            throw new InvalidDataException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The PlantUML text is longer than {SourceLengthFactor} times the limit of {limits.MaxTextSize} characters (PlantUmlLimits.MaxTextSize)."));
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"the text is longer than {SourceLengthFactor} times the limit of {limits.MaxTextSize} characters (PlantUmlLimits.MaxTextSize)"),
+                default);
         }
 
-        var lines = new SourceLines(text, sourceName);
-        var reports = new List<PlantUmlPendingReport>();
-        var (tag, tagLocation, first, end, inComment) = Frame(lines, reports);
-        var statements = new State(lines, limits, reports).Read(first, end, inComment);
-        return new PreprocessedSource(lines, new DiagramBlock(tag, tagLocation, statements), reports);
+        var lines = new SourceLines(text);
+        var (tag, tagLocation, first, end, inComment) = Frame(lines);
+        var statements = new State(lines, limits).Read(first, end, inComment, cancellationToken);
+        return new PreprocessedSource(new DiagramBlock(tag, tagLocation, statements));
     }
 
     /// <summary>
-    ///     Finds the first diagram block of a text.
+    ///     Finds the diagram block of a text.
     /// </summary>
     /// <param name="lines">The line table.</param>
-    /// <param name="reports">The pending reports, which receive a report for a further block.</param>
     /// <returns>
     ///     The tag (null without one), its location, the range of lines of the block's content, and whether that content
     ///     starts inside a block comment (opened on the <c>@start</c> line).
     /// </returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the block has no end tag.</exception>
-    private static (string? Tag, PlantUmlLocation Location, int First, int End, bool InComment) Frame(SourceLines lines, List<PlantUmlPendingReport> reports)
+    /// <exception cref="PlantUmlException">Thrown when the block has no end tag or is not the only one.</exception>
+    private static (string? Tag, PlantUmlLocation Location, int First, int End, bool InComment) Frame(SourceLines lines)
     {
         // The first line that starts with @start outside a comment opens the diagram; without one, the whole text is
         // the diagram
@@ -150,23 +130,21 @@ internal static class Preprocessor
                     CultureInfo.InvariantCulture,
                     $"close the block comment opened on line {openedAt + 1} with '/, and end the diagram with a line '@end{tag}'")
                 : $"add a line '@end{tag}' after the last statement of the diagram";
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.SyntaxError,
                 $"the diagram that starts with '@start{tag}' has no '@end{tag}'",
                 tagLocation,
-                hint,
-                [$"@end{tag}"]);
+                hint);
         }
 
-        // Only the first block is read; a further block is reported once
         var further = FindTag(lines, end + 1, "@start", ref inComment, ref openedAt);
         if (further >= 0)
         {
-            reports.Add(PlantUmlPendingReport.Unsupported(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.MultipleDiagrams,
-                "the text holds more than one diagram; only the first one is drawn",
+                "the text holds more than one diagram",
                 lines.Locate(lines.StartOf(further) + Indent(lines.LineText(further))),
-                "put each diagram in its own file or code block"));
+                "put each diagram in its own file or code block");
         }
 
         return (tag, tagLocation, start + 1, end, contentInComment);
@@ -296,8 +274,7 @@ internal static class Preprocessor
     /// </summary>
     /// <param name="lines">The line table of the text.</param>
     /// <param name="limits">The limits.</param>
-    /// <param name="reports">The pending reports.</param>
-    private sealed class State(SourceLines lines, PlantUmlLimits limits, List<PlantUmlPendingReport> reports)
+    private sealed class State(SourceLines lines, PlantUmlLimits limits)
     {
         /// <summary>
         ///     Checks whether a character can be part of a PlantUML identifier.
@@ -311,9 +288,6 @@ internal static class Preprocessor
 
         /// <summary>The macros (<c>!define NAME value</c>) by name.</summary>
         private readonly Dictionary<string, string> _macros = new(StringComparer.Ordinal);
-
-        /// <summary>The closing directives of the dropped blocks that are open, innermost last.</summary>
-        private readonly Stack<string> _skipped = new();
 
         /// <summary>The statements read so far.</summary>
         private readonly List<SourceStatement> _statements = [];
@@ -330,14 +304,17 @@ internal static class Preprocessor
         /// <param name="first">The first line index of the block's content.</param>
         /// <param name="end">The index after its last line.</param>
         /// <param name="inComment">Whether the content starts inside a block comment.</param>
+        /// <param name="cancellationToken">A token that stops the work.</param>
         /// <returns>The statements.</returns>
-        public List<SourceStatement> Read(int first, int end, bool inComment)
+        public List<SourceStatement> Read(int first, int end, bool inComment, CancellationToken cancellationToken)
         {
             _inComment = inComment;
             var statement = new SourceStatement.Builder();
             var continued = false;
             for (var i = first; i < end; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 // Strip the comments of the line; a line that is only a comment adds nothing
                 var start = lines.StartOf(i);
                 var line = lines.LineText(i);
@@ -368,18 +345,12 @@ internal static class Preprocessor
         }
 
         /// <summary>
-        ///     Handles one complete statement: a directive, a statement inside a dropped block, or a diagram statement.
+        ///     Handles one complete statement: a directive or a diagram statement.
         /// </summary>
         /// <param name="statement">The statement.</param>
         private void Handle(SourceStatement statement)
         {
             var name = DirectiveName(statement.Text);
-            if (_skipped.Count > 0)
-            {
-                SkipNested(statement, name);
-                return;
-            }
-
             if (name is not null)
             {
                 Directive(statement, name);
@@ -424,87 +395,11 @@ internal static class Preprocessor
         }
 
         /// <summary>
-        ///     Follows the nesting of the dropped blocks.
-        /// </summary>
-        /// <param name="statement">A statement inside a dropped block.</param>
-        /// <param name="name">Its directive name, or null.</param>
-        private void SkipNested(SourceStatement statement, string? name)
-        {
-            if (name is null)
-            {
-                return;
-            }
-
-            if (name == _skipped.Peek())
-            {
-                _skipped.Pop();
-            }
-            else if (OpensBlock(statement.Text, name, out var closing))
-            {
-                Push(closing, statement);
-            }
-        }
-
-        /// <summary>
-        ///     Opens a dropped block, within the nesting limit.
-        /// </summary>
-        /// <param name="closing">The directive that closes it.</param>
-        /// <param name="statement">The opening statement.</param>
-        /// <exception cref="PlantUmlSyntaxException">Thrown when the blocks nest deeper than the limit.</exception>
-        private void Push(string closing, SourceStatement statement)
-        {
-            if (_skipped.Count >= limits.MaxNestingDepth)
-            {
-                throw new PlantUmlSyntaxException(
-                    PlantUmlDiagnosticCodes.LimitExceeded,
-                    string.Create(CultureInfo.InvariantCulture, $"the preprocessor blocks nest deeper than the limit of {limits.MaxNestingDepth} (PlantUmlLimits.MaxNestingDepth)"),
-                    statement.Location,
-                    "flatten the nested directives");
-            }
-
-            _skipped.Push(closing);
-        }
-
-        /// <summary>
-        ///     Decides whether a directive opens a block that ends with another directive.
-        /// </summary>
-        /// <param name="text">The statement text.</param>
-        /// <param name="name">The directive name.</param>
-        /// <param name="closing">Receives the closing directive.</param>
-        /// <returns>True when the directive opens a block.</returns>
-        private static bool OpensBlock(string text, string name, out string closing)
-        {
-            // !unquoted function and !final procedure are written with a qualifier first
-            if (name is "unquoted" or "final")
-            {
-                var rest = text[(name.Length + 1)..].TrimStart();
-                if (rest.StartsWith("function", StringComparison.OrdinalIgnoreCase))
-                {
-                    name = "function";
-                }
-                else if (rest.StartsWith("procedure", StringComparison.OrdinalIgnoreCase))
-                {
-                    name = "procedure";
-                }
-            }
-
-            // A one-line function (with its !return on the same line) opens no block
-            if (BlockDirectives.TryGetValue(name, out closing!) &&
-                !(name == "function" && text.Contains("!return", StringComparison.OrdinalIgnoreCase)))
-            {
-                return true;
-            }
-
-            closing = string.Empty;
-            return false;
-        }
-
-        /// <summary>
-        ///     Applies or reports a directive.
+        ///     Applies a directive.
         /// </summary>
         /// <param name="statement">The directive statement.</param>
         /// <param name="name">Its name.</param>
-        /// <exception cref="PlantUmlSyntaxException">Thrown for an include.</exception>
+        /// <exception cref="PlantUmlException">Thrown for a directive that is not supported.</exception>
         private void Directive(SourceStatement statement, string name)
         {
             switch (name)
@@ -521,43 +416,28 @@ internal static class Preprocessor
                 case "undef":
                     _macros.Remove(statement.Text[6..].Trim());
                     return;
-                case "startsub" or "endsub":
-                    // Markers of the parts that !includesub takes from a file; they draw nothing
+                case "startsub" or "endsub" or "pragma":
+                    // The markers of the parts that !includesub takes from a file, and the settings of the program:
+                    // they draw nothing
                     return;
                 case "theme":
-                    reports.Add(PlantUmlPendingReport.Unsupported(
+                    throw new PlantUmlException(
                         PlantUmlDiagnosticCodes.ThemeUnsupported,
-                        "'!theme' is not supported; the default look is drawn",
+                        "'!theme' is not supported",
                         statement.Location,
-                        "remove '!theme' and set the look with 'skinparam' statements"));
-                    return;
-                case "pragma":
-                    reports.Add(PlantUmlPendingReport.Warning(
-                        PlantUmlDiagnosticCodes.PragmaIgnored,
-                        $"'{statement.Text}' has no effect on the drawing",
-                        statement.Location));
-                    return;
+                        "remove '!theme' and set the look with 'skinparam' statements");
             }
 
             if (Includes.Contains(name))
             {
-                throw new PlantUmlSyntaxException(
+                throw new PlantUmlException(
                     PlantUmlDiagnosticCodes.IncludeUnsupported,
                     $"'!{name}' is refused: a diagram reads no file",
                     statement.Location,
                     "copy what the file holds into the diagram");
             }
 
-            // Every other directive is dropped, with its whole block when it opens one
-            reports.Add(PlantUmlPendingReport.Unsupported(
-                PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                $"the preprocessor directive '!{name}' is not supported and is dropped",
-                statement.Location,
-                "use only !define (without parameters), !undef and !$variable = value"));
-            if (OpensBlock(statement.Text, name, out var closing))
-            {
-                Push(closing, statement);
-            }
+            throw Unsupported(statement, $"the preprocessor directive '!{name}' is not supported");
         }
 
         /// <summary>
@@ -579,15 +459,13 @@ internal static class Preprocessor
             var conditional = rest.StartsWith("?=", StringComparison.Ordinal);
             if (name.Length == 0 || !(conditional || rest.StartsWith('=')))
             {
-                Unsupported(statement, "the variable statement is not an assignment of the supported form");
-                return;
+                throw Unsupported(statement, "the variable statement is not an assignment of the supported form");
             }
 
             var value = ReadValue(rest[(conditional ? 2 : 1)..].Trim());
             if (value is null)
             {
-                Unsupported(statement, "the value of the variable is an expression, which is not supported");
-                return;
+                throw Unsupported(statement, "the value of the variable is an expression, which is not supported");
             }
 
             if (!conditional || !_variables.ContainsKey(name))
@@ -643,32 +521,33 @@ internal static class Preprocessor
             var name = text[nameStart..i];
             if (name.Length == 0 || (i < text.Length && text[i] == '('))
             {
-                Unsupported(statement, name.Length == 0
+                throw Unsupported(statement, name.Length == 0
                     ? "the '!define' has no name"
                     : $"the macro '{name}' has parameters, which are not supported");
-                return;
             }
 
             _macros[name] = text[i..].Trim();
         }
 
         /// <summary>
-        ///     Records an unsupported preprocessor construct.
+        ///     Creates the exception of an unsupported preprocessor construct.
         /// </summary>
         /// <param name="statement">The statement.</param>
-        /// <param name="message">The description.</param>
-        private void Unsupported(SourceStatement statement, string message) =>
-            reports.Add(PlantUmlPendingReport.Unsupported(
+        /// <param name="reason">The reason.</param>
+        /// <returns>The exception.</returns>
+        private static PlantUmlException Unsupported(SourceStatement statement, string reason) =>
+            new(
                 PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                message,
+                reason,
                 statement.Location,
-                "use only !define (without parameters), !undef and !$variable = value"));
+                "use only !define (without parameters), !undef and !$variable = value");
 
         /// <summary>
-        ///     Replaces the variables and macros of a diagram statement and reports its built-in function calls.
+        ///     Replaces the variables and macros of a diagram statement.
         /// </summary>
         /// <param name="statement">The statement.</param>
         /// <returns>The statement with the substitutions, or the statement itself when nothing changed.</returns>
+        /// <exception cref="PlantUmlException">Thrown when the statement calls a built-in function or grows past the size limit.</exception>
         private SourceStatement Substitute(SourceStatement statement)
         {
             var text = statement.Text;
@@ -679,7 +558,6 @@ internal static class Preprocessor
 
             var builder = new SourceStatement.Builder();
             var changed = false;
-            var reported = false;
             var i = 0;
             while (i < text.Length)
             {
@@ -705,19 +583,24 @@ internal static class Preprocessor
                     {
                         value = _macros.GetValueOrDefault(word);
                     }
-                    else if (sigil == '%' && j < text.Length && text[j] == '(' && !reported)
+                    else if (sigil == '%' && j < text.Length && text[j] == '(')
                     {
-                        reported = true;
-                        reports.Add(PlantUmlPendingReport.Unsupported(
+                        throw new PlantUmlException(
                             PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                            $"the built-in function '%{word}()' is not supported; it is drawn as text",
+                            $"the built-in function '%{word}()' is not supported",
                             statement.Locate(wordStart),
-                            "write the value in the diagram instead of calling the function"));
+                            "write the value in the diagram instead of calling the function");
                     }
 
                     if (value is not null)
                     {
                         builder.AppendInserted(value, OffsetOf(statement, wordStart));
+                        if (builder.Length > limits.MaxTextSize)
+                        {
+                            // Stop here: a long value inserted at every word of a long line would fill the memory
+                            throw TooLong();
+                        }
+
                         changed = true;
                         i = j;
                         continue;
@@ -741,18 +624,28 @@ internal static class Preprocessor
         ///     Adds a diagram statement within the size limit.
         /// </summary>
         /// <param name="statement">The statement.</param>
-        /// <exception cref="InvalidDataException">Thrown when the statements are longer than the limit allows.</exception>
+        /// <exception cref="PlantUmlException">Thrown when the statements are longer than the limit allows.</exception>
         private void Add(SourceStatement statement)
         {
             _total += statement.Text.Length;
             if (_total > limits.MaxTextSize)
             {
-                throw new InvalidDataException(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The PlantUML diagram is longer than the limit of {limits.MaxTextSize} characters (PlantUmlLimits.MaxTextSize) after preprocessing."));
+                throw TooLong();
             }
 
             _statements.Add(statement);
         }
+
+        /// <summary>
+        ///     Creates the exception of statements that are longer than the limit allows.
+        /// </summary>
+        /// <returns>The exception.</returns>
+        private PlantUmlException TooLong() =>
+            new(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"the diagram is longer than the limit of {limits.MaxTextSize} characters (PlantUmlLimits.MaxTextSize) after preprocessing"),
+                default);
     }
 }

@@ -949,10 +949,9 @@ internal sealed class ActivitySplit : ActivityInstruction
 /// <param name="lane">The swimlane.</param>
 /// <param name="title">The title.</param>
 /// <param name="fill">The fill, or null.</param>
-/// <param name="framed">Whether the frame is drawn (false for a group shape this version does not draw).</param>
 /// <param name="inLink">The arrow that leads into it.</param>
 /// <param name="location">The location.</param>
-internal sealed class ActivityGroup(ActivityLane? lane, string title, Rgba32? fill, bool framed, ActivityLink inLink, PlantUmlLocation location)
+internal sealed class ActivityGroup(ActivityLane? lane, string title, Rgba32? fill, ActivityLink inLink, PlantUmlLocation location)
     : ActivityInstruction(lane, inLink, location)
 {
     /// <summary>
@@ -969,12 +968,6 @@ internal sealed class ActivityGroup(ActivityLane? lane, string title, Rgba32? fi
     ///     Gets the fill, or null.
     /// </summary>
     public Rgba32? Fill { get; } = fill;
-
-    /// <summary>
-    ///     Gets a value indicating whether the frame is drawn (a <c>partition</c> or <c>group</c>); the instructions of
-    ///     a <c>package</c>, <c>rectangle</c> or <c>card</c> are drawn without it.
-    /// </summary>
-    public bool Framed { get; } = framed;
 
     /// <inheritdoc/>
     public override IEnumerable<ActivityLane> Lanes => Body.Lanes;

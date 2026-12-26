@@ -33,7 +33,7 @@ public class PlantUmlClassIntegrationTests
         var document = PlantUmlDocument.Parse("@startuml\nclass Car\ninterface Drivable\nDrivable <|.. Car\n@enduml\n");
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal(SkinColors.White, scene.Background);
@@ -43,26 +43,21 @@ public class PlantUmlClassIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that every original class fixture renders with the features it uses drawn: no unsupported feature,
-    ///     no warning, a scene that is not empty.
+    ///     Validates that every original class fixture is drawn.
     /// </summary>
     /// <param name="name">The fixture name.</param>
     [Theory]
     [MemberData(nameof(ClassFixtures))]
-    public void PlantUml_Class_Fixtures_RenderWithoutReports(string name)
+    public void PlantUml_Class_Fixtures_AreDrawn(string name)
     {
         // Arrange
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "class", name + ".puml")));
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("class", document.DiagramType);
-        Assert.True(document.IsSupported);
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         Assert.NotEmpty(scene.Items);
     }
 
@@ -72,20 +67,16 @@ public class PlantUmlClassIntegrationTests
     /// <param name="name">The fixture name.</param>
     [Theory]
     [MemberData(nameof(ObjectFixtures))]
-    public void PlantUml_Object_Fixtures_RenderWithoutReports(string name)
+    public void PlantUml_Object_Fixtures_AreDrawn(string name)
     {
         // Arrange
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "object", name + ".puml")));
-        var (options, warnings, unsupported) = PlantUmlTestHelpers.Collecting(strict: true);
 
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
+        var scene = document.LayoutScene();
 
         // Assert
         Assert.Equal("object", document.DiagramType);
-        Assert.True(document.IsSupported);
-        Assert.Empty(warnings);
-        Assert.Empty(unsupported);
         Assert.True(scene.ViewBox.Width > 20 && scene.ViewBox.Height > 20);
     }
 
@@ -122,9 +113,9 @@ public class PlantUmlClassIntegrationTests
         var scaled = PlantUmlDocument.Parse(text.Replace("@startuml\n", "@startuml\nscale 2\n", StringComparison.Ordinal));
 
         // Act
-        var first = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var second = document.LayoutScene(cancellationToken: CancellationToken.None);
-        var larger = scaled.LayoutScene(cancellationToken: CancellationToken.None);
+        var first = document.LayoutScene();
+        var second = document.LayoutScene();
+        var larger = scaled.LayoutScene();
 
         // Assert
         Assert.Equal(PlantUmlTestHelpers.Describe(first), PlantUmlTestHelpers.Describe(second));
@@ -133,26 +124,21 @@ public class PlantUmlClassIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that statements that are read but not drawn are reported at their lines with a stable code, drawn
-    ///     without them, and fail in strict mode.
+    ///     Validates that a diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
-    [Fact]
-    public void PlantUml_Class_UnsupportedStatements_AreReported()
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the refusal.</param>
+    [Theory]
+    [InlineData("class A\nclass B\nA }o-- B", 4)]
+    [InlineData("class A\nclass B\nA \"r\" --> /role B", 4)]
+    [InlineData("class A\ntogether {\nclass C\n}", 3)]
+    public void PlantUml_Class_UnsupportedStatement_IsRefused(string body, int line)
     {
-        // Arrange
-        var document = PlantUmlDocument.Parse("@startuml\nclass A\nclass B\nA }o-- B\nA \"r\" --> /role B\ntogether {\nclass C\n}\n@enduml\n");
-        var (options, _, unsupported) = PlantUmlTestHelpers.Collecting();
-        var (strict, _, _) = PlantUmlTestHelpers.Collecting(strict: true);
-
         // Act
-        var scene = document.LayoutScene(options, CancellationToken.None);
-        var ex = Assert.Throws<PlantUmlUnsupportedFeatureException>(() => document.LayoutScene(strict, CancellationToken.None));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
 
         // Assert
-        Assert.Equal([4, 5, 6], unsupported.Select(u => u.Location.Line));
-        Assert.All(unsupported, u => Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, u.Feature));
-        Assert.Equal(PlantUmlDiagnosticCodes.StatementUnsupported, ex.Feature);
-        Assert.True(scene.ViewBox.Width > 20);
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1), (ex.Code, ex.Line, ex.Column));
     }
 
     /// <summary>
@@ -163,15 +149,15 @@ public class PlantUmlClassIntegrationTests
     public void PlantUml_Class_SyntaxErrors_AreLocated()
     {
         // Act
-        var unclosed = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse("@startuml\nclass A\nclass B {\n+ x : int\n@enduml\n"));
-        var mixed = Assert.Throws<PlantUmlSyntaxException>(() => PlantUmlDocument.Parse("@startuml\nclass A\nactor B\n@enduml\n"));
+        var unclosed = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse("@startuml\nclass A\nclass B {\n+ x : int\n@enduml\n"));
+        var mixed = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse("@startuml\nclass A\nactor B\n@enduml\n"));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, unclosed.Code);
-        Assert.Equal((3, 1), (unclosed.Location.Line, unclosed.Location.Column));
+        Assert.Equal((3, 1), (unclosed.Line, unclosed.Column));
         Assert.Contains("}", unclosed.Hint, StringComparison.Ordinal);
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, mixed.Code);
-        Assert.Equal(3, mixed.Location.Line);
+        Assert.Equal(3, mixed.Line);
         Assert.Contains("allowmixing", mixed.Hint, StringComparison.Ordinal);
     }
 
@@ -200,7 +186,7 @@ public class PlantUmlClassIntegrationTests
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "object", "02-map.puml")));
 
         // Act
-        var scene = document.LayoutScene(cancellationToken: CancellationToken.None);
+        var scene = document.LayoutScene();
         var model = Assert.IsType<ClassModel>(document.Diagram);
 
         // Assert

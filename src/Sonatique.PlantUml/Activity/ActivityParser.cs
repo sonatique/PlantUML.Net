@@ -21,10 +21,9 @@ namespace Sonatique.PlantUml.Activity;
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (<c>switch</c>, <c>goto</c>, <c>break</c>, a box
-///         style such as <c>&lt;&lt;output&gt;&gt;</c>, a <c>package</c> frame, ...) is reported as
-///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/> and skipped (or drawn without the unsupported
-///         part). A statement that is not valid PlantUML is a <see cref="PlantUmlSyntaxException"/> with
-///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/> located at it. The instructions, label lengths and block
+///         style such as <c>&lt;&lt;output&gt;&gt;</c>, a <c>package</c> frame, ...) is refused as
+///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not valid PlantUML as
+///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The instructions, label lengths and block
 ///         nesting are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
 ///     <para>
@@ -41,9 +40,6 @@ internal sealed partial class ActivityParser
 
     /// <summary>The limits of the call.</summary>
     private readonly PlantUmlLimits _limits;
-
-    /// <summary>The reports found while reading.</summary>
-    private readonly List<PlantUmlPendingReport> _reports = [];
 
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
@@ -97,26 +93,29 @@ internal sealed partial class ActivityParser
     /// <param name="source">The preprocessed source.</param>
     /// <param name="detected">The detected type (activity).</param>
     /// <param name="limits">The limits of the call.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when a statement is not valid or a limit is exceeded.</exception>
-    public static ActivityModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits)
+    /// <exception cref="PlantUmlException">Thrown, located, when a statement is not valid or not drawn, or a limit is exceeded.</exception>
+    public static ActivityModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
         var parser = new ActivityParser(source.Block.Statements, limits);
-        parser.ReadAll();
+        parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }
 
     /// <summary>
     ///     Reads every statement and checks that every block is closed.
     /// </summary>
-    private void ReadAll()
+    /// <param name="cancellationToken">A token that stops the reading.</param>
+    private void ReadAll(CancellationToken cancellationToken)
     {
         var i = 0;
         while (i < _statements.Count)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_statements[i].Text.Length > 0)
             {
                 i = ReadStatement(i);
@@ -142,21 +141,18 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Builds the model: applies the skin parameters and sorts the reports into text order.
+    ///     Builds the model and applies the skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has more arrows than <see cref="PlantUmlLimits.MaxEdges"/>.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has more arrows than <see cref="PlantUmlLimits.MaxEdges"/>.</exception>
     private ActivityModel Build(PlantUmlLocation keywordLocation)
     {
-        var theme = SkinParams.Apply(SkinTheme.Default, _skin, _reports);
-
-        // The skin parameters are reported when they are applied: put every report back in text order
-        var reports = _reports.OrderBy(r => r.Location.Line).ThenBy(r => r.Location.Column).ToList();
-        var model = new ActivityModel(_root, _lanes, _page, theme, reports, keywordLocation) { Scale = _scale };
+        var theme = SkinParams.Apply(SkinTheme.Default, _skin);
+        var model = new ActivityModel(_root, _lanes, _page, theme, keywordLocation) { Scale = _scale };
         if (model.EdgeCount > _limits.MaxEdges)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} arrows (PlantUmlLimits.MaxEdges)"),
                 keywordLocation,
@@ -170,7 +166,7 @@ internal sealed partial class ActivityParser
     ///     Adds an instruction to the current block.
     /// </summary>
     /// <param name="instruction">The instruction.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has too many nodes.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many nodes.</exception>
     private void Add(ActivityInstruction instruction)
     {
         CountNode(instruction);
@@ -181,12 +177,12 @@ internal sealed partial class ActivityParser
     ///     Counts an instruction against <see cref="PlantUmlLimits.MaxNodes"/>.
     /// </summary>
     /// <param name="instruction">The instruction.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has too many instructions.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many instructions.</exception>
     private void CountNode(ActivityInstruction instruction)
     {
         if (++_nodes > _limits.MaxNodes)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} instructions (PlantUmlLimits.MaxNodes)"),
                 instruction.Location,
@@ -225,12 +221,12 @@ internal sealed partial class ActivityParser
     ///     Opens a block: adds it to the current block and makes it current.
     /// </summary>
     /// <param name="block">The block.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the blocks nest too deeply.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the blocks nest too deeply.</exception>
     private void Open(ActivityInstruction block)
     {
         if (_open.Count >= _limits.MaxNestingDepth)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the blocks nest more than {_limits.MaxNestingDepth} deep (PlantUmlLimits.MaxNestingDepth)"),
                 block.Location,
@@ -268,12 +264,12 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="location">The location.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the text is too long.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the text is too long.</exception>
     private void CheckLabel(string? text, PlantUmlLocation location)
     {
         if (text is not null && text.Length > _limits.MaxLabelLength)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {_limits.MaxLabelLength} (PlantUmlLimits.MaxLabelLength)"),
                 location,
@@ -282,16 +278,17 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reports a statement that is not drawn.
+    ///     Creates the exception of a statement that is not drawn.
     /// </summary>
-    /// <param name="what">What is not drawn.</param>
+    /// <param name="reason">What is not drawn.</param>
     /// <param name="location">The location.</param>
-    private void Unsupported(string what, PlantUmlLocation location) =>
-        _reports.Add(PlantUmlPendingReport.Unsupported(
+    /// <returns>The exception.</returns>
+    private static PlantUmlException Unsupported(string reason, PlantUmlLocation location) =>
+        new(
             PlantUmlDiagnosticCodes.StatementUnsupported,
-            what,
+            reason,
             location,
-            "remove the statement, or render the diagram with PlantUML itself"));
+            "remove the statement, or render the diagram with PlantUML itself");
 
     /// <summary>
     ///     Creates a located syntax error.
@@ -300,7 +297,7 @@ internal sealed partial class ActivityParser
     /// <param name="location">The location.</param>
     /// <param name="hint">The hint.</param>
     /// <returns>The exception.</returns>
-    private static PlantUmlSyntaxException Error(string description, PlantUmlLocation location, string hint) =>
+    private static PlantUmlException Error(string description, PlantUmlLocation location, string hint) =>
         new(PlantUmlDiagnosticCodes.SyntaxError, description, location, hint);
 
     /// <summary>
@@ -317,7 +314,7 @@ internal sealed partial class ActivityParser
     /// <param name="index">The index of the hash; advanced past the color and the white space after it.</param>
     /// <param name="location">The location for the error.</param>
     /// <returns>The color, or null when the text does not start with a hash at the index.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the hash is not followed by a color.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the hash is not followed by a color.</exception>
     private static Rgba32? ReadLeadingColor(string text, ref int index, PlantUmlLocation location)
     {
         if (index >= text.Length || text[index] != '#')

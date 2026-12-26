@@ -77,7 +77,7 @@ public class SceneModelTests
         var text = new TextLayout();
 
         // Act
-        var scene = ScenePage.Decorate(body, page, SkinTheme.Default, text, null);
+        var scene = ScenePage.Decorate(body, page, SkinTheme.Default, text);
 
         // Assert
         SceneText Text(string role) => scene.Items.OfType<SceneText>().Single(t => t.Role == role);
@@ -112,8 +112,8 @@ public class SceneModelTests
         var text = new TextLayout();
 
         // Act
-        var sequence = ScenePage.Decorate(body, page, SkinTheme.Default, text, null);
-        var activity = ScenePage.Decorate(body, page, SkinTheme.Default, text, null, PageMetrics.Activity);
+        var sequence = ScenePage.Decorate(body, page, SkinTheme.Default, text);
+        var activity = ScenePage.Decorate(body, page, SkinTheme.Default, text, PageMetrics.Activity);
 
         // Assert
         SceneText Text(Scene scene, string role) => scene.Items.OfType<SceneText>().Single(t => t.Role == role);
@@ -145,7 +145,7 @@ public class SceneModelTests
         var text = new TextLayout();
 
         // Act
-        var scene = ScenePage.Decorate(body, page, SkinTheme.Default, text, null, PageMetrics.Svek);
+        var scene = ScenePage.Decorate(body, page, SkinTheme.Default, text, PageMetrics.Svek);
 
         // Assert
         SceneText Text(string role) => scene.Items.OfType<SceneText>().Single(t => t.Role == role);
@@ -175,7 +175,7 @@ public class SceneModelTests
         var path = new ScenePath(SceneShapes.Line(0, 0, 10, 0)) { Role = "p" };
 
         // Act
-        var same = ScenePage.Decorate(body, PageTexts.None, SkinTheme.Default, new TextLayout(), null);
+        var same = ScenePage.Decorate(body, PageTexts.None, SkinTheme.Default, new TextLayout());
         var movedText = Assert.IsType<SceneText>(ScenePage.Translate(line, 5, 7));
         var movedPath = Assert.IsType<ScenePath>(ScenePage.Translate(path, 5, 7));
 

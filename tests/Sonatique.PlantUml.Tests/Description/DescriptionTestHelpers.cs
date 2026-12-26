@@ -19,22 +19,18 @@ internal static class DescriptionTestHelpers
     /// <returns>The model.</returns>
     public static DescriptionModel Parse(string body, PlantUmlLimits? limits = null)
     {
-        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", null, limits ?? PlantUmlLimits.Default);
+        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", limits ?? PlantUmlLimits.Default, CancellationToken.None);
         var first = source.Block.Statements.First(s => s.Text.Length > 0);
-        return DescriptionParser.Parse(source, new DetectedDiagram("component", true, "component", first.Location), limits ?? PlantUmlLimits.Default);
+        return DescriptionParser.Parse(source, new DetectedDiagram("component", "component", first.Location), limits ?? PlantUmlLimits.Default, CancellationToken.None);
     }
 
     /// <summary>
     ///     Creates the context of a layout call with the test's cancellation token.
     /// </summary>
-    /// <param name="options">The options, or null for the defaults.</param>
+    /// <param name="limits">The limits, or null for the defaults.</param>
     /// <returns>The context.</returns>
-    public static DiagramRenderContext Context(PlantUmlRenderOptions? options = null) =>
-        new(
-            options ?? new PlantUmlRenderOptions(),
-            new PlantUmlReportSink(100, false),
-            new TextLayout(),
-            CancellationToken.None);
+    public static DiagramRenderContext Context(PlantUmlLimits? limits = null) =>
+        new(limits ?? PlantUmlLimits.Default, new TextLayout(), CancellationToken.None);
 
     /// <summary>
     ///     Gets the element of a model with an id.
@@ -52,7 +48,7 @@ internal static class DescriptionTestHelpers
     /// <returns>The image and its items.</returns>
     public static (DescriptionImage Image, IReadOnlyList<SceneItem> Items) Draw(DescriptionModel model, string id)
     {
-        var image = DescriptionRenderer.Image(ElementOf(model, id), model.Theme, new TextLayout(), null);
+        var image = DescriptionRenderer.Image(ElementOf(model, id), model.Theme, new TextLayout());
         return (image, image.Draw(0, 0));
     }
 

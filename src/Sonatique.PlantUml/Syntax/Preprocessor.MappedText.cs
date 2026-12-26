@@ -20,12 +20,10 @@ internal sealed class SourceLines
     ///     Initializes the line table of a text.
     /// </summary>
     /// <param name="text">The original text.</param>
-    /// <param name="sourceName">The source name placed in every location, or null.</param>
-    public SourceLines(string text, string? sourceName)
+    public SourceLines(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         Text = text;
-        SourceName = sourceName;
         var starts = new List<int> { 0 };
         var i = 0;
         while (i < text.Length)
@@ -48,11 +46,6 @@ internal sealed class SourceLines
     ///     Gets the original text.
     /// </summary>
     public string Text { get; }
-
-    /// <summary>
-    ///     Gets the source name, or null.
-    /// </summary>
-    public string? SourceName { get; }
 
     /// <summary>
     ///     Gets the number of lines (an empty text has one empty line).
@@ -97,7 +90,7 @@ internal sealed class SourceLines
             index = ~index - 1;
         }
 
-        return new PlantUmlLocation(SourceName, index + 1, offset - _starts[index] + 1);
+        return new PlantUmlLocation(index + 1, offset - _starts[index] + 1);
     }
 }
 

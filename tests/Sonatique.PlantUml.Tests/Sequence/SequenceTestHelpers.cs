@@ -18,31 +18,19 @@ internal static class SequenceTestHelpers
     public static SequenceModel Parse(string body, PlantUmlLimits? limits = null)
     {
         var effective = limits ?? PlantUmlLimits.Default;
-        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", null, effective);
-        var detected = DiagramDetector.Detect(source);
-        return SequenceParser.Parse(source, detected, effective);
+        var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", effective, CancellationToken.None);
+        var detected = DiagramDetector.Detect(source, CancellationToken.None);
+        return SequenceParser.Parse(source, detected, effective, CancellationToken.None);
     }
 
     /// <summary>
-    ///     Creates the context of a layout call with the test's cancellation token.
+    ///     Creates the context of a layout call.
     /// </summary>
-    /// <param name="options">The options, or null for the defaults.</param>
-    /// <returns>The context.</returns>
-    public static DiagramRenderContext Context(PlantUmlRenderOptions? options = null) =>
-        Canceling(options, CancellationToken.None);
-
-    /// <summary>
-    ///     Creates the context of a layout call with a cancellation token.
-    /// </summary>
-    /// <param name="options">The options, or null for the defaults.</param>
+    /// <param name="limits">The limits, or null for the defaults.</param>
     /// <param name="cancellationToken">The token.</param>
     /// <returns>The context.</returns>
-    public static DiagramRenderContext Canceling(PlantUmlRenderOptions? options, CancellationToken cancellationToken) =>
-        new(
-            options ?? new PlantUmlRenderOptions(),
-            new PlantUmlReportSink(100, false),
-            new TextLayout(),
-            cancellationToken);
+    public static DiagramRenderContext Context(PlantUmlLimits? limits = null, CancellationToken cancellationToken = default) =>
+        new(limits ?? PlantUmlLimits.Default, new TextLayout(), cancellationToken);
 
     /// <summary>
     ///     Lays out the body of a sequence diagram.

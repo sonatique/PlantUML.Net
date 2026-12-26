@@ -255,9 +255,8 @@ internal static class StateRenderer
     /// <param name="rankDir">The rank direction (a fork bar lies across it).</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call, or null.</param>
     /// <returns>The image.</returns>
-    public static StateImage Image(StateElement element, bool hideEmptyDescription, SvekRankDir rankDir, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    public static StateImage Image(StateElement element, bool hideEmptyDescription, SvekRankDir rankDir, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
@@ -269,8 +268,8 @@ internal static class StateRenderer
             StateKind.End => EndImage(element, theme[SkinElement.StateEnd]),
             StateKind.Choice => ChoiceImage(element, theme[SkinElement.StatePseudo]),
             StateKind.ForkJoin => BarImage(element, theme[SkinElement.ActivityBar], rankDir),
-            StateKind.History or StateKind.DeepHistory => HistoryImage(element, theme[SkinElement.StatePseudo], text, sink),
-            _ => BoxImage(element, hideEmptyDescription, theme, text, sink),
+            StateKind.History or StateKind.DeepHistory => HistoryImage(element, theme[SkinElement.StatePseudo], text),
+            _ => BoxImage(element, hideEmptyDescription, theme, text),
         };
     }
 
@@ -280,16 +279,15 @@ internal static class StateRenderer
     /// <param name="element">The composite state.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="sink">The report sink of the call, or null.</param>
     /// <returns>The image.</returns>
-    public static StateCompositeImage CompositeImage(StateElement element, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    public static StateCompositeImage CompositeImage(StateElement element, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
         var style = theme[SkinElement.State];
-        var name = Layout(text, element.Display, style, sink, element.Location);
-        var description = Describe(element, theme, text, sink);
+        var name = Layout(text, element.Display, style, element.Location);
+        var description = Describe(element, theme, text);
         return new StateCompositeImage(element, name, description, style);
     }
 
@@ -299,9 +297,8 @@ internal static class StateRenderer
     /// <param name="element">The element.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout.</param>
-    /// <param name="sink">The report sink, or null.</param>
     /// <returns>The description.</returns>
-    public static StateDescription Describe(StateElement element, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    public static StateDescription Describe(StateElement element, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
@@ -318,7 +315,7 @@ internal static class StateRenderer
         {
             if (pending.Count > 0)
             {
-                parts.Add(Layout(text, string.Join('\n', pending), style, sink, element.Location));
+                parts.Add(Layout(text, string.Join('\n', pending), style, element.Location));
                 pending.Clear();
             }
         }
@@ -387,13 +384,12 @@ internal static class StateRenderer
     /// <param name="hideEmptyDescription">Whether a state without descriptions is drawn without its line.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout.</param>
-    /// <param name="sink">The report sink, or null.</param>
     /// <returns>The image.</returns>
-    private static StateImage BoxImage(StateElement element, bool hideEmptyDescription, SkinTheme theme, TextLayout text, PlantUmlReportSink? sink)
+    private static StateImage BoxImage(StateElement element, bool hideEmptyDescription, SkinTheme theme, TextLayout text)
     {
         var style = theme[SkinElement.State];
-        var name = Layout(text, element.Display, style, sink, element.Location);
-        var description = Describe(element, theme, text, sink);
+        var name = Layout(text, element.Display, style, element.Location);
+        var description = Describe(element, theme, text);
         var fill = element.Fill ?? style.Fill;
         var line = element.Line ?? style.Line ?? SkinTheme.LineColor;
         var stroke = style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) : null;
@@ -517,13 +513,12 @@ internal static class StateRenderer
     /// <param name="element">The element.</param>
     /// <param name="style">The style of the pseudo-states.</param>
     /// <param name="text">The text layout.</param>
-    /// <param name="sink">The report sink, or null.</param>
     /// <returns>The image.</returns>
-    private static StateImage HistoryImage(StateElement element, ElementStyle style, TextLayout text, PlantUmlReportSink? sink)
+    private static StateImage HistoryImage(StateElement element, ElementStyle style, TextLayout text)
     {
         var fill = element.Fill ?? style.Fill;
         var stroke = StrokeOf(element.Line ?? style.Line ?? SkinTheme.LineColor, style.LineWidth);
-        var mark = Layout(text, element.Kind == StateKind.DeepHistory ? "H*" : "H", style, sink, element.Location);
+        var mark = Layout(text, element.Kind == StateKind.DeepHistory ? "H*" : "H", style, element.Location);
         const double Half = HistorySize / 2;
         return new StateImage(HistorySize, HistorySize, ClipShape.Ellipse, (x, y) =>
         {
@@ -546,11 +541,10 @@ internal static class StateRenderer
     /// <param name="text">The text layout.</param>
     /// <param name="value">The text.</param>
     /// <param name="style">The style.</param>
-    /// <param name="sink">The report sink, or null.</param>
-    /// <param name="location">The location for reports.</param>
+    /// <param name="location">The location for the exception.</param>
     /// <returns>The block.</returns>
-    private static TextBlock Layout(TextLayout text, string value, ElementStyle style, PlantUmlReportSink? sink, PlantUmlLocation location) =>
-        text.Layout(value, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, sink, location);
+    private static TextBlock Layout(TextLayout text, string value, ElementStyle style, PlantUmlLocation location) =>
+        text.Layout(value, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
 
     /// <summary>
     ///     Creates a stroke, or null for no line.

@@ -1,3 +1,4 @@
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml;
@@ -10,92 +11,65 @@ namespace Sonatique.PlantUml;
 ///         <b>Reading.</b> The first <c>@startuml</c> ... <c>@enduml</c> block of the text is the diagram (a text without
 ///         an <c>@start</c> tag is one diagram, as PlantUML reads a piped text). It is preprocessed (comments, continued
 ///         lines, and the supported subset of the preprocessor: <c>!define</c>, <c>!undef</c> and <c>!$variable</c>),
-///         its diagram type is detected as PlantUML detects it, and a supported diagram is parsed. Reading is fail-fast
-///         and fail-closed: text that holds no diagram, an unknown <c>@start</c> tag, or a statement the diagram cannot
-///         read throws a <see cref="PlantUmlSyntaxException"/> with the line and column in the original text, a
-///         stable code and a hint; text longer than <see cref="PlantUmlLimits.MaxTextSize"/> allows is an
-///         <see cref="InvalidDataException"/>. Reading opens no file and no connection.
-///     </para>
-///     <para>
-///         <b>Diagram types.</b> Every diagram type that PlantUML knows is recognized (<see cref="DiagramType"/>), but
-///         only the supported ones are drawn (<see cref="IsSupported"/>). Any other known type is read without error;
-///         laying it out reports the unsupported feature
-///         <see cref="PlantUmlDiagnosticCodes.DiagramUnsupported"/> and gives an empty, transparent scene of 20 by 20
-///         (twice PlantUML's document margin), or throws <see cref="PlantUmlUnsupportedFeatureException"/> in
-///         strict mode.
+///         its diagram type is detected as PlantUML detects it, and the diagram is parsed. Reading is fail-fast and
+///         fail-closed: text that holds no diagram, a type that is not drawn, or a statement that cannot be read or
+///         drawn throws a <see cref="PlantUmlException"/> with the line and column in the original text. Reading opens
+///         no file and no connection.
 ///     </para>
 ///     <para>
 ///         <b>Thread safety.</b> A document is immutable and safe for concurrent use: it can be laid out from
 ///         several threads at once and every call returns a new scene.
 ///     </para>
 /// </remarks>
-internal sealed partial class PlantUmlDocument
+internal sealed class PlantUmlDocument
 {
+    /// <summary>The limits the document was read with, which bound its layout too.</summary>
+    private readonly PlantUmlLimits _limits;
+
     /// <summary>
-    ///     Initializes a document from its preprocessed text and its detected type.
+    ///     Initializes a document.
     /// </summary>
-    /// <param name="source">The preprocessed text.</param>
-    /// <param name="detected">The detected diagram type.</param>
-    /// <param name="diagram">The parsed diagram of a supported type, or null for a type that is not drawn.</param>
-    private PlantUmlDocument(PreprocessedSource source, DetectedDiagram detected, IPlantUmlDiagram? diagram)
+    /// <param name="diagramType">The detected diagram type.</param>
+    /// <param name="diagram">The parsed diagram.</param>
+    /// <param name="limits">The limits of the call.</param>
+    private PlantUmlDocument(string diagramType, IPlantUmlDiagram diagram, PlantUmlLimits limits)
     {
-        Source = source;
-        Detected = detected;
+        DiagramType = diagramType;
         Diagram = diagram;
+        _limits = limits;
     }
 
     /// <summary>
     ///     Gets the diagram type: <c>sequence</c>, <c>activity</c>, <c>class</c>, <c>object</c>, <c>state</c>, <c>usecase</c>,
-    ///     <c>component</c>, <c>deployment</c>, or the name of another PlantUML type such as
-    ///     <c>timing</c>, <c>activity-legacy</c>, <c>mindmap</c>, <c>gantt</c>, <c>wbs</c>, <c>json</c>, <c>yaml</c> or
-    ///     <c>salt</c>.
+    ///     <c>component</c> or <c>deployment</c>.
     /// </summary>
-    public string DiagramType => Detected.DiagramType;
-
-    /// <summary>
-    ///     Gets a value indicating whether this version draws the diagram type; when it does not, the layout reports
-    ///     <see cref="PlantUmlDiagnosticCodes.DiagramUnsupported"/> and draws nothing.
-    /// </summary>
-    public bool IsSupported => Detected.IsSupported;
+    public string DiagramType { get; }
 
     /// <summary>
     ///     Gets the title of the diagram (its <c>title</c> statement, the lines of a multi-line title joined with line
-    ///     feeds), or <see langword="null"/> when it has none or its type is not supported.
+    ///     feeds), or <see langword="null"/> when it has none.
     /// </summary>
-    public string? Title => Diagram?.Title;
+    public string? Title => Diagram.Title;
 
     /// <summary>
-    ///     Gets the number of nodes of the diagram (the participants of a sequence diagram); zero for a type that is not
-    ///     supported.
+    ///     Gets the number of nodes of the diagram (the participants of a sequence diagram).
     /// </summary>
-    public int NodeCount => Diagram?.NodeCount ?? 0;
+    public int NodeCount => Diagram.NodeCount;
 
     /// <summary>
-    ///     Gets the number of edges of the diagram (the messages of a sequence diagram); zero for a type that is not
-    ///     supported.
+    ///     Gets the number of edges of the diagram (the messages of a sequence diagram).
     /// </summary>
-    public int EdgeCount => Diagram?.EdgeCount ?? 0;
+    public int EdgeCount => Diagram.EdgeCount;
 
     /// <summary>
-    ///     Gets the number of subgraphs of the diagram (the boxes of a sequence diagram); zero for a type that is not
-    ///     supported or has none.
+    ///     Gets the number of subgraphs of the diagram (the boxes of a sequence diagram).
     /// </summary>
-    public int SubgraphCount => Diagram?.SubgraphCount ?? 0;
+    public int SubgraphCount => Diagram.SubgraphCount;
 
     /// <summary>
-    ///     Gets the preprocessed text (consumed by every layout).
+    ///     Gets the parsed diagram.
     /// </summary>
-    internal PreprocessedSource Source { get; }
-
-    /// <summary>
-    ///     Gets the detected diagram type.
-    /// </summary>
-    internal DetectedDiagram Detected { get; }
-
-    /// <summary>
-    ///     Gets the parsed diagram of a supported type, or null.
-    /// </summary>
-    internal IPlantUmlDiagram? Diagram { get; }
+    internal IPlantUmlDiagram Diagram { get; }
 
     /// <summary>
     ///     Parses PlantUML text.
@@ -105,19 +79,35 @@ internal sealed partial class PlantUmlDocument
     /// </remarks>
     /// <param name="text">The diagram text. Must not be null.</param>
     /// <param name="limits">The limits; <see langword="null"/> uses the defaults.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The parsed document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when the text holds no diagram, its tag is unknown, a structural limit is exceeded, it includes a file, or a statement cannot be read.</exception>
-    /// <exception cref="InvalidDataException">Thrown when the text is longer than <see cref="PlantUmlLimits.MaxTextSize"/> allows.</exception>
-    public static PlantUmlDocument Parse(string text, PlantUmlLimits? limits = null)
+    /// <exception cref="PlantUmlException">Thrown when the text holds no diagram that can be drawn, or exceeds a limit.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
+    public static PlantUmlDocument Parse(string text, PlantUmlLimits? limits = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
         limits ??= PlantUmlLimits.Default;
 
-        // The pipeline of PlantUML's reading: frame and preprocess, detect the type, then parse a supported type
-        var source = Preprocessor.Run(text, null, limits);
-        var detected = DiagramDetector.Detect(source);
-        var diagram = detected.IsSupported ? DiagramRegistry.Parse(detected, source, limits) : null;
-        return new PlantUmlDocument(source, detected, diagram);
+        // The pipeline of PlantUML's reading: frame and preprocess, detect the type, then parse it
+        var source = Preprocessor.Run(text, limits, cancellationToken);
+        var detected = DiagramDetector.Detect(source, cancellationToken);
+        return new PlantUmlDocument(detected.DiagramType, DiagramRegistry.Parse(detected, source, limits, cancellationToken), limits);
+    }
+
+    /// <summary>
+    ///     Lays the diagram out and returns its scene.
+    /// </summary>
+    /// <remarks>
+    ///     The result is the same for every call and on every machine, because text is measured with a table of widths.
+    /// </remarks>
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <returns>The scene, whose view box is the natural size.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a limit is exceeded, a text uses markup that is not supported, or the layout fails.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
+    internal Scene LayoutScene(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Diagram.Layout(new DiagramRenderContext(_limits, new TextLayout(), cancellationToken));
     }
 }

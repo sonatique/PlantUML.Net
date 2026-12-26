@@ -19,10 +19,9 @@ namespace Sonatique.PlantUml.Sequence;
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (<c>ref over</c>, <c>newpage</c>,
-///         <c>create</c>, gates such as <c>[-&gt;</c>, stereotypes, ...) is reported as
-///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/> and skipped (or drawn without the unsupported
-///         part). A statement that is not valid PlantUML is a <see cref="PlantUmlSyntaxException"/> with
-///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/> located at it. The participants, messages, label lengths and
+///         <c>create</c>, gates such as <c>[-&gt;</c>, stereotypes, ...) is refused as
+///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not valid PlantUML as
+///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The participants, messages, label lengths and
 ///         group nesting are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
 ///     <para>
@@ -53,14 +52,15 @@ internal sealed partial class SequenceParser
     /// <summary>The keywords of statements PlantUML accepts that this version does not draw, with what is not drawn.</summary>
     private static readonly Dictionary<string, string> UnsupportedKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["newpage"] = "page breaks (newpage) are not drawn; the diagram is one page",
-        ["create"] = "participant creation (create) is not drawn; the participant is drawn at the top",
+        ["newpage"] = "page breaks (newpage) are not drawn",
+        ["create"] = "participant creation (create) is not drawn",
         ["mainframe"] = "the main frame (mainframe) is not drawn",
         ["autoactivate"] = "automatic activation (autoactivate) is not drawn",
         ["ignore"] = "'ignore newpage' is not drawn",
-        ["skin"] = "'skin' is not drawn; the default look is drawn",
+        ["skin"] = "'skin' is not drawn",
         ["also"] = "'also' is not drawn",
         ["par2"] = "par2 groups are not drawn",
+        ["ref"] = "references (ref over) are not drawn",
     };
 
     /// <summary>The statements of the diagram.</summary>
@@ -68,9 +68,6 @@ internal sealed partial class SequenceParser
 
     /// <summary>The limits of the call.</summary>
     private readonly PlantUmlLimits _limits;
-
-    /// <summary>The reports found while reading.</summary>
-    private readonly List<PlantUmlPendingReport> _reports = [];
 
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
@@ -128,26 +125,29 @@ internal sealed partial class SequenceParser
     /// <param name="source">The preprocessed source.</param>
     /// <param name="detected">The detected type (sequence).</param>
     /// <param name="limits">The limits of the call.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown, located, when a statement is not valid or a limit is exceeded.</exception>
-    public static SequenceModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits)
+    /// <exception cref="PlantUmlException">Thrown, located, when a statement is not valid or not drawn, or a limit is exceeded.</exception>
+    public static SequenceModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
         var parser = new SequenceParser(source.Block.Statements, limits);
-        parser.ReadAll();
+        parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }
 
     /// <summary>
     ///     Reads every statement.
     /// </summary>
-    private void ReadAll()
+    /// <param name="cancellationToken">A token that stops the reading.</param>
+    private void ReadAll(CancellationToken cancellationToken)
     {
         var i = 0;
         while (i < _statements.Count)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var statement = _statements[i];
             if (statement.Text.Length > 0)
             {
@@ -180,18 +180,10 @@ internal sealed partial class SequenceParser
         var text = statement.Text;
         if (text.StartsWith('&'))
         {
-            // A parallel statement (& A -> B) is drawn after the one before it
-            Unsupported("parallel statements (&) are not drawn side by side; the statement is drawn on its own row", statement.Location);
-            var start = 1;
-            while (start < text.Length && char.IsWhiteSpace(text[start]))
-            {
-                start++;
-            }
-
-            return ReadParallel(index, statement.Slice(start, text.Length - start));
+            throw Unsupported("parallel statements (&) are not drawn", statement.Location);
         }
 
-        if (SkinParams.TryRead(_statements, ref index, _skin) || SkinParams.TrySkipStyle(_statements, ref index, _reports))
+        if (SkinParams.TryRead(_statements, ref index, _skin))
         {
             return index;
         }
@@ -216,29 +208,6 @@ internal sealed partial class SequenceParser
         }
 
         return ReadKeywordStatement(index, statement, lower);
-    }
-
-    /// <summary>
-    ///     Reads the statement after the <c>&amp;</c> of a parallel statement.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <param name="rest">The statement without its <c>&amp;</c>.</param>
-    /// <returns>The index of the last statement read.</returns>
-    private int ReadParallel(int index, SourceStatement rest)
-    {
-        if (rest.Text.Length == 0 || rest.Text.StartsWith('&'))
-        {
-            throw Error("'&' must be followed by a statement", rest.Location, "write for example '& A -> B : text'");
-        }
-
-        var word = DiagramDetector.FirstWord(rest.Text);
-        if (IsMessage(rest.Text, word.ToLowerInvariant()))
-        {
-            ReadMessage(rest);
-            return index;
-        }
-
-        return ReadKeywordStatement(index, rest, word.ToLowerInvariant());
     }
 
     /// <summary>
@@ -284,8 +253,6 @@ internal sealed partial class SequenceParser
             case "scale":
                 ReadScale(statement);
                 return index;
-            case "ref":
-                return SkipRef(index);
         }
 
         if (GroupKeywords.Contains(word))
@@ -294,17 +261,15 @@ internal sealed partial class SequenceParser
             return index;
         }
 
-        if (UnsupportedKeywords.TryGetValue(word, out var what))
+        if (UnsupportedKeywords.TryGetValue(word, out var reason))
         {
-            Unsupported(what, statement.Location);
-            return index;
+            throw Unsupported(reason, statement.Location);
         }
 
         // A message to or from the border is read from the part before its label
         if (DiagramDetector.IsBorderMessage(text))
         {
-            Unsupported("messages from or to the diagram border ([->, ->], ?->) are not drawn", statement.Location);
-            return index;
+            throw Unsupported("messages from or to the diagram border ([->, ->], ?->) are not drawn", statement.Location);
         }
 
         throw Error(
@@ -377,15 +342,13 @@ internal sealed partial class SequenceParser
             .Select(b => new SequenceBox(b.Title, b.Members.Min(m => map[m]), b.Members.Max(m => map[m]), b.Location) { Fill = b.Fill })
             .ToList();
 
-        var theme = SkinParams.Apply(SkinTheme.Default, _skin, _reports, sequence: true);
+        var theme = SkinParams.Apply(SkinTheme.Default, _skin, sequence: true);
         if (_hideFootbox)
         {
             theme = theme with { Footbox = false };
         }
 
-        // The skin parameters are reported when they are applied: put every report back in text order
-        var reports = _reports.OrderBy(r => r.Location.Line).ThenBy(r => r.Location.Column).ToList();
-        return new SequenceModel(participants, boxes, events, _page, theme, reports, keywordLocation) { Scale = _scale };
+        return new SequenceModel(participants, boxes, events, _page, theme, keywordLocation) { Scale = _scale };
     }
 
     /// <summary>
@@ -433,12 +396,12 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="participant">The participant.</param>
     /// <returns>Its declared index.</returns>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the diagram has too many participants.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many participants.</exception>
     private int Declare(SequenceParticipant participant)
     {
         if (_participants.Count >= _limits.MaxNodes)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} participants (PlantUmlLimits.MaxNodes)"),
                 participant.Location,
@@ -479,12 +442,12 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="location">The location.</param>
-    /// <exception cref="PlantUmlSyntaxException">Thrown when the text is too long.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the text is too long.</exception>
     private void CheckLabel(string text, PlantUmlLocation location)
     {
         if (text.Length > _limits.MaxLabelLength)
         {
-            throw new PlantUmlSyntaxException(
+            throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {_limits.MaxLabelLength} (PlantUmlLimits.MaxLabelLength)"),
                 location,
@@ -493,16 +456,17 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reports a statement that is not drawn.
+    ///     Creates the exception of a statement that is not drawn.
     /// </summary>
-    /// <param name="what">What is not drawn.</param>
+    /// <param name="reason">What is not drawn.</param>
     /// <param name="location">The location.</param>
-    private void Unsupported(string what, PlantUmlLocation location) =>
-        _reports.Add(PlantUmlPendingReport.Unsupported(
+    /// <returns>The exception.</returns>
+    private static PlantUmlException Unsupported(string reason, PlantUmlLocation location) =>
+        new(
             PlantUmlDiagnosticCodes.StatementUnsupported,
-            what,
+            reason,
             location,
-            "remove the statement, or render the diagram with PlantUML itself"));
+            "remove the statement, or render the diagram with PlantUML itself");
 
     /// <summary>
     ///     Creates a located syntax error.
@@ -511,7 +475,7 @@ internal sealed partial class SequenceParser
     /// <param name="location">The location.</param>
     /// <param name="hint">The hint.</param>
     /// <returns>The exception.</returns>
-    private static PlantUmlSyntaxException Error(string description, PlantUmlLocation location, string hint) =>
+    private static PlantUmlException Error(string description, PlantUmlLocation location, string hint) =>
         new(PlantUmlDiagnosticCodes.SyntaxError, description, location, hint);
 
     /// <summary>

@@ -153,7 +153,7 @@ internal sealed class CircleTile(ActivityLayout layout, CircleKind kind, Activit
 
         // The character is drawn in the 14-pixel activity font, centered on its glyph
         var font = new SceneFont(style.FontFamily, 14, false, false);
-        var block = Layout.Context.Text.Layout(Spot, font, style.FontColor, 0, Layout.Context.Sink, location);
+        var block = Layout.Context.Text.Layout(Spot, font, style.FontColor, 0, location);
         if (block.Lines.Count == 0)
         {
             return;

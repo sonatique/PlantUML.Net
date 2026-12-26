@@ -5,7 +5,7 @@ namespace Sonatique.PlantUml.Tests.Styling;
 
 /// <summary>
 ///     Unit tests for the <c>SkinParams</c> unit: PlantUML's colors, the line and block forms, the supported subset, and
-///     the reports of what is ignored.
+///     what changes nothing.
 /// </summary>
 public class SkinParamsTests
 {
@@ -15,7 +15,7 @@ public class SkinParamsTests
     /// <param name="text">The text.</param>
     /// <returns>The non-empty statements.</returns>
     private static List<SourceStatement> Statements(string text) =>
-        [.. Preprocessor.Run(text, null, PlantUmlLimits.Default).Block.Statements.Where(s => s.Text.Length > 0)];
+        [.. Preprocessor.Run(text, PlantUmlLimits.Default, CancellationToken.None).Block.Statements.Where(s => s.Text.Length > 0)];
 
     /// <summary>
     ///     Reads every skin parameter of a text.
@@ -71,7 +71,6 @@ public class SkinParamsTests
         // Assert
         Assert.Equal(["backgroundColor", "participantBackgroundColor", "participantFontSize"], entries.Select(e => e.Name));
         Assert.Equal(["#EEE", "red", "18"], entries.Select(e => e.Value));
-        Assert.Equal([1, 3, 4], entries.Select(e => e.Location.Line));
     }
 
     /// <summary>
@@ -87,7 +86,6 @@ public class SkinParamsTests
         // Assert
         Assert.Equal(["participantBackgroundColor", "ArrowColor", "noteFontSize"], entries.Select(e => e.Name));
         Assert.Equal(["red", "blue", "18"], entries.Select(e => e.Value));
-        Assert.Equal([3, 5, 8], entries.Select(e => e.Location.Line));
     }
 
     /// <summary>
@@ -112,13 +110,11 @@ public class SkinParamsTests
             "skinparam lifeLineBackgroundColor gold",
             "skinparam titleFontStyle italic",
             string.Empty));
-        var reports = new List<PlantUmlPendingReport>();
 
         // Act
-        var theme = SkinParams.Apply(SkinTheme.Default, entries, reports);
+        var theme = SkinParams.Apply(SkinTheme.Default, entries);
 
         // Assert
-        Assert.Empty(reports);
         Assert.Null(theme.Background);
         Assert.Equal((18.0, 13.0), (theme[SkinElement.Participant].FontSize, theme[SkinElement.Note].FontSize));
         Assert.Equal((2.0, 100.0, false, true, "center"), (theme.ArrowThickness, theme.MaxMessageSize, theme.Footbox, theme.ResponseBelowArrow, theme.MessageAlign));
@@ -134,8 +130,7 @@ public class SkinParamsTests
     /// <summary>
     ///     Validates the <c>sequence</c> forms of the participant, actor, and arrow parameters (on one line without regard
     ///     to case, and in a <c>sequence</c> block): they set the fill and line of the participant and the actor and the
-    ///     line of the arrow in sequence messages only, with no report; in every other diagram type they are reported as
-    ///     ignored and change no style.
+    ///     line of the arrow in sequence messages only; in every other diagram type they change no style.
     /// </summary>
     [Fact]
     public void PlantUmlSkinParams_Apply_SequenceColors_StyleParticipantsActorsAndArrows()
@@ -150,20 +145,17 @@ public class SkinParamsTests
             "  ArrowColor #555555",
             "}",
             string.Empty));
-        var reports = new List<PlantUmlPendingReport>();
 
         // Act
-        var theme = SkinParams.Apply(SkinTheme.Default, entries, reports, sequence: true);
-        var otherReports = new List<PlantUmlPendingReport>();
+        var theme = SkinParams.Apply(SkinTheme.Default, entries, sequence: true);
         var others = new[]
         {
-            SkinParams.Apply(SkinTheme.Default, entries, otherReports),
-            SkinParams.Apply(SkinTheme.Default, entries, otherReports, graph: true),
-            SkinParams.Apply(SkinTheme.Description, entries, otherReports, graph: true, description: true),
+            SkinParams.Apply(SkinTheme.Default, entries),
+            SkinParams.Apply(SkinTheme.Default, entries, graph: true),
+            SkinParams.Apply(SkinTheme.Description, entries, graph: true, description: true),
         };
 
         // Assert
-        Assert.Empty(reports);
         Assert.Equal((Gray(0x11), Gray(0x22)), (theme[SkinElement.Participant].Fill, theme[SkinElement.Participant].Line));
         Assert.Equal((Gray(0x33), Gray(0x44)), (theme[SkinElement.Actor].Fill, theme[SkinElement.Actor].Line));
         Assert.Equal(Gray(0x55), theme[SkinElement.Arrow].Line);
@@ -172,9 +164,7 @@ public class SkinParamsTests
         Assert.Equal(SkinTheme.Default[SkinElement.Boundary], theme[SkinElement.Boundary]);
         Assert.Equal(SkinTheme.Default.ArrowThickness, theme.ArrowThickness);
 
-        // Every other diagram type reports the five parameters as ignored and keeps its styles
-        Assert.Equal(15, otherReports.Count);
-        Assert.All(otherReports, r => Assert.Equal(PlantUmlDiagnosticCodes.SkinParamIgnored, r.Code));
+        // Every other diagram type keeps its styles
         Assert.All(others, other => Assert.All(Enum.GetValues<SkinElement>(), e =>
             Assert.Equal(other == others[2] ? SkinTheme.Description[e] : SkinTheme.Default[e], other[e])));
     }
@@ -182,8 +172,7 @@ public class SkinParamsTests
     /// <summary>
     ///     Validates the <c>sequence</c> forms of the boundary, control, entity, database, collections, and queue
     ///     parameters (on one line without regard to case, and in a <c>sequence</c> block): they set the fill, line, and
-    ///     font color of that participant kind only, with no report; in every other diagram type they are reported as
-    ///     ignored and change no style.
+    ///     font color of that participant kind only; in every other diagram type they change no style.
     /// </summary>
     /// <param name="kind">The participant kind, which is also the name of its element.</param>
     [Theory]
@@ -205,26 +194,21 @@ public class SkinParamsTests
             $"  {name}FontColor #333333",
             "}",
             string.Empty));
-        var reports = new List<PlantUmlPendingReport>();
 
         // Act
-        var theme = SkinParams.Apply(SkinTheme.Default, entries, reports, sequence: true);
-        var otherReports = new List<PlantUmlPendingReport>();
+        var theme = SkinParams.Apply(SkinTheme.Default, entries, sequence: true);
         var others = new[]
         {
-            SkinParams.Apply(SkinTheme.Default, entries, otherReports),
-            SkinParams.Apply(SkinTheme.Default, entries, otherReports, graph: true),
-            SkinParams.Apply(SkinTheme.Description, entries, otherReports, graph: true, description: true),
+            SkinParams.Apply(SkinTheme.Default, entries),
+            SkinParams.Apply(SkinTheme.Default, entries, graph: true),
+            SkinParams.Apply(SkinTheme.Description, entries, graph: true, description: true),
         };
 
         // Assert
-        Assert.Empty(reports);
         Assert.Equal((Gray(0x11), Gray(0x22), Gray(0x33)), (theme[element].Fill, theme[element].Line, theme[element].FontColor));
         Assert.All(Enum.GetValues<SkinElement>().Where(e => e != element), e => Assert.Equal(SkinTheme.Default[e], theme[e]));
 
-        // Every other diagram type reports the three parameters as ignored and keeps its styles
-        Assert.Equal(9, otherReports.Count);
-        Assert.All(otherReports, r => Assert.Equal(PlantUmlDiagnosticCodes.SkinParamIgnored, r.Code));
+        // Every other diagram type keeps its styles
         Assert.All(others, other => Assert.All(Enum.GetValues<SkinElement>(), e =>
             Assert.Equal(other == others[2] ? SkinTheme.Description[e] : SkinTheme.Default[e], other[e])));
     }
@@ -237,30 +221,34 @@ public class SkinParamsTests
     private static Rgba32 Gray(byte level) => new(level, level, level, 255);
 
     /// <summary>
-    ///     Validates that an unknown parameter, a value that cannot be read, and a stereotyped parameter are reported as
-    ///     warnings at their lines and have no effect.
+    ///     Validates that an unknown parameter, a value that cannot be read, and a stereotyped parameter change
+    ///     nothing.
     /// </summary>
     [Fact]
-    public void PlantUmlSkinParams_Apply_Ignored_ReportsWarnings()
+    public void PlantUmlSkinParams_Apply_Ignored_ChangesNothing()
     {
         // Arrange
         var entries = Read("skinparam monochrome true\nskinparam noteFontSize big\nskinparam participant<<db>>BackgroundColor red\n");
-        var reports = new List<PlantUmlPendingReport>();
 
         // Act
-        var theme = SkinParams.Apply(SkinTheme.Default, entries, reports);
+        var theme = SkinParams.Apply(SkinTheme.Default, entries);
 
         // Assert
-        Assert.Equal(3, reports.Count);
-        Assert.All(reports, r => Assert.Equal((true, PlantUmlDiagnosticCodes.SkinParamIgnored), (r.IsWarning, r.Code)));
-        Assert.Equal([1, 2, 3], reports.Select(r => r.Location.Line));
-        Assert.Equal(SkinTheme.Default[SkinElement.Note], theme[SkinElement.Note]);
+        Assert.Empty(Changed(theme));
     }
 
     /// <summary>
+    ///     Gets the elements whose style is not the default one.
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <returns>The elements.</returns>
+    private static IEnumerable<SkinElement> Changed(SkinTheme theme) =>
+        Enum.GetValues<SkinElement>().Where(e => theme[e] != SkinTheme.Default[e]);
+
+    /// <summary>
     ///     Validates the graph subset: the class, object, map, package, and member prefixes and the class settings are
-    ///     applied in a class diagram, <c>arrow</c> styles its links too, and the same parameters are reported as
-    ///     ignored in a sequence or activity diagram.
+    ///     applied in a class diagram, <c>arrow</c> styles its links too, and the other parameters change
+    ///     nothing in a sequence or activity diagram.
     /// </summary>
     [Fact]
     public void PlantUmlSkinParams_Apply_GraphSubset_OnlyInGraphDiagrams()
@@ -268,24 +256,21 @@ public class SkinParamsTests
         // Arrange
         var entries = new List<SkinParamEntry>
         {
-            new("classBackgroundColor", "#FFEEDD", default),
-            new("classStereotypeFontSize", "10", default),
-            new("classAttributeFontColor", "blue", default),
-            new("objectBorderColor", "red", default),
-            new("packageBorderThickness", "2", default),
-            new("arrowColor", "green", default),
-            new("classAttributeIconSize", "0", default),
-            new("circledCharacterRadius", "9", default),
+            new("classBackgroundColor", "#FFEEDD"),
+            new("classStereotypeFontSize", "10"),
+            new("classAttributeFontColor", "blue"),
+            new("objectBorderColor", "red"),
+            new("packageBorderThickness", "2"),
+            new("arrowColor", "green"),
+            new("classAttributeIconSize", "0"),
+            new("circledCharacterRadius", "9"),
         };
-        var graphReports = new List<Sonatique.PlantUml.PlantUmlPendingReport>();
-        var sequenceReports = new List<Sonatique.PlantUml.PlantUmlPendingReport>();
 
         // Act
-        var graph = SkinParams.Apply(SkinTheme.Default, entries, graphReports, graph: true);
-        var sequence = SkinParams.Apply(SkinTheme.Default, entries, sequenceReports);
+        var graph = SkinParams.Apply(SkinTheme.Default, entries, graph: true);
+        var sequence = SkinParams.Apply(SkinTheme.Default, entries);
 
         // Assert
-        Assert.Empty(graphReports);
         Assert.Equal(new Rgba32(0xFF, 0xEE, 0xDD, 255), graph[SkinElement.Class].Fill);
         Assert.Equal(10, graph[SkinElement.ClassStereotype].FontSize);
         Assert.Equal(new Rgba32(0, 0, 0xFF, 255), graph[SkinElement.ClassAttribute].FontColor);
@@ -293,8 +278,8 @@ public class SkinParamsTests
         Assert.Equal(2, graph[SkinElement.Package].LineWidth);
         Assert.Equal(new Rgba32(0, 0x80, 0, 255), graph[SkinElement.SvekArrow].Line);
         Assert.Equal((0.0, 9.0), (graph.ClassAttributeIconSize, graph.CircledCharacterRadius));
-        Assert.Equal(7, sequenceReports.Count);
-        Assert.All(sequenceReports, r => Assert.Equal(PlantUmlDiagnosticCodes.SkinParamIgnored, r.Code));
+        Assert.Equal([SkinElement.Arrow, SkinElement.ActivityArrow], Changed(sequence));
+        Assert.Equal((SkinTheme.Default.ClassAttributeIconSize, SkinTheme.Default.CircledCharacterRadius), (sequence.ClassAttributeIconSize, sequence.CircledCharacterRadius));
         Assert.Equal(new Rgba32(0, 0x80, 0, 255), sequence[SkinElement.Arrow].Line);
     }
 
@@ -302,8 +287,8 @@ public class SkinParamsTests
     ///     Validates the description subset: the prefixes of the description symbols (component, interface, node,
     ///     rectangle, folder, frame, cloud, card, artifact, storage, file, stack, agent, hexagon, person, label, usecase)
     ///     style their elements in a description diagram, the shared actor and queue prefixes style its actors and
-    ///     queues, a graph prefix of the same diagram still applies, and a class diagram reports
-    ///     the description prefixes as ignored.
+    ///     queues, a graph prefix of the same diagram still applies, and the
+    ///     description prefixes change nothing in a class diagram.
     /// </summary>
     [Fact]
     public void PlantUmlSkinParams_Apply_DescriptionSubset_OnlyInDescriptionDiagrams()
@@ -311,36 +296,34 @@ public class SkinParamsTests
         // Arrange
         var entries = new List<SkinParamEntry>
         {
-            new("componentBackgroundColor", "#DDEEFF", default),
-            new("componentBorderColor", "#336699", default),
-            new("interfaceBackgroundColor", "#FFFFCC", default),
-            new("nodeFontColor", "blue", default),
-            new("rectangleBorderThickness", "2", default),
-            new("folderBackgroundColor", "#EEEEEE", default),
-            new("frameFontSize", "12", default),
-            new("cloudBorderColor", "red", default),
-            new("cardBackgroundColor", "white", default),
-            new("databaseBackgroundColor", "#ABCDEF", default),
-            new("packageBorderColor", "green", default),
-            new("usecaseBackgroundColor", "#DDEEFF", default),
-            new("usecaseFontColor", "#003366", default),
-            new("actorBorderColor", "#885500", default),
-            new("artifactBackgroundColor", "#FFF0F0", default),
-            new("storageBorderColor", "#AA0000", default),
-            new("fileFontColor", "#00AA00", default),
-            new("stackBackgroundColor", "#F0FFF0", default),
-            new("agentBorderThickness", "3", default),
-            new("hexagonBackgroundColor", "#FFFF00", default),
-            new("personFontSize", "16", default),
-            new("labelFontColor", "#0000AA", default),
-            new("queueBorderColor", "#006400", default),
+            new("componentBackgroundColor", "#DDEEFF"),
+            new("componentBorderColor", "#336699"),
+            new("interfaceBackgroundColor", "#FFFFCC"),
+            new("nodeFontColor", "blue"),
+            new("rectangleBorderThickness", "2"),
+            new("folderBackgroundColor", "#EEEEEE"),
+            new("frameFontSize", "12"),
+            new("cloudBorderColor", "red"),
+            new("cardBackgroundColor", "white"),
+            new("databaseBackgroundColor", "#ABCDEF"),
+            new("packageBorderColor", "green"),
+            new("usecaseBackgroundColor", "#DDEEFF"),
+            new("usecaseFontColor", "#003366"),
+            new("actorBorderColor", "#885500"),
+            new("artifactBackgroundColor", "#FFF0F0"),
+            new("storageBorderColor", "#AA0000"),
+            new("fileFontColor", "#00AA00"),
+            new("stackBackgroundColor", "#F0FFF0"),
+            new("agentBorderThickness", "3"),
+            new("hexagonBackgroundColor", "#FFFF00"),
+            new("personFontSize", "16"),
+            new("labelFontColor", "#0000AA"),
+            new("queueBorderColor", "#006400"),
         };
-        var descriptionReports = new List<Sonatique.PlantUml.PlantUmlPendingReport>();
-        var classReports = new List<Sonatique.PlantUml.PlantUmlPendingReport>();
 
         // Act
-        var description = SkinParams.Apply(SkinTheme.Description, entries, descriptionReports, graph: true, description: true);
-        SkinParams.Apply(SkinTheme.Default, entries, classReports, graph: true);
+        var description = SkinParams.Apply(SkinTheme.Description, entries, graph: true, description: true);
+        var classes = SkinParams.Apply(SkinTheme.Default, entries, graph: true);
 
         // Assert
         Assert.Equal((new Rgba32(0xDD, 0xEE, 0xFF, 255), new Rgba32(0x33, 0x66, 0x99, 255)), (description[SkinElement.Component].Fill!.Value, description[SkinElement.Component].Line!.Value));
@@ -364,13 +347,12 @@ public class SkinParamsTests
         Assert.Equal(16, description[SkinElement.Person].FontSize);
         Assert.Equal(new Rgba32(0, 0, 0xAA, 255), description[SkinElement.Label].FontColor);
         Assert.Equal((new Rgba32(0, 0x64, 0, 255), SkinTheme.CommonBackground), (description[SkinElement.Queue].Line!.Value, description[SkinElement.Queue].Fill!.Value));
-        Assert.Empty(descriptionReports);
-        Assert.Equal(19, classReports.Count);
+        Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package], Changed(classes));
     }
 
     /// <summary>
     ///     Validates the state subset of the graph diagrams: the state and state attribute prefixes, and the start and
-    ///     end colors (one color for the fill and the line); a sequence diagram reports them as ignored.
+    ///     end colors (one color for the fill and the line); they change nothing in a sequence diagram.
     /// </summary>
     [Fact]
     public void PlantUmlSkinParams_Apply_StateSubset_OnlyInGraphDiagrams()
@@ -378,47 +360,42 @@ public class SkinParamsTests
         // Arrange
         var entries = new List<SkinParamEntry>
         {
-            new("stateBackgroundColor", "#E0F0FF", default),
-            new("stateBorderColor", "#3060A0", default),
-            new("stateFontSize", "12", default),
-            new("stateAttributeFontColor", "blue", default),
-            new("stateStartColor", "green", default),
-            new("stateEndColor", "#FF0000", default),
-            new("stateEndColor", "notacolor", default),
+            new("stateBackgroundColor", "#E0F0FF"),
+            new("stateBorderColor", "#3060A0"),
+            new("stateFontSize", "12"),
+            new("stateAttributeFontColor", "blue"),
+            new("stateStartColor", "green"),
+            new("stateEndColor", "#FF0000"),
+            new("stateEndColor", "notacolor"),
         };
-        var graphReports = new List<Sonatique.PlantUml.PlantUmlPendingReport>();
-        var sequenceReports = new List<Sonatique.PlantUml.PlantUmlPendingReport>();
 
         // Act
-        var graph = SkinParams.Apply(SkinTheme.Default, entries, graphReports, graph: true);
-        SkinParams.Apply(SkinTheme.Default, entries, sequenceReports);
+        var graph = SkinParams.Apply(SkinTheme.Default, entries, graph: true);
+        var sequence = SkinParams.Apply(SkinTheme.Default, entries);
 
         // Assert
         Assert.Equal((new Rgba32(0xE0, 0xF0, 0xFF, 255), new Rgba32(0x30, 0x60, 0xA0, 255), 12.0), (graph[SkinElement.State].Fill!.Value, graph[SkinElement.State].Line!.Value, graph[SkinElement.State].FontSize));
         Assert.Equal(new Rgba32(0, 0, 0xFF, 255), graph[SkinElement.StateAttribute].FontColor);
         Assert.Equal((new Rgba32(0, 0x80, 0, 255), new Rgba32(0, 0x80, 0, 255)), (graph[SkinElement.StateStart].Fill!.Value, graph[SkinElement.StateStart].Line!.Value));
         Assert.Equal((new Rgba32(0xFF, 0, 0, 255), new Rgba32(0xFF, 0, 0, 255)), (graph[SkinElement.StateEnd].Fill!.Value, graph[SkinElement.StateEnd].Line!.Value));
-        Assert.Single(graphReports);
-        Assert.Equal(7, sequenceReports.Count);
+        Assert.Empty(Changed(sequence));
     }
 
     /// <summary>
-    ///     Validates that a style block is reported once and skipped to its end.
+    ///     Validates that a style block is refused at its start.
     /// </summary>
     [Fact]
-    public void PlantUmlSkinParams_TrySkipStyle_ReportsAndSkips()
+    public void PlantUmlSkinParams_TryRead_Style_IsRefused()
     {
         // Arrange
         var statements = Statements("<style>\nroot {\n  FontSize 20\n}\n</style>\nA -> B\n");
-        var reports = new List<PlantUmlPendingReport>();
         var index = 0;
 
         // Act
-        var skipped = SkinParams.TrySkipStyle(statements, ref index, reports);
+        var ex = Assert.Throws<PlantUmlException>(() => SkinParams.TryRead(statements, ref index, []));
 
         // Assert
-        Assert.True(skipped);
-        Assert.Equal("</style>", statements[index].Text);
-        Assert.Equal(PlantUmlDiagnosticCodes.StyleUnsupported, Assert.Single(reports).Code);
+        Assert.Equal((PlantUmlDiagnosticCodes.StyleUnsupported, 1, 1), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("<style> blocks are not supported", ex.Message);
     }
 }

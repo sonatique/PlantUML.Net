@@ -79,10 +79,9 @@ public class LayoutSystemIntegrationTests
         var meter = new TestLayoutWorkMeter(100, CancellationToken.None);
 
         // Act
-        var ex = Assert.Throws<LayoutTestException>(() => DagreLayout.Run(g, meter));
+        Assert.Throws<LayoutTestException>(() => DagreLayout.Run(g, meter));
 
         // Assert
-        Assert.True(ex.IsLimit);
         Assert.Equal(100, meter.Used);
     }
 
