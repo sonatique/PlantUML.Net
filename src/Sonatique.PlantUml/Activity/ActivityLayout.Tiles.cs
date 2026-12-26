@@ -1,4 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Runtime.CompilerServices;
+
 namespace Sonatique.PlantUml.Activity;
 
 /// <summary>
@@ -408,16 +410,16 @@ internal sealed class AssemblyTile(ActivityLayout layout, Tile tile1, Tile tile2
     public Tile Tile2 { get; } = tile2;
 
     /// <inheritdoc/>
-    public override ActivityLink InLink => Tile1.InLink;
+    public override ActivityLink InLink => Checked(Tile1).InLink;
 
     /// <inheritdoc/>
-    public override ActivityLane? LaneIn => Tile1.LaneIn;
+    public override ActivityLane? LaneIn => Checked(Tile1).LaneIn;
 
     /// <inheritdoc/>
     public override ActivityLane? LaneOut => Tile2.LaneOut;
 
     /// <inheritdoc/>
-    protected override IReadOnlySet<ActivityLane> ComputeLanes() => MergeLanes(Tile1, Tile2);
+    protected override IReadOnlySet<ActivityLane> ComputeLanes() => MergeLanes(Checked(Tile1), Tile2);
 
     /// <summary>
     ///     Gets the offset of the upper tile.
@@ -432,12 +434,25 @@ internal sealed class AssemblyTile(ActivityLayout layout, Tile tile1, Tile tile2
     /// <inheritdoc/>
     public override void Draw(TileCanvas canvas, double x, double y)
     {
-        canvas.Tile(Tile1, x + Offset1.X, y + Offset1.Y);
+        canvas.Tile(Checked(Tile1), x + Offset1.X, y + Offset1.Y);
         canvas.Tile(Tile2, x + Offset2.X, y + Offset2.Y);
     }
 
     /// <inheritdoc/>
     protected override TileGeometry ComputeGeometry() => Tile1.Geometry.AppendBottom(Tile2.Geometry);
+
+    /// <summary>
+    ///     Checks the stack before a call goes on into the upper tile. A list of many instructions is as many of these
+    ///     tiles inside each other, and a stack overflow would end the process.
+    /// </summary>
+    /// <param name="tile">The upper tile.</param>
+    /// <returns>The tile.</returns>
+    /// <exception cref="InsufficientExecutionStackException">Thrown when the stack is too short; <see cref="ActivityLayout.Run"/> gives the reason.</exception>
+    private static Tile Checked(Tile tile)
+    {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        return tile;
+    }
 }
 
 /// <summary>

@@ -167,9 +167,12 @@ internal static partial class SkinParams
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="index">The index of the statement; advanced to the last statement read.</param>
     /// <param name="entries">The list that receives the parameters.</param>
+    /// <param name="limits">The limits of the call.</param>
     /// <returns>True when the statement is a <c>skinparam</c> statement.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the statement opens a <c>&lt;style&gt;</c> block.</exception>
-    public static bool TryRead(IReadOnlyList<SourceStatement> statements, ref int index, List<SkinParamEntry> entries)
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when the statement opens a <c>&lt;style&gt;</c> block, or its blocks nest too deep, or a name is too long.
+    /// </exception>
+    public static bool TryRead(IReadOnlyList<SourceStatement> statements, ref int index, List<SkinParamEntry> entries, PlantUmlLimits limits)
     {
         ArgumentNullException.ThrowIfNull(statements);
         ArgumentNullException.ThrowIfNull(entries);
@@ -195,7 +198,7 @@ internal static partial class SkinParams
         if (rest.EndsWith('{'))
         {
             var prefixes = new Stack<string>();
-            prefixes.Push(rest[..^1].Trim());
+            prefixes.Push(Named(string.Empty, rest[..^1].Trim(), statement));
             while (++index < statements.Count)
             {
                 var inner = statements[index];
@@ -210,12 +213,21 @@ internal static partial class SkinParams
                 }
                 else if (innerText.EndsWith('{'))
                 {
-                    prefixes.Push(prefixes.Peek() + innerText[..^1].Trim());
+                    if (prefixes.Count >= limits.MaxNestingDepth)
+                    {
+                        throw new PlantUmlException(
+                            PlantUmlDiagnosticCodes.LimitExceeded,
+                            string.Create(CultureInfo.InvariantCulture, $"the skinparam blocks nest more than {limits.MaxNestingDepth} deep"),
+                            inner.Location,
+                            "nest fewer blocks, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
+                    }
+
+                    prefixes.Push(Named(prefixes.Peek(), innerText[..^1].Trim(), inner));
                 }
                 else if (innerText.Length > 0)
                 {
                     var (name, value) = Split(innerText);
-                    entries.Add(new SkinParamEntry(prefixes.Peek() + name, value));
+                    entries.Add(new SkinParamEntry(Named(prefixes.Peek(), name, inner), value));
                 }
             }
 
@@ -223,8 +235,31 @@ internal static partial class SkinParams
         }
 
         var (single, singleValue) = Split(rest);
-        entries.Add(new SkinParamEntry(single, singleValue));
+        entries.Add(new SkinParamEntry(Named(string.Empty, single, statement), singleValue));
         return true;
+    }
+
+    /// <summary>
+    ///     Puts the names of the open blocks before a name. A block of many lines would repeat a long name on every line,
+    ///     so the length has a limit.
+    /// </summary>
+    /// <param name="prefix">The names of the open blocks.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="statement">The statement that holds the name.</param>
+    /// <returns>The whole name.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is longer than <see cref="PlantUmlLimits.MaxSkinParamNameLength"/>.</exception>
+    private static string Named(string prefix, string name, SourceStatement statement)
+    {
+        if (prefix.Length + name.Length > PlantUmlLimits.MaxSkinParamNameLength)
+        {
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(CultureInfo.InvariantCulture, $"the name of a skinparam parameter is longer than the limit of {PlantUmlLimits.MaxSkinParamNameLength} characters"),
+                statement.Location,
+                "shorten the name");
+        }
+
+        return prefix + name;
     }
 
     /// <summary>

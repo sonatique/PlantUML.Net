@@ -41,6 +41,9 @@ internal sealed partial class ActivityParser
     /// <summary>The limits of the call.</summary>
     private readonly PlantUmlLimits _limits;
 
+    /// <summary>The token that stops the reading.</summary>
+    private readonly CancellationToken _cancellationToken;
+
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
 
@@ -76,10 +79,12 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="limits">The limits.</param>
-    private ActivityParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits)
+    /// <param name="cancellationToken">A token that stops the reading.</param>
+    private ActivityParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         _statements = statements;
         _limits = limits;
+        _cancellationToken = cancellationToken;
     }
 
     /// <summary>
@@ -101,21 +106,20 @@ internal sealed partial class ActivityParser
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        var parser = new ActivityParser(source.Block.Statements, limits);
-        parser.ReadAll(cancellationToken);
+        var parser = new ActivityParser(source.Block.Statements, limits, cancellationToken);
+        parser.ReadAll();
         return parser.Build(detected.Location);
     }
 
     /// <summary>
     ///     Reads every statement and checks that every block is closed.
     /// </summary>
-    /// <param name="cancellationToken">A token that stops the reading.</param>
-    private void ReadAll(CancellationToken cancellationToken)
+    private void ReadAll()
     {
         var i = 0;
         while (i < _statements.Count)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            _cancellationToken.ThrowIfCancellationRequested();
             if (_statements[i].Text.Length > 0)
             {
                 i = ReadStatement(i);
@@ -350,22 +354,26 @@ internal sealed partial class ActivityParser
     /// <param name="text">The statement text.</param>
     /// <param name="open">The index of the opening parenthesis.</param>
     /// <param name="rest">The condition the text after the closing parenthesis must satisfy.</param>
-    /// <param name="close">Receives the index of the closing parenthesis.</param>
     /// <returns>The text in the parentheses, or null when no closing parenthesis satisfies the condition.</returns>
-    private static string? ReadParenthesized(string text, int open, Func<string, bool> rest, out int close)
+    private string? ReadParenthesized(ReadOnlySpan<char> text, int open, Func<ReadOnlySpan<char>, bool> rest)
     {
-        close = -1;
         if (open >= text.Length || text[open] != '(')
         {
             return null;
         }
 
-        for (var i = text.IndexOf(')', open + 1); i >= 0; i = text.IndexOf(')', i + 1))
+        for (var i = open + 1; i < text.Length; i++)
         {
+            if (text[i] != ')')
+            {
+                continue;
+            }
+
+            // A line may hold many thousand parentheses
+            _cancellationToken.ThrowIfCancellationRequested();
             if (rest(text[(i + 1)..]))
             {
-                close = i;
-                return text[(open + 1)..i];
+                return text[(open + 1)..i].ToString();
             }
         }
 
@@ -373,11 +381,33 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
+    ///     Reads the label in parentheses that follows a test. <see cref="ReadParenthesized"/> tries each closing
+    ///     parenthesis of a statement as the end of the test, from left to right. When one label has no end, no label
+    ///     further right has one. So the search for it is not made again, and a long line takes little time.
+    /// </summary>
+    /// <param name="text">The text after the closing parenthesis of the test.</param>
+    /// <param name="open">The index of the opening parenthesis.</param>
+    /// <param name="rest">The condition the text after the closing parenthesis must satisfy.</param>
+    /// <param name="noEnd">Whether an earlier search with the same condition found no end; updated.</param>
+    /// <returns>The label, or null when there is none.</returns>
+    private string? ReadLabel(ReadOnlySpan<char> text, int open, Func<ReadOnlySpan<char>, bool> rest, ref bool noEnd)
+    {
+        if (noEnd || open >= text.Length || text[open] != '(')
+        {
+            return null;
+        }
+
+        var label = ReadParenthesized(text, open, rest);
+        noEnd = label is null;
+        return label;
+    }
+
+    /// <summary>
     ///     Skips white space.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="index">The index; advanced past the white space.</param>
-    private static void SkipSpace(string text, ref int index)
+    private static void SkipSpace(ReadOnlySpan<char> text, ref int index)
     {
         while (index < text.Length && char.IsWhiteSpace(text[index]))
         {
@@ -392,9 +422,9 @@ internal sealed partial class ActivityParser
     /// <param name="index">The index; advanced past the word when it matches.</param>
     /// <param name="word">The word.</param>
     /// <returns>True when the word is at the index and is not followed by a letter or digit.</returns>
-    private static bool TryWord(string text, ref int index, string word)
+    private static bool TryWord(ReadOnlySpan<char> text, ref int index, string word)
     {
-        if (index + word.Length > text.Length || string.Compare(text, index, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) != 0)
+        if (!text[index..].StartsWith(word, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -414,9 +444,5 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="rest">The end of the statement.</param>
     /// <returns>True for nothing, white space, or a semicolon.</returns>
-    private static bool IsEnd(string rest)
-    {
-        var trimmed = rest.Trim();
-        return trimmed.Length == 0 || trimmed == ";";
-    }
+    private static bool IsEnd(ReadOnlySpan<char> rest) => rest.Trim() is "" or ";";
 }

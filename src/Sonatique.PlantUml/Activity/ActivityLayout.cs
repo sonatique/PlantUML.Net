@@ -2,6 +2,7 @@
 using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Activity;
 
@@ -106,14 +107,21 @@ internal sealed partial class ActivityLayout
     /// <param name="model">The model.</param>
     /// <param name="context">The context of the call.</param>
     /// <returns>The geometry.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the layout needs more work than the limit allows.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the layout needs more work than the limit allows, or more stack than the thread has.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     public static ActivityGeometry Run(ActivityModel model, DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(context);
         context.CancellationToken.ThrowIfCancellationRequested();
-        return new ActivityLayout(model, context).Execute();
+        try
+        {
+            return new ActivityLayout(model, context).Execute();
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            throw new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, model.KeywordLocation, context.CancellationToken).StackTooShort();
+        }
     }
 
     /// <summary>

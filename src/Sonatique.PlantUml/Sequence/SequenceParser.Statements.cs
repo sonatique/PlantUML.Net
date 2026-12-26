@@ -345,6 +345,7 @@ internal sealed partial class SequenceParser
         _numberStep = reader.ReadInteger() ?? (resume ? _numberStep : 1);
         if (reader.Rest.StartsWith('"') && reader.ReadName() is { } format)
         {
+            CheckLabel(format.Text, statement.Location);
             _numberFormat = format.Text;
         }
         else if (!resume)
@@ -749,7 +750,7 @@ internal sealed partial class SequenceParser
             {
                 fill = color ?? throw Error($"'{colorText}' is not a color", reader.Location, "write a color such as #LightBlue");
             }
-            else if (reader.Rest.StartsWith('"') && reader.ReadName() is { } quoted)
+            else if (reader.IsAtQuote && reader.ReadName() is { } quoted)
             {
                 title = quoted.Text;
             }
@@ -884,6 +885,11 @@ internal sealed partial class SequenceParser
                 return _pos >= _text.Length;
             }
         }
+
+        /// <summary>
+        ///     Gets a value indicating whether a quote is next, without a copy of the rest.
+        /// </summary>
+        public bool IsAtQuote => !AtEnd && _text[_pos] == '"';
 
         /// <summary>
         ///     Gets the rest of the statement, trimmed.

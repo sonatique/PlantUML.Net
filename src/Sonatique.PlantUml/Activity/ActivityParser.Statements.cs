@@ -36,7 +36,7 @@ internal sealed partial class ActivityParser
     {
         var statement = _statements[index];
         var text = statement.Text;
-        if (SkinParams.TryRead(_statements, ref index, _skin))
+        if (SkinParams.TryRead(_statements, ref index, _skin, _limits))
         {
             return index;
         }
@@ -264,12 +264,12 @@ internal sealed partial class ActivityParser
         // The first semicolon after which only a stereotype or a link follows ends the action
         for (var i = text.IndexOf(';', StringComparison.Ordinal); i >= 0; i = text.IndexOf(';', i + 1))
         {
-            var rest = text[(i + 1)..].Trim();
+            var rest = text.AsSpan(i + 1).Trim();
             if (rest.Length == 0 || IsDecoration(rest))
             {
                 if (rest.Length > 0)
                 {
-                    throw Unsupported($"the decoration '{Shorten(rest)}' of the action is not drawn", location);
+                    throw Unsupported($"the decoration '{Shorten(rest.ToString())}' of the action is not drawn", location);
                 }
 
                 label = text[..i];
@@ -292,9 +292,8 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="rest">The trimmed text.</param>
     /// <returns>True for a stereotype (<c>&lt;&lt;x&gt;&gt;</c>) or a link (<c>[[x]]</c>).</returns>
-    private static bool IsDecoration(string rest) =>
-        (rest.StartsWith("<<", StringComparison.Ordinal) && rest.EndsWith(">>", StringComparison.Ordinal)) ||
-        (rest.StartsWith("[[", StringComparison.Ordinal) && rest.EndsWith("]]", StringComparison.Ordinal));
+    private static bool IsDecoration(ReadOnlySpan<char> rest) =>
+        (rest.StartsWith("<<") && rest.EndsWith(">>")) || (rest.StartsWith("[[") && rest.EndsWith("]]"));
 
     /// <summary>
     ///     Adds a stop or an end node; right after a while loop at the top level it becomes the loop's exit (PlantUML's
@@ -379,7 +378,8 @@ internal sealed partial class ActivityParser
         var i = start;
         SkipSpace(text, ref i);
         string? when = null;
-        var test = ReadParenthesized(text, i, rest => TryIfRest(rest, out when), out _) ??
+        var (noValueEnd, noLabelEnd) = (false, false);
+        var test = ReadParenthesized(text, i, rest => TryIfRest(rest, out when, ref noValueEnd, ref noLabelEnd)) ??
             throw Error($"'{Shorten(text)}' is not a valid if", statement.Location, "write for example 'if (valid?) then (yes)'");
         CheckLabel(test, statement.Location);
         CheckLabel(when, statement.Location);
@@ -393,8 +393,10 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="rest">The text after the closing parenthesis of the test.</param>
     /// <param name="when">Receives the label of the then arrow, or null.</param>
+    /// <param name="noValueEnd">Whether no value after <c>is</c> has an end from here on (<see cref="ReadLabel"/>).</param>
+    /// <param name="noLabelEnd">The same for a label after <c>then</c>.</param>
     /// <returns>True when the text is valid.</returns>
-    private static bool TryIfRest(string rest, out string? when)
+    private bool TryIfRest(ReadOnlySpan<char> rest, out string? when, ref bool noValueEnd, ref bool noLabelEnd)
     {
         when = null;
         var i = 0;
@@ -402,16 +404,13 @@ internal sealed partial class ActivityParser
         if (TryWord(rest, ref i, "is") || TryWord(rest, ref i, "equals") || TryWord(rest, ref i, "equal"))
         {
             SkipSpace(rest, ref i);
-            string? value = null;
-            var inner = ReadParenthesized(rest, i, after =>
+            when = ReadLabel(rest, i, after =>
             {
                 var j = 0;
                 SkipSpace(after, ref j);
                 return TryWord(after, ref j, "then") && IsStereotypeEnd(after[j..]);
-            }, out _);
-            value = inner;
-            when = value;
-            return inner is { Length: > 0 };
+            }, ref noValueEnd);
+            return when is { Length: > 0 };
         }
 
         if (TryWord(rest, ref i, "then"))
@@ -419,9 +418,8 @@ internal sealed partial class ActivityParser
             SkipSpace(rest, ref i);
             if (i < rest.Length && rest[i] == '(')
             {
-                var label = ReadParenthesized(rest, i, IsStereotypeEnd, out _);
-                when = label;
-                return label is { Length: > 0 };
+                when = ReadLabel(rest, i, IsStereotypeEnd, ref noLabelEnd);
+                return when is { Length: > 0 };
             }
         }
 
@@ -433,10 +431,10 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="rest">The end of the statement.</param>
     /// <returns>True when nothing else follows.</returns>
-    private static bool IsStereotypeEnd(string rest)
+    private static bool IsStereotypeEnd(ReadOnlySpan<char> rest)
     {
         var trimmed = rest.Trim().TrimStart(';').Trim();
-        return trimmed.Length == 0 || (trimmed.StartsWith("<<", StringComparison.Ordinal) && trimmed.EndsWith(">>", StringComparison.Ordinal));
+        return trimmed.Length == 0 || (trimmed.StartsWith("<<") && trimmed.EndsWith(">>"));
     }
 
     /// <summary>
@@ -451,7 +449,8 @@ internal sealed partial class ActivityParser
         var i = start;
         SkipSpace(text, ref i);
         string? when = null;
-        var test = ReadParenthesized(text, i, rest => TryElseIfRest(rest, out when), out _) ??
+        var noLabelEnd = false;
+        var test = ReadParenthesized(text, i, rest => TryElseIfRest(rest, out when, ref noLabelEnd)) ??
             throw Error($"'{Shorten(text)}' is not a valid elseif", statement.Location, "write for example 'elseif (other?) then (yes)'");
         CheckLabel(test, statement.Location);
         if (Current is not ActivityIf block)
@@ -470,8 +469,9 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="rest">The text after the closing parenthesis of the test.</param>
     /// <param name="when">Receives the label of the then arrow, or null.</param>
+    /// <param name="noLabelEnd">Whether no label has an end from here on (<see cref="ReadLabel"/>).</param>
     /// <returns>True when the text is valid.</returns>
-    private static bool TryElseIfRest(string rest, out string? when)
+    private bool TryElseIfRest(ReadOnlySpan<char> rest, out string? when, ref bool noLabelEnd)
     {
         when = null;
         var i = 0;
@@ -481,7 +481,7 @@ internal sealed partial class ActivityParser
             SkipSpace(rest, ref i);
             if (i < rest.Length && rest[i] == '(')
             {
-                var label = ReadParenthesized(rest, i, IsStereotypeEnd, out _);
+                var label = ReadLabel(rest, i, IsStereotypeEnd, ref noLabelEnd);
                 when = label is null ? null : StripArrowPrefix(label);
                 return label is not null;
             }
@@ -516,7 +516,7 @@ internal sealed partial class ActivityParser
         string? when = null;
         if (i < rest.Length && rest[i] == '(')
         {
-            when = ReadParenthesized(rest, i, IsEnd, out _) ??
+            when = ReadParenthesized(rest, i, IsEnd) ??
                 throw Error($"'{Shorten(statement.Text)}' is not a valid else", statement.Location, "write 'else' or 'else (label)'");
             when = StripArrowPrefix(when);
         }
@@ -570,7 +570,8 @@ internal sealed partial class ActivityParser
         }
 
         string? yes = null;
-        var test = ReadParenthesized(text, i, rest => TryLabeledRest(rest, out yes), out _) ??
+        var noLabelEnd = false;
+        var test = ReadParenthesized(text, i, rest => TryLabeledRest(rest, out yes, ref noLabelEnd)) ??
             throw Error($"'{Shorten(text)}' is not a valid while", statement.Location, "write for example 'while (more?) is (yes)'");
         CheckLabel(test, statement.Location);
         CheckLabel(yes, statement.Location);
@@ -585,8 +586,9 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="rest">The text after the closing parenthesis of the test.</param>
     /// <param name="label">Receives the label, or null.</param>
+    /// <param name="noLabelEnd">Whether no label has an end from here on (<see cref="ReadLabel"/>).</param>
     /// <returns>True when the text is valid.</returns>
-    private static bool TryLabeledRest(string rest, out string? label)
+    private bool TryLabeledRest(ReadOnlySpan<char> rest, out string? label, ref bool noLabelEnd)
     {
         label = null;
         var i = 0;
@@ -594,9 +596,8 @@ internal sealed partial class ActivityParser
         if (TryWord(rest, ref i, "is") || TryWord(rest, ref i, "equals") || TryWord(rest, ref i, "equal"))
         {
             SkipSpace(rest, ref i);
-            var inner = ReadParenthesized(rest, i, IsStereotypeEnd, out _);
-            label = inner;
-            return inner is { Length: > 0 };
+            label = ReadLabel(rest, i, IsStereotypeEnd, ref noLabelEnd);
+            return label is { Length: > 0 };
         }
 
         return IsStereotypeEnd(rest[i..]);
@@ -614,7 +615,7 @@ internal sealed partial class ActivityParser
         string? exit = null;
         if (i < rest.Length && rest[i] == '(')
         {
-            exit = ReadParenthesized(rest, i, IsEnd, out _);
+            exit = ReadParenthesized(rest, i, IsEnd);
             if (exit is not { Length: > 0 })
             {
                 throw Error($"'{Shorten(statement.Text)}' is not a valid endwhile", statement.Location, "write 'endwhile' or 'endwhile (label)'");
@@ -661,14 +662,14 @@ internal sealed partial class ActivityParser
         if (i < text.Length && text[i] == ':')
         {
             var semicolon = text.LastIndexOf(';');
-            if (semicolon <= i || !IsStereotypeEnd(text[(semicolon + 1)..]))
+            if (semicolon <= i || !IsStereotypeEnd(text.AsSpan(semicolon + 1)))
             {
                 throw Error($"'{Shorten(text)}' is not a valid repeat", statement.Location, "write 'repeat' or 'repeat :label;'");
             }
 
             label = text[(i + 1)..semicolon];
         }
-        else if (!IsStereotypeEnd(text[i..]))
+        else if (!IsStereotypeEnd(text.AsSpan(i)))
         {
             throw Error($"'{Shorten(text)}' is not a valid repeat", statement.Location, "write 'repeat' or 'repeat :label;'");
         }
@@ -693,10 +694,10 @@ internal sealed partial class ActivityParser
         var back = ActivityLink.None;
         if (i < rest.Length && rest[i] == '(')
         {
-            test = ReadParenthesized(rest, i, after => TryRepeatRest(after, statement.Location, out yes, out exit, out back), out _) ??
+            test = ReadParenthesized(rest, i, after => TryRepeatRest(after, statement.Location, out yes, out exit, out back)) ??
                 throw Error($"'{Shorten(statement.Text)}' is not a valid repeat while", statement.Location, "write for example 'repeat while (more?) is (yes) not (no)'");
         }
-        else if (!TryArrowEnd(rest[i..], statement.Location, out back))
+        else if (!TryArrowEnd(rest.AsSpan(i), statement.Location, out back))
         {
             throw Error($"'{Shorten(statement.Text)}' is not a valid repeat while", statement.Location, "write for example 'repeat while (more?) is (yes) not (no)'");
         }
@@ -725,7 +726,7 @@ internal sealed partial class ActivityParser
     /// <param name="exit">Receives the label of the exit arrow.</param>
     /// <param name="back">Receives the arrow back.</param>
     /// <returns>True when the text is valid.</returns>
-    private static bool TryRepeatRest(string rest, PlantUmlLocation location, out string? yes, out string? exit, out ActivityLink back)
+    private static bool TryRepeatRest(ReadOnlySpan<char> rest, PlantUmlLocation location, out string? yes, out string? exit, out ActivityLink back)
     {
         yes = null;
         exit = null;
@@ -762,7 +763,7 @@ internal sealed partial class ActivityParser
     /// <param name="index">The index of the opening parenthesis; advanced past the closing one.</param>
     /// <param name="value">Receives the text inside.</param>
     /// <returns>True when a non-empty group is read.</returns>
-    private static bool TryReadGroup(string text, ref int index, out string? value)
+    private static bool TryReadGroup(ReadOnlySpan<char> text, ref int index, out string? value)
     {
         value = null;
         if (index >= text.Length || text[index] != '(')
@@ -770,14 +771,14 @@ internal sealed partial class ActivityParser
             return false;
         }
 
-        var close = text.IndexOf(')', index + 1);
-        if (close <= index + 1)
+        var length = text[(index + 1)..].IndexOf(')');
+        if (length <= 0)
         {
             return false;
         }
 
-        value = text[(index + 1)..close];
-        index = close + 1;
+        value = text.Slice(index + 1, length).ToString();
+        index += length + 2;
         return true;
     }
 
@@ -789,7 +790,7 @@ internal sealed partial class ActivityParser
     /// <param name="location">The location for the exception.</param>
     /// <param name="back">Receives the arrow.</param>
     /// <returns>True when the text is valid.</returns>
-    private static bool TryArrowEnd(string rest, PlantUmlLocation location, out ActivityLink back)
+    private static bool TryArrowEnd(ReadOnlySpan<char> rest, PlantUmlLocation location, out ActivityLink back)
     {
         back = ActivityLink.None;
         var trimmed = rest.Trim();
@@ -837,7 +838,7 @@ internal sealed partial class ActivityParser
         if (rest.Length > 0)
         {
             var j = 0;
-            if (!TryReadGroup(rest, ref j, out var outLabel) || !IsEnd(rest[j..]))
+            if (!TryReadGroup(rest, ref j, out var outLabel) || !IsEnd(rest.AsSpan(j)))
             {
                 throw Error($"'{Shorten(text)}' is not a valid backward", statement.Location, "write for example 'backward :retry;'");
             }
@@ -1171,29 +1172,29 @@ internal sealed partial class ActivityParser
     /// <param name="link">Receives the arrow's color and style.</param>
     /// <param name="after">Receives the text after the arrow.</param>
     /// <returns>True when the text starts with an arrow.</returns>
-    private static bool TryReadArrowHead(string text, PlantUmlLocation location, out ActivityLink link, out string after)
+    private static bool TryReadArrowHead(ReadOnlySpan<char> text, PlantUmlLocation location, out ActivityLink link, out string after)
     {
         link = ActivityLink.None with { Location = location };
         after = string.Empty;
-        if (text.StartsWith("->", StringComparison.Ordinal))
+        if (text.StartsWith("->"))
         {
-            after = text[2..];
+            after = text[2..].ToString();
             return true;
         }
 
-        if (!text.StartsWith("-[", StringComparison.Ordinal))
+        if (!text.StartsWith("-["))
         {
             return false;
         }
 
-        var close = text.IndexOf("]->", StringComparison.Ordinal);
+        var close = text.IndexOf("]->");
         if (close < 0)
         {
             return false;
         }
 
-        link = ReadArrowOptions(text[2..close], location);
-        after = text[(close + 3)..];
+        link = ReadArrowOptions(text[2..close].ToString(), location);
+        after = text[(close + 3)..].ToString();
         return true;
     }
 

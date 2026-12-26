@@ -28,6 +28,12 @@ internal sealed class PlantUmlLimits
     /// <summary>The largest accepted <see cref="MaxNestingDepth"/>; recursion over nested blocks is bounded by it.</summary>
     private const int MaxNestingDepthCeiling = 256;
 
+    /// <summary>
+    ///     The longest name of a <c>skinparam</c> parameter in characters, the names of the blocks around it included.
+    ///     The names that PlantUML knows are far shorter.
+    /// </summary>
+    public const int MaxSkinParamNameLength = 200;
+
     /// <summary>The backing field of <see cref="MaxTextSize"/>.</summary>
     private readonly int _maxTextSize = 50_000;
 
@@ -105,7 +111,8 @@ internal sealed class PlantUmlLimits
 
     /// <summary>
     ///     Gets the maximum nesting depth of blocks of a diagram (groups inside groups of a sequence diagram; ifs,
-    ///     loops, forks, splits and partitions inside each other in an activity diagram); 32 by default.
+    ///     loops, forks, splits and partitions inside each other in an activity diagram; blocks of <c>skinparam</c>);
+    ///     32 by default.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is outside 1 to 256.</exception>
     public int MaxNestingDepth

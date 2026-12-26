@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Syntax;
@@ -159,6 +160,7 @@ public class PlantUmlDiagramTests
     [Theory]
     [InlineData("@startuml\npackage p {\nclass A\n}\n@enduml")]
     [InlineData("@startuml\nclass A\nclass B\nA --> B\n@enduml")]
+    [InlineData("@startuml\nstart\n:a;\n:b;\n@enduml")]
     public void ToSvg_StackTooShort_SaysSo(string source)
     {
         PlantUmlDiagram.ToSvg(source);
@@ -176,22 +178,70 @@ public class PlantUmlDiagramTests
         Assert.Null(refused.InnerException);
     }
 
-    /// <summary>One statement as long as the limits let through, of the kinds that once took seconds to read.</summary>
+    [Fact]
+    public void Parse_TimeIsUpWithinALine_StopsThere()
+    {
+        using var time = new CancellationTokenSource();
+        var read = Preprocessor.Run("start\nwhile (a) is (b)", PlantUmlLimits.Default, CancellationToken.None);
+        var kind = DiagramDetector.Detect(read, CancellationToken.None);
+        var last = new PreprocessedSource(read.Block with { Statements = new TimeIsUpAtTheLast(read.Block.Statements, time) });
+        Assert.Throws<OperationCanceledException>(() => DiagramRegistry.Parse(kind, last, PlantUmlLimits.Default, time.Token));
+    }
+
+    /// <summary>Statements that end the time when the last one is taken, after the look at the token between two statements.</summary>
+    private sealed class TimeIsUpAtTheLast(IReadOnlyList<SourceStatement> statements, CancellationTokenSource time) : IReadOnlyList<SourceStatement>
+    {
+        public int Count => statements.Count;
+
+        public SourceStatement this[int index]
+        {
+            get
+            {
+                if (index == Count - 1)
+                {
+                    time.Cancel();
+                }
+
+                return statements[index];
+            }
+        }
+
+        public IEnumerator<SourceStatement> GetEnumerator() => statements.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>One statement as long as the limits let through, of the kinds that once took seconds or minutes to read.</summary>
     public static TheoryData<string> LongStatements() =>
     [
         "state S\nS " + new string('.', 48_000),
         "class S\nS " + string.Concat(Enumerable.Repeat("-[]", 16_000)),
         "A " + string.Concat(Enumerable.Repeat(".[.]", 12_000)),
         "!define X " + new string('y', 20_000) + "\nA -> B : " + string.Concat(Enumerable.Repeat("X ", 5_000)),
+        "start\nif (" + string.Concat(Enumerable.Repeat(") is (", 8_000)),
+        "start\nif (" + string.Concat(Enumerable.Repeat(")is()", 9_600)) + "x",
+        "start\nif (" + string.Concat(Enumerable.Repeat(") then (", 6_000)),
+        "start\nif (a) then (" + string.Concat(Enumerable.Repeat("(a) then ", 5_300)),
+        "start\nif (a) then (b)\n:x;\nelseif (" + string.Concat(Enumerable.Repeat(") then (", 6_000)),
+        "start\nif (a) then (b)\n:x;\nelse (" + new string(')', 48_000) + "x",
+        "start\nwhile (" + string.Concat(Enumerable.Repeat(") is (", 8_000)),
+        "start\nwhile (a)\n:x;\nendwhile (" + new string(')', 48_000) + "x",
+        "start\nrepeat\n:x;\nrepeat while (" + string.Concat(Enumerable.Repeat(") is (a) not (", 3_400)),
+        "start\nrepeat\n:x;\nrepeat while (" + string.Concat(Enumerable.Repeat(") -[", 12_000)),
+        "start\n:" + string.Concat(Enumerable.Repeat(";a", 24_000)) + "\n@",
+        "A -> B\nbox " + string.Concat(Enumerable.Repeat("\"\"", 24_000)),
+        "autonumber \"" + new string('<', 44_000) + "\"\n" + string.Concat(Enumerable.Repeat("A->B\n", 499)),
     ];
 
     [Theory]
     [MemberData(nameof(LongStatements))]
     public void ToSvg_OneLongStatement_IsRefusedWithLittleWork(string body)
     {
-        // The token is not checked within a statement. The memory stands for the time, which a test cannot rely on
+        // The memory stands for the time, which a test cannot rely on. The limit of ten seconds only ends a test that
+        // would run for minutes
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+        Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml", limit.Token));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
     }
 

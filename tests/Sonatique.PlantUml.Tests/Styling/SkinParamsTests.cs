@@ -28,7 +28,7 @@ public class SkinParamsTests
         var entries = new List<SkinParamEntry>();
         for (var i = 0; i < statements.Count; i++)
         {
-            Assert.True(SkinParams.TryRead(statements, ref i, entries));
+            Assert.True(SkinParams.TryRead(statements, ref i, entries, PlantUmlLimits.Default));
         }
 
         return entries;
@@ -86,6 +86,47 @@ public class SkinParamsTests
         // Assert
         Assert.Equal(["participantBackgroundColor", "ArrowColor", "noteFontSize"], entries.Select(e => e.Name));
         Assert.Equal(["red", "blue", "18"], entries.Select(e => e.Value));
+    }
+
+    /// <summary>
+    ///     Validates that blocks may nest as deep as the limit, and that the first one below it is refused at its line.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSkinParams_TryRead_BlocksNestedTooDeep_AreRefused()
+    {
+        // Arrange
+        static string Nested(int depth) =>
+            "skinparam a {\n" + string.Concat(Enumerable.Repeat("b {\n", depth - 1)) + string.Concat(Enumerable.Repeat("}\n", depth));
+
+        // Act
+        Assert.Empty(Read(Nested(32)));
+        var ex = Assert.Throws<PlantUmlException>(() => Read(Nested(33)));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 33, 1), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("the skinparam blocks nest more than 32 deep", ex.Message);
+    }
+
+    /// <summary>
+    ///     Validates the longest name of a parameter, the names of its blocks included: one longer name for each line
+    ///     of a long block would fill the memory.
+    /// </summary>
+    /// <param name="text">The text; <c>{0}</c> stands for a part of the name.</param>
+    /// <param name="line">The line of the refusal.</param>
+    [Theory]
+    [InlineData("skinparam {0}bcde red", 1)]
+    [InlineData("skinparam {0}bcde {\n}", 1)]
+    [InlineData("skinparam {0} {\n  bcde red\n}", 2)]
+    [InlineData("skinparam {0} {\n  bcde {\n  }\n}", 2)]
+    public void PlantUmlSkinParams_TryRead_NameTooLong_IsRefused(string text, int line)
+    {
+        // Act
+        Read(text.Replace("{0}", new string('a', 196)));
+        var ex = Assert.Throws<PlantUmlException>(() => Read(text.Replace("{0}", new string('a', 197))));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, line), (ex.Code, ex.Line));
+        Assert.Equal("the name of a skinparam parameter is longer than the limit of 200 characters", ex.Message);
     }
 
     /// <summary>
@@ -392,7 +433,7 @@ public class SkinParamsTests
         var index = 0;
 
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => SkinParams.TryRead(statements, ref index, []));
+        var ex = Assert.Throws<PlantUmlException>(() => SkinParams.TryRead(statements, ref index, [], PlantUmlLimits.Default));
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.StyleUnsupported, 1, 1), (ex.Code, ex.Line, ex.Column));

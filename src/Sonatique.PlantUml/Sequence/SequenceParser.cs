@@ -183,7 +183,7 @@ internal sealed partial class SequenceParser
             throw Unsupported("parallel statements (&) are not drawn", statement.Location);
         }
 
-        if (SkinParams.TryRead(_statements, ref index, _skin))
+        if (SkinParams.TryRead(_statements, ref index, _skin, _limits))
         {
             return index;
         }

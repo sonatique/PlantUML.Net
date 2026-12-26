@@ -21,7 +21,7 @@ public class StylingTests
         var entries = new List<SkinParamEntry>();
         for (var i = 0; i < statements.Count; i++)
         {
-            SkinParams.TryRead(statements, ref i, entries);
+            SkinParams.TryRead(statements, ref i, entries, PlantUmlLimits.Default);
         }
 
         // Act

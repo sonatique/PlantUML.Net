@@ -72,7 +72,7 @@ internal sealed partial class DescriptionParser
     {
         var statement = _statements[index];
         var text = statement.Text;
-        if (SkinParams.TryRead(_statements, ref index, _skin))
+        if (SkinParams.TryRead(_statements, ref index, _skin, _limits))
         {
             return index;
         }
