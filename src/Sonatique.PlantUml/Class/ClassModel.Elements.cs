@@ -145,7 +145,10 @@ internal sealed record ClassMember(string Text, MemberVisibility Visibility, boo
 
         var visibility = VisibilityOf(clean);
         var display = visibility == MemberVisibility.None ? clean : clean[1..].Trim();
-        return new ClassMember(SvekSyntax.Guillemets(display), visibility, isStatic, isAbstract);
+
+        // PlantUML reads the whole member first, and then each line of it
+        display = SvekSyntax.Guillemets(SvekSyntax.Guillemets(display, acrossLines: true));
+        return new ClassMember(display, visibility, isStatic, isAbstract);
     }
 
     /// <summary>

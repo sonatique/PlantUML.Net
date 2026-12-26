@@ -74,6 +74,9 @@ internal sealed partial class TextLayout
         /// <summary>Whether strike markup is open.</summary>
         private bool _strike;
 
+        /// <summary>Whether no text follows the line being parsed.</summary>
+        private bool _isLast;
+
         /// <summary>
         ///     Gets the first markup outside the subset that was met, or null.
         /// </summary>
@@ -83,10 +86,12 @@ internal sealed partial class TextLayout
         ///     Parses one line.
         /// </summary>
         /// <param name="line">The line.</param>
+        /// <param name="isLast">Whether no text follows in a later line.</param>
         /// <returns>The pieces of the line.</returns>
-        public List<CreolePiece> Parse(string line)
+        public List<CreolePiece> Parse(string line, bool isLast)
         {
             _pieces.Clear();
+            _isLast = isLast;
             NoteLineMarkup(line);
             Read(line, 0, line.Length);
             Flush();
@@ -126,11 +131,9 @@ internal sealed partial class TextLayout
                 return i + 2;
             }
 
-            if (c == '[' && next == '[' && LinkEnd(line, i, end) is var last and > 0)
+            if (c == '[' && next == '[' && LinkEnd(line, i, end, out var label) is var last and > 0)
             {
                 // The address is no markup, and no pair of the label closes after the link
-                var label = line.AsSpan(i, last - i).IndexOfAny(' ', '{', '<');
-                label = label < 0 ? last : i + label;
                 _text.Append(line, i, label - i);
                 Read(line, label, last);
                 _text.Append("]]");
@@ -170,16 +173,32 @@ internal sealed partial class TextLayout
             line[i] == '~' && i + 1 < end && line[i + 1] is '"' or '#' or '*' or '-' or '.' or '/' or '<' or '[' or ']' or '_';
 
         /// <summary>
-        ///     Finds the end of a link in double brackets, which PlantUML reads as one piece. It has no other bracket.
+        ///     Finds the end of a link in double brackets, which PlantUML reads as one piece. It has no other bracket that
+        ///     is not escaped, and no quote inside its address.
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position of the opening brackets.</param>
         /// <param name="end">The position after the part being read.</param>
+        /// <param name="label">Receives the position after the address.</param>
         /// <returns>The position of the closing brackets, or -1 when this is no link.</returns>
-        private static int LinkEnd(string line, int i, int end)
+        private static int LinkEnd(string line, int i, int end, out int label)
         {
-            var close = line.AsSpan(0, end)[(i + 2)..].IndexOfAny('[', ']') + i + 2;
-            return close > i + 2 && close + 1 < end && line[close] == ']' && line[close + 1] == ']' ? close : -1;
+            var close = label = i + 2;
+            while (close + 1 < end && line[close] is not ('[' or ']'))
+            {
+                close += IsEscape(line, close, end) ? 2 : 1;
+            }
+
+            if (close == label || close + 1 >= end || line[close] != ']' || line[close + 1] != ']')
+            {
+                return -1;
+            }
+
+            var address = line.AsSpan(label, close - label);
+            var length = address.IndexOfAny(' ', '{', '<');
+            address = length < 0 ? address : address[..length];
+            label += address.Length;
+            return address.IndexOf('"') > 0 ? -1 : close;
         }
 
         /// <summary>
@@ -267,7 +286,10 @@ internal sealed partial class TextLayout
 
             var tag = line[(i + 1)..close];
             var lower = tag.ToLowerInvariant();
-            if (TryStyleTag(lower, tag))
+
+            // As in PlantUML, a style with nothing after it is text: the type parameter in List<S>
+            var isText = _isLast && close + 1 == end && lower is "b" or "i" or "u" or "s" or "strike" or "del";
+            if (!isText && TryStyleTag(lower, tag))
             {
                 after = close + 1;
                 return true;

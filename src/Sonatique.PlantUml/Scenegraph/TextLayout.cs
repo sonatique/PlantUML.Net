@@ -186,7 +186,9 @@ internal sealed partial class TextLayout
         // Each source line is parsed into styled pieces, wrapped, and measured
         var parser = new CreoleParser(font, color);
         var lines = new List<TextLine>();
-        foreach (var pieces in SplitLines(display).Select(source => parser.Parse(source)))
+        var sources = SplitLines(display);
+        var last = sources.FindLastIndex(source => !string.IsNullOrWhiteSpace(source));
+        foreach (var pieces in sources.Select((source, i) => parser.Parse(source, i >= last)))
         {
             foreach (var wrapped in Wrap(pieces, wrapWidth))
             {

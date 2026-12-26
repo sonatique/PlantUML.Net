@@ -164,12 +164,49 @@ public class TextLayoutTests
     [InlineData("//x [[http://a.b A]] y//", "/[x [[http:][a.b A]] y//]")]
     [InlineData("[[http://a.b A] http://c.d", "[[[http:]/[a.b A] http:][c.d]")]
     [InlineData("a //[[ // b", "[a ]/[[[ ][ b]")]
+    [InlineData("[[http://a.b c~]] d", "[[[http://a.b c]] d]")]
+    [InlineData("[[http://a.b c~]]] d // e", "[[[http://a.b c]]] d // e]")]
+    [InlineData("[[a\"b//c]] //d", "[[[a\"b]/[c]] ][d]")]
+    [InlineData("[[\"a//b\" c\"d]] // e", "[[[\"a//b\" c\"d]] // e]")]
     [InlineData("<b>x **y** z</b> w", "*[x ]*[y]*[ z][ w]")]
     [InlineData("<b>x ** y</b> w", "*[x ** y][ w]")]
     [InlineData("<s>a -- b</s> c", "-[a -- b][ c]")]
     [InlineData("**a <b>b** c", "*[a ]*[b][ c]")]
     [InlineData("**a <font:x**y>b", "*[a <font:x][y>b]")]
-    public void PlantUmlTextLayout_Layout_Pairs_NeedTheirClosingPair(string text, string expected)
+    public void PlantUmlTextLayout_Layout_Pairs_NeedTheirClosingPair(string text, string expected) => AssertRuns(text, expected);
+
+    /// <summary>
+    ///     Validates that a style tag with no text after it is text, as the type parameter in <c>List&lt;S&gt;</c>, and
+    ///     that closing tags, tags with a value, and tags before another line work.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="expected">The runs, written as for the pairs.</param>
+    [Theory]
+    [InlineData("m : List<S>", "[m : List<S>]")]
+    [InlineData("Stream<U>", "[Stream<U>]")]
+    [InlineData("Box<I>", "[Box<I>]")]
+    [InlineData("Box<B>", "[Box<B>]")]
+    [InlineData("a<strike>", "[a<strike>]")]
+    [InlineData("a<Del>", "[a<Del>]")]
+    [InlineData("<b>", "[<b>]")]
+    [InlineData("a<b><i>", "[a]*[<i>]")]
+    [InlineData("a<b>b</b><i>", "[a]*[b][<i>]")]
+    [InlineData("**List<S>** a", "*[List<S>][ a]")]
+    [InlineData("[[http://a.b List<S>]] a", "[[[http://a.b List<S>]] a]")]
+    [InlineData("a\\nList<S>", "[a]|[List<S>]")]
+    [InlineData("List<S>\\n", "[List<S>]|")]
+    [InlineData("a <b>b", "[a ]*[b]")]
+    [InlineData("a<b> ", "[a]*[ ]")]
+    [InlineData("<b>a</b>", "*[a]")]
+    [InlineData("a</b>", "[a]")]
+    [InlineData("a<color:red>", "[a]")]
+    [InlineData("a<size:20>", "[a]")]
+    [InlineData("a<font:Serif>", "[a]")]
+    [InlineData("a<b>\\nb", "[a]|*[b]")]
+    [InlineData("<b>\\na\\n</b>b", "|*[a]|[b]")]
+    public void PlantUmlTextLayout_Layout_TagWithNothingAfterIt_IsText(string text, string expected) => AssertRuns(text, expected);
+
+    private static void AssertRuns(string text, string expected)
     {
         // Act
         var block = CreateLayout().Layout(text, Font14, SkinColors.Black);

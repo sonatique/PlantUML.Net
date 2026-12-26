@@ -60,8 +60,7 @@ that the library does not know, or the colour in `alt#Gold`. A message with a `[
 
 Some marks are read in another way than by PlantUML. Two examples. In class names, class members and labels of links
 between classes, a pair of `__` underlines the text between them, where PlantUML keeps it as written: `__init__(self)`
-is drawn as an underlined `init` and `(self)`. In a message, a note or a name, `<<text>>` stays as written, where
-PlantUML draws `«text»`.
+is drawn as an underlined `init` and `(self)`. In a message, a note or a name, `<<text>>` does not become `«text»`.
 
 ## No files, no network
 
