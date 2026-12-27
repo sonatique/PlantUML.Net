@@ -92,6 +92,8 @@ public class SequenceParserTests
     [InlineData("participant A #red", 4, 15, "'A' is in use since line 2, so its color cannot change")]
     [InlineData("actor C order 2 #blue", 4, 17, "'C' is in use since line 3, so its color cannot change")]
     [InlineData("participant A #red [\nA\n]", 4, 15, "'A' is in use since line 2, so its color cannot change")]
+    [InlineData("create A #red", 4, 10, "'A' is in use since line 2, so its color cannot change")]
+    [InlineData("create C #blue", 4, 10, "'C' is in use since line 3, so its color cannot change")]
     [InlineData("create participant A", 4, 1, "'A' is in use since line 2, so this creates nothing")]
     [InlineData("create actor C", 4, 1, "'C' is in use since line 3, so this creates nothing")]
     public void PlantUmlSequenceParser_ParticipantDeclaredAgainWithAnotherLook_IsRefused(string again, int line, int column, string reason)
@@ -102,6 +104,44 @@ public class SequenceParserTests
         // Assert
         Assert.Equal((line, column), (ex.Line, ex.Column));
         Assert.EndsWith(reason, ex.Message);
+    }
+
+    /// <summary>
+    ///     Validates that a second color or a second order in one declaration is refused where it stands.
+    /// </summary>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="column">The column of the second one.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("participant C #red #blue", 20, "the participant has a color already")]
+    [InlineData("participant C #red-#blue", 20, "the participant has a color already")]
+    [InlineData("participant C #red #blue [\nC\n]", 20, "the participant has a color already")]
+    [InlineData("actor C #red [[http://a.b]] #blue", 29, "the participant has a color already")]
+    [InlineData("create C #red #blue", 15, "the participant has a color already")]
+    [InlineData("create actor C #red #blue", 21, "the participant has a color already")]
+    [InlineData("participant C order 1 order 2", 23, "the participant has an order already")]
+    [InlineData("participant C order 0 #red order 0", 28, "the participant has an order already")]
+    public void PlantUmlSequenceParser_TwoColorsOrOrders_AreRefusedAtTheSecond(string declaration, int column, string reason)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse($"A -> B\n{declaration}\nA -> C"));
+
+        Assert.Equal((reason, 3, column), (ex.Message, ex.Line, ex.Column));
+    }
+
+    /// <summary>
+    ///     Validates that a participant with a gradient has its first color, as the elements of the other diagrams.
+    /// </summary>
+    /// <param name="color">The gradient.</param>
+    [Theory]
+    [InlineData("#red-blue")]
+    [InlineData("#red|blue")]
+    [InlineData("#red/blue")]
+    [InlineData("#red\\blue")]
+    public void PlantUmlSequenceParser_Gradient_IsReadAsItsFirstColor(string color)
+    {
+        var model = SequenceTestHelpers.Parse($"participant A {color}\ncreate B {color}\nA -> B");
+
+        Assert.All(model.Participants, p => Assert.Equal(new Rgba32(0xFF, 0, 0, 255), p.Fill));
     }
 
     /// <summary>
@@ -260,7 +300,12 @@ public class SequenceParserTests
     [Theory]
     [InlineData("create C\nA -> C : new", "C", "C", "Participant", false)]
     [InlineData("CREATE \"The C\"\nA -> \"The C\"", "The C", "The C", "Participant", false)]
-    [InlineData("create C #red #blue\nA -> C", "C", "C", "Participant", false)]
+    [InlineData("create C #red\nA -> C", "C", "C", "Participant", true)]
+    [InlineData("create actor #red\nA -> actor", "actor", "actor", "Participant", true)]
+    [InlineData("create C <<s>> #red\nA -> C", "C", "C", "Participant", true)]
+    [InlineData("create C order 5 #red\nA -> C", "C", "C", "Participant", true)]
+    [InlineData("participant C #red\ncreate C\nA -> C", "C", "C", "Participant", true)]
+    [InlineData("participant C #red\ncreate C #FF0000\nA -> C", "C", "C", "Participant", true)]
     [InlineData("create C as \"The C\" #red\nA -> C", "C", "The C", "Participant", true)]
     [InlineData("create participant C\nA -> C", "C", "C", "Participant", false)]
     [InlineData("create Actor \"The C\" as C #red\nC <- A", "C", "The C", "Actor", true)]

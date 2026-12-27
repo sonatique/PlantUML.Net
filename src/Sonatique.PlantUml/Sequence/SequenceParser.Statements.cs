@@ -193,11 +193,13 @@ internal sealed partial class SequenceParser
             place = reader.Location;
             if (reader.TryReadColor(out var color, single: true))
             {
+                RefuseSecond(participant.Fill is not null, "a color", place);
                 participant = participant with { Fill = color };
                 RefuseChange(participant, p => p.Fill, "color", place);
             }
             else if (reader.TryReadWord("order"))
             {
+                RefuseSecond(participant.Order is not null, "an order", place);
                 participant = participant with { Order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'") };
                 RefuseChange(participant, p => p.Order ?? 0, "order", place);
             }
@@ -213,6 +215,14 @@ internal sealed partial class SequenceParser
         }
 
         return participant;
+
+        static void RefuseSecond(bool isSecond, string what, PlantUmlLocation location)
+        {
+            if (isSecond)
+            {
+                throw Error($"the participant has {what} already", location, "write one: 'participant Alice order 2 #LightBlue'");
+            }
+        }
     }
 
     /// <summary>
@@ -221,17 +231,26 @@ internal sealed partial class SequenceParser
     /// <param name="statement">The statement.</param>
     private void ReadCreate(SourceStatement statement)
     {
-        // As in PlantUML, a name alone comes first ('create actor' creates a participant named actor), and colors after it
-        // are not those of the head
+        // As in PlantUML, a name alone comes first ('create actor' creates a participant named actor). PlantUML loses a
+        // color after it
         var keyword = "create".Length;
         var reader = new StatementReader(statement, keyword);
         var name = reader.ReadName();
         if (name is not null)
         {
-            ReadFill(reader);
+            var place = reader.AtEnd ? statement.Location : reader.Location;
+            var participant = new SequenceParticipant(name.Text, name.Text, ParticipantKind.Participant, statement.Location)
+            {
+                Fill = reader.TryReadColor(out var color, single: true) ? color : null,
+            };
             if (reader.AtEnd)
             {
-                AddCreate(Participant(name.Text, statement.Location), statement.Location);
+                if (participant.Fill is not null)
+                {
+                    RefuseChange(participant, p => p.Fill, "color", place);
+                }
+
+                AddCreate(_byCode.TryGetValue(name.Text, out var index) ? index : Declare(participant), statement.Location);
                 return;
             }
         }
