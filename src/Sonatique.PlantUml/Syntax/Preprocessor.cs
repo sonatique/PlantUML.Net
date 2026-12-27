@@ -51,7 +51,7 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///     <para>
 ///         <b>Lines.</b> A line whose first character (after white space) is <c>'</c> is a comment, <c>/'</c> ...
 ///         <c>'/</c> at the start or the end of a line is a comment that may span lines (in the middle of a line it is
-///         text, as in PlantUML), and a line that ends with <c>\</c> continues on the next line.
+///         text, as in PlantUML), and a line that ends with <c>\</c>, without a blank after it, continues on the next line.
 ///         Statements are trimmed; empty lines are kept as empty statements, because a multi-line note or legend keeps
 ///         them.
 ///     </para>
@@ -416,9 +416,9 @@ internal static class Preprocessor
                     continue;
                 }
 
-                // A trailing backslash continues the statement on the next line
+                // A trailing backslash continues the statement on the next line; with a blank after it, it is a text
                 var trail = lineBuilder.TrimEnd();
-                if (lineBuilder.EndsWithContinuation() && i + 1 < end)
+                if (trail.Length == 0 && lineBuilder.EndsWithContinuation() && i + 1 < end)
                 {
                     lineBuilder.RemoveLast();
                     statement.AppendFrom(lineBuilder);
@@ -642,12 +642,14 @@ internal static class Preprocessor
                     : $"the macro '{DiagramDetector.Shorten(name)}' has parameters, which are not supported");
             }
 
-            while (i < text.Length && char.IsWhiteSpace(text[i]))
+            // (as in PlantUML, a no-break space is a part of the value)
+            while (i < text.Length && char.IsWhiteSpace(text[i]) && text[i] is not ('\u00a0' or '\u2007' or '\u202f'))
             {
                 i++;
             }
 
-            var read = Substitute(statement.Slice(i, text.Length - i));
+            var written = statement.Slice(i, text.Length - i);
+            var read = Substitute(written, isValue: true);
             var value = read.Indent + read.Text + read.Trail;
             _values[KeyOf(name)] = value;
 
@@ -655,12 +657,7 @@ internal static class Preprocessor
             _defined += value.Length;
             if (_defined > limits.MaxTextSize)
             {
-                throw new PlantUmlException(
-                    PlantUmlDiagnosticCodes.LimitExceeded,
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"the values of the '!define' lines are together longer than the limit of {limits.MaxTextSize} characters"),
-                    statement.Locate(0));
+                throw ValuesTooLong(written);
             }
         }
 
@@ -678,12 +675,13 @@ internal static class Preprocessor
                 "use only !define (without parameters), !undef and !$variable = value");
 
         /// <summary>
-        ///     Replaces the variables and macros of a diagram statement.
+        ///     Replaces the variables and macros of a diagram statement or of the value of a macro.
         /// </summary>
-        /// <param name="statement">The statement.</param>
+        /// <param name="statement">The statement or the value.</param>
+        /// <param name="isValue">Whether it is a value.</param>
         /// <returns>The statement with the substitutions, or the statement itself when nothing changed.</returns>
         /// <exception cref="PlantUmlException">Thrown when the statement calls a built-in function or grows past the size limit.</exception>
-        private SourceStatement Substitute(SourceStatement statement)
+        private SourceStatement Substitute(SourceStatement statement, bool isValue = false)
         {
             var text = statement.Text;
             if (text.Length == 0 || (_values.Count == 0 && !text.Contains('%')))
@@ -720,7 +718,7 @@ internal static class Preprocessor
                         if (builder.Length > limits.MaxTextSize)
                         {
                             // Stop here: a long value inserted at every word of a long line would fill the memory
-                            throw TooLong();
+                            throw isValue ? ValuesTooLong(statement) : TooLong();
                         }
 
                         changed = true;
@@ -766,6 +764,19 @@ internal static class Preprocessor
 
             _statements.Add(statement);
         }
+
+        /// <summary>
+        ///     Creates the exception of macros whose values are together longer than the limit allows.
+        /// </summary>
+        /// <param name="value">The value that goes over it.</param>
+        /// <returns>The exception.</returns>
+        private PlantUmlException ValuesTooLong(SourceStatement value) =>
+            new(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"the values of the '!define' lines are together longer than the limit of {limits.MaxTextSize} characters"),
+                value.Location);
 
         /// <summary>
         ///     Creates the exception of statements that are longer than the limit allows.

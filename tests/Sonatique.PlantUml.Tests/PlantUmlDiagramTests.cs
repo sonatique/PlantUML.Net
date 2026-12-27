@@ -479,6 +479,7 @@ public class PlantUmlDiagramTests
         [
             "sprite $foo {\n0F0F\nF0F0\n}", "sprite foo [4x2/16] {\n0F\nF0\nend sprite", "Sprite  $foo.a-b [4x4/16z] abcDEF012", "sprite foo x.png",
             "sprite foo <svg viewBox=\"0 0 8 8\"><path d=\"M0 0h8v8z\"/></svg>", "sprite $foo <svg viewBox=\"0 0 8 8\">\n<path d=\"M0 0h8v8z\"/>\n<path d=\"M0 0v8z\"/></svg>",
+            "sprite o-lib-o x.png", "sprite x-dark-x x.png", "sprite o-legend x.png", "sprite o-left {\n0F\n}", "sprite x-up [2x2/16] {\n0F\nF0\n}",
             "sprite $foo #lib#one", "sprite foo :lib:one", "sprite foo data:image/png;base64,AAAA",
         ];
         var data = new TheoryData<string, string>();
@@ -509,6 +510,8 @@ public class PlantUmlDiagramTests
     [InlineData("class sprite\nsprite o-- A\nsprite x-- B\nsprite 0-- C\nsprite -- D\nsprite o-left- E\nsprite : text")]
     [InlineData("class sprite\nclass B\nsprite o--o B\nsprite x--x B\nsprite 0--0 B\nsprite o..o B\nsprite o-o B\nsprite o-left-o B\nsprite o--x B : t")]
     [InlineData("class sprite\nsprite o--B : t\nsprite x-ray : t\nsprite 0-down-a.png : t")]
+    [InlineData("class sprite\nsprite o-left B\nsprite x-up B : t\nsprite o..right B\nsprite o-l B\nsprite o-ri B\nsprite 0-do B\nsprite o-leftx B")]
+    [InlineData("class sprite\nsprite o--o B : {xor}\nsprite o-left B : {a} b {c}\nsprite x--x B : a {\nsprite o--B : {xor}")]
     [InlineData("class Game {\nSprite player\nSprite foo {\n}\nGame --> B")]
     [InlineData("class Game\nnote left of Game\nsprite foo x.png\nend note")]
     [InlineData("actor sprite\nsprite --> (B)\nsprite as \"S x\"")]

@@ -84,11 +84,12 @@ internal sealed partial class CommonStatements(PlantUmlLimits limits)
     private static partial Regex Sprite();
 
     /// <summary>
-    ///     Matches a link whose arrow has the form of a sprite's name, because its ends are letters: <c>sprite o--o B</c>,
-    ///     <c>sprite x-left-B : text</c>.
+    ///     Matches a link whose arrow has the form of a sprite's name, because it ends with a letter or a direction:
+    ///     <c>sprite o--o B</c>, <c>sprite o-left B</c>, <c>sprite x-left-B : text</c>. Only lines in braces after such a
+    ///     name are a sprite.
     /// </summary>
     [GeneratedRegex(
-        """\Asprite\s+[ox0](?>[-.]+)(?:[lrud][a-z]*(?>[-.]+))?(?:[ox0](?>\s+)[^<>"#{]+|(?>\S+)\s+:\s.*)\z""",
+        """\Asprite\s+[ox0](?>[-.]+)(?:(?:left|right|up|down|le|ri|do|[lrud])(?>[-.]*))?(?:[ox0]?(?>\s+)(?!(?:\[[^\]]*\]\s*)?\{\z)[^<>"#]+|(?>\S+)\s+:\s.*)\z""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LinkOfSprite();
 

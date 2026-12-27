@@ -274,6 +274,27 @@ public class PreprocessorTests
     }
 
     /// <summary>
+    ///     Validates that a line continues on the next one only when nothing stands after its backslash, not even a blank,
+    ///     as in PlantUML. Otherwise the next statement would be lost in the text of this one.
+    /// </summary>
+    /// <param name="end">What stands after the backslash.</param>
+    /// <param name="isJoined">Whether the next line belongs to this one.</param>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("\r", true)]
+    [InlineData("/' c '/", true)]
+    [InlineData(" ", false)]
+    [InlineData("\t", false)]
+    [InlineData("\u00a0", false)]
+    [InlineData(" \r", false)]
+    [InlineData(" /' c '/", false)]
+    public void PlantUmlPreprocessor_Run_BlankAfterTheBackslash_EndsTheLine(string end, bool isJoined)
+    {
+        Assert.Equal(isJoined ? ["A -> B : a B -> A : b"] : ["A -> B : a \\", "B -> A : b"], Texts(Run($"A -> B : a \\{end}\nB -> A : b\n")));
+        Assert.Equal(isJoined ? ["note left", "a b", "end note"] : ["note left", "a \\", "b", "end note"], Texts(Run($"note left\na \\{end}\nb\nend note\n")));
+    }
+
+    /// <summary>
     ///     Validates that a macro replaces whole words only, once, and stops after <c>!undef</c>.
     /// </summary>
     [Fact]
@@ -299,6 +320,8 @@ public class PreprocessorTests
     [InlineData("!define TITLE Product VERSION\n!define VERSION 1.2", "TITLE", "Product VERSION")]
     [InlineData("!define S S x\n!define S S y", "S", "S x y")]
     [InlineData("!$b = \" b \"\n!define Q a$b", "|Q|", "|a b |")]
+    [InlineData("!define Q \u00a0a\u00a0", "|Q|", "|\u00a0a|")]
+    [InlineData("!define Q \u2003\u202fa", "|Q|", "|\u202fa|")]
     [InlineData("!$b = \"b\"\n!$a = $b\n!$c = \"x $b\"\n!$b = \"d\"", "$a $c", "b x $b")]
     [InlineData("!define P 5\n!$a = $P", "$a", "5")]
     public void PlantUmlPreprocessor_Run_ValueOfADefine_IsReadAtItsLine(string lines, string text, string expected) =>
@@ -339,7 +362,19 @@ public class PreprocessorTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.Equal("the values of the '!define' lines are together longer than the limit of 50000 characters", ex.Message);
-        Assert.Equal((14, 1), (ex.Line, ex.Column));
+        Assert.Equal((14, 13), (ex.Line, ex.Column));
+    }
+
+    /// <summary>
+    ///     Validates that one value that grows over the limit is refused at its line, with the words of that limit.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPreprocessor_Run_LongValueOfADefine_IsRefusedAtItsLine()
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => Run($"!define A {new string('a', 30_000)}\n!define B A A\nC -> D : B\n"));
+
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 2, 11), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal("the values of the '!define' lines are together longer than the limit of 50000 characters", ex.Message);
     }
 
     /// <summary>
