@@ -7,12 +7,7 @@ namespace Sonatique.PlantUml.Svek;
 /// <summary>
 ///     The decoration at one end of a link (PlantUML's <c>LinkDecor</c>): what is drawn where the link meets an entity.
 /// </summary>
-/// <remarks>
-///     The names follow PlantUML's. The crow's foot family (<see cref="Crowfoot"/>, <see cref="CircleCrowfoot"/>,
-///     <see cref="CircleLine"/>, <see cref="DoubleLine"/>, <see cref="LineCrowfoot"/>) and the extension variants
-///     <see cref="Redefines"/> and <see cref="DefinedBy"/> are read but not drawn;
-///     <see cref="SvekGeometry.IsDrawn(LinkDecor)"/> tells a diagram which ones to refuse.
-/// </remarks>
+/// <remarks>The names follow PlantUML's.</remarks>
 internal enum LinkDecor
 {
     /// <summary>No decoration: the line ends at the entity.</summary>
@@ -30,31 +25,31 @@ internal enum LinkDecor
     /// <summary>The cross of a non-navigable end (<c>x</c>).</summary>
     NotNavigable,
 
-    /// <summary>The redefinition triangle (<c>&lt;||</c>, <c>||&gt;</c>); read, not drawn.</summary>
+    /// <summary>The redefinition triangle, with a bar (<c>&lt;||</c>, <c>||&gt;</c>).</summary>
     Redefines,
 
-    /// <summary>The definition triangle (<c>&lt;|:</c>, <c>:|&gt;</c>); read, not drawn.</summary>
+    /// <summary>The definition triangle, with two dots (<c>&lt;|:</c>, <c>:|&gt;</c>).</summary>
     DefinedBy,
 
-    /// <summary>The crow's foot (<c>}</c>, <c>{</c>); read, not drawn.</summary>
+    /// <summary>The crow's foot (<c>}</c>, <c>{</c>).</summary>
     Crowfoot,
 
-    /// <summary>The crow's foot with a circle (<c>}o</c>, <c>o{</c>); read, not drawn.</summary>
+    /// <summary>The crow's foot with a circle (<c>}o</c>, <c>o{</c>).</summary>
     CircleCrowfoot,
 
-    /// <summary>The bar with a circle (<c>|o</c>, <c>o|</c>); read, not drawn.</summary>
+    /// <summary>The bar with a circle (<c>|o</c>, <c>o|</c>).</summary>
     CircleLine,
 
-    /// <summary>The double bar (<c>||</c>); read, not drawn.</summary>
+    /// <summary>The double bar (<c>||</c>).</summary>
     DoubleLine,
 
-    /// <summary>The crow's foot with a bar (<c>}|</c>, <c>|{</c>); read, not drawn.</summary>
+    /// <summary>The crow's foot with a bar (<c>}|</c>, <c>|{</c>).</summary>
     LineCrowfoot,
 
     /// <summary>The filled arrow head (<c>&lt;</c>, <c>&gt;</c>, <c>&lt;_</c>, <c>_&gt;</c>).</summary>
     Arrow,
 
-    /// <summary>The small hollow triangle (<c>&lt;&lt;</c>, <c>&gt;&gt;</c>).</summary>
+    /// <summary>The small filled triangle (<c>&lt;&lt;</c>, <c>&gt;&gt;</c>).</summary>
     ArrowTriangle,
 
     /// <summary>The hollow circle (<c>0</c>).</summary>

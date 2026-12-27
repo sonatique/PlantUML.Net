@@ -1,0 +1,43 @@
+@startuml
+hide empty members
+
+' Crow's feet, and the triangles with a bar or with dots
+A1 }--{ A2
+A2 }|--|{ A3
+A3 }o..o{ A4
+A4 |o--o| A5
+A5 ||--|| A6
+A6 <||--||> A7
+A7 <|:..:|> A8
+
+' Two different ends
+B1 }|--o{ B2
+B2 ||--|{ B3
+B3 |o--* B4
+B4 }--> B5
+B5 <||--x B6
+B6 o--:|> B7
+
+' The other ends
+C1 <|--|> C2
+C2 <<-->> C3
+C3 <_--_> C4
+C4 *--o C5
+C5 x--+ C6
+C6 +--^ C7
+D1 0--@ D2
+D2 @--0 D3
+D3 #--# D4
+D4 0)--(0 D5
+D5 )--( D6
+D6 --\\ D7
+D7 --// D8
+
+' Lengths and directions
+E1 }|---|{ E2
+E1 ||-up-o{ E3
+E4 }o-left-|| E1
+E3 --up> E5
+E5 -up-{ E6
+E7 =={ E8
+@enduml

@@ -518,15 +518,13 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a link with a part that is not drawn is refused at the statement: a crow's foot, a role, a
-    ///     qualifier, a middle decoration, <c>norank</c>, a link to a member, and an association class.
+    ///     Validates that a link with a part that is not drawn is refused at the statement: a role, a qualifier, a
+    ///     middle decoration, <c>norank</c>, a link to a member, and an association class.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("A }o--|| B", 2, "the '}o' end of a link is not drawn")]
-    [InlineData("A --|{ B", 2, "the '|{' end of a link is not drawn")]
     [InlineData("A /r1 --> /r2 B", 2, "roles of a link ('/role') are not drawn")]
     [InlineData("A [k] --> B", 2, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("A -0- B", 2, "the middle decoration of a link is not drawn")]

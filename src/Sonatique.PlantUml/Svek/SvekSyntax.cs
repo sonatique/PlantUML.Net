@@ -246,7 +246,7 @@ internal static partial class SvekSyntax
     public static IEnumerable<SvekNameCandidate> NameEnds(string text, int start)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return NameEndsCore(text, start, int.MaxValue);
+        return NameEndsCore(text, start, int.MaxValue, description: false);
     }
 
     /// <summary>
@@ -255,8 +255,9 @@ internal static partial class SvekSyntax
     /// <param name="text">The text.</param>
     /// <param name="start">The index.</param>
     /// <param name="maxParts">The most parts of an identifier; one of more parts yields no candidate.</param>
+    /// <param name="description">Whether the name is an end of a link of a description diagram (<see cref="DescriptionNameEnds"/>).</param>
     /// <returns>The candidates.</returns>
-    private static IEnumerable<SvekNameCandidate> NameEndsCore(string text, int start, int maxParts)
+    private static IEnumerable<SvekNameCandidate> NameEndsCore(string text, int start, int maxParts, bool description)
     {
         if (start >= text.Length)
         {
@@ -299,7 +300,7 @@ internal static partial class SvekSyntax
 
         if (c == '(' && start + 1 < text.Length && text[start + 1] == ')')
         {
-            foreach (var candidate in InterfaceNameEnds(text, start + 2, maxParts))
+            foreach (var candidate in InterfaceNameEnds(text, start + 2, maxParts, description))
             {
                 yield return candidate;
             }
@@ -327,7 +328,7 @@ internal static partial class SvekSyntax
         }
 
         // Identifiers, each possibly followed by a history mark
-        foreach (var end in IdentifierEndsLongestFirst(text, start, maxParts))
+        foreach (var end in description ? DescriptionNameEnds(text, start, maxParts) : IdentifierEndsLongestFirst(text, start, maxParts))
         {
             if (string.Compare(text, end, "[H*]", 0, 4, StringComparison.OrdinalIgnoreCase) == 0)
             {
@@ -343,14 +344,47 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
+    ///     Gets the ends of a name in a link of a description diagram (PlantUML's <c>[%pLN_.]+</c>), longest first. A dot
+    ///     belongs to the name as long as the arrow keeps one (<c>A..B</c> links <c>A.</c> and <c>B</c>).
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="start">The index.</param>
+    /// <param name="maxParts">The most parts between dots; a name of more parts yields no end.</param>
+    /// <returns>The exclusive ends, longest first.</returns>
+    private static IEnumerable<int> DescriptionNameEnds(string text, int start, int maxParts)
+    {
+        var last = start;
+        while (last < text.Length && (char.IsLetterOrDigit(text[last]) || text[last] is '_' or '.'))
+        {
+            last++;
+        }
+
+        if (text.AsSpan(start..last).Count('.') >= maxParts)
+        {
+            yield break;
+        }
+
+        // A shorter name only ends before a dot: what follows any other letter of it is no arrow, or one that the longer
+        // name has too
+        for (var end = last; end > start; end--)
+        {
+            if (end == last || text[end] == '.')
+            {
+                yield return end;
+            }
+        }
+    }
+
+    /// <summary>
     ///     Gets the names of an interface written <c>() name</c> (or <c>() "Long name"</c>), with their ends, longest
     ///     first.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="start">The index after the parentheses.</param>
     /// <param name="maxParts">The most parts of the identifier.</param>
+    /// <param name="description">Whether the name is an end of a link of a description diagram.</param>
     /// <returns>The candidates; empty when no name follows.</returns>
-    private static IEnumerable<SvekNameCandidate> InterfaceNameEnds(string text, int start, int maxParts)
+    private static IEnumerable<SvekNameCandidate> InterfaceNameEnds(string text, int start, int maxParts, bool description)
     {
         var i = start;
         SkipSpaces(text, ref i);
@@ -365,7 +399,7 @@ internal static partial class SvekSyntax
             yield break;
         }
 
-        foreach (var end in IdentifierEndsLongestFirst(text, i, maxParts))
+        foreach (var end in description ? DescriptionNameEnds(text, i, maxParts) : IdentifierEndsLongestFirst(text, i, maxParts))
         {
             yield return new SvekNameCandidate(text, i, end, SvekNameKind.Interface, false, end);
         }

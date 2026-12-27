@@ -104,7 +104,7 @@ internal sealed partial class DescriptionParser
 
         // A link first, as PlantUML tries its link command before its declarations and notes (a note alias may start
         // with a keyword: Note .. A)
-        if (SvekSyntax.TryReadLink(statement, out var link, actorEnd: true))
+        if (SvekSyntax.TryReadLink(statement, out var link, description: true))
         {
             ReadLink(link);
             return index;
@@ -758,11 +758,6 @@ internal sealed partial class DescriptionParser
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
         {
             CheckLabel(label, location);
-        }
-
-        if (SvekSyntax.EndNotDrawn(arrow) is { } end)
-        {
-            throw Unsupported($"the '{end}' end of a link is not drawn", location);
         }
 
         if (_links.Count >= _limits.MaxEdges)

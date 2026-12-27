@@ -38,12 +38,7 @@ internal sealed partial class SvekLayout
 
             // The length and the hint: a one-long link keeps its ends in one rank, up and left turn the edge around
             var length = Math.Max(1, link.Length);
-            var minLen = link.Direction switch
-            {
-                LinkDirection.Left or LinkDirection.Right => 0,
-                LinkDirection.Up or LinkDirection.Down => Math.Max(1, length - 1),
-                _ => length - 1,
-            };
+            var minLen = link.Direction is LinkDirection.Left or LinkDirection.Right ? 0 : length - 1;
             var reversed = link.Direction is LinkDirection.Up or LinkDirection.Left;
             var slot = MeasureSlot(link);
             var label = new DagreEdge

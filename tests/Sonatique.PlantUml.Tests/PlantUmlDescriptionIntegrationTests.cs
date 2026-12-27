@@ -117,7 +117,7 @@ public class PlantUmlDescriptionIntegrationTests
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("actor A\nA /x --> (U)", 3)]
+    [InlineData("actor A\nA --> /role (U)", 3)]
     [InlineData("actor A\nA --> (U)\nhide A", 4)]
     public void PlantUml_UseCase_UnsupportedStatement_IsRefused(string body, int line)
     {
@@ -271,13 +271,27 @@ public class PlantUmlDescriptionIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that a stereotype of a link changes nothing.
+    /// </summary>
+    [Fact]
+    public void PlantUml_Component_LinkStereotype_ChangesNothing()
+    {
+        // Act
+        var plain = PlantUmlDiagram.ToSvg("@startuml\n[A] --> [B]\n@enduml\n");
+        var stereotyped = PlantUmlDiagram.ToSvg("@startuml\n[A] --> [B] <<uses>>\n@enduml\n");
+
+        // Assert
+        Assert.Equal(plain, stereotyped);
+    }
+
+    /// <summary>
     ///     Validates that a component diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
     [InlineData("component N {\nport p\n}", 3)]
-    [InlineData("[A] -(0)- [B]", 2)]
+    [InlineData("A [q] --> [B]", 2)]
     [InlineData("[A]\narchimate #Business X <<business-role>>", 3)]
     public void PlantUml_Component_UnsupportedStatement_IsRefused(string body, int line)
     {

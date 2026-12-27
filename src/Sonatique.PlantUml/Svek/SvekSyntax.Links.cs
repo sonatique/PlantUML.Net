@@ -13,7 +13,7 @@ namespace Sonatique.PlantUml.Svek;
 /// </summary>
 /// <param name="TailDecor">The decoration written before the body (at the first end).</param>
 /// <param name="HeadDecor">The decoration written after the body (at the second end).</param>
-/// <param name="Length">The number of body characters (<c>-</c>, <c>.</c>, <c>=</c>); at least 1.</param>
+/// <param name="Length">The number of body characters (<c>-</c>, <c>.</c>, <c>=</c>, <c>~</c>); at least 1.</param>
 /// <param name="Direction">The direction hint.</param>
 /// <param name="Dotted">Whether the body has a <c>.</c> (a dashed line).</param>
 /// <param name="Doubled">Whether the body has a <c>=</c> (a bold line in description diagrams).</param>
@@ -27,6 +27,11 @@ internal sealed record SvekArrow(
     bool Doubled,
     string Text)
 {
+    /// <summary>
+    ///     Gets a value indicating whether the body has a <c>~</c> (a dotted line), which only description diagrams have.
+    /// </summary>
+    public bool Waved { get; init; }
+
     /// <summary>
     ///     Gets the line style written in brackets (<c>-[dashed]-&gt;</c>), or null.
     /// </summary>
@@ -72,8 +77,8 @@ internal sealed record SvekArrow(
     public string? StyleText { get; init; }
 
     /// <summary>
-    ///     Gets the line style of the link: the style in brackets, else dashed for a dotted body, else bold for a doubled
-    ///     body when the diagram draws <c>=</c> bold, else solid.
+    ///     Gets the line style of the link: the style in brackets, else dashed for a dotted body, else dotted for a waved
+    ///     body, else bold for a doubled body when the diagram draws <c>=</c> bold, else solid.
     /// </summary>
     /// <param name="doubledIsBold">Whether the diagram draws a body with <c>=</c> bold (description diagrams do).</param>
     /// <returns>The style.</returns>
@@ -87,6 +92,11 @@ internal sealed record SvekArrow(
         if (Dotted)
         {
             return LinkStyle.Dashed;
+        }
+
+        if (Waved)
+        {
+            return LinkStyle.Dotted;
         }
 
         return doubledIsBold && Doubled ? LinkStyle.Bold : LinkStyle.Solid;
@@ -213,7 +223,7 @@ internal static partial class SvekSyntax
     ///     The first arrow found is returned: the longest decorations first, as PlantUML's regular expression tries
     ///     them. The style in brackets is not checked here; <see cref="TryReadLink"/> checks it once the whole statement
     ///     matches. A direction (<c>left</c>, <c>right</c>) keeps both ends in one rank whatever the length, as
-    ///     PlantUML does; <c>up</c> and <c>down</c> are at least two long.
+    ///     PlantUML does.
     /// </remarks>
     /// <param name="text">The text.</param>
     /// <param name="start">The index of the arrow.</param>
@@ -223,7 +233,7 @@ internal static partial class SvekSyntax
     public static bool TryReadArrow(string text, int start, out SvekArrow arrow, out int end)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var candidate = ArrowCandidates(text, start).FirstOrDefault();
+        var candidate = ArrowCandidates(text, start, description: false).FirstOrDefault();
         if (candidate.Arrow is null)
         {
             (arrow, end) = (null!, start);
@@ -233,15 +243,6 @@ internal static partial class SvekSyntax
         (arrow, end) = (candidate.Arrow, candidate.End);
         return true;
     }
-
-    /// <summary>
-    ///     Gets the first end of an arrow that is not drawn, as it is written (<c>}o</c>).
-    /// </summary>
-    /// <param name="arrow">The arrow.</param>
-    /// <returns>The end, or null when both are drawn.</returns>
-    public static string? EndNotDrawn(SvekArrow arrow) =>
-        TailDecors.Where(d => d.Decor == arrow.TailDecor).Concat(HeadDecors.Where(d => d.Decor == arrow.HeadDecor))
-            .FirstOrDefault(d => !SvekGeometry.IsDrawn(d.Decor)).Text;
 
     /// <summary>
     ///     Reads a link statement: <c>[@weight] end1 ["label"] [/role] arrow ["label"] [/role] end2 [#color] [[url]]
@@ -261,13 +262,16 @@ internal static partial class SvekSyntax
     /// </remarks>
     /// <param name="statement">The statement.</param>
     /// <param name="link">Receives the link.</param>
-    /// <param name="actorEnd">
-    ///     Whether the second end may be an actor between colons, as in a description diagram. Elsewhere a label that
-    ///     ends with a colon stays a label (<c>A --&gt; "Shop b" : Order:</c>).
+    /// <param name="description">
+    ///     Whether the link is one of a description diagram (<c>CommandLinkElement</c>, else <c>CommandLinkClass</c>): a
+    ///     name has letters, digits, <c>_</c>, and <c>.</c> only, a body may have <c>~</c>, an end may be written with a
+    ///     large letter (<c>O--X</c>), a direction word needs more of the arrow after it, and the second end may be an
+    ///     actor between colons. Elsewhere a label that ends with a colon stays a label
+    ///     (<c>A --&gt; "Shop b" : Order:</c>).
     /// </param>
     /// <returns>True when the statement is a link statement.</returns>
     /// <exception cref="PlantUmlException">Thrown when the statement is a link whose style in brackets or color cannot be read.</exception>
-    public static bool TryReadLink(SourceStatement statement, out SvekLinkStatement link, bool actorEnd = false)
+    public static bool TryReadLink(SourceStatement statement, out SvekLinkStatement link, bool description = false)
     {
         ArgumentNullException.ThrowIfNull(statement);
         var text = statement.Text;
@@ -292,9 +296,9 @@ internal static partial class SvekSyntax
             }
         }
 
-        foreach (var from in NameEndsCore(text, i, MaxLinkEndParts))
+        foreach (var from in NameEndsCore(text, i, MaxLinkEndParts, description))
         {
-            if (TryReadLinkAfterFirstEnd(statement, from, actorEnd, out var found))
+            if (TryReadLinkAfterFirstEnd(statement, from, description, out var found))
             {
                 link = found with { Weight = weight };
                 return true;
@@ -510,10 +514,10 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="from">The candidate first end.</param>
-    /// <param name="actorEnd">Whether the second end may be an actor between colons.</param>
+    /// <param name="description">Whether the link is one of a description diagram.</param>
     /// <param name="link">Receives the link.</param>
     /// <returns>True when the rest is a link.</returns>
-    private static bool TryReadLinkAfterFirstEnd(SourceStatement statement, SvekNameCandidate from, bool actorEnd, out SvekLinkStatement link)
+    private static bool TryReadLinkAfterFirstEnd(SourceStatement statement, SvekNameCandidate from, bool description, out SvekLinkStatement link)
     {
         var text = statement.Text;
         link = null!;
@@ -527,13 +531,13 @@ internal static partial class SvekSyntax
         var tailRole = ReadRole(text, ref i);
         SkipSpaces(text, ref i);
 
-        foreach (var (arrow, arrowEnd) in ArrowCandidates(text, i))
+        foreach (var (arrow, arrowEnd) in ArrowCandidates(text, i, description))
         {
             foreach (var (headLabel, headRole, headQualifier, end) in HeadCandidates(text, arrowEnd))
             {
-                foreach (var to in NameEndsCore(text, end, MaxLinkEndParts))
+                foreach (var to in NameEndsCore(text, end, MaxLinkEndParts, description))
                 {
-                    if ((to.Name.Kind == SvekNameKind.Colon && !actorEnd) || !TryReadLinkTail(text, to.End, out var tail))
+                    if ((to.Name.Kind == SvekNameKind.Colon && !description) || !TryReadLinkTail(text, to.End, out var tail))
                     {
                         continue;
                     }
@@ -646,15 +650,16 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="start">The index.</param>
+    /// <param name="description">Whether the arrow is one of a description diagram.</param>
     /// <returns>The arrows with the index after each.</returns>
-    private static IEnumerable<(SvekArrow Arrow, int End)> ArrowCandidates(string text, int start)
+    private static IEnumerable<(SvekArrow Arrow, int End)> ArrowCandidates(string text, int start, bool description)
     {
-        foreach (var (tailText, tailDecor) in DecorCandidates(text, start, TailDecors))
+        foreach (var (tailText, tailDecor) in DecorCandidates(text, start, TailDecors, description))
         {
             // The first body: at least one character
             var bodyStart = start + tailText.Length;
             var i = bodyStart;
-            while (i < text.Length && IsBodyChar(text[i]))
+            while (i < text.Length && IsBodyChar(text[i], description))
             {
                 i++;
             }
@@ -668,19 +673,19 @@ internal static partial class SvekSyntax
 
             // An optional style, a direction word, a middle decoration, and a second style
             var style1 = ReadBracket(text, ref i);
-            foreach (var (directionText, direction) in DirectionCandidates(text, i))
+            foreach (var (directionText, direction) in DirectionCandidates(text, i, description))
             {
                 var j = i + directionText.Length;
                 var middle = ReadMiddle(text, ref j);
                 var style2 = ReadBracket(text, ref j);
                 var body2Start = j;
-                while (j < text.Length && IsBodyChar(text[j]))
+                while (j < text.Length && IsBodyChar(text[j], description))
                 {
                     j++;
                 }
 
                 var body2 = text[body2Start..j];
-                foreach (var (headText, headDecor) in DecorCandidates(text, j, HeadDecors))
+                foreach (var (headText, headDecor) in DecorCandidates(text, j, HeadDecors, description))
                 {
                     var end = j + headText.Length;
                     var body = body1 + body2;
@@ -703,15 +708,11 @@ internal static partial class SvekSyntax
     /// <returns>The arrow, with its style text kept unchecked in <see cref="SvekArrow.Text"/>.</returns>
     private static SvekArrow CreateArrow(LinkDecor tail, LinkDecor head, string body, LinkDirection direction, string text, string? style, string? middle)
     {
-        // PlantUML's queue: a left or right hint is one long; up and down are at least two long
+        // PlantUML's queue: a left or right hint is one long
         var length = direction is LinkDirection.Left or LinkDirection.Right ? 1 : body.Length;
-        if (direction is LinkDirection.Up or LinkDirection.Down && length == 1)
-        {
-            length = 2;
-        }
-
         return new SvekArrow(tail, head, length, direction, body.Contains('.'), body.Contains('='), text)
         {
+            Waved = body.Contains('~'),
             Middle = middle,
             StyleText = style,
         };
@@ -802,10 +803,12 @@ internal static partial class SvekSyntax
     /// <param name="text">The text.</param>
     /// <param name="index">The index.</param>
     /// <param name="table">The decorations.</param>
+    /// <param name="ignoreCase">Whether a large letter is the same decoration.</param>
     /// <returns>The matching decorations with their text.</returns>
-    private static IEnumerable<(string Text, LinkDecor Decor)> DecorCandidates(string text, int index, (string Text, LinkDecor Decor)[] table)
+    private static IEnumerable<(string Text, LinkDecor Decor)> DecorCandidates(string text, int index, (string Text, LinkDecor Decor)[] table, bool ignoreCase)
     {
-        foreach (var entry in table.Where(e => string.CompareOrdinal(text, index, e.Text, 0, e.Text.Length) == 0 && HasWordBoundaries(text, index, e.Text)))
+        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var entry in table.Where(e => string.Compare(text, index, e.Text, 0, e.Text.Length, comparison) == 0 && HasWordBoundaries(text, index, e.Text)))
         {
             yield return entry;
         }
@@ -838,10 +841,12 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="index">The index.</param>
+    /// <param name="description">Whether the arrow is one of a description diagram, whose word needs more of the arrow after it.</param>
     /// <returns>The matching words.</returns>
-    private static IEnumerable<(string Text, LinkDirection Direction)> DirectionCandidates(string text, int index)
+    private static IEnumerable<(string Text, LinkDirection Direction)> DirectionCandidates(string text, int index, bool description)
     {
-        foreach (var entry in DirectionWords.Where(e => string.Compare(text, index, e.Text, 0, e.Text.Length, StringComparison.OrdinalIgnoreCase) == 0))
+        bool GoesOn(int end) => !description || (end < text.Length && text[end] is '-' or '=' or '.' or '~' or '0' or '(' or ')' or '[');
+        foreach (var entry in DirectionWords.Where(e => string.Compare(text, index, e.Text, 0, e.Text.Length, StringComparison.OrdinalIgnoreCase) == 0 && GoesOn(index + e.Text.Length)))
         {
             yield return (text.Substring(index, entry.Text.Length), entry.Direction);
         }
@@ -860,7 +865,7 @@ internal static partial class SvekSyntax
         foreach (var middle in Middles)
         {
             var end = index + middle.Length;
-            if (string.CompareOrdinal(text, index, middle, 0, middle.Length) == 0 && end < text.Length && (IsBodyChar(text[end]) || text[end] == '~'))
+            if (string.CompareOrdinal(text, index, middle, 0, middle.Length) == 0 && end < text.Length && IsBodyChar(text[end], description: true))
             {
                 index = end;
                 return middle;
@@ -1002,8 +1007,9 @@ internal static partial class SvekSyntax
     ///     Decides whether a character is part of an arrow body.
     /// </summary>
     /// <param name="c">The character.</param>
-    /// <returns>True for <c>-</c>, <c>.</c>, and <c>=</c>.</returns>
-    private static bool IsBodyChar(char c) => c is '-' or '.' or '=';
+    /// <param name="description">Whether the arrow is one of a description diagram.</param>
+    /// <returns>True for <c>-</c>, <c>.</c>, <c>=</c>, and in a description diagram <c>~</c>.</returns>
+    private static bool IsBodyChar(char c, bool description) => c is '-' or '.' or '=' || (description && c == '~');
 
     /// <summary>
     ///     Removes the double quotes around a text.

@@ -76,8 +76,8 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
-    ///     Validates the length and the direction hint of arrows: the body length, one for left and right hints, at
-    ///     least two for up and down hints, and the dotted and doubled bodies.
+    ///     Validates the length and the direction hint of arrows: the body length, one for left and right hints, and the
+    ///     dotted and doubled bodies.
     /// </summary>
     /// <param name="text">The arrow.</param>
     /// <param name="length">The expected length.</param>
@@ -90,6 +90,8 @@ public class SvekSyntaxTests
     [InlineData("--->", 3, "None", false, false)]
     [InlineData("-up->", 2, "Up", false, false)]
     [InlineData("-u->", 2, "Up", false, false)]
+    [InlineData("-up>", 1, "Up", false, false)]
+    [InlineData("-d>", 1, "Down", false, false)]
     [InlineData("-up-->", 3, "Up", false, false)]
     [InlineData("-down->", 2, "Down", false, false)]
     [InlineData("-do->", 2, "Down", false, false)]
@@ -215,7 +217,7 @@ public class SvekSyntaxTests
     {
         // Act
         SvekSyntax.TryReadLink(Statement("A --> \"Shop b\" : Order:"), out var label);
-        SvekSyntax.TryReadLink(Statement("A --> \"Shop b\" : Order:"), out var actor, actorEnd: true);
+        SvekSyntax.TryReadLink(Statement("A --> \"Shop b\" : Order:"), out var actor, description: true);
         var read = SvekSyntax.TryReadLink(Statement("A --> :u:"), out _);
 
         // Assert
@@ -374,6 +376,73 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
+    ///     Validates the links that only a description diagram has (PlantUML's <c>CommandLinkElement</c>): a waved body, a
+    ///     sign with a large letter, and names whose dots belong to them as long as the arrow keeps one.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="expected">The first end, the first sign, the style and length, the second sign, and the second end.</param>
+    [Theory]
+    [InlineData("A ~> B", "A None Dotted 1 Arrow B")]
+    [InlineData("A ~~ B", "A None Dotted 2 None B")]
+    [InlineData("A ~.> B", "A None Dashed 2 Arrow B")]
+    [InlineData("A =~> B", "A None Dotted 2 Arrow B")]
+    [InlineData("A O--X B", "A Aggregation Solid 2 NotNavigable B")]
+    [InlineData("A -up~> B", "A None Dotted 2 Arrow B")]
+    [InlineData("A -u0 B", "A None Solid 1 Circle B")]
+    [InlineData("A..B", "A. None Dashed 1 None B")]
+    [InlineData("A.b.x..>B.c", "A.b.x. None Dashed 1 Arrow B.c")]
+    [InlineData("A0)--B", "A0 Parenthesis Solid 2 None B")]
+    [InlineData("Ax--B", "Ax None Solid 2 None B")]
+    [InlineData("A|o-B", "A CircleLine Solid 1 None B")]
+    [InlineData("()A.b..()C", "A.b. None Dashed 1 None C")]
+    public void PlantUmlSvekSyntax_TryReadLink_OfADescription_HasItsOwnGrammar(string text, string expected)
+    {
+        // Act
+        var read = SvekSyntax.TryReadLink(Statement(text), out var link, description: true);
+
+        // Assert
+        Assert.True(read);
+        var arrow = link.Arrow;
+        Assert.Equal(expected, $"{link.From.Text} {arrow.TailDecor} {arrow.ResolveStyle(doubledIsBold: true)} {arrow.Length} {arrow.HeadDecor} {link.To.Text}");
+    }
+
+    /// <summary>
+    ///     Validates what is a link in one kind of diagram only: a waved body, a large letter, and a name with other
+    ///     signs or a direction word right before the head.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="description">Whether it is a link of a description diagram, else of the others.</param>
+    [Theory]
+    [InlineData("A ~> B", true)]
+    [InlineData("A --O B", true)]
+    [InlineData("A -up> B", false)]
+    [InlineData("A -left> B", false)]
+    [InlineData("a-b --> c", false)]
+    [InlineData("a::b --> c", false)]
+    public void PlantUmlSvekSyntax_TryReadLink_OneKindOnly(string text, bool description)
+    {
+        // Act / Assert
+        Assert.Equal(description, SvekSyntax.TryReadLink(Statement(text), out _, description: true));
+        Assert.Equal(!description, SvekSyntax.TryReadLink(Statement(text), out _));
+    }
+
+    /// <summary>
+    ///     Validates that the names of a description link are bounded too: one of <see cref="SvekSyntax.MaxLinkEndParts"/>
+    ///     parts is read, one of more parts or a long run of letters that may start an arrow makes no link, at once.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekSyntax_TryReadLink_NamesOfADescription_AreBounded()
+    {
+        // Arrange
+        static string Name(int parts) => string.Join('.', Enumerable.Repeat("a", parts));
+
+        // Act / Assert
+        Assert.True(SvekSyntax.TryReadLink(Statement(Name(SvekSyntax.MaxLinkEndParts) + " --> b"), out _, description: true));
+        Assert.False(SvekSyntax.TryReadLink(Statement(Name(SvekSyntax.MaxLinkEndParts + 1) + " --> b"), out _, description: true));
+        Assert.False(SvekSyntax.TryReadLink(Statement(new string('o', 20_000) + ".!"), out _, description: true));
+    }
+
+    /// <summary>
     ///     Validates that the backtracking over the ends of a link is bounded: an end of
     ///     <see cref="SvekSyntax.MaxLinkEndParts"/> parts is read, an end of more parts makes the statement no link, and
     ///     a statement of 20,000 parts is no link (an end never takes more than the bound, so the reader does not try
@@ -402,8 +471,8 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
-    ///     Validates the parts of a link that are read but not drawn: the weight, the roles, the qualifiers, the address,
-    ///     the stereotype, and the middle decoration.
+    ///     Validates the parts of a link that are rarely used: the weight, the roles, the qualifiers, the address, the
+    ///     stereotype, and the middle decoration.
     /// </summary>
     [Fact]
     public void PlantUmlSvekSyntax_TryReadLink_RarelyUsedParts_AreRead()

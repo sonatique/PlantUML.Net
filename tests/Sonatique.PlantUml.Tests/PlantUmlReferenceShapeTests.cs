@@ -23,7 +23,8 @@ namespace Sonatique.PlantUml.Tests;
 ///     the number of spots and separator lines; the size, the fill, and the offset of every visibility icon; the offset
 ///     of every cluster title and stereotype from the cluster's outline, and whether the title of a composite state is
 ///     bold; the size, the colors, and the texts of every circle and diamond of a class diagram; and, per
-///     link, its line style, color, and width, its decorations (congruent polygons within 0.5 pixels), and its labels.
+///     link, its line style, color, and width, the shapes of its ends (their kind, fill, width, size, and distance from each other, within 0.5 pixels), and its
+///     labels.
 /// </remarks>
 public partial class PlantUmlReferenceShapeTests
 {
@@ -693,41 +694,111 @@ public partial class PlantUmlReferenceShapeTests
     /// <param name="id">The id of our link.</param>
     private static void AssertLink(XElement link, Scene scene, string id)
     {
-        // (the arcs of a socket are paths too)
-        var line = link.Elements(Svg + "path").First(p => (string?)p.Attribute("fill") == "none" && !((string)p.Attribute("d")!).Contains('A', StringComparison.Ordinal));
+        // (the arcs of a socket and the two lines of a cross are paths too)
+        var line = link.Elements(Svg + "path").First(p => (string?)p.Attribute("fill") == "none" && (string)p.Attribute("d")! is var d && !d.Contains('A', StringComparison.Ordinal) && d.LastIndexOf('M') == 0);
         var drawnLine = scene.Items.OfType<ScenePath>().Single(p => p.Role == "link" && p.Id == id);
-        Assert.Equal(StyleOf(line, "stroke-dasharray") is not null, drawnLine.Stroke?.Dash is not null);
+        Assert.Equal(StyleOf(line, "stroke-dasharray"), drawnLine.Stroke?.Dash is { } dash ? string.Join(',', dash) : null);
         Assert.Equal(Color(StyleOf(line, "stroke")!), drawnLine.Stroke!.Color);
         Assert.Equal(double.Parse(StyleOf(line, "stroke-width")!, CultureInfo.InvariantCulture), drawnLine.Stroke.Width);
 
-        // The decorations: congruent polygons (sorted side lengths), with the same fill
-        var expected = link.Elements(Svg + "polygon")
-            .Select(p => (Sides: Sides(Points((string)p.Attribute("points")!)), Filled: (string?)p.Attribute("fill") != "none", Width: double.Parse(StyleOf(p, "stroke-width")!, CultureInfo.InvariantCulture)))
-            .OrderBy(d => d.Sides.Sum())
-            .ToList();
-        var actual = scene.Items.OfType<ScenePath>()
-            .Where(p => p.Role is "link-head" or "link-tail" && p.Id == id && p.Segments.Count(s => s.Kind == SceneSegmentKind.LineTo) >= 2)
-            .Select(p => (Sides: Sides(p.Segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => (s.X, s.Y)).ToList()), Filled: p.Fill is { } f && f != SkinColors.White, p.Stroke!.Width))
-            .OrderBy(d => d.Sides.Sum())
-            .ToList();
-        Assert.Equal(expected.Count, actual.Count);
-        for (var k = 0; k < expected.Count; k++)
-        {
-            Assert.Equal(expected[k].Filled, actual[k].Filled);
-            Assert.Equal(expected[k].Width, actual[k].Width);
-            Assert.Equal(expected[k].Sides.Count, actual[k].Sides.Count);
-            for (var s = 0; s < expected[k].Sides.Count; s++)
-            {
-                Assert.True(Math.Abs(expected[k].Sides[s] - actual[k].Sides[s]) <= 0.5, $"{id}: side {s} is {actual[k].Sides[s]}, PlantUML draws {expected[k].Sides[s]}");
-            }
-        }
+        // The ends: PlantUML draws the shapes of the first end, then those of the second (it writes an up or left link
+        // the other way round)
+        var expected = link.Elements().TakeWhile(e => e != line).SelectMany(EndShapes).ToList();
+        var tail = scene.Items.OfType<ScenePath>().Where(p => p.Role == "link-tail" && p.Id == id).Select(EndShapeOf).ToList();
+        var head = scene.Items.OfType<ScenePath>().Where(p => p.Role == "link-head" && p.Id == id).Select(EndShapeOf).ToList();
+        Assert.True(expected.Count == tail.Count + head.Count, $"{id}: {tail.Count + head.Count} shapes at the ends, PlantUML draws {expected.Count}");
+        var asWritten = EndDifference(expected[..tail.Count], tail) ?? EndDifference(expected[tail.Count..], head);
+        var reversed = EndDifference(expected[..head.Count], head) ?? EndDifference(expected[head.Count..], tail);
+        Assert.True(asWritten is null || reversed is null, $"{id}: {asWritten}");
 
         // The labels (a note on the link is drawn by the note, not the link)
         var notes = LinkNoteTexts(link).ToHashSet();
         var labels = link.Elements(Svg + "text").Where(t => !notes.Contains(t)).Select(t => t.Value).Order(StringComparer.Ordinal).ToList();
         var drawn = Texts(scene.Items).Where(t => t.Id == id && t.Role.StartsWith("link-", StringComparison.Ordinal)).Select(TextOf);
         Assert.Equal(labels, drawn.Order(StringComparer.Ordinal));
-        Assert.Equal(link.Elements(Svg + "line").Count(IsLevel), scene.Items.Count(i => i is ScenePath && i.Id == id && i.Role is "link-label" or "link-tail-label" or "link-head-label" && Scene.BoundsOf([i]) is { Height: 0, Width: > 0 }));
+        Assert.Equal(line.ElementsAfterSelf(Svg + "line").Count(IsLevel), scene.Items.Count(i => i is ScenePath && i.Id == id && i.Role is "link-label" or "link-tail-label" or "link-head-label" && Scene.BoundsOf([i]) is { Height: 0, Width: > 0 }));
+    }
+
+    /// <summary>
+    ///     One shape at an end of a link.
+    /// </summary>
+    /// <param name="Kind">What it is: a circle, a polygon, a line, or an arc.</param>
+    /// <param name="Points">Its corners or ends, or the center of a circle.</param>
+    /// <param name="Fill">Its fill; null for a line and an arc, whose fill nobody sees.</param>
+    /// <param name="Width">The width of its outline.</param>
+    /// <param name="Radius">The radius of a circle.</param>
+    private sealed record EndShape(string Kind, List<(double X, double Y)> Points, Rgba32? Fill, double Width, double Radius = 0);
+
+    /// <summary>
+    ///     Reads the shapes of a golden element at an end of a link (a cross is one path of two lines).
+    /// </summary>
+    /// <param name="shape">The golden element.</param>
+    /// <returns>The shapes.</returns>
+    private static IEnumerable<EndShape> EndShapes(XElement shape)
+    {
+        var fill = (string?)shape.Attribute("fill") is { } text and not "none" ? Color(text) : (Rgba32?)null;
+        var width = double.Parse(StyleOf(shape, "stroke-width")!, CultureInfo.InvariantCulture);
+        switch (shape.Name.LocalName)
+        {
+            case "ellipse":
+                return [new EndShape("circle", [(Number(shape, "cx"), Number(shape, "cy"))], fill, width, Number(shape, "rx"))];
+            case "line":
+                return [new EndShape("line", [(Number(shape, "x1"), Number(shape, "y1")), (Number(shape, "x2"), Number(shape, "y2"))], null, width)];
+            case "rect":
+                var box = ShapeBounds(shape);
+                return [new EndShape("polygon", [(box.X, box.Y), (box.Right, box.Y), (box.Right, box.Bottom), (box.X, box.Bottom)], fill, width)];
+            case "polygon":
+                return [new EndShape("polygon", Points((string)shape.Attribute("points")!)[..^1], fill, width)];
+            default:
+                var d = (string)shape.Attribute("d")!;
+                return PathPoints(d).Chunk(2).Select(pair => new EndShape(d.Contains('A', StringComparison.Ordinal) ? "arc" : "line", [.. pair], null, width));
+        }
+    }
+
+    /// <summary>
+    ///     Reads one of our shapes at an end of a link.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The shape.</returns>
+    private static EndShape EndShapeOf(ScenePath path)
+    {
+        var points = path.Segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => (s.X, s.Y)).ToList();
+        var closed = path.Segments[^1].Kind == SceneSegmentKind.Close;
+        var width = path.Stroke!.Width;
+        if (path.Segments.Any(s => s.Kind == SceneSegmentKind.CubicTo))
+        {
+            var box = Bounds(path);
+            return closed
+                ? new EndShape("circle", [(box.X + (box.Width / 2), box.Y + (box.Height / 2))], path.Fill, width, box.Width / 2)
+                : new EndShape("arc", [points[0], points[^1]], null, width);
+        }
+
+        return new EndShape(closed ? "polygon" : "line", points, path.Fill, width);
+    }
+
+    /// <summary>
+    ///     Finds the first difference between the shapes at one end of a link in both drawings: their order, kind, fill,
+    ///     and width, and within half a pixel their side lengths, radius, and distance from the first shape.
+    /// </summary>
+    /// <param name="expected">The golden shapes.</param>
+    /// <param name="actual">Our shapes, as many.</param>
+    /// <returns>The difference, or null.</returns>
+    private static string? EndDifference(List<EndShape> expected, List<EndShape> actual)
+    {
+        static (double X, double Y) Middle(EndShape shape) => (shape.Points.Average(p => p.X), shape.Points.Average(p => p.Y));
+        static List<double> Measures(EndShape shape, (double X, double Y) first) =>
+            [.. Sides(shape.Points), shape.Radius, Math.Sqrt(Math.Pow(Middle(shape).X - first.X, 2) + Math.Pow(Middle(shape).Y - first.Y, 2))];
+
+        foreach (var (theirs, ours) in expected.Zip(actual))
+        {
+            var (a, b) = (Measures(theirs, Middle(expected[0])), Measures(ours, Middle(actual[0])));
+            if ((theirs.Kind, theirs.Fill, theirs.Width, a.Count) != (ours.Kind, ours.Fill, ours.Width, b.Count) || a.Zip(b).Any(m => Math.Abs(m.First - m.Second) > 0.5))
+            {
+                return $"{ours.Kind} {ours.Fill} {ours.Width} ({string.Join(", ", b.Select(m => $"{m:0.##}"))}), PlantUML draws {theirs.Kind} {theirs.Fill} {theirs.Width} ({string.Join(", ", a.Select(m => $"{m:0.##}"))})";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

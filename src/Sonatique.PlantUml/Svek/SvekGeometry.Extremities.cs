@@ -40,15 +40,6 @@ internal sealed record SvekExtremity(LinkDecor Decor, IReadOnlyList<ExtremityPar
 internal static partial class SvekGeometry
 {
     /// <summary>
-    ///     Decides whether a decoration is drawn by this version (the crow's foot family and the redefinition
-    ///     triangles are read but not drawn, so a diagram refuses them).
-    /// </summary>
-    /// <param name="decor">The decoration.</param>
-    /// <returns>True when <see cref="Extremity"/> draws it.</returns>
-    public static bool IsDrawn(LinkDecor decor) => decor is not (LinkDecor.Crowfoot or LinkDecor.CircleCrowfoot
-        or LinkDecor.CircleLine or LinkDecor.DoubleLine or LinkDecor.LineCrowfoot or LinkDecor.Redefines or LinkDecor.DefinedBy);
-
-    /// <summary>
     ///     Gets the space a decoration needs at the end of a link in the layout (PlantUML's <c>LinkDecor</c> margin).
     /// </summary>
     /// <param name="decor">The decoration.</param>
@@ -74,19 +65,16 @@ internal static partial class SvekGeometry
     ///     before the tip. The sizes are PlantUML's: the arrow head 9 long and 8 wide with its line stopping 5 before the
     ///     tip, the extension triangle 18 long and 12 wide, the diamonds 12 long and 8 wide, the circles of radius 6
     ///     (stroke 1.5), the socket arc of radius 9 over 140 degrees, the square of 10, the circled plus of radius 8, the
-    ///     cross 8 by 8 at 5 from the tip, and the half arrows 9 long.
+    ///     cross 8 by 8 at 5 from the tip, the half arrows 9 long, the crow's foot 8 long and 16 wide (12 with a bar or a
+    ///     circle, whose radius is 4), and the triangles of a redefinition and a definition 19 long and 14 wide, with a bar
+    ///     or two dots behind them.
     /// </remarks>
     /// <param name="decor">The decoration.</param>
     /// <param name="tip">The end of the link.</param>
     /// <param name="angle">The direction in which the link arrives at its end, in radians (y down).</param>
-    /// <returns>The decoration, or null for <see cref="LinkDecor.None"/> and the decorations that are not drawn.</returns>
+    /// <returns>The decoration, or null for <see cref="LinkDecor.None"/>.</returns>
     public static SvekExtremity? Extremity(LinkDecor decor, SvekPoint tip, double angle)
     {
-        if (!IsDrawn(decor) || decor == LinkDecor.None)
-        {
-            return null;
-        }
-
         // The frame of the decoration: 'along' points into the entity, 'across' is perpendicular to it
         var along = new SvekPoint(Math.Cos(angle), Math.Sin(angle));
         var (ux, uy) = (along.X, along.Y);
@@ -100,12 +88,17 @@ internal static partial class SvekGeometry
             return SceneShapes.Line(a.X, a.Y, b.X, b.Y);
         }
 
+        ExtremityPart Stroke((double A, double C) p, (double A, double C) q) => new(Line(p, q), ExtremityFill.None, null);
+        ExtremityPart[] Foot(double half) => [Stroke((-8, 0), (0, -half)), Stroke((-8, 0), (0, half)), Stroke((-8, 0), (0, 0))];
+        ExtremityPart Ring(double a) => new(Circle(At(a, 0).X, At(a, 0).Y, 4), ExtremityFill.None, null);
+        ExtremityPart Dot(double c) => new(Circle(At(-24.7, c).X, At(-24.7, c).Y, 2), ExtremityFill.Line, null);
+
         var back = angle + Math.PI;
         return decor switch
         {
             LinkDecor.Arrow => new SvekExtremity(decor, [new(Polygon((0, 0), (-9, -4), (-5, 0), (-9, 4)), ExtremityFill.Line, null)], 5),
             LinkDecor.Extends => new SvekExtremity(decor, [new(Polygon((0, 0), (-18, -6), (-18, 6)), ExtremityFill.None, null)], 18),
-            LinkDecor.ArrowTriangle => new SvekExtremity(decor, [new(Polygon((0, 0), (-8, -3), (-8, 3)), ExtremityFill.None, null)], 8),
+            LinkDecor.ArrowTriangle => new SvekExtremity(decor, [new(Polygon((0, 0), (-8, -3), (-8, 3)), ExtremityFill.Line, null)], 8),
             LinkDecor.Composition => new SvekExtremity(decor, [new(Polygon((0, 0), (-6, -4), (-12, 0), (-6, 4)), ExtremityFill.Line, null)], 12),
             LinkDecor.Aggregation => new SvekExtremity(decor, [new(Polygon((0, 0), (-6, -4), (-12, 0), (-6, 4)), ExtremityFill.None, null)], 12),
             LinkDecor.NotNavigable => new SvekExtremity(
@@ -143,6 +136,19 @@ internal static partial class SvekGeometry
                     new(Line((0, 0), (-8, 0)), ExtremityFill.None, null),
                 ],
                 8),
+            LinkDecor.Crowfoot => new SvekExtremity(decor, Foot(8), 8),
+            LinkDecor.CircleCrowfoot => new SvekExtremity(decor, [.. Foot(6), Ring(-14)], 18),
+            LinkDecor.LineCrowfoot => new SvekExtremity(decor, [.. Foot(6), Stroke((-10, -4), (-10, 4))], 8),
+            LinkDecor.CircleLine => new SvekExtremity(decor, [Stroke((-11, 0), (0, 0)), Ring(-11), Stroke((-4, -4), (-4, 4))], 15),
+            LinkDecor.DoubleLine => new SvekExtremity(decor, [Stroke((-4, -4), (-4, 4)), Stroke((-7, -4), (-7, 4)), Stroke((-8, 0), (0, 0))], 8),
+            LinkDecor.Redefines => new SvekExtremity(
+                decor,
+                [new(Polygon((0, 0), (-19, -7), (-19, 7)), ExtremityFill.Background, null), new(Line((-22.8, -7), (-22.8, 7)), ExtremityFill.None, 2)],
+                18),
+            LinkDecor.DefinedBy => new SvekExtremity(
+                decor,
+                [new(Polygon((0, 0), (-19, -7), (-19, 7)), ExtremityFill.Background, null), Dot(-5), Dot(5)],
+                18),
             _ => null,
         };
     }

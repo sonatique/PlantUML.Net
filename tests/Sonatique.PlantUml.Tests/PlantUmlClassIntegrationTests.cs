@@ -129,7 +129,6 @@ public class PlantUmlClassIntegrationTests
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("class A\nclass B\nA }o-- B", 4)]
     [InlineData("class A\nclass B\nA \"r\" --> /role B", 4)]
     public void PlantUml_Class_UnsupportedStatement_IsRefused(string body, int line)
     {

@@ -609,9 +609,9 @@ public class DescriptionParserTests
     }
 
     /// <summary>
-    ///     Validates that a statement that is not drawn is refused at its line: a port, a middle decoration,
-    ///     <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its brackets, which
-    ///     PlantUML leaves out, a json block, and a stereotype of a link.
+    ///     Validates that a statement that is not drawn is refused at its line: a port, a qualifier, a role, and a middle
+    ///     decoration of a link, <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its
+    ///     brackets, which PlantUML leaves out, and a json block.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -619,6 +619,8 @@ public class DescriptionParserTests
     [Theory]
     [InlineData("node N {\nport p1\n}", 4, "ports are not drawn")]
     [InlineData("[A] -(0)- [B]", 3, "the middle decoration of a link is not drawn")]
+    [InlineData("A [q] --> [B]", 3, "qualifiers of a link ('[key]') are not drawn")]
+    [InlineData("[A] --> /r B", 3, "roles of a link ('/role') are not drawn")]
     [InlineData("hide stereotype", 3, "'hide stereotype' is not supported")]
     [InlineData("remove [A]", 3, "'remove' is not supported")]
     [InlineData("archimate #Business \"Biz\" as biz <<business-role>>", 3, "the icon 'business-role' of an archimate element is not drawn")]
@@ -627,7 +629,6 @@ public class DescriptionParserTests
     [InlineData("archimate #Business biz [first\nsecond\n]", 3, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("archimate #Business biz [\nfirst\nlast]", 5, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
-    [InlineData("[A] }o--|| [B]", 3, "the '}o' end of a link is not drawn")]
     public void PlantUmlDescriptionParser_Parse_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act

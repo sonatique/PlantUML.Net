@@ -236,7 +236,8 @@ internal static partial class DiagramDetector
     /// <summary>
     ///     Decides whether a statement is a relationship that only the graph families draw (so a sequence diagram
     ///     refuses it, as PlantUML's message grammar does): a link whose arrow has no head, a dotted or doubled body, a
-    ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), or a style that
+    ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), a waved
+    ///     body (of a description diagram), or a style that
     ///     no message has (<c>thickness=2</c>, <c>plain</c>, ...); one with a label, a role, or a qualifier at the arrow,
     ///     or a weight; or one whose ends are not participant names. What PlantUML reads as a message never is.
     /// </summary>
@@ -247,7 +248,10 @@ internal static partial class DiagramDetector
         ArgumentNullException.ThrowIfNull(statement);
 
         // ('?o-> A' reads as a link with the end '?o')
-        return !SequenceMessageSyntax.IsMessage(statement.Text) && SvekSyntax.TryReadLink(statement, out var link) && IsGraphLink(link);
+        return !SequenceMessageSyntax.IsMessage(statement.Text)
+            && (SvekSyntax.TryReadLink(statement, out var link)
+                ? IsGraphLink(link)
+                : SvekSyntax.TryReadLink(statement, out link, description: true) && link.Arrow.Waved);
     }
 
     /// <summary>
@@ -572,7 +576,7 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        if (SvekSyntax.TryReadLink(statement, out var link, actorEnd: true))
+        if (SvekSyntax.TryReadLink(statement, out var link, description: true))
         {
             return !IsLegacyLink(text) && link.From.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory)
                 && link.To.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory);
@@ -685,7 +689,7 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        return SvekSyntax.TryReadLink(statement, out var link, actorEnd: true)
+        return SvekSyntax.TryReadLink(statement, out var link, description: true)
             && (link.From.Kind is SvekNameKind.Parenthesized or SvekNameKind.Colon || link.To.Kind is SvekNameKind.Parenthesized or SvekNameKind.Colon);
     }
 
@@ -703,7 +707,7 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        return SvekSyntax.TryReadLink(statement, out var link, actorEnd: true)
+        return SvekSyntax.TryReadLink(statement, out var link, description: true)
             && (link.From.Kind is SvekNameKind.Bracketed or SvekNameKind.Interface || link.To.Kind is SvekNameKind.Bracketed or SvekNameKind.Interface);
     }
 }

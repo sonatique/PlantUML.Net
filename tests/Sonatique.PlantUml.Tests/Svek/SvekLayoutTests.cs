@@ -232,6 +232,30 @@ public class SvekLayoutTests
     }
 
     /// <summary>
+    ///     Validates that an up or down link of one character keeps its ends in one rank, as its length says: up puts the
+    ///     second end left of the first, down right of it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_UpAndDownOfLengthOne_StayInTheRank()
+    {
+        // Arrange
+        var (a, b, c) = (Entity("A"), Entity("B"), Entity("C"));
+        var diagram = new SvekDiagram
+        {
+            Entities = [a, b, c],
+            Links = [new SvekLink("up", a, b) { Direction = LinkDirection.Up, Length = 1 }, new SvekLink("down", a, c) { Direction = LinkDirection.Down, Length = 1 }],
+        };
+
+        // Act
+        var placement = Place(diagram);
+
+        // Assert
+        var boxA = BoxOf(placement, "A");
+        Assert.Equal((boxA.Y, boxA.Y), (BoxOf(placement, "B").Y, BoxOf(placement, "C").Y));
+        Assert.True(BoxOf(placement, "B").Right < boxA.X && boxA.Right < BoxOf(placement, "C").X);
+    }
+
+    /// <summary>
     ///     Validates that a hidden link is laid out (its ends get ranks) but not drawn.
     /// </summary>
     [Fact]

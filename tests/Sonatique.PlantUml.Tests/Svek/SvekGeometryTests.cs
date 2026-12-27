@@ -331,22 +331,48 @@ public class SvekGeometryTests
 
         // The cross 5 to 13 before the tip, the small triangle, and the half arrow
         AssertRect(new SceneRect(-4, -13, 8, 8), Scene.BoundsOf(cross.Parts.Select(p => new ScenePath(p.Segments) { Role = "x" }))!.Value);
-        Assert.Equal((ExtremityFill.None, 8.0), (small.Parts[0].Fill, small.ContactLength));
+        Assert.Equal((ExtremityFill.Line, 8.0), (small.Parts[0].Fill, small.ContactLength));
         Assert.Equal(2, half.Parts.Count);
     }
 
     /// <summary>
-    ///     Validates that the crow's foot family and the redefinition triangles are not drawn, and the margins of the
-    ///     decorations.
+    ///     Validates the crow's feet and the triangles with a bar or dots against the numbers of PlantUML's
+    ///     <c>svek/extremity</c> classes (<c>ExtremityCrowfoot</c>, <c>ExtremityCircleCrowfoot</c>,
+    ///     <c>ExtremityLineCrowfoot</c>, <c>ExtremityCircleLine</c>, <c>ExtremityDoubleLine</c>,
+    ///     <c>ExtremityExtendsLike</c>): how far the line stops before the entity, and the box and the fill of every shape
+    ///     of an end at the origin that arrives from the left.
+    /// </summary>
+    /// <param name="decor">The decoration.</param>
+    /// <param name="contact">Where the line stops.</param>
+    /// <param name="shapes">The fill of every shape and its box: left, top, right, bottom.</param>
+    [Theory]
+    [InlineData("Crowfoot", 8, "None -8 -8 0 0|None -8 0 0 8|None -8 0 0 0")]
+    [InlineData("CircleCrowfoot", 18, "None -8 -6 0 0|None -8 0 0 6|None -8 0 0 0|None -18 -4 -10 4")]
+    [InlineData("LineCrowfoot", 8, "None -8 -6 0 0|None -8 0 0 6|None -8 0 0 0|None -10 -4 -10 4")]
+    [InlineData("CircleLine", 15, "None -11 0 0 0|None -15 -4 -7 4|None -4 -4 -4 4")]
+    [InlineData("DoubleLine", 8, "None -4 -4 -4 4|None -7 -4 -7 4|None -8 0 0 0")]
+    [InlineData("Redefines", 18, "Background -19 -7 0 7|None -22.8 -7 -22.8 7")]
+    [InlineData("DefinedBy", 18, "Background -19 -7 0 7|Line -26.7 -7 -22.7 -3|Line -26.7 3 -22.7 7")]
+    public void PlantUmlSvekGeometry_Extremity_FeetAndTriangles_HavePlantUmlNumbers(string decor, double contact, string shapes)
+    {
+        // Act
+        var extremity = SvekGeometry.Extremity(Enum.Parse<LinkDecor>(decor), new SvekPoint(0, 0), 0)!;
+
+        // Assert
+        var actual = extremity.Parts.Select(p => (p.Fill, Box: Scene.BoundsOf([new ScenePath(p.Segments) { Role = "x" }])!.Value))
+            .Select(p => FormattableString.Invariant($"{p.Fill} {p.Box.X:0.###} {p.Box.Y:0.###} {p.Box.Right:0.###} {p.Box.Bottom:0.###}"));
+        Assert.Equal(shapes, string.Join('|', actual).Replace("-0 ", "0 ", StringComparison.Ordinal));
+        Assert.Equal(contact, extremity.ContactLength);
+        Assert.Equal(decor == "Redefines" ? 2 : null, extremity.Parts[1].StrokeWidth);
+    }
+
+    /// <summary>
+    ///     Validates that a link end without a sign has no shapes, and the margins of the decorations.
     /// </summary>
     [Fact]
-    public void PlantUmlSvekGeometry_IsDrawnAndMargin_FollowPlantUml()
+    public void PlantUmlSvekGeometry_NoneAndMargin_FollowPlantUml()
     {
         // Act / Assert
-        Assert.False(SvekGeometry.IsDrawn(LinkDecor.Crowfoot));
-        Assert.False(SvekGeometry.IsDrawn(LinkDecor.Redefines));
-        Assert.True(SvekGeometry.IsDrawn(LinkDecor.Arrow));
-        Assert.Null(SvekGeometry.Extremity(LinkDecor.LineCrowfoot, new SvekPoint(0, 0), 0));
         Assert.Null(SvekGeometry.Extremity(LinkDecor.None, new SvekPoint(0, 0), 0));
         Assert.Equal((30.0, 15.0, 10.0, 2.0), (SvekGeometry.Margin(LinkDecor.Extends), SvekGeometry.Margin(LinkDecor.Composition), SvekGeometry.Margin(LinkDecor.Arrow), SvekGeometry.Margin(LinkDecor.None)));
     }

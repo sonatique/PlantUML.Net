@@ -814,8 +814,8 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the decorations, roles, qualifiers, middle decorations, and
-    ///     <c>norank</c> that are not drawn.
+    ///     Builds a link from a link statement, refusing the roles, qualifiers, middle decorations, and <c>norank</c>
+    ///     that are not drawn.
     /// </summary>
     /// <param name="read">The link statement.</param>
     /// <param name="from">The first end.</param>
@@ -848,11 +848,6 @@ internal sealed partial class ClassParser
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
         {
             CheckLabel(label, location);
-        }
-
-        if (SvekSyntax.EndNotDrawn(arrow) is { } end)
-        {
-            throw Unsupported($"the '{end}' end of a link is not drawn", location);
         }
 
         return new ClassLink(NextLinkId(), from, to, location)

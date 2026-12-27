@@ -1,0 +1,30 @@
+@startuml
+' A dotted line, and the strongest sign of a mixed body
+[A1] ~> [A2]
+[A2] ~~ [A3]
+[A3] <~~> [A4] : dotted
+[A4] -~> [A5]
+[A5] .~> [A6]
+[A6] =~> [A7]
+[A7] ~[#blue]~> [A8]
+
+' Crow's feet, and the triangles with a bar or with dots
+[B1] --{ [B2]
+[B2] }|--o{ [B3]
+[B3] }o==|{ [B4]
+[B4] ||--o| [B5]
+[B5] |o~~|| [B6]
+[B6] <||--||> [B7]
+[B7] <|:--:|> [B8]
+[B8] <<-->> [B9]
+
+' A large letter is the same end
+[C1] O--X [C2]
+[C2] X..O [C3]
+
+' A stereotype changes nothing
+[C3] --> [C4] <<calls>>
+[C4] ..> [C5] #green <<calls>> : later
+[C6] ~up~> [C7]
+[C7] -up0 [C8]
+@enduml
