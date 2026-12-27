@@ -262,6 +262,8 @@ public class PlantUmlDiagramTests
     [InlineData("class A\n!pragma", 3, "'!pragma' is not a class diagram statement")]
     [InlineData("start\n:a;\n!pragma 1x", 4, "'!pragma 1x' is not an activity diagram statement")]
     [InlineData("map M {\na => 1\n!pragma foo bar\n}", 4, "'!pragma foo bar' is not a map entry")]
+    [InlineData("class A\nskinparam class {\n!pragma foo bar\n}", 4, "'!pragma foo bar' is not a skin parameter")]
+    [InlineData("A -> B\nskinparam sequence {\nArrow {\n!assume transparent dark\n}\n}", 5, "'!assume transparent dark' is not a skin parameter")]
     [InlineData("A -[#zz]> B : x", 2, "'#zz' is not a color")]
     [InlineData("A -> B\nalt #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
     [InlineData("participant A #aqua;line:red", 2, "'#aqua;line:red' is not a color")]

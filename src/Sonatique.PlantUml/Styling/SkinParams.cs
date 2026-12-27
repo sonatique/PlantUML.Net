@@ -194,7 +194,8 @@ internal static partial class SkinParams
     /// <param name="limits">The limits of the call.</param>
     /// <returns>True when the statement is a <c>skinparam</c> statement.</returns>
     /// <exception cref="PlantUmlException">
-    ///     Thrown when the statement opens a <c>&lt;style&gt;</c> block, or a block is not closed or nests too deep, or a name is too long.
+    ///     Thrown when the statement opens a <c>&lt;style&gt;</c> block, or a block is not closed, nests too deep or holds
+    ///     a line that starts with <c>!</c>, or a name is too long.
     /// </exception>
     public static bool TryRead(IReadOnlyList<SourceStatement> statements, ref int index, List<SkinParamEntry> entries, PlantUmlLimits limits)
     {
@@ -235,6 +236,10 @@ internal static partial class SkinParams
                 if (innerText == "}")
                 {
                     prefixes.Pop();
+                }
+                else if (innerText.StartsWith('!'))
+                {
+                    throw SvekSyntax.Error($"'{DiagramDetector.Shorten(innerText)}' is not a skin parameter", inner.Location, "write it before or after the block");
                 }
                 else if (innerText.EndsWith('{'))
                 {
