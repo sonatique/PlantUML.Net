@@ -135,6 +135,8 @@ public partial class TextLayoutTests
     [InlineData("in ~5 ms ~ a~b ~~", "[in ~5 ms ~ a~b ~~]")]
     [InlineData("~\"~#~*~-~.~/~<~[~]~_", "[\"#*-./<[]_]")]
     [InlineData("**a~b** c", "*[a~b][ c]")]
+    [InlineData("\\~a() \\-b() \\", "[~a() \\-b() \\]")]
+    [InlineData("\\~**a** ~~**b**", "[~]*[a][ ~~]*[b]")]
     [InlineData("a\"\"\"\"b", "[a][b]")]
     [InlineData("\"\"\"a\"\"\" b", "m[\"a][\" b]")]
     [InlineData("**a //b \"\"c\"\" d// e** f", "*[a ]*/[b ]*/m[c]*/[ d]*[ e][ f]")]
