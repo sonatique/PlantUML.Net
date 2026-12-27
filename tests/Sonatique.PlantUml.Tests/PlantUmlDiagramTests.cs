@@ -5,6 +5,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Syntax;
+using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -76,6 +77,29 @@ public class PlantUmlDiagramTests
         CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
         try { Assert.Equal(expected, PlantUmlDiagram.ToSvg(source.ReplaceLineEndings("\r\n"))); }
         finally { CultureInfo.CurrentCulture = before; }
+    }
+
+    // Statements in capitals: in Turkish the small letter of I is not i
+    [Theory]
+    [InlineData("A -> B : one\nCREATE Ida\nA -> Ida : init\nREF OVER A, Ida\ninit\nEND REF")]
+    [InlineData("START\nSWITCH (i?)\nCASE (1)\n:I; <<INPUT>>\nCASE (2)\n:i;\nENDSWITCH\nSTOP")]
+    [InlineData("CLASS Ida {\ni : int\n}\nIda::i --> B\n(Ida, B) .. Info\nHIDE CIRCLE")]
+    [InlineData("OBJECT Ida\nJSON I {\n\"i\": [1, 2]\n}\nIda --> I")]
+    [InlineData("STATE I {\nSTATE in <<ENTRYPOINT>>\nSTATE i\nin --> i\n}\ni --> ==IN==")]
+    [InlineData("ACTOR Ida\nRECTANGLE I {\nUSECASE (i)\n}\nIda --> (i)\n(Ice)\nREMOVE @UNLINKED")]
+    [InlineData("COMPONENT I {\nPORTIN i\n[Ice]\ni --> Ice\n}\n[Ida] --> i")]
+    [InlineData("NODE I\nNEWPAGE\nSTORAGE i {\nFILE Ice\n}\nNOTE BOTTOM OF i : in")]
+    public void ToSvg_EachKindInTurkishWithWindowsLineEndsOnASmallStack_SameDrawing(string body)
+    {
+        var source = $"@startuml\n{body}\n@enduml";
+        string? drawn = null;
+        var (error, _) = OnSmallStack(token =>
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+            drawn = PlantUmlDiagram.ToSvg(source.ReplaceLineEndings("\r\n"), token);
+        });
+        Assert.Null(error);
+        Assert.Equal(PlantUmlDiagram.ToSvg(source), drawn);
     }
 
     [Fact]

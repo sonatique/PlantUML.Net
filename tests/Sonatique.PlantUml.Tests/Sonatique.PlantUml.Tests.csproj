@@ -21,7 +21,9 @@
   <ItemGroup>
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Gallery\**" CopyToOutputDirectory="PreserveNewest" />
-    <!-- A test reads the notices from here -->
+    <!-- Tests compare the documents with the library, and the notices with the first lines of its files -->
+    <None Include="..\..\README.md" Link="Notices\README.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Sonatique.PlantUml\**\*.cs" Exclude="..\..\src\Sonatique.PlantUml\bin\**;..\..\src\Sonatique.PlantUml\obj\**" Link="Sources\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\licenses\LICENSE-*.txt" Link="Notices\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\NOTICES.md" Link="Notices\third-party-provenance.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
