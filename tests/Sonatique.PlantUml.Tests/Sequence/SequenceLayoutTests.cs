@@ -324,6 +324,37 @@ public class SequenceLayoutTests
     }
 
     /// <summary>
+    ///     Validates that a life change after a delay, which PlantUML refuses, stands alone: a cross has its row, and a bar
+    ///     that ends right after the delay goes on below it.
+    /// </summary>
+    /// <param name="end">The statements after the delay.</param>
+    /// <param name="who">The participant whose bar ends.</param>
+    /// <param name="below">How far below the delay it ends.</param>
+    /// <param name="cross">How far below the delay the middle of the cross is, or null when there is none.</param>
+    [Theory]
+    [InlineData("deactivate C\ndeactivate B", "B", 5, null)]
+    [InlineData("deactivate C\ndeactivate B", "C", 5, null)]
+    [InlineData("B--", "B", 5, null)]
+    [InlineData("deactivate", "C", 5, null)]
+    [InlineData("destroy B\nA -> A : after", "B", 5, 9.0)]
+    [InlineData("||30||\ndestroy B", "B", 30, 39.0)]
+    [InlineData("note over A : n\ndestroy B", "B", 36.35, 45.35)]
+    public void PlantUmlSequenceLayout_LifeChangeAfterADelay_StandsAlone(string end, string who, double below, double? cross)
+    {
+        // Act
+        var (_, geometry) = SequenceTestHelpers.Layout("A -> B ++ : x\nB -> C ++ : call\n... 5 minutes later ...\n" + end);
+
+        // Assert
+        var delay = geometry.Lifelines.First(l => l.Delay);
+        var parts = geometry.Activations.Where(a => a.Participant == who).ToList();
+        Assert.Equal([(false, true), (true, false)], parts.Select(p => (p.OpenTop, p.OpenBottom)));
+        Assert.Equal((delay.Y1, delay.Y2), (parts[0].Y2, parts[1].Y1));
+        Assert.Equal(below, parts[1].Y2 - delay.Y2, 2);
+        var crosses = geometry.Items.OfType<PlacedDestroy>().Select(d => Math.Round(d.Y - delay.Y2, 2));
+        Assert.Equal(cross is { } y ? [y] : [], crosses);
+    }
+
+    /// <summary>
     ///     Validates that a text with many bars or participants beside many delays stops at the work limit: each of them
     ///     cuts all the others.
     /// </summary>

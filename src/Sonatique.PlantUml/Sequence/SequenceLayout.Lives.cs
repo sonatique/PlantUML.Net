@@ -320,6 +320,11 @@ internal sealed partial class SequenceLayout
         {
             AddPart(y2);
         }
+        else if (y > y1 && y - y2 < Near)
+        {
+            // (a bar that ends with the delay goes on below it)
+            AddPart(y + 5);
+        }
 
         // The ends at a delay are open
         for (var i = first; i < state.Activations.Count; i++)

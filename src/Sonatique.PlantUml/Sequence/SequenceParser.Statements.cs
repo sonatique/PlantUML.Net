@@ -278,6 +278,7 @@ internal sealed partial class SequenceParser
     /// <returns>The text to draw.</returns>
     private string WithNumber(string text, PlantUmlLocation location)
     {
+        CheckLabel(text, location);
         var numbered = text.Replace("%autonumber%", _number.Last, StringComparison.Ordinal);
         CheckLabel(numbered, location);
         return numbered;
@@ -336,7 +337,8 @@ internal sealed partial class SequenceParser
             atMessage = from == change.Participant || to == change.Participant;
         }
 
-        Add(new SequenceLifeEvent(change) { AtMessage = atMessage, Location = location });
+        // (PlantUML refuses a change after a delay: here it stands alone, below the delay)
+        Add(new SequenceLifeEvent(change) { AtMessage = atMessage && !_delayed, Location = location });
         if (atMessage && change.Action == LifeAction.Activate)
         {
             _activating.Add(_lastMessage);
@@ -501,6 +503,7 @@ internal sealed partial class SequenceParser
                 start = "1";
             }
 
+            CheckLabel(start, statement.Location);
             drawn = _number.TryStart(start, step, ReadFormat());
         }
 

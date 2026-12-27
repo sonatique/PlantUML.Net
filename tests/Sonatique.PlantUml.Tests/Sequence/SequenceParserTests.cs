@@ -168,6 +168,21 @@ public class SequenceParserTests
     }
 
     /// <summary>
+    ///     Validates that a bar closed after a delay is closed for a return, which goes to the sender before it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_ReturnAfterABarClosedAfterADelay_ClosesTheOneAround()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("A -> B ++\nB -> C ++\n...\ndeactivate C\nreturn z");
+
+        // Assert
+        var reply = model.Events.OfType<SequenceMessage>().Last();
+        Assert.Equal((1, 0), (reply.From, reply.To));
+        Assert.Equal([false, true], model.Events.OfType<SequenceLifeEvent>().Skip(2).Select(l => l.AtMessage));
+    }
+
+    /// <summary>
     ///     Validates that a note beside a loop is a sheet, whatever its keyword says, as in PlantUML.
     /// </summary>
     [Fact]
@@ -876,14 +891,19 @@ public class SequenceParserTests
         var name = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B & " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
         var label = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B : " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
         var depth = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("alt\nalt\nA -> B\nend\nend", new PlantUmlLimits { MaxNestingDepth = 1 }));
-
-        var number = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("autonumber 1.1.1\nA -> B : %autonumber%%autonumber%%", new PlantUmlLimits { MaxLabelLength = 10 }));
+        var start = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nautonumber 1.1.1.1.1.1", new PlantUmlLimits { MaxLabelLength = 10 }));
+        var note = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nnote over A : " + string.Concat(Enumerable.Repeat("%autonumber%", 400))));
+        var number = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("autonumber 1.1.1.1.1.1.1\nA -> B : %autonumber%%autonumber%", new PlantUmlLimits { MaxLabelLength = 24 }));
 
         // Assert
-        Assert.All([nodes, edges, receivers, borders, name, label, depth, number], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
+        Assert.All([nodes, edges, receivers, borders, name, label, depth, start, note, number], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
         Assert.Equal(3, nodes.Line);
         Assert.Equal(3, edges.Line);
         Assert.Equal((3, 3), (receivers.Line, borders.Line));
         Assert.Equal(3, depth.Line);
+
+        // (a text is checked as written, and again with its numbers)
+        Assert.Contains("4800 characters", note.Message, StringComparison.Ordinal);
+        Assert.Contains("26 characters", number.Message, StringComparison.Ordinal);
     }
 }

@@ -250,8 +250,8 @@ internal sealed record SequenceBorderMessage(int Participant, bool FromBorder, b
 internal sealed record SequenceLifeEvent(LifeChange Change) : SequenceEvent
 {
     /// <summary>
-    ///     Gets a value indicating whether the last message before it touches the participant: then the change happens at
-    ///     the arrow of that message, unless something else is drawn between them.
+    ///     Gets a value indicating whether the last message before it touches the participant, with no delay between them:
+    ///     then the change happens at the arrow of that message, unless something else is drawn between them.
     /// </summary>
     public bool AtMessage { get; init; }
 }
