@@ -201,7 +201,12 @@ internal sealed partial class SequenceParser
             activationFill = color;
         }
 
-        reader.ReadStereotypes();
+        // (as in PlantUML, a message from or to the border has no stereotypes)
+        if (syntax is { Left: not null, Right: not null })
+        {
+            reader.ReadStereotypes();
+        }
+
         reader.SkipAddress();
         var label = reader.ReadLabel() ?? throw Error(
             $"'{Shorten(reader.Rest)}' is not expected after the {(syntax.Right is null ? "arrow" : "receiver")}",

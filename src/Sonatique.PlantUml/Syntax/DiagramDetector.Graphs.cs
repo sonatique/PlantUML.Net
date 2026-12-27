@@ -52,7 +52,7 @@ internal static partial class DiagramDetector
     /// </summary>
     private static readonly HashSet<string> TextKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "alt", "opt", "loop", "par", "par2", "break", "critical", "group", "box", "newpage", "mainframe", "title",
+        "alt", "opt", "loop", "par", "par2", "break", "critical", "group", "partition", "box", "newpage", "mainframe", "title",
         "header", "footer", "caption", "legend", "skinparam", "scale",
     };
 
@@ -222,7 +222,7 @@ internal static partial class DiagramDetector
                 && ((TextKeywords.Contains(word) && (!CommonKeywords.Contains(word) || IsCommon(statement.Text, word))) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup)))
             {
                 found.Add(statement);
-                inGroup |= SequenceKeywords.Contains(word);
+                inGroup |= SequenceKeywords.Contains(word) || word == "partition";
             }
             else
             {

@@ -40,7 +40,7 @@ internal static partial class SequenceRenderer
         var theme = model.Theme;
         var items = new List<SceneItem>();
         DrawBoxes(geometry, theme, items);
-        DrawGroupFills(geometry, items);
+        DrawGroupFills(geometry, theme[SkinElement.GroupBody].Fill, items);
         DrawLifelines(geometry, theme, items);
         DrawActivations(geometry, theme, items);
         foreach (var participant in geometry.Participants.Where(p => !double.IsNaN(p.HeadBottom)))
@@ -67,7 +67,7 @@ internal static partial class SequenceRenderer
         }
 
         var moved = items.Select(item => ScenePage.Translate(item, geometry.OffsetX, 0)).ToList();
-        return new Scene(new SceneRect(0, 0, geometry.Width, geometry.Height), moved) { Background = theme.Background };
+        return new Scene(new SceneRect(0, 0, geometry.Width, geometry.Height), moved) { Background = theme.Background, Overhang = geometry.Overhang };
     }
 
     /// <summary>
@@ -143,18 +143,20 @@ internal static partial class SequenceRenderer
     ///     first.
     /// </summary>
     /// <param name="geometry">The geometry.</param>
+    /// <param name="body">The fill of the frames and sections without a color of their own, or null for none.</param>
     /// <param name="items">The scene items.</param>
-    private static void DrawGroupFills(SequenceGeometry geometry, List<SceneItem> items)
+    private static void DrawGroupFills(SequenceGeometry geometry, Rgba32? body, List<SceneItem> items)
     {
         foreach (var group in geometry.Items.OfType<PlacedGroup>().OrderBy(g => g.Y))
         {
             // (as in PlantUML, a section has no fill of its own in a partition)
             var (x, width) = group.Outline ?? (group.X, group.Width);
-            var (top, fill) = (group.Y, group.Start.Fill);
+            var frame = group.Start.Fill ?? body;
+            var (top, fill) = (group.Y, frame);
             var changes = new SortedDictionary<double, Rgba32?>();
             foreach (var section in group.Start.IsPartition ? [] : group.Sections)
             {
-                var next = section.Fill ?? group.Start.Fill;
+                var next = section.Fill ?? body ?? frame;
                 if (next != fill)
                 {
                     changes[section.Y] = fill = next;
@@ -162,7 +164,7 @@ internal static partial class SequenceRenderer
             }
 
             // (as in PlantUML, a section that starts below its frame, beside a higher row, has no fill)
-            changes[group.Y + group.Height] = fill = group.Start.Fill;
+            changes[group.Y + group.Height] = fill = frame;
             foreach (var (y, next) in changes)
             {
                 if (fill is not null)

@@ -180,6 +180,56 @@ public class SceneModelTests
     }
 
     /// <summary>
+    ///     Validates the size of the frame around a sequence diagram, with the numbers of PlantUML's pictures: what stands
+    ///     last at the right and at the bottom decides, and each shape counts in its own way.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="width">The width of the frame.</param>
+    /// <param name="height">Its height.</param>
+    [Theory]
+    [InlineData("A -> B : a", 82.676, 163.789)]
+    [InlineData("A -> B : a\nhide footbox", 82.676, 133.18)]
+    [InlineData("actor A\nA -> B : a", 86.338, 254.289)]
+    [InlineData("database A\nqueue Bobby\nA -> Bobby : a", 132.696, 237.789)]
+    [InlineData("A -> B : a\nB ->] : b", 111.237, 194.141)]
+    [InlineData("[<- Bob : y", 79.955, 163.789)]
+    [InlineData("participant C\ncontrol Bob\nBob -> C", 89.110, 178.438)]
+    [InlineData("A -> B : a\nhnote right of B : b", 118.007, 198.141)]
+    [InlineData("A -> B : a\nrnote right of B : b", 91.007, 198.141)]
+    [InlineData("loop\nA -> B : a\nend", 117.435, 210.141)]
+    [InlineData("{s} A -> B : a\n{s} <-> {s} : a wide text here", 151.112, 167.789)]
+    public void PlantUmlSceneModel_ScenePage_MainFrameEndsWithTheLastShape(string body, double width, double height)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("mainframe x\n" + body).LayoutScene();
+
+        // Assert
+        var frame = Scene.BoundsOf([scene.Items.First(i => i is ScenePath { Role: "main-frame" })])!.Value;
+        Assert.Equal(width, frame.Width, 0.01);
+        Assert.Equal(height, frame.Height, 0.01);
+    }
+
+    /// <summary>
+    ///     Validates, with the numbers of PlantUML's pictures, that the page texts stand around the columns of a sequence
+    ///     diagram when the text beside an arrow stands out of them, and that the page has room for that text.
+    /// </summary>
+    /// <param name="title">The title.</param>
+    /// <param name="x">Its x.</param>
+    /// <param name="width">The width of the page.</param>
+    [Theory]
+    [InlineData("t", 35.507, 255)]
+    [InlineData("a very long title for this small diagram for the page", 15, 400)]
+    public void PlantUmlSceneModel_ScenePage_TextThatStandsOutIsNotCounted(string title, double x, double width)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"title {title}\n{{s}} A -> B : a\n{{s}} <-> {{s}} : a long text for a measure that is wide").LayoutScene();
+
+        // Assert
+        Assert.Equal(x, scene.Items.OfType<SceneText>().First(t => t.Role == "title").X, 0.01);
+        Assert.Equal(width, Scene.WholeSide(scene.ViewBox.Width));
+    }
+
+    /// <summary>
     ///     Validates a diagram of page texts alone, with the numbers of PlantUML's picture: the frame and the legend box
     ///     stand around a small empty body.
     /// </summary>

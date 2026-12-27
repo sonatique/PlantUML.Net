@@ -62,6 +62,27 @@ public class SequenceMeasureTests
             167.07,
             77
         },
+        {
+            "a tree at the end of a text counts to its last line",
+            "{s} A -> B : a\n{e} A -> B : b\n{s} <-> {e} : 1\\n2\\n3\\n4\\n|_ 5\\n|_ 6",
+            [38.338, 74.961, 101.313],
+            152.719,
+            77
+        },
+        {
+            "an icon at the end of a text counts to its own bottom",
+            "{s} A -> B : a\n{e} A -> B : b\n{s} <-> {e} : 1\\n2\\n3\\n4\\n<&heart*3>",
+            [38.338, 74.961, 101.313],
+            145.372,
+            77
+        },
+        {
+            "an icon in the first line counts from its own top",
+            "{s} A -> B : a\n{e} A -> B : b\n{s} <-> {e} : <&heart*3>\\n2\\n3\\n4\\n5\\n6\\n7",
+            [38.338, 74.961, 101.313],
+            175.362,
+            77
+        },
     };
 
     /// <summary>

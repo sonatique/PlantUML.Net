@@ -38,7 +38,7 @@ internal sealed partial class SequenceLayout
         // (a row beside a taller one can end above it; as in PlantUML, the text of a measure that starts above the life
         // lines makes them longer by that)
         var lowest = state.Items.Select(BottomOf).DefaultIfEmpty(0).Max();
-        var above = state.Items.OfType<PlacedMeasure>().Select(m => m.Text is { Lines: [var line, ..] } ? headBottom - m.TextTop + line.Descent - 1.5 : 0).DefaultIfEmpty(0).Max();
+        var above = state.Items.OfType<PlacedMeasure>().SelectMany(m => m.Text is null ? [] : DrawnParts(m.Text, m.TextTop)).Select(part => headBottom - part.Top).DefaultIfEmpty(0).Max();
         var lifelineEnd = Math.Max(state.Y, lowest + Math.Max(0, above)) + LastRowGap;
         FinishDividers(state);
 
@@ -74,6 +74,7 @@ internal sealed partial class SequenceLayout
         var lifelines = FinishLives(positions, state, headBottom, lifelineEnd);
         var minX = double.IsFinite(state.MinX) ? state.MinX : Margin;
         var maxX = double.IsFinite(state.MaxX) ? state.MaxX : minX;
+        var bodyRight = maxX;
         if (_frames.Count > 0 || (_model.Events.Count > 0 && _model.Events[^1] is SequenceMeasure))
         {
             // The text of a measure, and what stands out of a frame that was read early, is still on the page, without a margin
@@ -88,7 +89,10 @@ internal sealed partial class SequenceLayout
             boxes,
             Margin - minX,
             maxX - minX + (2 * Margin),
-            bottom + Margin);
+            bottom + Margin)
+        {
+            Overhang = maxX - bodyRight,
+        };
     }
 
     /// <summary>
@@ -104,7 +108,7 @@ internal sealed partial class SequenceLayout
             PlacedNote note => note.Y + note.Height - (note.Note.Shape == NoteShape.Box ? 1 : 0),
             PlacedDivider divider => divider.Top + ((divider.Height + divider.RectHeight) / 2) - 1,
             PlacedDelay delay => OfText(delay.Text, delay.Top),
-            PlacedMeasure measure => Math.Max(Math.Max(measure.Y1 + 10, measure.Y2), measure.Text is null ? 0 : OfText(measure.Text, measure.TextTop)),
+            PlacedMeasure measure => Math.Max(Math.Max(measure.Y1 + 10, measure.Y2), measure.Text is null ? 0 : DrawnParts(measure.Text, measure.TextTop).Select(part => part.Bottom).Append(measure.TextTop).Max()),
             PlacedHead head => head.Top + _columns[head.Participant].Height - 2,
             PlacedDestroy destroy => destroy.Y + 9,
             PlacedSelf self => self.BottomY + OfHead(self.Message.Arrow.ToHead, 0),
@@ -133,6 +137,18 @@ internal sealed partial class SequenceLayout
             _ => 0,
         };
     }
+
+    /// <summary>
+    ///     Gets the top and the bottom of each part of a text as PlantUML measures what it draws: a line may hold a table,
+    ///     a tree, an icon or a rule.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="top">Its top.</param>
+    /// <returns>The top and the bottom of each part.</returns>
+    private static IEnumerable<(double Top, double Bottom)> DrawnParts(TextBlock text, double top) =>
+        text.Draw(0, top, TextAlign.Left, string.Empty, line: TextRule.Hidden)
+            .SelectMany(item => item is SceneText line ? line.TextBoxes(line.X, line.Baseline) : Scene.BoundsOf([item]) is { } box ? [box] : [])
+            .Select(box => (box.Y, box.Bottom));
 
     /// <summary>
     ///     Gets the right of a placed event that can stand out of the diagram.

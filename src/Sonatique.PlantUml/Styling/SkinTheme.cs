@@ -53,6 +53,12 @@ internal enum SkinElement
     /// <summary>The header tab of a group with its keyword.</summary>
     GroupHeader,
 
+    /// <summary>The space inside the frame of a group, of which only the fill is drawn.</summary>
+    GroupBody,
+
+    /// <summary>The frame of a partition of a sequence diagram and its title, which the parameters of groups do not change.</summary>
+    SequencePartition,
+
     /// <summary>A divider (<c>== text ==</c>).</summary>
     Separator,
 
@@ -475,6 +481,8 @@ internal sealed record SkinTheme
             [SkinElement.Note] = root with { FontSize = 13, Fill = NoteBackground, LineWidth = 0.5, Padding = 5 },
             [SkinElement.Group] = root with { FontSize = 11, Bold = true, Line = Black, LineWidth = 1.5 },
             [SkinElement.GroupHeader] = root with { FontSize = 13, Bold = true, Fill = grayE, Line = Black, LineWidth = 1.5 },
+            [SkinElement.GroupBody] = root,
+            [SkinElement.SequencePartition] = root with { FontSize = 13, Bold = true, Line = Black, LineWidth = 1.5 },
             [SkinElement.Separator] = root with { FontSize = 13, Bold = true, Fill = grayE, Line = Black, LineWidth = 2, Padding = 4 },
             [SkinElement.Delay] = root with { FontSize = 11, Dash = [1, 4], LineWidth = 0.5 },
             [SkinElement.Box] = root with { FontSize = 13, Bold = true, Fill = grayD, LineWidth = 0.5 },

@@ -204,6 +204,15 @@ public class DiagramDetectorTests
     [InlineData("A -[#red,dashed]> B", "sequence")]
     [InlineData("A -[hidden]> B", "sequence")]
     [InlineData("A x-- B", "sequence")]
+    [InlineData("A x- B", "sequence")]
+    [InlineData("A -_> B", "sequence")]
+    [InlineData("A <_- B", "sequence")]
+    [InlineData("A o-_> B", "sequence")]
+    [InlineData("A <-:|> B", "sequence")]
+    [InlineData("A -o B", "class")]
+    [InlineData("class C\nA -_> B", "class")]
+    [InlineData("[A] x- [B]", "component")]
+    [InlineData("A -x B\nC -(0)- D", "class")]
     [InlineData("A -/ B", "sequence")]
     [InlineData("A -\\ B", "sequence")]
     [InlineData("\"A b\" --> \"C d\"", "sequence")]
@@ -304,6 +313,16 @@ public class DiagramDetectorTests
     [InlineData("A -> B\nnewpage \"a\" -- \"b\"\nB -> A", "sequence")]
     [InlineData("Group *-- User\nUser --> Role", "sequence")]
     [InlineData("Loop -> B\nEnd -- B", "class")]
+    [InlineData("alt a\nA -> B\nelse (x)\nB -> A\nend", "sequence")]
+    [InlineData("partition a\nA -> B\nelse == b\nB -> A\nend", "sequence")]
+    [InlineData("partition a\nA -> B\nelse (x) -- (y)\nB -> A\nend", "sequence")]
+    [InlineData("partition a\nA -> B\nalso \"a\" -- \"b\"\nB -> A\nend", "sequence")]
+    [InlineData("partition == a\nA -> B\nend", "sequence")]
+    [InlineData("partition .. a\nA -> B\nend", "sequence")]
+    [InlineData("partition <|-- a\nA -> B\nend", "sequence")]
+    [InlineData("partition <|-- a\na -- b", "class")]
+    [InlineData("partition a -- b {\n:c;\n}", "activity")]
+    [InlineData("partition a {\nif (b) then (c)\n:d;\nelse (e) -- (f)\n:g;\nendif\n}", "activity")]
     public void PlantUmlDiagramDetector_Detect_TextOfKeyword_IsNoLink(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
@@ -532,6 +551,7 @@ public class DiagramDetectorTests
     [InlineData("->x Bob\n-> Eve", "sequence")]
     [InlineData("-> Bob/x", "activity")]
     [InlineData("-[plain]> Bob", "activity")]
+    [InlineData("-> Bob <<st>> : x", "activity")]
     public void PlantUmlDiagramDetector_Detect_MessagesWithoutSender_AreSequence(string text, string type) =>
         Assert.Equal(type, Detect(text).DiagramType);
 

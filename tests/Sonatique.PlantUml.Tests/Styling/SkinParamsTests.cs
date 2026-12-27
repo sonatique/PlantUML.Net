@@ -197,6 +197,7 @@ public class SkinParamsTests
             "skinparam sequenceMessageAlign center",
             "skinparam ParticipantBackgroundColor #ABCDEF",
             "skinparam sequenceGroupBackgroundColor yellow",
+            "skinparam sequenceGroupBodyBackgroundColor blue",
             "skinparam noteBorderThickness 2",
             "skinparam arrowColor blue",
             "skinparam lifeLineBackgroundColor gold",
@@ -212,7 +213,7 @@ public class SkinParamsTests
         Assert.Equal((2.0, 100.0, false, true, "center"), (theme.ArrowThickness, theme.MaxMessageSize, theme.Footbox, theme.ResponseBelowArrow, theme.MessageAlign));
         Assert.Equal(new Rgba32(0xAB, 0xCD, 0xEF, 255), theme[SkinElement.Participant].Fill);
         Assert.Equal(new Rgba32(255, 255, 0, 255), theme[SkinElement.GroupHeader].Fill);
-        Assert.Null(theme[SkinElement.Group].Fill);
+        Assert.Equal((null, new Rgba32(0, 0, 255, 255)), (theme[SkinElement.Group].Fill, theme[SkinElement.GroupBody].Fill));
         Assert.Equal(2, theme[SkinElement.Note].LineWidth);
         Assert.Equal(new Rgba32(0, 0, 255, 255), theme[SkinElement.Arrow].Line);
         Assert.Equal(new Rgba32(255, 215, 0, 255), theme[SkinElement.ActivationBox].Fill);

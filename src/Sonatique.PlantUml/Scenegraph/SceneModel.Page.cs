@@ -165,7 +165,8 @@ internal static class ScenePage
         // The page is as wide as its widest part; a legend at a side stays at the side of the body
         var margins = spacing.Left + spacing.Right;
         var legendStyle = theme[SkinElement.Legend];
-        var legendWidth = Math.Max(body.ViewBox.Width, legend?.Width + (2 * legendStyle.Padding) + 24 + margins ?? 0);
+        var bodyWidth = body.ViewBox.Width - body.Overhang;
+        var legendWidth = Math.Max(bodyWidth, legend?.Width + (2 * legendStyle.Padding) + 24 + margins ?? 0);
         var width = legendWidth;
         width = Math.Max(width, title?.Width + margins + 20 ?? 0);
         width = Math.Max(width, header?.Width + margins ?? 0);
@@ -214,7 +215,7 @@ internal static class ScenePage
         }
 
         // The body, centered
-        var dx = (width - body.ViewBox.Width) / 2;
+        var dx = (width - bodyWidth) / 2;
         items.AddRange(body.Items.Select(item => Translate(item, dx, y)));
         y += body.ViewBox.Height - trim;
 
@@ -235,7 +236,7 @@ internal static class ScenePage
             y += footer.Height + 1;
         }
 
-        return body with { ViewBox = new SceneRect(0, 0, width, y + spacing.Bottom), Items = items };
+        return body with { ViewBox = new SceneRect(0, 0, Math.Max(width, dx + body.ViewBox.Width), y + spacing.Bottom), Items = items, Overhang = 0 };
     }
 
     /// <summary>
@@ -252,11 +253,17 @@ internal static class ScenePage
         var style = theme[SkinElement.MainFrame];
         var label = Layout(page, style, text)!;
 
-        // PlantUML counts a box one pixel narrower than it is, and every last line one pixel higher
-        static double RightOf(SceneItem item) => Scene.BoundsOf([item]) is { } b ? b.Right - (item is ScenePath { Role: "participant-head" or "participant-tail" or "box" } ? 1 : 0) : 0;
-        var (bodyWidth, bodyHeight) = spacing.FrameTrim is { } less
-            ? (body.ViewBox.Width - less.Width, body.ViewBox.Height - less.Height)
-            : (body.Items.Select(RightOf).DefaultIfEmpty().Max() - spacing.Left, (Scene.BoundsOf(body.Items)?.Bottom ?? 0) - 1 - spacing.Left);
+        var (bodyWidth, bodyHeight, shift) = (body.ViewBox.Width, body.ViewBox.Height, 0.0);
+        if (spacing.FrameTrim is { } less)
+        {
+            (bodyWidth, bodyHeight) = (bodyWidth - less.Width, bodyHeight - less.Height);
+        }
+        else
+        {
+            var ends = body.Items.SelectMany(EndsOf).DefaultIfEmpty().ToList();
+            shift = Math.Max(0, spacing.Left - ends.Min(e => e.Left));
+            (bodyWidth, bodyHeight) = (ends.Max(e => e.Right) + shift - spacing.Left, ends.Max(e => e.Bottom) - spacing.Left);
+        }
 
         var (x, y) = (spacing.Left + 5, spacing.Left + 10);
         var width = Math.Max(Math.Max(bodyWidth, 0) + 12, label.Width + 10) + 10;
@@ -273,9 +280,42 @@ internal static class ScenePage
             },
         };
         items.AddRange(label.Draw(x + 3, y + 1, TextAlign.Center, "main-frame", line: line, fill: theme.Background));
-        items.AddRange(body.Items.Select(item => Translate(item, 10, label.Height + 21)));
+        items.AddRange(body.Items.Select(item => Translate(item, 10 + shift, label.Height + 21)));
         var after = spacing.Right - 1;
-        return body with { ViewBox = new SceneRect(0, 0, x + width + 5 + after, y + height + 10 + after), Items = items };
+        return body with { ViewBox = new SceneRect(0, 0, x + width + 5 + after, y + height + 10 + after), Items = items, Overhang = 0 };
+    }
+
+    /// <summary>
+    ///     Gets the sides of an item of a sequence diagram, as PlantUML measures what it draws: a rectangle or an ellipse
+    ///     ends one pixel early, the polygon of an arrow head or a hexagon goes 10 pixels further at both sides, and a
+    ///     database 10 pixels further at the right and at the bottom.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The sides: once for a shape, and once for every text of a line.</returns>
+    private static IEnumerable<(double Left, double Right, double Bottom)> EndsOf(SceneItem item)
+    {
+        if (item is SceneText text)
+        {
+            return text.TextBoxes(text.X, text.Baseline).Select(b => (b.X, b.Right, b.Bottom));
+        }
+
+        if (item is not ScenePath { Segments: var segments } || Scene.BoundsOf([item]) is not { } box)
+        {
+            return [];
+        }
+
+        var closed = segments[^1].Kind == SceneSegmentKind.Close;
+        var curves = segments.Count(s => s.Kind == SceneSegmentKind.CubicTo);
+        return (closed, curves, segments.Count, item.Role) switch
+        {
+            (true, 4, 7, _) => [(box.X, box.Right + 10, box.Bottom + 10)],
+
+            // (the arrow in the circle of a control, whose first side is no straight line as the one of a rectangle)
+            (true, 0, 5, _) when segments[0].Y != segments[1].Y => [(box.X - 10, box.Right + 10, box.Bottom)],
+            (true, 0, _, "message-head") or (true, 0, 7, "note") => [(box.X - 10, box.Right + 10, box.Bottom)],
+            (true, 0, 5, _) or (true, 4, 6 or 10, _) => [(box.X - 1, box.Right - 1, box.Bottom - 1)],
+            _ => [(box.X, box.Right, box.Bottom)],
+        };
     }
 
     /// <summary>

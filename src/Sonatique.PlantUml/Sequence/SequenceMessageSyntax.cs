@@ -234,7 +234,8 @@ internal sealed class SequenceMessageSyntax
             message.SkipSpace();
         }
 
-        return message.End == text.Length || message.Current == ':' || message.At("<<") || message.At("[[");
+        // (only a message between two participants has stereotypes: '-> B <<x>>' is an action in PlantUML)
+        return message.End == text.Length || message.Current == ':' || message.At("[[") || (message.At("<<") && message.Left is not null && message.Right is not null);
     }
 
     /// <summary>

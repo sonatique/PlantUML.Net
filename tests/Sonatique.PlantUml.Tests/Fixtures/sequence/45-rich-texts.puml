@@ -1,0 +1,33 @@
+@startuml
+' Rich texts at every place, with page texts and colors around them
+mainframe **Lending** desk
+title Books and <u>readers</u>
+legend top left
+|= Sign |= Meaning |
+| <&book> | a book |
+end legend
+skinparam sequenceGroupBodyBackgroundColor #F4F8FF
+skinparam sequenceGroupBorderColor SteelBlue
+skinparam sequenceDividerBackgroundColor #FFEFD5
+participant Reader
+participant Desk
+{ask} Reader -> Desk : <&book> asks for\n|= title |= year |\n| Emma | 1815 |
+note right : = Search\n* on the shelf\n* in the <b>cellar</b>
+note over Reader #PaleGreen : books\n|_ novels\n|_ poems
+== <i>Later</i> that <color:red>day</color> <&clock> ==
+alt [[https://example.org/shelf the shelf]] has <s>one</s> two
+Desk -> Reader : [[https://example.org the book]]
+else #MistyRose == Not there
+Desk --> Reader : --sorry--
+else (cellar) -- (attic)
+{give} Desk ->x Reader : ~~perhaps~~
+end
+... waits <size:18>long</size> /' very '/ ...
+partition == Closing <&moon>
+Reader -> Desk : * thanks\n* bye
+else "last" -- "call"
+Desk -> Desk : <color:blue>lights</color> out
+end
+== lights /' all '/ out ==
+{ask} <-> {give} : <b>10</b> min
+@enduml

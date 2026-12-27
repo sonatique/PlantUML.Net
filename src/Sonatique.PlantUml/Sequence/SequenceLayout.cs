@@ -308,7 +308,13 @@ internal sealed record SequenceGeometry(
     IReadOnlyList<PlacedBox> Boxes,
     double OffsetX,
     double Width,
-    double Height);
+    double Height)
+{
+    /// <summary>
+    ///     Gets the part of the width at the right that the page texts do not count (see <see cref="Scene.Overhang"/>).
+    /// </summary>
+    public double Overhang { get; init; }
+}
 
 /// <summary>
 ///     Lays a sequence diagram out as PlantUML's sequence engine does: participant columns spaced by the width their
@@ -835,7 +841,7 @@ internal sealed partial class SequenceLayout
         if (start.IsPartition)
         {
             // (as in PlantUML, a backslash in the title stands as written)
-            info.Text = Text(start.Keyword.Replace("\\", "\\\\", StringComparison.Ordinal), Theme[SkinElement.GroupHeader], start.Location);
+            info.Text = Text(start.Keyword.Replace("\\", "\\\\", StringComparison.Ordinal), Theme[SkinElement.SequencePartition], start.Location);
             info.TextWidth = info.Text.Width;
             info.Height = info.Text.Height + 18 + FrameTopMargin;
             return;

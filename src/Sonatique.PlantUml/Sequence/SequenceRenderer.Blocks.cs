@@ -19,7 +19,7 @@ internal static partial class SequenceRenderer
     private static void DrawGroup(PlacedGroup group, SkinTheme theme, List<SceneItem> items)
     {
         var header = theme[SkinElement.GroupHeader];
-        var frame = theme[SkinElement.Group];
+        var frame = theme[group.Start.IsPartition ? SkinElement.SequencePartition : SkinElement.Group];
         var (x, y, w, h) = (group.X, group.Y, group.Width, group.Height);
         var (tabW, tabH) = (group.TabWidth, group.TabHeight);
         var (left, width) = group.Outline ?? (x, w);
@@ -43,6 +43,8 @@ internal static partial class SequenceRenderer
             items.AddRange(label.Draw(x + tabW + 15, y + 2, TextAlign.Left, "group-text", line: rule));
         }
 
+        // (as in PlantUML, the sections of a partition look like those of a group)
+        rule = rule with { Color = theme[SkinElement.Group].Line ?? default };
         var dashed = rule with { Dash = [2, 2] };
         foreach (var section in group.Sections)
         {

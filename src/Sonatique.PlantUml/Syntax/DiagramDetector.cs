@@ -275,9 +275,9 @@ internal static partial class DiagramDetector
         }
 
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
-        // (class "a--b" as B holds an arrow, but it is no message)
+        // (class "a--b" as B holds an arrow, but it is no message; 'else (x)' in a group has a text)
         bool SequenceRefuses(SourceStatement s) => !SequenceMessageSyntax.IsMessage(s.Text)
-            && (!AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
+            && ((!AcceptsSequence(s.Text) && !withText.Contains(s)) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
                 || ElementTextCloser(s.Text) is not null
                 || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);

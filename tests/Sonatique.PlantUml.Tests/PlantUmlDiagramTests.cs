@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(201, sources.Length);
+        Assert.Equal(203, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -384,6 +384,7 @@ public class PlantUmlDiagramTests
     [InlineData("map N {\na => 1\n}\npackage N {\n}", 5, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
     [InlineData("A -> B\nA -> ] : x", 3, "'] : x' is not expected after the arrow")]
     [InlineData("A -> B\nA -> B C : x", 3, "'C : x' is not expected after the receiver")]
+    [InlineData("A -> B\n[-> B <<st>> : x", 3, "'<<st>> : x' is not expected after the receiver")]
     [InlineData("A -> B ++\n[-> \"B", 3, "a message needs a receiver")]
     [InlineData("A -> B ++\nA -[wavy]>x B", 3, "'wavy' is not a color or a style of a message arrow")]
     [InlineData("A -> B\n[-> \"Long name\" as L : x", 3, "'as' is not read in a message from or to the border")]

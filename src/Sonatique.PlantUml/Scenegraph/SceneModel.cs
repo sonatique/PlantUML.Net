@@ -252,6 +252,12 @@ internal sealed record Scene(SceneRect ViewBox, IReadOnlyList<SceneItem> Items)
     public Rgba32? Background { get; init; }
 
     /// <summary>
+    ///     Gets the part of the width at the right that holds only what stands out of the diagram: as in PlantUML, the page
+    ///     texts stand around the rest.
+    /// </summary>
+    public double Overhang { get; init; }
+
+    /// <summary>
     ///     Gets the diagram's own scale factor (its <c>scale</c> statement); 1 by default.
     /// </summary>
     public double Scale { get; init; } = 1;

@@ -249,6 +249,40 @@ public class SequenceRendererTests
     }
 
     /// <summary>
+    ///     Validates that the parameter for the body of groups fills every section without a color of its own, also after a
+    ///     section with one, and a partition.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_GroupBodyColor_FillsWhatHasNoColor()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw(
+            "skinparam sequenceGroupBodyBackgroundColor #Blue\nalt #Red a\nA -> B\nelse b\nA -> B\nelse #Lime c\nA -> B\nend\nloop d\nA -> B\nend\npartition e\nA -> B\nend\npartition #Red f\nA -> B\nelse g\nA -> B\nend");
+
+        // Assert
+        Rgba32 red = new(255, 0, 0, 255), blue = new(0, 0, 255, 255), lime = new(0, 255, 0, 255);
+        Assert.Equal([red, blue, lime, blue, blue, red], scene.Items.OfType<ScenePath>().Where(p => p.Role == "group-fill").Select(p => p.Fill!.Value));
+    }
+
+    /// <summary>
+    ///     Validates that the parameters of groups change the sections of a partition, but not its frame and its title.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_GroupParameters_KeepTheFrameOfAPartition()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw(
+            "skinparam sequenceGroupBorderColor #Red\nskinparam sequenceGroupHeaderFontColor #Red\nskinparam sequenceGroupFontColor #Red\npartition a\nA -> B\nelse b\nA -> B\nend");
+
+        // Assert
+        var red = new Rgba32(255, 0, 0, 255);
+        Assert.Equal(
+            [("group", SkinTheme.Black), ("group-else", red)],
+            scene.Items.OfType<ScenePath>().Where(p => p.Role is "group" or "group-else").Select(p => (p.Role!, p.Stroke!.Color)));
+        Assert.Equal([("a", SkinTheme.Black), ("[b]", red)], SequenceTestHelpers.Texts(scene, "group-text").Select(t => (t.Text, t.Runs[0].Color)));
+    }
+
+    /// <summary>
     ///     Validates a partition: no tab, a frame and a fill from one side of the diagram to the other, also inside another
     ///     group, the title in their middle, and no fill of a section.
     /// </summary>

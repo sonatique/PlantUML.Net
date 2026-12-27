@@ -28,7 +28,8 @@ internal sealed record SkinParamEntry(string Name, string Value);
 ///         <c>sequenceDatabaseBorderColor</c>, or the block
 ///         <c>skinparam sequence { ParticipantBackgroundColor ... }</c>), <c>arrow</c> (also with a
 ///         diagram type before it, as in <c>sequenceArrow</c>, which changes nothing), <c>lifeLine</c>,
-///         <c>note</c>, <c>sequenceGroup</c>, <c>sequenceBox</c>, <c>sequenceDivider</c>, <c>activity</c>,
+///         <c>note</c>, <c>sequenceGroup</c>, <c>sequenceGroupHeader</c>, <c>sequenceGroupBody</c> (its background),
+///         <c>sequenceBox</c>, <c>sequenceDivider</c>, <c>activity</c>,
 ///         <c>activityDiamond</c>, <c>swimlane</c>, <c>partition</c>, <c>title</c>, <c>header</c>, <c>footer</c>,
 ///         <c>legend</c>, and <c>caption</c>. The diagrams PlantUML lays out with Graphviz (class, object, state, and
 ///         description diagrams) also read <c>class</c>, <c>classStereotype</c>, <c>classAttribute</c>, <c>object</c>,
@@ -70,6 +71,7 @@ internal static partial class SkinParams
         ("queue", [SkinElement.Queue]),
         ("note", [SkinElement.Note]),
         ("sequenceGroupHeader", [SkinElement.GroupHeader]),
+        ("sequenceGroupBody", [SkinElement.GroupBody]),
         ("sequenceGroup", [SkinElement.Group, SkinElement.GroupHeader]),
         ("sequenceBox", [SkinElement.Box]),
         ("sequenceDivider", [SkinElement.Separator]),

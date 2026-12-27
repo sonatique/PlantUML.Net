@@ -1,0 +1,35 @@
+@startuml
+' Every head with a stereotype or an address, and page words as names
+skinparam sequenceGroupBodyBackgroundColor #FFF8E7
+participant participant.x <<first>> order 20 [[https://example.org x]] #LightBlue
+actor mainframe.db <<(A,#ADD1B2) who>> order 10
+boundary Edge <<b>>
+control Loop <<c>>
+entity Thing <<e>>
+database Store <<d>>
+queue Jobs <<q>> [[https://example.org/jobs]]
+collections Many <<m>>
+page.x -> participant.x ++ : a
+title.a -> page.x : b
+title-> participant.x ++ #gold : c
+create control Later <<(L,orange) new>> #pink
+mainframe.db -> Later : make
+Later --> mainframe.db : made
+group#PaleGreen Work
+mainframe.db -> Edge ++ : in
+& Many -> Jobs : beside
+create actor Clerk <<see>>
+Edge -> Clerk : call
+return done
+else #MistyRose second
+Edge ->x Store : lost
+Store -> Fresh ** : new
+end
+destroy Clerk
+Thing -\ Many : half
+return x
+return y
+partition Rest
+Loop -> Thing : last
+end
+@enduml

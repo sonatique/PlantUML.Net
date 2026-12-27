@@ -60,6 +60,13 @@ public class PlantUmlReferenceColorTests
     [InlineData("sequence", "08-arrows")]
     [InlineData("sequence", "11-all-shapes")]
     [InlineData("sequence", "18-arrow-heads")]
+    [InlineData("sequence", "24-tables")]
+    [InlineData("sequence", "25-icons")]
+    [InlineData("sequence", "26-marks")]
+    [InlineData("sequence", "27-addresses")]
+    [InlineData("sequence", "45-rich-texts")]
+    [InlineData("sequence", "46-heads-and-names")]
+    [InlineData("sequence", "59-group-colors")]
     public void PlantUml_ReferenceColors_MatchPlantUml(string type, string name)
     {
         // Arrange
@@ -69,13 +76,15 @@ public class PlantUmlReferenceColorTests
         // Act
         var scene = PlantUmlDocument.Parse(text).LayoutScene();
 
-        // Assert
-        var looks = golden.Descendants().Where(e => e.Name.Namespace == Svg && e.Name.LocalName is "rect" or "ellipse" or "polygon" or "path" or "line").Select(LookOf).Where(IsSeen).ToList();
+        // Assert (PlantUML outlines the fill of a section with its own color, which the frame hides)
+        var sections = scene.Items.OfType<ScenePath>().Where(p => p.Role == "group-fill").Select(p => Hex(p.Fill)).ToList();
+        var looks = golden.Descendants().Where(e => e.Name.Namespace == Svg && e.Name.LocalName is "rect" or "ellipse" or "polygon" or "path" or "line").Select(LookOf)
+            .Select(look => sections.Contains(look[..6]) && look == $"{look[..6]} {look[..6]} 1" ? look[..6] + " none" : look).Where(IsSeen).ToList();
         var ours = scene.Items.OfType<ScenePath>().Select(LookOf).Where(IsSeen).ToList();
         Assert.Empty(looks.Except(ours));
         Assert.Empty(ours.Except(looks));
         var words = golden.Descendants(Svg + "text").SelectMany(t => Words(t.Value, Hex((string?)t.Attribute("fill")))).ToList();
-        var ourWords = scene.Items.OfType<SceneText>().Where(t => t.Role != "connector-text").SelectMany(t => t.Runs).Where(r => r.Font.Family != "Monospaced").SelectMany(r => Words(r.Text, Hex(r.Color))).ToList();
+        var ourWords = scene.Items.OfType<SceneText>().Where(t => t.Role != "connector-text").SelectMany(t => t.Runs).Where(r => r.Font is not { Family: "Monospaced", Size: 17, Bold: true }).SelectMany(r => Words(r.Text, Hex(r.Color))).ToList();
         Assert.Empty(words.Except(ourWords));
         Assert.Empty(ourWords.Except(words));
     }

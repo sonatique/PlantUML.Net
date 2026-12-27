@@ -375,6 +375,6 @@ internal static partial class SequenceRenderer
             _ => (note.TextX - x, 21, style.LineWidth),
         };
         var rule = stroke is null ? TextRule.Hidden : stroke with { Width = lineWidth };
-        items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text", note.Text.Width + width, rule, margin));
+        items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text", note.Text.Width + width, rule, margin, fill));
     }
 }
