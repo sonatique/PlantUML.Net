@@ -709,6 +709,39 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates that a blank text of a symbol that shows none is read: PlantUML leaves nothing out.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    [Theory]
+    [InlineData("state \" \" as C <<choice>>")]
+    [InlineData("state C as \" \" <<fork>>")]
+    [InlineData("state \"\\n \\t\" as C <<end>>")]
+    [InlineData("state C <<choice>> : ")]
+    [InlineData("state C <<history>>\nC : \\n")]
+    [InlineData("state C <<sdlreceive>>\nC : ")]
+    public void PlantUmlStateParser_Parse_BlankTextOfASymbol_IsRead(string statement)
+    {
+        // Act
+        var model = Parse("[*] --> C\n" + statement);
+
+        // Assert
+        Assert.NotEqual(StateKind.State, model.Elements.Single(e => e.Id == "C").Kind);
+    }
+
+    /// <summary>
+    ///     Validates that a text after a blank one is refused at its own line.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_TextAfterABlankOne_IsRefusedAtItsLine()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("state C <<choice>> : \nC : text"));
+
+        // Assert
+        Assert.Equal((3, "the text of the choice 'C' is not drawn; this symbol shows no text"), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
     ///     Validates the located syntax errors: an arrow that is not a transition, an unclosed composite state, a
     ///     closing brace without a composite state, a transition between concurrent regions, also those at the top of the
     ///     diagram, a state of another one, a statement of another diagram, a bad color, a state without a name, a state

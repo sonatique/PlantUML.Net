@@ -40,6 +40,9 @@ internal enum TextMode
     ///     the text into sections, each with a rule across the shape: notes and the elements of a description diagram.
     /// </summary>
     Body,
+
+    /// <summary>As <see cref="NoUnderscores"/>, with the sections of <see cref="Body"/>: the name of a received signal.</summary>
+    MemberBody,
 }
 
 /// <summary>
@@ -384,7 +387,7 @@ internal sealed partial class TextLayout
             throw new InvalidOperationException("the mark of a nested diagram is in the middle of a text");
         }
 
-        var block = new TextBlock(reader.Read(sources)) { Natural = mode == TextMode.Body ? null : natural };
+        var block = new TextBlock(reader.Read(sources)) { Natural = mode is TextMode.Body or TextMode.MemberBody ? null : natural };
         if (reader.Unsupported is { } markup)
         {
             throw new PlantUmlException(

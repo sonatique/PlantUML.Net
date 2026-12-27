@@ -200,6 +200,33 @@ public class StateRendererTests
     }
 
     /// <summary>
+    ///     Validates the name of a received signal as PlantUML draws it: with the text color of the declaration, but not its
+    ///     fill, with rules from side to side between its parts, and with a star as a character.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateRenderer_Image_ReceivedSignal_HasABody()
+    {
+        // Arrange
+        var model = Parse("state \"one\\n==\\ntwo longer\" as Two <<sdlreceive>> #pink;text:green\nstate \"one\\n-- title --\\n* two\" as Titled <<sdlreceive>>");
+
+        // Act
+        var (two, items) = Draw(model, "Two");
+        var (titled, titledItems) = Draw(model, "Titled");
+
+        // Assert
+        var texts = items.OfType<SceneText>().ToList();
+        Assert.Equal((116.593, 73.219), (Math.Round(two.Width, 3), Math.Round(two.Height, 3)));
+        Assert.Equal(StateFill, items.OfType<ScenePath>().Single(p => p.Role == "state").Fill);
+        Assert.All(texts.SelectMany(t => t.Runs), r => Assert.Equal(new Rgba32(0, 0x80, 0, 255), r.Color));
+        Assert.Equal([("one", 41.617, 34.533), ("two longer", 21, 56.143)], texts.Select(t => (TextOf(t), Math.Round(t.X, 3), Math.Round(t.Baseline, 3))));
+        Assert.Equal(
+            [(1, 115.593, 37.609), (1, 115.593, 39.609)],
+            items.Where(i => i is ScenePath { Role: "state-name" }).Select(i => Scene.BoundsOf([i])!.Value).Select(b => (b.X, Math.Round(b.Right, 3), Math.Round(b.Y, 3))));
+        Assert.Equal((83.124, 86.828), (Math.Round(titled.Width, 3), Math.Round(titled.Height, 3)));
+        Assert.Equal(["one", "title", "* two"], titledItems.OfType<SceneText>().OrderBy(t => t.Baseline).Select(TextOf));
+    }
+
+    /// <summary>
     ///     Validates two skin parameters of a state: a transparent border is not drawn, nor a rule in the descriptions,
     ///     and the font of the descriptions is that of the name too.
     /// </summary>

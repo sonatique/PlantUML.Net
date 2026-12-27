@@ -498,7 +498,7 @@ internal static class StateRenderer
     ///     <c>EntityImageState2</c>, a small <c>USymbolFrame</c>).
     /// </summary>
     /// <param name="element">The element.</param>
-    /// <param name="style">The style of the states; as in PlantUML, the element's own colors are not drawn.</param>
+    /// <param name="style">The style of the states; as in PlantUML, only the text has a color of the element.</param>
     /// <param name="text">The text layout.</param>
     /// <returns>The image.</returns>
     private static StateImage SignalImage(StateElement element, ElementStyle style, TextLayout text)
@@ -506,7 +506,13 @@ internal static class StateRenderer
         // The margins of the frame and, at the sides, 6 more of its text; the fold is a third of the width, 12 high, and
         // its corner is cut by 7
         const double Left = 21, Right = 31, Top = 20, Bottom = 10, FoldHeight = 12, FoldCut = 7;
-        var name = Layout(text, element.Display, style, element.Location);
+        var name = text.Layout(
+            element.Display,
+            new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic),
+            element.Colors?.Text ?? style.FontColor,
+            0,
+            element.Location,
+            TextMode.MemberBody);
         var (width, height) = (name.Width + Left + Right, name.Height + Top + Bottom);
         return new StateImage(width, height, ClipShape.Rectangle, (x, y) =>
         [
@@ -518,7 +524,14 @@ internal static class StateRenderer
                 SceneSegment.Line(x + (width / 3) - FoldCut, y + FoldHeight),
                 SceneSegment.Line(x, y + FoldHeight),
             ]) { Role = "state-fold", Id = element.Id, Stroke = style.Stroke },
-            .. name.Draw(x + Left, y + Top, TextAlign.Center, "state-name", line: style.Stroke, fill: style.Fill).Select(t => t with { Id = element.Id }),
+            .. name.Draw(
+                x + Left,
+                y + Top,
+                TextAlign.Center,
+                "state-name",
+                style.Stroke,
+                (rule, ruleY) => rule.Draw(x, x + width, ruleY, style.Stroke, "state-name"),
+                style.Fill).Select(t => t with { Id = element.Id }),
         ]);
     }
 

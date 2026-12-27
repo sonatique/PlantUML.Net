@@ -24,6 +24,18 @@ internal sealed partial class SvekLayout
     private const double BorderReach = 18;
 
     /// <summary>
+    ///     The weight of a hidden edge: too light to decide which links cross, and exact in binary, because dagre compares
+    ///     sums of weights.
+    /// </summary>
+    private const double HiddenWeight = 1.0 / 1024;
+
+    /// <summary>
+    ///     The most entities on borders and links of a scope for a run with a node for each entity. With more it takes
+    ///     seconds, and each side stays one node.
+    /// </summary>
+    private const int MaxBorderWork = 250;
+
+    /// <summary>
     ///     Gets the size of an entity in the graph: that of its image, with the room for a name beside it that the space
     ///     between ranks and neighbors does not give. The image is in the middle of it.
     /// </summary>
@@ -140,48 +152,172 @@ internal sealed partial class SvekLayout
 
         // The hidden edges: from the inputs to each leaf that no link holds below them, and to the outputs likewise
         var hidden = 0;
-        void Hold(string v, string w, double weight) =>
-            work.Graph.SetEdge(v, w, new DagreEdge { MinLen = 1, Weight = weight, LabelPos = "c" }, "b" + (hidden++).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        void Hold(string v, string w, int minLen = 1, double weight = HiddenWeight) =>
+            work.Graph.SetEdge(v, w, new DagreEdge { MinLen = minLen, Weight = weight, LabelPos = "c" }, "b" + (hidden++).ToString(System.Globalization.CultureInfo.InvariantCulture));
         foreach (var leaf in homes.Keys)
         {
             if (Nearest(leaf, BorderSide.In) is { } input && !held.Contains((leaf, BorderSide.In)))
             {
-                Hold(input, leaf, 1);
+                Hold(input, leaf);
             }
 
             if (Nearest(leaf, BorderSide.Out) is { } output && !held.Contains((leaf, BorderSide.Out)))
             {
-                Hold(leaf, output, 1);
+                Hold(leaf, output);
             }
         }
 
-        // The entities of one side share a rank: each has an edge to one hidden node outside the cluster, too heavy to
-        // become longer for all the others
+        // The entities of one side share a rank: they are between two hidden nodes outside the cluster, two ranks apart,
+        // and the edge that keeps these so near is heavier than all the others. Only that one edge is heavy, because the
+        // weights also count when dagre looks for the order with the fewest crossings
         var heavy = 1 + hidden + work.Edges.Sum(e => e.Label.Weight ?? 1);
-        foreach (var ((cluster, side), units) in sides.Where(s => s.Value.Count > 1))
+        foreach (var ((cluster, _), units) in sides.Where(s => s.Value.Count > 1))
         {
-            var node = "b" + IdOf(units[0]);
-            work.Graph.SetNode(node, new DagreNode { Width = 1, Height = 1 });
-            work.Graph.SetParent(node, around[cluster]);
+            var (before, after) = ("b" + IdOf(units[0]), "a" + IdOf(units[0]));
+            foreach (var node in new[] { before, after })
+            {
+                work.Graph.SetNode(node, new DagreNode { Width = 1, Height = 1 });
+                work.Graph.SetParent(node, around[cluster]);
+            }
+
             foreach (var unit in units)
             {
-                Hold(side == BorderSide.In ? node : IdOf(unit), side == BorderSide.In ? IdOf(unit) : node, heavy);
+                Hold(before, IdOf(unit));
+                Hold(IdOf(unit), after);
             }
+
+            Hold(before, after, 2, heavy);
         }
     }
 
     /// <summary>
-    ///     Decides whether the entities of every side of a border are in one rank. dagre gives that up when a cluster around
-    ///     them, whose weight is above that of every edge, can be smaller without it.
+    ///     Lays out a scope with the entities of every side of a border in one rank: first with each side as one node, which
+    ///     is quick and gives the smallest drawing. When links cross there, a run with a node for each entity can do better,
+    ///     because dagre then knows the place of each.
     /// </summary>
-    /// <param name="work">The scope's work, after the layout.</param>
-    /// <returns>True when they are.</returns>
-    private bool AreSidesInOneRank(ScopeWork work)
+    /// <param name="work">The scope's work, with its members and edges.</param>
+    private void RunWithBorders(ScopeWork work)
     {
+        var sides = work.Units.Where(u => u.Port is not null).GroupBy(u => (u.Parent, u.Port!.Border)).ToDictionary(g => g.Key, g => g.ToList());
+        var turned = work.Edges.ConvertAll(e => e.Reversed);
+        long Run(HashSet<(string?, BorderSide?)> inRows)
+        {
+            foreach (var (edge, reversed) in work.Edges.Zip(turned))
+            {
+                edge.Reversed = reversed;
+            }
+
+            RunDagre(work, inRows);
+            return sides.Values.All(s => s.Count == 1) ? 0 : CrossingsOf(work);
+        }
+
+        HashSet<(string?, BorderSide?)> all = [.. sides.Keys];
+        var fewest = Run(all);
+        if (fewest == 0 || sides.Values.Sum(s => s.Count) + work.Edges.Count > MaxBorderWork)
+        {
+            return;
+        }
+
+        // dagre gives up the one rank when a cluster around the entities, whose weight is above that of every edge, can be
+        // smaller without it. Then such a side is one node after all
         var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
         double PlaceOf(Unit unit) => leftToRight ? unit.Box.X + (unit.Box.Width / 2) : unit.Box.Y + (unit.Box.Height / 2);
-        return work.Units.Where(u => u.Port is not null).GroupBy(u => (u.Parent, u.Port!.Border))
-            .All(side => side.Max(PlaceOf) - side.Min(PlaceOf) < 1);
+        HashSet<(string?, BorderSide?)> Torn() => [.. sides.Where(s => s.Value.Max(PlaceOf) - s.Value.Min(PlaceOf) >= 1).Select(s => s.Key)];
+        var crossings = Run([]);
+        if (Torn() is { Count: > 0 } torn)
+        {
+            crossings = Run(torn);
+        }
+
+        if (crossings >= fewest || Torn().Count > 0)
+        {
+            Run(all);
+        }
+    }
+
+    /// <summary>
+    ///     Counts the crossings of the links as dagre has laid them out.
+    /// </summary>
+    /// <param name="work">The scope's work, after the layout.</param>
+    /// <returns>The number of crossings.</returns>
+    private long CrossingsOf(ScopeWork work)
+    {
+        // The parts of the links, in the order in which they begin along the ranks; a link ends in front of its entity
+        var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
+        var parts = new List<(EdgeWork Edge, SvekPoint From, SvekPoint To)>();
+        SvekPoint Turn(SvekPoint p) => leftToRight ? new SvekPoint(p.Y, p.X) : p;
+        SvekPoint EndAt(SvekNode node, SvekPoint p) => work.UnitsByNode.TryGetValue(node, out var unit) && unit.Row is not null
+            ? p with { X = leftToRight ? unit.Box.Y + (unit.Box.Height / 2) : unit.Box.X + (unit.Box.Width / 2) }
+            : p;
+        foreach (var edge in work.Edges.Where(e => !e.Straight && e.Points.Count > 1))
+        {
+            var points = edge.Points.ConvertAll(Turn);
+            points[0] = EndAt(edge.Reversed ? edge.RepTo : edge.RepFrom, points[0]);
+            points[^1] = EndAt(edge.Reversed ? edge.RepFrom : edge.RepTo, points[^1]);
+            parts.AddRange(points.Zip(points.Skip(1), (a, b) => a.Y <= b.Y ? (edge, a, b) : (edge, b, a)));
+        }
+
+        parts.Sort((a, b) => a.From.Y.CompareTo(b.From.Y));
+        static double Side((EdgeWork Edge, SvekPoint From, SvekPoint To) part, SvekPoint p) =>
+            ((part.To.X - part.From.X) * (p.Y - part.From.Y)) - ((part.To.Y - part.From.Y) * (p.X - part.From.X));
+        var crossings = 0L;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var part = parts[i];
+            var k = i + 1;
+            for (; k < parts.Count && parts[k].From.Y < part.To.Y; k++)
+            {
+                var other = parts[k];
+                if (!ReferenceEquals(part.Edge, other.Edge) && Side(part, other.From) * Side(part, other.To) < 0 && Side(other, part.From) * Side(other, part.To) < 0)
+                {
+                    crossings++;
+                }
+            }
+
+            _meter.Charge(k - i);
+        }
+
+        return crossings;
+    }
+
+    /// <summary>
+    ///     Orders the entities of a side that is one node in the graph by where their links come from, so that these do not
+    ///     cross before it. dagre knows only the place of the whole side.
+    /// </summary>
+    /// <param name="work">The scope's work, after the layout.</param>
+    private void SortSides(ScopeWork work)
+    {
+        var rows = work.Rows.Where(r => r.Members[0].Port is not null).ToList();
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
+        var ways = new Dictionary<SvekNode, List<double>>(ReferenceEqualityComparer.Instance);
+        foreach (var edge in work.Edges.Where(e => !e.Straight && e.Points.Count > 2))
+        {
+            var (first, last) = edge.Reversed ? (edge.RepTo, edge.RepFrom) : (edge.RepFrom, edge.RepTo);
+            foreach (var (node, next) in new[] { (first, edge.Points[1]), (last, edge.Points[^2]) })
+            {
+                if (!ways.TryAdd(node, [leftToRight ? next.Y : next.X]))
+                {
+                    ways[node].Add(leftToRight ? next.Y : next.X);
+                }
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            var ordered = row.Members.OrderBy(u => ways.TryGetValue(u.Node, out var way) ? way.Average() : leftToRight ? u.Box.Y : u.Box.X).ToList();
+            var offset = 0.0;
+            foreach (var (index, unit) in ordered.Index())
+            {
+                (unit.RowIndex, unit.RowX, unit.RowY) = (index, leftToRight ? unit.RowX : offset + unit.MarginX, leftToRight ? offset + unit.MarginY : unit.RowY);
+                offset += (leftToRight ? unit.OuterHeight : unit.OuterWidth) + NodeSep;
+                unit.Box = new SceneRect(row.Box.X + unit.RowX, row.Box.Y + unit.RowY, unit.Width, unit.Height);
+            }
+        }
     }
 
     /// <summary>

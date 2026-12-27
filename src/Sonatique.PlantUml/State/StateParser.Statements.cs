@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -283,7 +284,7 @@ internal sealed partial class StateParser
 
             // (a name in quotes that no transition can write is a text)
             var isText = display is null ? name.Any(c => !char.IsLetterOrDigit(c) && c is not ('_' or '.' or ':')) : display != place.Name;
-            element.DisplayLocation = isText ? statement.Location : null;
+            element.DisplayLocation = isText && !IsBlank(element.Display) ? statement.Location : null;
         }
 
         if (opens || !_isReadAgain)
@@ -472,6 +473,13 @@ internal sealed partial class StateParser
         stereotype == "sdlreceive" ? StateKind.ReceivedSignal : BorderStereotypes.TryGetValue(stereotype, out var kind) ? kind : null;
 
     /// <summary>
+    ///     Decides whether a text shows nothing: blanks, tabs and line breaks. A symbol without a text loses nothing with it.
+    /// </summary>
+    /// <param name="text">The text as written.</param>
+    /// <returns>True when it is blank.</returns>
+    private static bool IsBlank(string text) => string.IsNullOrWhiteSpace(Regex.Replace(text, @"\\[nlrt]", " "));
+
+    /// <summary>
     ///     Adds a description line to a state.
     /// </summary>
     /// <param name="element">The state.</param>
@@ -485,7 +493,7 @@ internal sealed partial class StateParser
             throw Unsupported($"the description of the {Called(element)} is not drawn", location);
         }
 
-        element.DescriptionLocation ??= location;
+        element.DescriptionLocation ??= IsBlank(line) ? null : location;
         element.Descriptions.Add(line);
     }
 

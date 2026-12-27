@@ -114,12 +114,7 @@ internal sealed partial class SvekLayout
         var frame = new Frame();
         if (work.Units.Count + work.Compounds.Count > 0)
         {
-            RunDagre(work, sidesInRows: false);
-            if (!AreSidesInOneRank(work))
-            {
-                RunDagre(work, sidesInRows: true);
-            }
-
+            RunWithBorders(work);
             TightenCompounds(work);
             InsertBands(work);
             SnapToBorders(work);
@@ -137,8 +132,8 @@ internal sealed partial class SvekLayout
     ///     dagre, and reads the results.
     /// </summary>
     /// <param name="work">The scope's work, with its members and edges.</param>
-    /// <param name="sidesInRows">Whether all entities on one side of a border share one node, not only those without a link.</param>
-    private void RunDagre(ScopeWork work, bool sidesInRows)
+    /// <param name="sidesInRows">The sides of borders whose entities all share one node, not only those without a link.</param>
+    private void RunDagre(ScopeWork work, HashSet<(string? Cluster, BorderSide? Side)> sidesInRows)
     {
         work.Graph = new Graph<DagreGraph, DagreNode, DagreEdge>(multigraph: true, compound: true);
         work.Graph.SetGraph(new DagreGraph
@@ -164,6 +159,7 @@ internal sealed partial class SvekLayout
         AddGraphEdges(work);
         DagreLayout.Run(work.Graph, _meter);
         ReadBack(work);
+        SortSides(work);
     }
 
     /// <summary>
@@ -698,6 +694,9 @@ internal sealed partial class SvekLayout
         public SceneRect MainBox => Node is SvekEntity { Name: not null, Image: var image }
             ? new SceneRect(Box.X + ((Box.Width - image.Width) / 2), Box.Y + ((Box.Height - image.Height) / 2), image.Width, image.Height)
             : Box;
+
+        /// <summary>Gets the box of the unit with all of the name beside its entity, which can be wider.</summary>
+        public SceneRect Whole => NameBox is { } name ? Box.Union(name) : Box;
 
         /// <summary>Gets the box of the name beside an entity, centered on its first pixels as in PlantUML, or null.</summary>
         public SceneRect? NameBox => (Node as SvekEntity)?.Name is { } name

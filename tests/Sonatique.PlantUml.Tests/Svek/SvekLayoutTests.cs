@@ -1254,6 +1254,142 @@ public class SvekLayoutTests
     }
 
     /// <summary>
+    ///     Validates that no two links cross between the outputs of a cluster and the inputs of the next one, whatever
+    ///     output is linked to whatever input.
+    /// </summary>
+    /// <param name="count">The number of entities on each side.</param>
+    /// <param name="direction">The rank direction.</param>
+    [Theory]
+    [InlineData(2, "TopToBottom")]
+    [InlineData(3, "TopToBottom")]
+    [InlineData(4, "TopToBottom")]
+    [InlineData(4, "LeftToRight")]
+    [InlineData(250, "TopToBottom")]
+    public void PlantUmlSvekLayout_Run_LinksBetweenTwoBorders_DoNotCross(int count, string direction)
+    {
+        var some = Enumerable.Range(0, count).ToList();
+        foreach (var order in count > 4 ? [some.OrderBy(k => k * 97 % count).ToList()] : Orders(some))
+        {
+            // Arrange
+            var (above, below) = (new SvekCluster("A") { Image = new TestClusterImage(20, 10, 0) }, new SvekCluster("B") { Image = new TestClusterImage(20, 10, 0) });
+            var (outputs, inputs) = (some.ConvertAll(k => PortOf("o" + k, BorderSide.Out, above)), some.ConvertAll(k => PortOf("i" + k, BorderSide.In, below)));
+
+            // Act
+            var placement = Place(new SvekDiagram
+            {
+                Entities = [.. outputs, .. inputs],
+                Clusters = [above, below],
+                Links = some.ConvertAll(k => new SvekLink("l" + k, outputs[k], inputs[order[k]])),
+                RankDir = Enum.Parse<SvekRankDir>(direction),
+            });
+
+            // Assert: the links leave and arrive in one order, and do not cross on their way
+            double Across(SvekPoint p) => direction == "LeftToRight" ? p.Y : p.X;
+            var routes = placement.Links.Select(l => l.Route).OrderBy(r => Across(r[0])).ToList();
+            foreach (var (left, right) in routes.Zip(routes.Skip(1)))
+            {
+                Assert.True(left.Count == right.Count && left.Zip(right).All(p => Across(p.First) < Across(p.Second)), $"two links cross with the order {string.Join(' ', order)}");
+            }
+        }
+
+        static IEnumerable<List<int>> Orders(List<int> rest) =>
+            rest.Count == 0 ? [[]] : rest.SelectMany(k => Orders(rest.Where(other => other != k).ToList()), (k, order) => order.Prepend(k).ToList());
+    }
+
+    /// <summary>
+    ///     Validates that links that lead through nested borders and between several clusters cross seldom.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_GeneratedBorders_LinksCrossSeldom()
+    {
+        // Arrange / Act
+        var crossings = Enumerable.Range(0, 20).Sum(seed => CrossingsOf(Place(ThroughBorders(new Random(seed)))));
+
+        // Assert
+        Assert.InRange(crossings, 0, 200);
+    }
+
+    /// <summary>
+    ///     Builds a generated diagram of clusters whose entities are linked from the inputs through to the outputs, and
+    ///     from there to the inputs of another cluster.
+    /// </summary>
+    /// <param name="random">The source of the choices.</param>
+    /// <returns>The diagram.</returns>
+    private static SvekDiagram ThroughBorders(Random random)
+    {
+        var (entities, clusters, links) = (new List<SvekEntity>(), new List<SvekCluster>(), new List<SvekLink>());
+        void Link(SvekEntity from, SvekEntity to) => links.Add(new SvekLink("l" + links.Count, from, to));
+        for (var c = 0; c < 4; c++)
+        {
+            var cluster = new SvekCluster("C" + c) { Image = new TestClusterImage(20, 10, 0) };
+            clusters.Add(cluster);
+            var inside = Enumerable.Range(0, 3).Select(k => Entity($"E{c}.{k}", parent: cluster)).ToList();
+            var inputs = Enumerable.Range(0, 4).Select(k => PortOf($"i{c}.{k}", BorderSide.In, cluster)).ToList();
+            var outputs = Enumerable.Range(0, 4).Select(k => PortOf($"o{c}.{k}", BorderSide.Out, cluster)).ToList();
+            foreach (var input in inputs)
+            {
+                Link(input, inside[random.Next(3)]);
+                if (c > 0)
+                {
+                    Link(entities.Where(e => e.Border == BorderSide.Out).ElementAt(random.Next(4 * c)), input);
+                }
+            }
+
+            outputs.ForEach(output => Link(inside[random.Next(3)], output));
+            entities.AddRange([.. inside, .. inputs, .. outputs]);
+        }
+
+        return new SvekDiagram { Entities = entities, Clusters = clusters, Links = links };
+    }
+
+    /// <summary>
+    ///     Counts the crossings of the links of a placement.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <returns>The number of pairs of lines of two links that cross.</returns>
+    private static int CrossingsOf(SvekPlacement placement)
+    {
+        var routes = placement.Links.Select(l => l.Route.Zip(l.Route.Skip(1)).ToList()).ToList();
+        static double Side((SvekPoint A, SvekPoint B) line, SvekPoint p) =>
+            ((line.B.X - line.A.X) * (p.Y - line.A.Y)) - ((line.B.Y - line.A.Y) * (p.X - line.A.X));
+        static bool Cross((SvekPoint A, SvekPoint B) a, (SvekPoint A, SvekPoint B) b) => Side(a, b.A) * Side(a, b.B) < 0 && Side(b, a.A) * Side(b, a.B) < 0;
+        return routes.Index().Sum(r => routes.Skip(r.Index + 1).Sum(other => r.Item.Sum(a => other.Count(b => Cross(a, b)))));
+    }
+
+    /// <summary>
+    ///     Validates that a link between two inputs goes around the name of the input between them.
+    /// </summary>
+    /// <param name="direction">The rank direction.</param>
+    [Theory]
+    [InlineData("TopToBottom")]
+    [InlineData("LeftToRight")]
+    public void PlantUmlSvekLayout_Run_LinkAlongABorder_KeepsClearOfTheNameBetween(string direction)
+    {
+        // Arrange
+        var cluster = new SvekCluster("A") { Image = new TestClusterImage(20, 10, 0) };
+        var inputs = new[] { "one", "between", "three" }.Select(id => PortOf(id, BorderSide.In, cluster)).ToList();
+
+        // Act
+        var placement = Place(new SvekDiagram
+        {
+            Entities = inputs,
+            Clusters = [cluster],
+            Links = [new SvekLink("l", inputs[0], inputs[2])],
+            RankDir = Enum.Parse<SvekRankDir>(direction),
+        });
+
+        // Assert: the route is the two ends with the control point of the arc between them
+        var name = placement.Entities.Single(e => e.Entity == inputs[1]).Name!.Value;
+        var route = LinkOf(placement, "l").Route;
+        Assert.Equal(3, route.Count);
+        for (var t = 0.0; t <= 1; t += 0.01)
+        {
+            double At(Func<SvekPoint, double> part) => ((1 - t) * (1 - t) * part(route[0])) + (2 * t * (1 - t) * part(route[1])) + (t * t * part(route[2]));
+            Assert.False(SvekGeometry.Contains(ClipShape.Rectangle, name, new SvekPoint(At(p => p.X), At(p => p.Y))), $"the link is on the name at {t:0.00}");
+        }
+    }
+
+    /// <summary>
     ///     Validates that an entity with a name beside it, but without a border to stand on, has the name below it, and
     ///     that the drawing has room for the name.
     /// </summary>

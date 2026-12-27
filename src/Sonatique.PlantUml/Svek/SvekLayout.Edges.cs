@@ -97,8 +97,8 @@ internal sealed partial class SvekLayout
     ///     compound parent form a row.
     /// </remarks>
     /// <param name="work">The scope's work.</param>
-    /// <param name="sidesInRows">Whether all entities on one side of a border make a row, not only those without a link.</param>
-    private void FormRows(ScopeWork work, bool sidesInRows)
+    /// <param name="sidesInRows">The sides of borders whose entities all make a row, not only those without a link.</param>
+    private void FormRows(ScopeWork work, HashSet<(string? Cluster, BorderSide? Side)> sidesInRows)
     {
         work.Rows.Clear();
         foreach (var unit in work.Units)
@@ -138,7 +138,7 @@ internal sealed partial class SvekLayout
 
         // The entities of one side of a border that nothing is linked to need no node each: a cluster can have thousands
         var linked = work.Edges.SelectMany(e => new[] { e.RepFrom, e.RepTo }).ToHashSet<SvekNode>(ReferenceEqualityComparer.Instance);
-        foreach (var side in work.Units.Where(u => u.Port is not null && (sidesInRows || !linked.Contains(u.Node))).GroupBy(u => (u.Parent, u.Port!.Border)))
+        foreach (var side in work.Units.Where(u => u.Port is not null && (sidesInRows.Contains((u.Parent, u.Port.Border)) || !linked.Contains(u.Node))).GroupBy(u => (u.Parent, u.Port!.Border)))
         {
             foreach (var unit in side)
             {
@@ -964,7 +964,7 @@ internal sealed partial class SvekLayout
         }
 
         var reach = crossed
-            .Select(u => u.Box)
+            .Select(u => u.Whole)
             .SelectMany(r => new[] { (r.X, r.Y), (r.Right, r.Y), (r.X, r.Bottom), (r.Right, r.Bottom) })
             .Max(c => ((c.Item1 - mid.X) * normal.X) + ((c.Item2 - mid.Y) * normal.Y));
         return 2 * (Math.Max(0, reach) + (RankSep / 4));

@@ -120,7 +120,7 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public StateKind Kind { get; set; } = kind;
 
     /// <summary>
-    ///     Gets or sets where the text gives it another shown name than its own, or null.
+    ///     Gets or sets where the text gives it another shown name than its own, and not a blank one, or null.
     /// </summary>
     public PlantUmlLocation? DisplayLocation { get; set; }
 
@@ -146,7 +146,7 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public List<string> Descriptions { get; } = [];
 
     /// <summary>
-    ///     Gets or sets where its first description line is written, or null.
+    ///     Gets or sets where its first description line that is not blank is written, or null.
     /// </summary>
     public PlantUmlLocation? DescriptionLocation { get; set; }
 

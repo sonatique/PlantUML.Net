@@ -126,7 +126,10 @@ internal sealed partial class TextLayout
         private const double SectionMargin = 4;
 
         /// <summary>The marks inside a line.</summary>
-        private readonly CreoleParser _parser = new(font, color, mode != TextMode.NoUnderscores);
+        private readonly CreoleParser _parser = new(font, color, mode is not (TextMode.NoUnderscores or TextMode.MemberBody));
+
+        /// <summary>Whether a rule starts a section.</summary>
+        private readonly bool _hasSections = mode is TextMode.Body or TextMode.MemberBody;
 
         /// <summary>The lines laid out so far.</summary>
         private readonly List<TextLine> _lines = [];
@@ -150,7 +153,7 @@ internal sealed partial class TextLayout
         public List<TextLine> Read(List<string> sources)
         {
             var start = 0;
-            for (var i = 0; mode == TextMode.Body && i < sources.Count; i++)
+            for (var i = 0; _hasSections && i < sources.Count; i++)
             {
                 if (IsSectionRule(sources[i]))
                 {
@@ -177,7 +180,7 @@ internal sealed partial class TextLayout
             _numbers.Clear();
             _align = null;
             var first = _lines.Count;
-            if (mode != TextMode.Body || start == end || !IsSectionRule(sources[start]))
+            if (!_hasSections || start == end || !IsSectionRule(sources[start]))
             {
                 ReadLines(sources, start, end);
                 SetSection(first, null, new TextBlock(_lines[first..]).Width);
@@ -202,7 +205,9 @@ internal sealed partial class TextLayout
         /// <param name="width">The width of the text of the section.</param>
         private void SetSection(int first, TextBlock? title, double width)
         {
-            var section = (title is null ? width : Math.Max(width + 6, title.Width + 8), width);
+            // (a received signal has the 6 at each side of its text in its own margins)
+            var outer = title is null ? width : mode == TextMode.MemberBody ? Math.Max(width, title.Width + 8 - 12) : Math.Max(width + 6, title.Width + 8);
+            var section = (outer, width);
             for (var i = first; i < _lines.Count; i++)
             {
                 _lines[i] = _lines[i] with { Section = section };
@@ -305,7 +310,7 @@ internal sealed partial class TextLayout
                 return;
             }
 
-            var hasLists = mode != TextMode.NoUnderscores;
+            var hasLists = mode is not (TextMode.NoUnderscores or TextMode.MemberBody);
             if (hasLists && StarsOf(source) is var stars and > 0)
             {
                 // A circle on the first level and squares below it
