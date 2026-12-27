@@ -1,0 +1,23 @@
+@startuml
+' Addresses with a text in references, in the titles of boxes and in notes at messages
+box "see [[http://example.org/shop the shop]]" #LightGreen
+participant A
+end box
+box "[[http://example.org/store]]"
+participant B
+end box
+A -> B : one
+note left : see [[http://example.org/a the page]] first
+note right
+[[http://example.org/b{a tip} with a tip]]
+and [[http://example.org/c]]
+end note
+ref over A, B : as [[http://example.org/d the other one]] says
+ref over B
+[[http://example.org/e the last]]
+of them
+end ref
+B -> A : two
+note top : [[http://example.org/f above]]
+note bottom : below [[http://example.org/g it]]
+@enduml

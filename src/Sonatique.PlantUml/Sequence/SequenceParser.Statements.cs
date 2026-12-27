@@ -112,19 +112,6 @@ internal sealed partial class SequenceParser
             RefuseChange(participant, p => p.Display, "text", statement.Locate(text.Start));
         }
 
-        var place = reader.AtEnd ? statement.Location : reader.Location;
-        var names = reader.ReadStereotypes();
-        foreach (var name in names)
-        {
-            CheckLabel(name, statement.Location);
-        }
-
-        if (names.Count > 0)
-        {
-            participant = participant with { Stereotype = Stereotype.From(names, statement.Location, isParticipant: true) };
-            RefuseChange(participant, p => p.Stereotype is { } s ? (string.Join('\n', s.Labels), s.Spot, s.SpotColor) : default, "stereotype", place);
-        }
-
         participant = ReadParts(reader, participant);
         if (!reader.AtEnd)
         {
@@ -139,17 +126,30 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads the order, the address and the color of a participant.
+    ///     Reads the stereotypes, the order, the address and the color of a participant.
     /// </summary>
-    /// <param name="reader">The reader after the name and the stereotypes.</param>
+    /// <param name="reader">The reader after the name.</param>
     /// <param name="participant">The participant without them.</param>
     /// <returns>The participant with them.</returns>
     /// <exception cref="PlantUmlException">Thrown when the participant exists with another one of them.</exception>
     private SequenceParticipant ReadParts(StatementReader reader, SequenceParticipant participant)
     {
+        var place = reader.AtEnd ? participant.Location : reader.Location;
+        var names = reader.ReadStereotypes();
+        foreach (var name in names)
+        {
+            CheckLabel(name, participant.Location);
+        }
+
+        if (names.Count > 0)
+        {
+            participant = participant with { Stereotype = Stereotype.From(names, participant.Location, isParticipant: true) };
+            RefuseChange(participant, p => p.Stereotype is { } s ? (string.Join('\n', s.Labels), s.Spot, s.SpotColor) : default, "stereotype", place);
+        }
+
         while (!reader.AtEnd)
         {
-            var place = reader.Location;
+            place = reader.Location;
             if (reader.TryReadColor(out var color, single: true))
             {
                 participant = participant with { Fill = color };

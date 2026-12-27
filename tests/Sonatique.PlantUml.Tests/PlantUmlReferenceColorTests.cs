@@ -67,6 +67,13 @@ public class PlantUmlReferenceColorTests
     [InlineData("sequence", "45-rich-texts")]
     [InlineData("sequence", "46-heads-and-names")]
     [InlineData("sequence", "59-group-colors")]
+    [InlineData("sequence", "65-stereotypes-and-references")]
+    [InlineData("sequence", "66-addresses-in-blocks")]
+    [InlineData("sequence", "67-rich-blocks")]
+    [InlineData("sequence", "68-participant-block-and-all")]
+    [InlineData("sequence", "69-page-texts-and-boxes")]
+    [InlineData("sequence", "70-boxes-and-rows")]
+    [InlineData("sequence", "71-comments-in-blocks")]
     public void PlantUml_ReferenceColors_MatchPlantUml(string type, string name)
     {
         // Arrange

@@ -1,0 +1,24 @@
+@startuml
+' The main frame, the title and the legend around boxes
+mainframe **the** frame
+title The title of a diagram with boxes\nin two lines
+header a header
+footer a footer
+caption a caption
+legend top right
+|= key |= value |
+| a | 1 |
+endlegend
+box "One" #LightBlue
+participant A
+box "Two" #Pink
+participant B
+end box
+end box
+participant C
+A -> C : first
+note right : a wide note beside the last participant
+ref over B, C : a reference
+C -> A : last
+note left : left of the first box
+@enduml

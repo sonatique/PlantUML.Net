@@ -1,0 +1,31 @@
+@startuml
+' Comments in the blocks of references, notes, participants and boxes
+participant A [
+' not drawn
+one
+/' neither '/ two
+]
+box "Box" /' in the line '/
+participant B
+' between the lines
+end box
+A -> B : x
+note left
+' at the start
+three
+/' in the line '/ four
+end note
+note right
+five /' over
+two lines '/ six
+' at the end
+end note
+ref over A, B
+' at the start
+seven
+/' in the line '/ eight
+nine /' over
+two lines '/ ten
+end ref
+B -> A : y
+@enduml

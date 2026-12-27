@@ -67,16 +67,17 @@ internal static partial class SequenceRenderer
         var header = theme[SkinElement.ReferenceHeader];
         var frame = theme[SkinElement.Reference];
         var (x, y, tabW, tabH) = (reference.X, reference.Y, reference.TabWidth, reference.TabHeight);
+        var tabFill = reference.Reference.Colors?.Back ?? header.Fill;
         items.Add(new ScenePath(SceneShapes.Rect(x, y, reference.Width, reference.Height)) { Role = "reference", Fill = frame.Fill, Stroke = StrokeOf(frame) });
         items.Add(new ScenePath(SceneShapes.Polygon((x, y), (x + tabW, y), (x + tabW, y + tabH - 10), (x + tabW - 10, y + tabH), (x, y + tabH)))
         {
             Role = "reference-header",
-            Fill = reference.Reference.Colors?.Back ?? header.Fill,
+            Fill = tabFill,
             Stroke = StrokeOf(header),
         });
         var rule = new SceneStroke(frame.Line ?? SkinTheme.Black, 1);
         items.AddRange(reference.Header.Draw(x + 13, y + 2, TextAlign.Left, "reference-text", line: rule));
-        items.AddRange(reference.Text.Draw(x + ((reference.Width - reference.Text.Width) / 2), y + tabH + 4, TextAlign.Center, "reference-text", reference.Text.Width + 8, rule, 4, frame.Fill));
+        items.AddRange(reference.Text.Draw(x + ((reference.Width - reference.Text.Width) / 2), y + tabH + 4, TextAlign.Center, "reference-text", reference.Text.Width + 8, rule, 4, tabFill));
     }
 
     /// <summary>

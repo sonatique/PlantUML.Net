@@ -1,0 +1,34 @@
+@startuml
+' A participant with a text block among everything else
+title Text blocks
+participant First [
+one line
+]
+box "Team" #LightBlue
+participant A <<x>> order 2 [
+= Title
+| a | b |
+<&star> see [[http://example.org/a the page]]
+----
+* one
+]
+participant B #Wheat
+end box
+ref over First, A : before all
+First -> A ++ : ask
+note left : left of it
+note right : right
+A -> A : think
+A -> B : go on
+note top : above
+alt found
+  B --> A -- : yes
+  ref over A : see the block
+else not found
+  B -> First : no
+end
+activate B
+|||
+deactivate B
+A ->] : out
+@enduml

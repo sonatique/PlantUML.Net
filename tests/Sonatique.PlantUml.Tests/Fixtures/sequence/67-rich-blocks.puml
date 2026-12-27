@@ -1,0 +1,52 @@
+@startuml
+' Tables, icons, marks and lists in references, in the titles of boxes and in notes at messages
+box "<&star> **strong** //title//" #LightYellow
+participant A
+end box
+box "* one\n* two"
+participant B
+end box
+box "|= a |= b |\n| 1 | 2 |" #Pink
+participant C
+end box
+A -> B : a table and a list
+note left
+|= left |= right |
+| 1 | 2 |
+end note
+note right
+* first
+** inside
+# numbered
+end note
+ref over A, B
+|= name |= value |
+| a | 1 |
+end ref
+ref over B, C : <&heart> with an icon and ""mono"" <color:red>red</color> <size:18>big</size>
+ref over A, C
+==Head
+* one
+* two
+----
+|_ root
+  |_ leaf
+end ref
+C -> B : marks
+note top
+<&star> **bold** and <u>line</u>
+----
+last
+end note
+note bottom
+|_ a
+  |_ b
+|_ c
+end note
+B -> B : loop
+hnote left : <&star> //icon//
+rnote right
+| x | y |
+* z
+end note
+@enduml

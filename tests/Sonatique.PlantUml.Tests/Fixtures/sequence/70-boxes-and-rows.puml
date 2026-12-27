@@ -1,0 +1,33 @@
+@startuml
+' Boxes with rows side by side, partitions, and the time between two messages
+box "One" #LightBlue
+participant A
+participant B
+end box
+box "Two"
+participant C
+participant D
+end box
+{from} A -> B : one
+& C -> D : two\nlines
+note right of A : n
+& note left of D : m
+group left
+A -> B : in the left group
+end
+& group right
+C -> D : in the right group
+end
+partition #LightYellow over both boxes
+B -> C : across
+note left : a note
+ref over C, D : a reference
+end
+par2 both
+A -> B : first
+else
+C -> D : second
+end
+{to} D -> C : three
+{from} <-> {to} : 10 s
+@enduml

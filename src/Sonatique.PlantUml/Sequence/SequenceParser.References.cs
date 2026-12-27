@@ -70,8 +70,8 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads a participant with a text block: <c>participant A [order N] [[[address]]] [#color] [</c>, its lines, and a
-    ///     closing bracket. The address is not drawn.
+    ///     Reads a participant with a text block: <c>participant A [&lt;&lt;S&gt;&gt;] [order N] [[[address]]] [#color]
+    ///     [</c>, its lines, and a closing bracket. The address is not drawn.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <param name="statement">The statement.</param>
@@ -82,11 +82,6 @@ internal sealed partial class SequenceParser
         if (reader.IsAtQuote || reader.ReadName() is not { } name)
         {
             throw Error("a participant with a text block needs a name without quotes", reader.Location, "write for example 'participant Alice ['");
-        }
-
-        if (reader.Rest.StartsWith("<<", StringComparison.Ordinal))
-        {
-            throw Unsupported("stereotypes of participants are not drawn", statement.Location);
         }
 
         // (PlantUML drops the color)

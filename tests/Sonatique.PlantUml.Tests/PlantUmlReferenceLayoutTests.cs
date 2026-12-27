@@ -516,7 +516,8 @@ public class PlantUmlReferenceLayoutTests
     private static void AssertGroups(XDocument golden, Scene scene)
     {
         // (PlantUML draws every frame twice, the tab of a reference has a thicker line, the boxes come before everything
-        // else but may be missing before a first note without a folded corner, and a divider is a filled box too, 3 pixels high)
+        // else but a legend at the top and the main frame, and may be missing before a first note without a folded corner,
+        // and a divider is a filled box too, 3 pixels high)
         double[] BoxOf(XElement rect) => [.. new[] { "x", "y", "width", "height" }.Select(n => Number(rect.Attribute(n)!.Value))];
         var rects = golden.Root!.Elements(Svg + "g").Elements(Svg + "rect").ToList();
         var frames = rects.Where(r => Fill(r) == "none" && Style(r, "stroke-width") == "1.5").DistinctBy(r => r.ToString()).Select(r => ("frame", BoxOf(r)));
@@ -531,7 +532,7 @@ public class PlantUmlReferenceLayoutTests
         var fills = rects.Where(r => Fill(r) != "none" && (Style(r, "stroke") is "none" || Style(r, "stroke") == Fill(r)) && Number(r.Attribute("height")!.Value) > 3)
             .Select(r => (Fill(r), BoxOf(r)))
             .Where(f => !cells.Exists(c => c.Zip(f.Item2).All(p => Math.Abs(p.First - p.Second) <= Tolerance)));
-        var boxes = rects.TakeWhile(r => Style(r, "stroke") == "#181818" && Style(r, "stroke-width") == "0.5" && Fill(r) != "#FEFFDD").Select(r => (Fill(r), BoxOf(r)));
+        var boxes = rects.SkipWhile(r => Fill(r) != "none" && Style(r, "stroke-width") != "0.5").TakeWhile(r => Style(r, "stroke") == "#181818" && Style(r, "stroke-width") == "0.5" && Fill(r) != "#FEFFDD").Select(r => (Fill(r), BoxOf(r)));
 
         AssertSame(boxes, Ours("box"));
         AssertSame(frames.Concat(tabs).OrderBy(b => b.Item2[1]).ThenBy(b => b.Item2[0]).ThenBy(b => b.Item1), Ours("group", "group-header", "reference", "reference-header").OrderBy(b => b.Box[1]).ThenBy(b => b.Box[0]).ThenBy(b => b.Color));

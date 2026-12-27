@@ -1,0 +1,24 @@
+@startuml
+' Stereotypes of participants in boxes, with references and text blocks
+box "Shop" #LightBlue
+participant Order <<service>>
+actor Clerk <<(S,#Tomato) person>>
+end box
+box "Store"
+participant "Two\nlines" as Stock <<(C,#ADD1B2) data>> <<slow>>
+participant Shelf <<(C,Gold)>> order 3 [
+= Shelf
+----
+of the store
+]
+end box
+ref over Order, Clerk : open the order
+Clerk -> Stock : read
+note right : beside a head with two stereotypes
+ref over Shelf
+an element with a spot
+end ref
+Stock -> Shelf : look
+create control New <<fresh>>
+Shelf -> New : make
+@enduml
