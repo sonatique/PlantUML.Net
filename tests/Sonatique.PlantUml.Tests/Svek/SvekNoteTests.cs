@@ -538,6 +538,148 @@ public class SvekNoteTests
     }
 
     /// <summary>
+    ///     Validates that a link past a note ends on the outline of a wide element or frame, not over what is in it, that
+    ///     its arrow points into the outline, and that the line and the label keep clear of the note and of the elements.
+    /// </summary>
+    /// <param name="type">The kind of diagram.</param>
+    /// <param name="body">The diagram body, with one link and a note <c>t</c>; <c>WIDE</c> stands for four long members.</param>
+    [Theory]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nA -> B\nnote right of A : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nB -> A\nnote right of B : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nA <- B\nnote right of A : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nA -left-> B : go\nnote right of B : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\nm\n}\nA -> B\nnote left of B::m\nt\nend note")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nA \"1\" *-> \"many\" B : go\nnote right of A : t")]
+    [InlineData("class", "class B {\nWIDE\n}\nnote \"one\" as N\nN -> B : go\nnote left of B : t")]
+    [InlineData("class", "left to right direction\nclass A\nclass B {\nWIDE\nWIDE\nWIDE\nWIDE\n}\nA -> B\nnote bottom of A : t")]
+    [InlineData("class", "left to right direction\nclass A\nclass B {\nWIDE\nWIDE\nWIDE\nWIDE\n}\nB -> A\nnote bottom of B : t")]
+    [InlineData("class", "left to right direction\nclass A\nclass B\nA -> B : first\nnote on link : on the link\nnote top of B : t")]
+    [InlineData("class", "left to right direction\nclass A\nclass B\nA -> B\nnote on link : on the link\nnote bottom of A : t")]
+    [InlineData("class", "package F {\nclass A\n}\npackage X {\nclass B {\nWIDE\n}\nclass C {\nWIDE\n}\n}\nF -> X\nnote left of X : t")]
+    [InlineData("description", "node F {\n[A]\n}\nnode X {\n[B]\n[C]\n[D]\n[E]\n[G]\n}\nF -> X\nnote left of X : t")]
+    [InlineData("state", "state F {\nstate A\n}\nstate X {\nstate B\nstate C\nstate D\nstate E\nB --> G\n}\nF -> X\nnote left of X : t")]
+    [InlineData("state", "state F {\nstate A\nstate B\nstate C\nstate D\nA --> E\n}\nstate X\nF -> X : go\nnote right of F : t")]
+    public void PlantUmlSvekNotes_LinkPastANote_EndsOnTheOutline(string type, string body)
+    {
+        // Act
+        var wide = string.Join('\n', Enumerable.Range(1, 4).Select(k => $"+aRatherLongNameOfAMember{k} : Text"));
+        var placement = Place(Lower(type, body.Replace("WIDE", wide, StringComparison.Ordinal)));
+
+        // Assert
+        var link = placement.Links.Single(l => l.Drawn && l.Link.Style != LinkStyle.Dashed && l.Link.From.Parent is null);
+        AssertEndsOutside(placement, link);
+        var curve = SvekGeometry.Flatten(link.Route, 40);
+        var beside = placement.Notes.Single(n => n.Note.Text == "t").Box;
+        Assert.DoesNotContain(curve, p => SvekGeometry.Contains(ClipShape.Rectangle, beside, p));
+        Assert.DoesNotContain(placement.Notes, n => n.Note.Text != "t" && Overlap(beside, n.Box));
+        if (link.Label is { } label)
+        {
+            Assert.All(placement.Entities, e => Assert.False(Overlap(label.Box, e.Box)));
+            Assert.All(placement.Notes, n => Assert.False(Overlap(label.Box, n.Box)));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the second link between two elements ends on their outlines when the middle between their centers
+    ///     is in the wider one, or exactly on its border.
+    /// </summary>
+    /// <param name="width">The extent of the wider element along the row; with 288 the middle is on its border.</param>
+    /// <param name="leftToRight">Whether the diagram runs from left to right.</param>
+    [Theory]
+    [InlineData(288, false)]
+    [InlineData(500, false)]
+    [InlineData(288, true)]
+    [InlineData(500, true)]
+    public void PlantUmlSvekNotes_SecondLinkToAWideElement_EndsOnTheOutline(double width, bool leftToRight)
+    {
+        // Arrange
+        var (a, b) = leftToRight ? (Entity("A", 118, 218), Entity("B", 213, width)) : (Entity("A", 218, 118), Entity("B", width, 213));
+        var links = Enumerable.Range(0, 3).Select(k => new SvekLink("l" + k, a, b) { Length = 1 }).ToList();
+
+        // Act
+        var placement = Place(new SvekDiagram { Entities = [a, b], Links = links, RankDir = leftToRight ? SvekRankDir.LeftToRight : SvekRankDir.TopToBottom });
+
+        // Assert
+        Assert.All(placement.Links, l => AssertEndsOutside(placement, l));
+    }
+
+    /// <summary>
+    ///     Validates on random diagrams that no link ends inside the outline of the element, frame or note it goes to, and
+    ///     that it comes from outside there.
+    /// </summary>
+    /// <param name="seed">The seed of the diagrams.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void PlantUmlSvekNotes_RandomDiagrams_LinksEndOnTheOutline(int seed)
+    {
+        var random = new Random(seed);
+        for (var round = 0; round < 100; round++)
+        {
+            // Arrange
+            var clusters = Enumerable.Range(0, random.Next(4)).Select(k => new SvekCluster("P" + k)).ToList();
+            var entities = Enumerable.Range(0, random.Next(2, 7)).Select(k =>
+            {
+                var (width, height) = (random.Next(20, 500), random.Next(20, 300));
+                var clip = new SvekClip((ClipShape)random.Next(3), new SceneRect(0, 0, width, height));
+                return Entity("E" + k, width, height, clusters.Count > 0 && random.Next(2) == 0 ? clusters[random.Next(clusters.Count)] : null, clip);
+            }).ToList();
+            var notes = Enumerable.Range(0, random.Next(5)).Select(k => new SvekNote("N" + k, string.Concat(Enumerable.Repeat("note\n", random.Next(1, 8))) + "end")
+            {
+                Target = random.Next(4) switch
+                {
+                    0 => null,
+                    1 when clusters.Count > 0 => clusters[random.Next(clusters.Count)],
+                    _ => entities[random.Next(entities.Count)],
+                },
+                Position = (NotePosition)random.Next(4),
+            }).ToList();
+            var ends = entities.Concat<SvekNode>(clusters.Where(c => entities.Any(e => e.Parent == c))).Concat(notes.Where(n => n.Target is null)).ToList();
+            var links = Enumerable.Range(0, random.Next(1, 7))
+                .Select(k => new SvekLink("l" + k, ends[random.Next(ends.Count)], ends[random.Next(ends.Count)])
+                {
+                    Length = random.Next(1, 4),
+                    Label = random.Next(3) == 0 ? "go" : null,
+                    HeadDecor = LinkDecor.Arrow,
+                })
+                .Where(l => l.From.Parent != l.To && l.To.Parent != l.From)
+                .ToList();
+            var diagram = new SvekDiagram { Entities = entities, Clusters = clusters, Notes = notes, Links = links, RankDir = (SvekRankDir)random.Next(2) };
+
+            // Act
+            var placement = Place(diagram);
+
+            // Assert
+            foreach (var link in placement.Links.Where(l => l.Drawn && !ReferenceEquals(l.Link.From, l.Link.To)))
+            {
+                AssertEndsOutside(placement, link, $"seed {seed}, round {round}, {link.Link.Id}");
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Asserts that both ends of a link are on the outlines they go to, and that the line comes from outside.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <param name="link">The link.</param>
+    /// <param name="what">What the message names.</param>
+    private static void AssertEndsOutside(SvekPlacement placement, PlacedLink link, string what = "the link")
+    {
+        foreach (var (node, end, before) in new[] { (link.Link.From, link.Route[0], link.Route[1]), (link.Link.To, link.Route[^1], link.Route[^2]) })
+        {
+            var box = placement.Entities.FirstOrDefault(e => ReferenceEquals(e.Entity, node))?.Box
+                ?? placement.Clusters.FirstOrDefault(c => ReferenceEquals(c.Cluster, node))?.Box
+                ?? placement.Notes.Single(n => ReferenceEquals(n.Note, node)).Box;
+            var shape = node is SvekEntity entity ? entity.Image.Clip.Shape : ClipShape.Rectangle;
+            var inner = new SceneRect(box.X + 0.1, box.Y + 0.1, box.Width - 0.2, box.Height - 0.2);
+            Assert.False(SvekGeometry.Contains(shape, inner, end), $"{what} ends in {node.Id}");
+            Assert.False(SvekGeometry.Contains(shape, inner, before), $"{what} comes from inside {node.Id}");
+        }
+    }
+
+    /// <summary>
     ///     Gets the rectangle around two points, 10 larger on each side.
     /// </summary>
     /// <param name="a">The first point.</param>

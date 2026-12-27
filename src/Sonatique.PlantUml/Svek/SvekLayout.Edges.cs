@@ -569,48 +569,82 @@ internal sealed partial class SvekLayout
     /// <returns>The route: the two points, or the ends with the control point of the arc between them.</returns>
     private List<SvekPoint> AvoidUnits(ScopeWork work, EdgeWork edge, List<SvekPoint> points)
     {
+        // The arc bulges up (left in a left to right diagram) far enough to clear the boxes it crossed
         var (a, b) = (points[0], points[1]);
         var crossed = Crossed(work, edge, a, b);
-        if (crossed.Count == 0)
-        {
-            return points;
-        }
-
-        // The arc bulges up (left in a left to right diagram) far enough to clear the boxes it crossed
-        var normal = UpNormal(a, b);
-        var mid = new SvekPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2);
-        var offset = Clearance(crossed, mid, normal);
-        return [a, new SvekPoint(mid.X + (offset * normal.X), mid.Y + (offset * normal.Y)), b];
+        return crossed.Count == 0 ? points : [a, ArcPoint(work, edge, a, b, crossed, 1, 0), b];
     }
 
     /// <summary>
-    ///     Gets the boxes of the units of a scope (but the ends of an edge) that a straight segment crosses.
+    ///     Gets the control point of an arc between the centers of two units: beside the middle of the segment, or beside
+    ///     the middle of the space between the two when a wide unit has that point inside its outline, where the line has
+    ///     no direction to end on it (<see cref="ClipEnds"/>), or when an arc past a note would end over a wide unit.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
     /// <param name="a">The start of the segment.</param>
     /// <param name="b">The end of the segment.</param>
-    /// <returns>The boxes.</returns>
-    private static List<SceneRect> Crossed(ScopeWork work, EdgeWork edge, SvekPoint a, SvekPoint b)
+    /// <param name="crossed">The units that the arc must clear.</param>
+    /// <param name="side">1 for an arc that bulges up (left in a left to right diagram), -1 for one to the other side.</param>
+    /// <param name="extra">What the control point is farther away than the clearance.</param>
+    /// <returns>The control point.</returns>
+    private SvekPoint ArcPoint(ScopeWork work, EdgeWork edge, SvekPoint a, SvekPoint b, List<Unit> crossed, int side, double extra)
+    {
+        SvekPoint Beside(SvekPoint middle, SvekPoint normal)
+        {
+            var offset = Clearance(crossed, middle, normal) + extra;
+            return new SvekPoint(middle.X + (offset * normal.X), middle.Y + (offset * normal.Y));
+        }
+
+        var up = UpNormal(a, b);
+        var control = Beside(new SvekPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2), new SvekPoint(side * up.X, side * up.Y));
+        if (OutlineOf(work, edge.RepFrom) is not { } from || OutlineOf(work, edge.RepTo) is not { } to)
+        {
+            return control;
+        }
+
+        var inside = SvekGeometry.Contains(from.Shape, from.Box, control) || SvekGeometry.Contains(to.Shape, to.Box, control);
+        if (!inside && !crossed.Any(u => u.Node is SvekNote))
+        {
+            return control;
+        }
+
+        var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
+        var (start, end) = leftToRight
+            ? (Math.Min(from.Box.Bottom, to.Box.Bottom), Math.Max(from.Box.Y, to.Box.Y))
+            : (Math.Min(from.Box.Right, to.Box.Right), Math.Max(from.Box.X, to.Box.X));
+        var along = leftToRight ? control.Y : control.X;
+        return !inside && along >= start && along <= end ? control
+            : leftToRight ? Beside(new SvekPoint((a.X + b.X) / 2, (start + end) / 2), new SvekPoint(-side, 0))
+            : Beside(new SvekPoint((start + end) / 2, (a.Y + b.Y) / 2), new SvekPoint(0, -side));
+    }
+
+    /// <summary>
+    ///     Gets the units of a scope (but the ends of an edge) that a straight segment crosses.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge.</param>
+    /// <param name="a">The start of the segment.</param>
+    /// <param name="b">The end of the segment.</param>
+    /// <returns>The units.</returns>
+    private static List<Unit> Crossed(ScopeWork work, EdgeWork edge, SvekPoint a, SvekPoint b)
     {
         var (from, to) = (work.UnitsByNode.GetValueOrDefault(edge.RepFrom), work.UnitsByNode.GetValueOrDefault(edge.RepTo));
         return work.Units
-            .Where(u => !ReferenceEquals(u, from) && !ReferenceEquals(u, to))
-            .Select(u => u.Box)
-            .Where(r => SegmentHitsRect(a, b, r))
+            .Where(u => !ReferenceEquals(u, from) && !ReferenceEquals(u, to) && SegmentHitsRect(a, b, u.Box))
             .ToList();
     }
 
     /// <summary>
     ///     Gets how far from the middle of a segment the control point of an arc must be, along a normal, for the arc to
-    ///     clear boxes (twice the distance of their farthest corner plus a quarter of the rank space, as the curve reaches
+    ///     clear units (twice the distance of their farthest corner plus a quarter of the rank space, as the curve reaches
     ///     half way to its control point).
     /// </summary>
-    /// <param name="crossed">The boxes; none gives zero.</param>
+    /// <param name="crossed">The units; none gives zero.</param>
     /// <param name="mid">The middle of the segment.</param>
     /// <param name="normal">The side the arc bulges to.</param>
     /// <returns>The distance of the control point.</returns>
-    private double Clearance(List<SceneRect> crossed, SvekPoint mid, SvekPoint normal)
+    private double Clearance(List<Unit> crossed, SvekPoint mid, SvekPoint normal)
     {
         if (crossed.Count == 0)
         {
@@ -618,6 +652,7 @@ internal sealed partial class SvekLayout
         }
 
         var reach = crossed
+            .Select(u => u.Box)
             .SelectMany(r => new[] { (r.X, r.Y), (r.Right, r.Y), (r.X, r.Bottom), (r.Right, r.Bottom) })
             .Max(c => ((c.Item1 - mid.X) * normal.X) + ((c.Item2 - mid.Y) * normal.Y));
         return 2 * (Math.Max(0, reach) + (RankSep / 4));
@@ -663,11 +698,7 @@ internal sealed partial class SvekLayout
         // units the straight line would cross on its side
         var (a, b) = (points[0], points[^1]);
         var side = count % 2 == 1 ? -1 : 1;
-        var up = UpNormal(a, b);
-        var normal = new SvekPoint(side * up.X, side * up.Y);
-        var mid = new SvekPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2);
-        var offset = Clearance(Crossed(work, edge, a, b), mid, normal) + (((count + 1) / 2) * ParallelArcStep);
-        return [a, new SvekPoint(mid.X + (offset * normal.X), mid.Y + (offset * normal.Y)), b];
+        return [a, ArcPoint(work, edge, a, b, Crossed(work, edge, a, b), side, ((count + 1) / 2) * ParallelArcStep), b];
     }
 
     /// <summary>
@@ -824,7 +855,7 @@ internal sealed partial class SvekLayout
             return null;
         }
 
-        var center = edge.LabelCenter ?? BesideMiddle(placed.Route, slot.Width, slot.Height);
+        var center = edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
         var (x, y) = (center.X - (slot.Width / 2), center.Y - (slot.Height / 2));
         SceneRect? placedBox = null;
         if (slot.Text is { } text)
@@ -866,7 +897,7 @@ internal sealed partial class SvekLayout
             return null;
         }
 
-        var center = edge.LabelCenter ?? BesideMiddle(route, slot.Width, slot.Height);
+        var center = edge.LabelCenter ?? BesideMiddle(route, slot);
         return new SceneRect(center.X - (slot.Width / 2) + slot.TextBox.X, center.Y - (slot.Height / 2) + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height);
     }
 
@@ -1016,13 +1047,13 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Gets the center of a label beside the middle of a route: above a route that runs across, right of one that
-    ///     runs down (the middle of a three-point route is the middle of its curve, not its control point).
+    ///     runs down (the middle of a three-point route is the middle of its curve, not its control point). With a note on
+    ///     the link it is left of an arc that bulges to the left, because the note that the arc passes is inside the arc.
     /// </summary>
     /// <param name="route">The route.</param>
-    /// <param name="width">The width of the label.</param>
-    /// <param name="height">The height of the label.</param>
+    /// <param name="slot">The slot of the label.</param>
     /// <returns>The center.</returns>
-    private static SvekPoint BesideMiddle(List<SvekPoint> route, double width, double height)
+    private static SvekPoint BesideMiddle(List<SvekPoint> route, LabelSlot slot)
     {
         SvekPoint mid;
         double dx;
@@ -1060,9 +1091,13 @@ internal sealed partial class SvekLayout
             }
         }
 
-        return Math.Abs(dy) > Math.Abs(dx)
-            ? new SvekPoint(mid.X + (width / 2) + LabelClearance, mid.Y)
-            : new SvekPoint(mid.X, mid.Y - (height / 2) - LabelClearance);
+        if (Math.Abs(dy) <= Math.Abs(dx))
+        {
+            return new SvekPoint(mid.X, mid.Y - (slot.Height / 2) - LabelClearance);
+        }
+
+        var aside = (slot.Width / 2) + LabelClearance;
+        return new SvekPoint(slot.Note is not null && route.Count == 3 && route[1].X < mid.X ? mid.X - aside : mid.X + aside, mid.Y);
     }
 
     /// <summary>
