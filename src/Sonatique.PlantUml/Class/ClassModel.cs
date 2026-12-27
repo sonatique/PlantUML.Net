@@ -209,7 +209,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var meter = new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, KeywordLocation, context.CancellationToken);
         var clusters = new List<SvekCluster>();
         var together = new SvekTogetherClusters();
-        foreach (var node in Packages.Concat<ClassNode>(Entities).Concat(Points).Concat(Notes))
+        foreach (var node in Packages.Concat<ClassNode>(Entities.Where(e => e.Border is null)).Concat(Points).Concat(Notes))
         {
             together.Count(node.Together, node.Package);
         }
@@ -253,8 +253,11 @@ internal sealed class ClassModel : IPlantUmlDiagram
             meter.Charge(Rules.Count + 1);
             var svek = new SvekEntity(entity.Id, ClassRenderer.Image(entity, PortionsOf(entity), Theme, context.Text, qualifiers.GetValueOrDefault(entity)))
             {
-                Parent = ParentOf(entity),
+                // (a port stands on the border of its container, also when a 'together' block declares it)
+                Parent = entity.Border is null ? ParentOf(entity) : (SvekCluster)nodes[entity.Package!],
                 Handle = HandleOf(entity, entity.Stereotypes),
+                Border = entity.Border,
+                Name = ClassRenderer.NameBeside(entity, Theme, context.Text),
             };
             nodes[entity] = svek;
             entities.Add(svek);

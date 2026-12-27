@@ -218,17 +218,35 @@ internal static partial class ClassRenderer
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    private static ISvekEntityImage ElementImage(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
+    private static ISvekEntityImage ElementImage(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text) =>
+        DescriptionRenderer.Image(ElementOf(entity, portions), theme, text);
+
+    /// <summary>
+    ///     Lays out the name of a port, which is drawn beside its square.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The name, or null for another entity.</returns>
+    public static TextBlock? NameBeside(ClassEntity entity, SkinTheme theme, TextLayout text)
     {
-        var element = new DescriptionElement(entity.Id, entity.Name, entity.Symbol ?? DescriptionSymbol.Interface, entity.Location)
+        ArgumentNullException.ThrowIfNull(entity);
+        return entity.Border is null ? null : DescriptionRenderer.NameBeside(ElementOf(entity, ClassPortions.All), theme, text);
+    }
+
+    /// <summary>
+    ///     Gets the element of a description diagram that an entity looks like; a circle is an interface of one.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="portions">What is shown of it.</param>
+    /// <returns>The element.</returns>
+    private static DescriptionElement ElementOf(ClassEntity entity, ClassPortions portions) =>
+        new(entity.Id, entity.Name, entity.Symbol ?? DescriptionSymbol.Interface, entity.Location)
         {
             Display = entity.Display,
             Colors = entity.Colors,
             Stereotypes = LabelsOf(entity, portions),
         };
-
-        return DescriptionRenderer.Image(element, theme, text);
-    }
 
     /// <summary>
     ///     Builds the image of a state, whose stereotypes are not drawn, as in a state diagram.

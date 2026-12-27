@@ -458,6 +458,16 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public DescriptionSymbol? Symbol { get; init; }
 
     /// <summary>
+    ///     Gets the side of its container that a port stands on, or null for any other entity.
+    /// </summary>
+    public BorderSide? Border => Symbol switch
+    {
+        DescriptionSymbol.Port => BorderSide.In,
+        DescriptionSymbol.PortOut => BorderSide.Out,
+        _ => null,
+    };
+
+    /// <summary>
     ///     Gets or sets the visibility written before its last declaration (<c>-class A</c>).
     /// </summary>
     public MemberVisibility Visibility { get; set; }

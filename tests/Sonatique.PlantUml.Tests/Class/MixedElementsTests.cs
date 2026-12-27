@@ -183,7 +183,15 @@ public class MixedElementsTests
     [InlineData("class A {\nx\n}\nactor B\nB --> A::x\nhide A members", "A B 1")]
     [InlineData("class A {\nx\n}\nstate S <<s>>\nusecase U\nS --> A::x\nremove <<s>>\nhide U", "A x 0")]
     [InlineData("map M {\nk => 1\n}\nactor B\nM::k --> B\nB [q] --> M\nB -[norank]-> M", "1 B M k q 3")]
+    [InlineData("class A {\nx\n}\ncomponent K {\nportin p\nportout q\nclass B {\ny\n}\n}\nA::x --> p\nB::y --> q\nq --> A", "A B K p q x y 3")]
+    [InlineData("class A {\nx\n}\nnode N {\nport p $t\nportout q\nclass B\n}\nA::x --> p\nB --> q\nremove $t", "A B N q x 1")]
+    [InlineData("class A {\nx\n}\nnode N {\nport p $t\nportout q\nclass B\n}\nA::x --> p\nB --> q\nhide $t", "A B N q x 1")]
+    [InlineData("class A {\nx\n}\nnode N {\nport p\n}\nA::x --> p\nhide N", "A x 0")]
+    [InlineData("class A {\nx\n}\nnode N {\nport p\n}\nA::x --> p\nhide A members", "A N p 1")]
+    [InlineData("class A\nnode N {\nport p\nport q\n}\nA --> p\nremove @unlinked", "A N p 1")]
+    [InlineData("class A {\nx\n}\nnode N {\nport p\nclass B {\ny\n}\n}\nnote left of A::x\non x\nend note\nnote right of p : on p\nA::x --> p\np --> B::y", "A B N on p on x p x y 2")]
     [InlineData("class A\nactor B\nA --> B\nnewpage\nallowmixing\nclass E {\nx\n}\nnode D\nE::x --> D\nD --> E", "A B 1|D E x 2")]
+    [InlineData("class A\nnewpage\nallowmixing\nclass E {\nx\n}\nnode D {\nport p\n}\nE::x --> p", "A 0|D E p x 1")]
     public void PlantUmlMixedElements_MembersVisibilityAndPages_AreRight(string body, string expected)
     {
         // Act
@@ -191,6 +199,36 @@ public class MixedElementsTests
 
         // Assert
         Assert.Equal(expected, string.Join('|', pages.Select(p => string.Join(' ', p.Items.OfType<SceneText>().Select(t => t.Text).Where(t => t != "C").Order(StringComparer.Ordinal).Append($"{p.Items.OfType<ScenePath>().Count(i => i.Role == "link")}")))));
+    }
+
+    /// <summary>
+    ///     Validates that a port stands on the border of its container, a package or an element, on the side of its
+    ///     keyword, also with its declaration in a <c>together</c> block and after <c>mix_</c>.
+    /// </summary>
+    /// <param name="container">The opener of the container.</param>
+    [Theory]
+    [InlineData("package P")]
+    [InlineData("namespace N")]
+    [InlineData("component C")]
+    [InlineData("together {\n}\nnode N")]
+    public void PlantUmlMixedElements_Port_StandsOnTheBorder(string container)
+    {
+        foreach (var direction in new[] { "top to bottom direction", "left to right direction" })
+        {
+            // Act
+            var scene = PlantUmlDocument.Parse(
+                $"@startuml\nallowmixing\n{direction}\n{container} {{\nport p\ntogether {{\nmix_portout \"Out\" as q #red\nclass B {{\ny\n}}\n}}\n}}\nclass A {{\nx\n}}\nA::x --> p\np --> B::y\nB --> q\n@enduml\n").LayoutScene();
+
+            // Assert
+            SceneRect Box(string id) => Scene.BoundsOf([scene.Items.OfType<ScenePath>().First(i => i.Id?.EndsWith(id, StringComparison.Ordinal) == true) with { Stroke = null }])!.Value;
+            var (frame, input, output) = (Box(container[^1..]), Box("p"), Box("q"));
+            Assert.Equal((12, 12), (input.Width, input.Height));
+            Assert.Equal(
+                direction[0] == 't' ? (frame.Y, frame.Bottom) : (frame.X, frame.Right),
+                direction[0] == 't' ? (input.Y + 6, output.Y + 6) : (input.X + 6, output.X + 6));
+            Assert.Contains(scene.Items.OfType<ScenePath>(), i => i.Id?.EndsWith('q') == true && i.Fill == new Rgba32(255, 0, 0, 255));
+            Assert.Equal(3, scene.Items.Count(i => i.Role == "link"));
+        }
     }
 
     /// <summary>
@@ -207,7 +245,13 @@ public class MixedElementsTests
     [InlineData("class A\nmix_actor", 3, 1, "'mix_actor' is not a class diagram statement")]
     [InlineData("class A\nmix_thing B", 3, 1, "'mix_thing B' is not a class diagram statement")]
     [InlineData("class A\nmix_circle B", 3, 1, "a circle is an element of a class diagram")]
-    [InlineData("class A\nmix_port B", 3, 1, "a port is not drawn in a class diagram")]
+    [InlineData("class A\nmix_port B", 3, 1, "a port outside a container is not drawn; declare it inside one, such as 'component C {' ... '}'")]
+    [InlineData("allowmixing\ntogether {\nportout B\n}", 4, 1, "a port outside a container is not drawn; declare it inside one, such as 'component C {' ... '}'")]
+    [InlineData("allowmixing\nnode N {\nport p <<s>>\n}", 4, 1, "the stereotype of the port 'p' is not drawn; a port shows only its name")]
+    [InlineData("allowmixing\nnode N {\nport p\np : text\n}", 5, 1, "'p' is not a class, so its member is not drawn")]
+    [InlineData("class A\nnode N {\nport p\n}", 4, 1, "'port' is not an element of a class diagram")]
+    [InlineData("class A\nactor :Main Admin:", 3, 1, "'actor' is not an element of a class diagram")]
+    [InlineData("actor :p: as Q\nclass A", 2, 1, "'actor' is not an element of a class diagram")]
     [InlineData("allowmixing\nactor B as \"Long\"", 3, 9, "'as \"Long\"' cannot follow the declaration of 'B'")]
     [InlineData("allowmixing\nstate S {\n}", 3, 9, "'{' cannot follow the declaration of 'S'")]
     [InlineData("allowmixing\nnode B #line:red", 3, 8, "an element of another kind has only a background color here")]

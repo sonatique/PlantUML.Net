@@ -44,18 +44,20 @@ internal static class MixedElements
     public static bool Declares(string text, bool mixes)
     {
         var keyword = KeywordOf(text, out var end);
-        return (mixes || end > keyword.Length) && (keyword is "state" or "port" or "portin" or "portout" || DescriptionParser.SymbolOf(keyword) is not null)
+        return (mixes || end > keyword.Length) && (keyword == "state" || DescriptionParser.SymbolOf(keyword) is not null)
             && end < text.Length && char.IsWhiteSpace(text[end]) && !ClassParser.HasSpacedColon(text);
     }
 
     /// <summary>
     ///     Finds what closes the text of an element of a description diagram that goes on over the next lines, which a class
-    ///     diagram has also without <c>allowmixing</c>, but not that of a business actor.
+    ///     diagram has also without <c>allowmixing</c>, but not that of a business actor. A port has no such text.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>The closer, or null when the statement opens no such text.</returns>
     public static string? TextCloser(string text) =>
-        KeywordOf(text, out _) is var keyword and not "actor/" && DescriptionParser.SymbolOf(keyword) is not null ? DiagramDetector.ElementTextCloser(text) : null;
+        KeywordOf(text, out _) is var keyword and not "actor/" && DescriptionParser.SymbolOf(keyword) is not (null or DescriptionSymbol.Port or DescriptionSymbol.PortOut)
+            ? DiagramDetector.ElementTextCloser(text)
+            : null;
 
     /// <summary>
     ///     Reads a declaration (PlantUML's <c>CommandCreateElementFull2</c>): the keyword, <c>Name</c> or
@@ -70,11 +72,6 @@ internal static class MixedElements
     {
         var text = statement.Text;
         var keyword = KeywordOf(text, out var i);
-        if (keyword.StartsWith("port", StringComparison.Ordinal))
-        {
-            throw SvekSyntax.Unsupported("a port is not drawn in a class diagram", statement.Location);
-        }
-
         if (keyword == "circle")
         {
             throw SvekSyntax.Error("a circle is an element of a class diagram", statement.Location, "write 'circle Name'");
@@ -128,7 +125,13 @@ internal static class MixedElements
             SvekSyntax.CheckLabel(part, statement.Location, limits);
         }
 
-        return new MixedElement(name.Text, display, symbol ?? DescriptionParser.SymbolOf(keyword), Stereotype.From(stereotypes, statement.Location), colors, tags);
+        symbol ??= DescriptionParser.SymbolOf(keyword);
+        if (symbol is DescriptionSymbol.Port or DescriptionSymbol.PortOut && stereotypes.Count > 0)
+        {
+            throw DescriptionParser.StereotypeOfPort(name.Text, statement.Location);
+        }
+
+        return new MixedElement(name.Text, display, symbol, Stereotype.From(stereotypes, statement.Location), colors, tags);
     }
 
     /// <summary>

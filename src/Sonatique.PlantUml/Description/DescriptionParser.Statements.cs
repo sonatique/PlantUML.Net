@@ -629,7 +629,7 @@ internal sealed partial class DescriptionParser
     {
         if (names.Count > 0 && element.Symbol is DescriptionSymbol.Port or DescriptionSymbol.PortOut)
         {
-            throw Unsupported($"the stereotype of the port '{Shorten(element.Name)}' is not drawn; a port shows only its name", statement.Location);
+            throw StereotypeOfPort(element.Name, statement.Location);
         }
 
         foreach (var name in names)
@@ -642,6 +642,15 @@ internal sealed partial class DescriptionParser
             element.Stereotypes = element.IsContainer ? names : Stereotype.From(names, statement.Location).Labels;
         }
     }
+
+    /// <summary>
+    ///     Creates the refusal of the stereotype of a port, which PlantUML leaves out.
+    /// </summary>
+    /// <param name="name">The name of the port.</param>
+    /// <param name="location">The location of the declaration.</param>
+    /// <returns>The exception.</returns>
+    internal static PlantUmlException StereotypeOfPort(string name, PlantUmlLocation location) =>
+        Unsupported($"the stereotype of the port '{Shorten(name)}' is not drawn; a port shows only its name", location);
 
     /// <summary>
     ///     Reads what may follow the names of a declaration: tags, stereotypes, an address (neither tags nor the address

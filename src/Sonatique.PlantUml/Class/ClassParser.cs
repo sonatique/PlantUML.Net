@@ -771,6 +771,12 @@ internal sealed partial class ClassParser
 
         var entity = (ClassEntity?)place.Data ?? Create(place, element.Symbol is null ? ClassKind.State : ClassKind.Element, statement.Location, symbol: element.Symbol);
         _guessed.Remove(entity);
+        if (entity is { Symbol: DescriptionSymbol.Port or DescriptionSymbol.PortOut, Package: null })
+        {
+            // (PlantUML draws its square above everything)
+            throw Unsupported("a port outside a container is not drawn; declare it inside one, such as 'component C {' ... '}'", statement.Location);
+        }
+
         entity.Tags.AddRange(element.Tags);
         entity.Display = display;
         if (hasStereotype)
