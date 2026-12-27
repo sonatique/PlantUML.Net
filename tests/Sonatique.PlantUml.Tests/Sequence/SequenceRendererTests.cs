@@ -89,6 +89,21 @@ public class SequenceRendererTests
     }
 
     /// <summary>
+    ///     Validates that a divider and a group whose line is transparent have no line, not a black one.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_TransparentLine_IsNotDrawn()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw("skinparam sequenceDividerBorderColor transparent\nskinparam sequenceGroupBorderColor transparent\nA -> B\n== d ==\nalt c\nA -> B\nelse e\nA -> B\nend");
+
+        // Assert
+        var paths = scene.Items.OfType<ScenePath>().Where(p => p.Role is "divider" or "group" or "group-header" or "group-else").ToList();
+        Assert.Contains(paths, p => p.Role == "group-else");
+        Assert.DoesNotContain(paths, p => p.Stroke?.Color == SkinTheme.Black);
+    }
+
+    /// <summary>
     ///     Validates a self message: three lines and a head pointing back to the life line, and a numbered label.
     /// </summary>
     [Fact]

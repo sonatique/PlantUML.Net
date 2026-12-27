@@ -456,6 +456,35 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
+    ///     Validates the lines and fills that skin parameters give to frames: those of a folder change no package, the
+    ///     width of a package changes no other frame, and the colors of packages are those of every frame.
+    /// </summary>
+    /// <param name="skin">The skin parameters, separated by commas.</param>
+    /// <param name="package">The fill, the line color, and the line width of a package.</param>
+    /// <param name="folder">Those of a folder.</param>
+    /// <param name="node">Those of a node.</param>
+    [Theory]
+    [InlineData("packageBorderThickness 5,folderBorderThickness 6", "none 000000 5", "none 000000 6", "none 181818 1")]
+    [InlineData("packageBorderThickness 5", "none 000000 5", "none 000000 1.5", "none 181818 1")]
+    [InlineData("folderBorderColor red,folderBackgroundColor yellow", "none 000000 1.5", "FFFF00 FF0000 1.5", "none 181818 1")]
+    [InlineData("packageBorderColor red,packageBackgroundColor yellow", "FFFF00 FF0000 1.5", "FFFF00 FF0000 1.5", "FFFF00 FF0000 1")]
+    public void PlantUmlDescriptionRenderer_ContainerImage_PackageAndFolder_HaveTheirOwnLines(string skin, string package, string folder, string node)
+    {
+        // Arrange
+        var lines = string.Concat(skin.Split(',').Select(s => "skinparam " + s + "\n"));
+        var model = Parse(lines + "package P {\n[A]\n}\nfolder F {\n[B]\n}\nnode N {\n[C]\n}");
+        static string Hex(Rgba32? color) => color is { A: > 0 } c ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : "none";
+        string LookOf(string id)
+        {
+            var path = DescriptionRenderer.ContainerImage(ElementOf(model, id), model.Theme, new TextLayout()).Draw(new SceneRect(0, 0, 100, 120)).OfType<ScenePath>().First();
+            return FormattableString.Invariant($"{Hex(path.Fill)} {Hex(path.Stroke!.Color)} {path.Stroke.Width}");
+        }
+
+        // Act / Assert
+        Assert.Equal((package, folder, node), (LookOf("P"), LookOf("F"), LookOf("N")));
+    }
+
+    /// <summary>
     ///     Validates that a rule in an action or a process goes across the whole shape up to 1 from its sides, not only
     ///     across the text.
     /// </summary>

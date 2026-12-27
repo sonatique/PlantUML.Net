@@ -215,6 +215,12 @@ internal static partial class DescriptionRenderer
     /// <returns>The look for the container.</returns>
     private static SkinTheme ContainerTheme(DescriptionElement element, SkinTheme theme)
     {
+        // A package is drawn as a folder, but the parameters of folders are not for packages
+        if (element.Symbol == DescriptionSymbol.Package)
+        {
+            return theme;
+        }
+
         var symbol = StyleOf(element.Symbol);
         var (set, defaults) = (theme[symbol], SkinTheme.Description[symbol]);
         ElementStyle Change(ElementStyle cluster) => cluster with
@@ -223,7 +229,10 @@ internal static partial class DescriptionRenderer
             Line = set.Line != defaults.Line ? set.Line : cluster.Line,
             LineWidth = set.LineWidth != defaults.LineWidth ? set.LineWidth : cluster.LineWidth,
         };
-        return theme.With(SkinElement.Container, Change).With(SkinElement.Package, Change);
+
+        // (a folder has the style of a package, but not the width that a parameter gives to the lines of packages)
+        return theme.With(SkinElement.Container, Change)
+            .With(SkinElement.Package, s => Change(s with { LineWidth = SkinTheme.Description[SkinElement.Package].LineWidth }));
     }
 
     /// <summary>

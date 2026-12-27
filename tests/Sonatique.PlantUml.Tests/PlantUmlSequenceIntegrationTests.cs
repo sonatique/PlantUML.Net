@@ -181,8 +181,8 @@ public class PlantUmlSequenceIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that the sequence skin parameters change nothing outside sequence diagrams: a use case diagram's
-    ///     actor and links, an activity diagram's arrows, and a class diagram's links keep their default colors.
+    ///     Validates that the skin parameters of the participants of sequence diagrams change nothing in other diagrams: a
+    ///     use case diagram, an activity diagram, and a class diagram keep their default colors.
     /// </summary>
     /// <param name="body">The statements of the diagram.</param>
     [Theory]
@@ -192,7 +192,7 @@ public class PlantUmlSequenceIntegrationTests
     public void PlantUml_SequenceSkinParams_OtherDiagramTypes_AreUnchanged(string body)
     {
         // Arrange
-        const string skin = "skinparam sequenceParticipantBackgroundColor #112233\nskinparam sequenceParticipantBorderColor #223344\nskinparam sequenceActorBackgroundColor #334455\nskinparam sequenceActorBorderColor #445566\nskinparam sequenceArrowColor #556677\n";
+        const string skin = "skinparam sequenceParticipantBackgroundColor #112233\nskinparam sequenceParticipantBorderColor #223344\nskinparam sequenceActorBackgroundColor #334455\nskinparam sequenceActorBorderColor #445566\n";
         var plain = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
         var styled = PlantUmlDocument.Parse($"@startuml\n{skin}{body}\n@enduml\n");
 

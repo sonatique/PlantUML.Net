@@ -201,8 +201,8 @@ public class SkinParamsTests
 
     /// <summary>
     ///     Validates the <c>sequence</c> forms of the participant, actor, and arrow parameters (on one line without regard
-    ///     to case, and in a <c>sequence</c> block): they set the fill and line of the participant and the actor and the
-    ///     line of the arrow in sequence messages only; in every other diagram type they change no style.
+    ///     to case, and in a <c>sequence</c> block): they set the fill and line of the participant and the actor in
+    ///     sequence diagrams only, and the line of the arrows in every diagram type.
     /// </summary>
     [Fact]
     public void PlantUmlSkinParams_Apply_SequenceColors_StyleParticipantsActorsAndArrows()
@@ -231,14 +231,16 @@ public class SkinParamsTests
         Assert.Equal((Gray(0x11), Gray(0x22)), (theme[SkinElement.Participant].Fill, theme[SkinElement.Participant].Line));
         Assert.Equal((Gray(0x33), Gray(0x44)), (theme[SkinElement.Actor].Fill, theme[SkinElement.Actor].Line));
         Assert.Equal(Gray(0x55), theme[SkinElement.Arrow].Line);
-        Assert.Equal(SkinTheme.Default[SkinElement.ActivityArrow], theme[SkinElement.ActivityArrow]);
         Assert.Equal(SkinTheme.Default[SkinElement.SvekArrow], theme[SkinElement.SvekArrow]);
         Assert.Equal(SkinTheme.Default[SkinElement.Boundary], theme[SkinElement.Boundary]);
         Assert.Equal(SkinTheme.Default.ArrowThickness, theme.ArrowThickness);
 
-        // Every other diagram type keeps its styles
-        Assert.All(others, other => Assert.All(Enum.GetValues<SkinElement>(), e =>
+        // Every other diagram type keeps its styles, except its arrows
+        SkinElement[] arrows = [SkinElement.Arrow, SkinElement.ActivityArrow, SkinElement.SvekArrow];
+        Assert.All(others, other => Assert.All(Enum.GetValues<SkinElement>().Except(arrows), e =>
             Assert.Equal(other == others[2] ? SkinTheme.Description[e] : SkinTheme.Default[e], other[e])));
+        Assert.Equal(Gray(0x55), others[0][SkinElement.ActivityArrow].Line);
+        Assert.All(others[1..], other => Assert.Equal(Gray(0x55), other[SkinElement.SvekArrow].Line));
     }
 
     /// <summary>
@@ -318,6 +320,33 @@ public class SkinParamsTests
         Enum.GetValues<SkinElement>().Where(e => theme[e] != SkinTheme.Default[e]);
 
     /// <summary>
+    ///     Validates that the arrow parameters of one diagram type are those of the arrows of every type, as in PlantUML.
+    /// </summary>
+    /// <param name="type">The diagram type in the name.</param>
+    [Theory]
+    [InlineData("activity")]
+    [InlineData("class")]
+    [InlineData("Component")]
+    [InlineData("object")]
+    [InlineData("sequence")]
+    [InlineData("state")]
+    [InlineData("useCase")]
+    public void PlantUmlSkinParams_Apply_ArrowOfOneType_StylesAllArrows(string type)
+    {
+        // Arrange
+        var entries = new List<SkinParamEntry> { new(type + "ArrowColor", "red"), new(type + "ArrowThickness", "3") };
+
+        // Act
+        var graph = SkinParams.Apply(SkinTheme.Default, entries, graph: true);
+        var other = SkinParams.Apply(SkinTheme.Default, entries);
+
+        // Assert
+        Assert.Equal([SkinElement.Arrow, SkinElement.ActivityArrow, SkinElement.SvekArrow], Changed(graph));
+        Assert.Equal([SkinElement.Arrow, SkinElement.ActivityArrow], Changed(other));
+        Assert.Equal((new Rgba32(0xFF, 0, 0, 255), 3.0, 3.0), (graph[SkinElement.SvekArrow].Line!.Value, graph.ArrowThickness, other.ArrowThickness));
+    }
+
+    /// <summary>
     ///     Validates the graph subset: the class, object, map, package, and member prefixes and the class settings are
     ///     applied in a class diagram, <c>arrow</c> styles its links too, and the other parameters change
     ///     nothing in a sequence or activity diagram.
@@ -360,7 +389,8 @@ public class SkinParamsTests
     ///     rectangle, folder, frame, cloud, card, artifact, storage, file, stack, agent, hexagon, person, label, usecase)
     ///     style their elements in a description diagram, the shared actor and queue prefixes style its actors and
     ///     queues, a graph prefix of the same diagram still applies, and the description prefixes change nothing in a
-    ///     class diagram, except the look of an interface, which its circles have.
+    ///     class diagram, except the look of an interface, which its circles have, and the colors of all its frames, which
+    ///     are those of packages.
     /// </summary>
     [Fact]
     public void PlantUmlSkinParams_Apply_DescriptionSubset_OnlyInDescriptionDiagrams()
@@ -424,7 +454,7 @@ public class SkinParamsTests
         Assert.Equal((new Rgba32(0, 0x64, 0, 255), SkinTheme.CommonBackground), (description[SkinElement.Queue].Line!.Value, description[SkinElement.Queue].Fill!.Value));
         Assert.Equal(new Rgba32(0, 0, 0xBB, 255), description[SkinElement.Archimate].FontColor);
         Assert.Equal((SkinTheme.CommonBackground, SkinTheme.CommonBackground), (description[SkinElement.Action].Fill!.Value, description[SkinElement.Process].Fill!.Value));
-        Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package, SkinElement.Interface], Changed(classes));
+        Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package, SkinElement.Container, SkinElement.Interface], Changed(classes));
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ internal static partial class SequenceRenderer
             Stroke = StrokeOf(header),
         });
         items.Add(new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "group", Stroke = StrokeOf(frame) });
-        var rule = new SceneStroke(frame.Line ?? SkinTheme.Black, 1);
+        var rule = new SceneStroke(frame.Line ?? default, 1);
         items.AddRange(group.Keyword.Draw(x + 15, y + 1, TextAlign.Left, "group-text", tabW, rule, 15));
         if (group.Label is { } label)
         {
@@ -58,7 +58,7 @@ internal static partial class SequenceRenderer
         var middle = divider.Top + (divider.Height / 2);
         var (x1, x2) = (divider.X1, divider.X2);
         var back = style.Fill ?? SkinTheme.White;
-        var line = style.Line ?? SkinTheme.Black;
+        var line = style.Line ?? default;
         items.Add(new ScenePath(SceneShapes.Rect(x1, middle - 1, x2 - x1, 3)) { Role = "divider", Fill = back, Stroke = new SceneStroke(back, 1) });
         var thin = new SceneStroke(line, style.LineWidth / 2);
         items.Add(new ScenePath([.. SceneShapes.Line(x1, middle - 1, x2, middle - 1), .. SceneShapes.Line(x1, middle + 2, x2, middle + 2)])

@@ -20,14 +20,14 @@ internal sealed record SkinParamEntry(string Name, string Value);
 ///         inner names are joined to the block's name (<c>skinparam participant {</c> ... <c>BackgroundColor #EEE</c>
 ///         ... <c>}</c>). Names are not case-sensitive. The supported subset is the document settings
 ///         (<c>backgroundColor</c>, <c>defaultFontName</c>, <c>defaultFontSize</c>, <c>defaultFontColor</c>,
-///         <c>roundCorner</c>, <c>shadowing</c>), the width of messages and links (<c>arrowThickness</c>,
-///         also <c>sequenceArrowThickness</c>), the sequence settings (<c>sequenceMessageAlign</c>,
+///         <c>roundCorner</c>, <c>shadowing</c>), the width of messages and links
+///         (<c>arrowThickness</c>), the sequence settings (<c>sequenceMessageAlign</c>,
 ///         <c>responseMessageBelowArrow</c>, <c>maxMessageSize</c>, <c>footbox</c>), and the colors,
 ///         fonts, and line widths of the elements: the eight participant kinds (each also with the <c>sequence</c> prefix
 ///         in sequence diagrams only, as in <c>sequenceParticipantBackgroundColor</c> or
 ///         <c>sequenceDatabaseBorderColor</c>, or the block
-///         <c>skinparam sequence { ParticipantBackgroundColor ... }</c>), <c>arrow</c> (also
-///         <c>sequenceArrow</c>, which styles the messages of sequence diagrams only), <c>lifeLine</c>,
+///         <c>skinparam sequence { ParticipantBackgroundColor ... }</c>), <c>arrow</c> (also with a
+///         diagram type before it, as in <c>sequenceArrow</c>, which changes nothing), <c>lifeLine</c>,
 ///         <c>note</c>, <c>sequenceGroup</c>, <c>sequenceBox</c>, <c>sequenceDivider</c>, <c>activity</c>,
 ///         <c>activityDiamond</c>, <c>swimlane</c>, <c>partition</c>, <c>title</c>, <c>header</c>, <c>footer</c>,
 ///         <c>legend</c>, and <c>caption</c>. The diagrams PlantUML lays out with Graphviz (class, object, state, and
@@ -103,9 +103,15 @@ internal static partial class SkinParams
     ];
 
     /// <summary>
+    ///     The diagram types whose arrow parameters (<c>classArrowColor</c>) are those of the arrows of every type (PlantUML's
+    ///     <c>patternCleanArrow</c>).
+    /// </summary>
+    private static readonly string[] ArrowTypes = ["activity", "class", "component", "object", "sequence", "state", "usecase"];
+
+    /// <summary>
     ///     The element prefixes that only sequence diagrams read (the <c>sequence</c> forms of the eight participant
-    ///     kinds and of <c>arrow</c>), with the elements each one styles. Other diagram types draw actors and
-    ///     arrows too, so the prefix keeps these parameters from changing them.
+    ///     kinds), with the elements each one styles. Other diagram types draw actors too, so the prefix keeps these
+    ///     parameters from changing them.
     /// </summary>
     private static readonly (string Prefix, SkinElement[] Elements)[] SequencePrefixes =
     [
@@ -117,7 +123,6 @@ internal static partial class SkinParams
         ("sequenceDatabase", [SkinElement.Database]),
         ("sequenceCollections", [SkinElement.Collections]),
         ("sequenceQueue", [SkinElement.Queue]),
-        ("sequenceArrow", [SkinElement.Arrow]),
     ];
 
     /// <summary>
@@ -335,7 +340,7 @@ internal static partial class SkinParams
         /// <summary><c>shadowing</c>.</summary>
         Shadowing,
 
-        /// <summary><c>sequenceArrowThickness</c> (also <c>arrowThickness</c>).</summary>
+        /// <summary><c>arrowThickness</c>.</summary>
         ArrowThickness,
 
         /// <summary><c>sequenceMessageAlign</c>.</summary>
@@ -387,7 +392,6 @@ internal static partial class SkinParams
         ["defaultFontColor"] = Setting.DefaultFontColor,
         ["roundCorner"] = Setting.RoundCorner,
         ["shadowing"] = Setting.Shadowing,
-        ["sequenceArrowThickness"] = Setting.ArrowThickness,
         ["arrowThickness"] = Setting.ArrowThickness,
         ["sequenceMessageAlign"] = Setting.MessageAlign,
         ["responseMessageBelowArrow"] = Setting.ResponseBelowArrow,
@@ -424,7 +428,8 @@ internal static partial class SkinParams
     /// <returns>The new theme, or null when the parameter has no effect.</returns>
     private static SkinTheme? TryApply(SkinTheme theme, SkinParamEntry entry, bool graph, bool description, bool sequence)
     {
-        var name = entry.Name;
+        var type = ArrowTypes.FirstOrDefault(t => entry.Name.StartsWith(t + "arrow", StringComparison.OrdinalIgnoreCase));
+        var name = entry.Name[(type?.Length ?? 0)..];
         var value = Unquote(entry.Value);
         if (name.Contains("<<", StringComparison.Ordinal))
         {
@@ -551,6 +556,12 @@ internal static partial class SkinParams
         if (prefix == "sequenceGroup" && property is Property.FontSize or Property.FontColor or Property.FontName or Property.FontStyle)
         {
             return [SkinElement.Group];
+        }
+
+        // PlantUML gives the colors of packages to every frame
+        if (prefix == "package" && property is Property.Fill or Property.Line)
+        {
+            return [SkinElement.Package, SkinElement.Container];
         }
 
         // PlantUML gives the font of the members to the whole box of a class, and has one font for a state
