@@ -507,7 +507,7 @@ internal sealed partial class StateParser
     /// </summary>
     /// <param name="text">The text as written.</param>
     /// <returns>True when it is blank.</returns>
-    private static bool IsBlank(string text) => string.IsNullOrWhiteSpace(Regex.Replace(text, @"\\[nlrt]", " "));
+    private static bool IsBlank(string text) => string.IsNullOrWhiteSpace(Regex.Replace(text, @"\\[nlrt]|[\uE100-\uE103\uE111]", " "));
 
     /// <summary>
     ///     Adds a description line to a state, or an entry to a map.

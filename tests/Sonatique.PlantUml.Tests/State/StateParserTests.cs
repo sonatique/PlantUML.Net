@@ -777,6 +777,7 @@ public class StateParserTests
     [InlineData("state \"\\n \\t\" as C <<end>>")]
     [InlineData("state C <<choice>> : ")]
     [InlineData("state C <<history>>\nC : \\n")]
+    [InlineData("state C <<history>>\nC : \uE100\uE111")]
     [InlineData("state C <<sdlreceive>>\nC : ")]
     public void PlantUmlStateParser_Parse_BlankTextOfASymbol_IsRead(string statement)
     {

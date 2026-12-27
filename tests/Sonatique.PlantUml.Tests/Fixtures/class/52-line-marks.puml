@@ -1,0 +1,26 @@
+@startuml
+' The marks are characters of the private area, as functions put them into a text: U+E100 is %newline(),
+' U+E101 %left_align(), U+E102 %right_align(), U+E110 %backslash(), U+E111 %tab()
+title Twolines
+class "Firstname" as A <<onetwo>> {
++ onetwothreen
+# go(a) : xy
+-- a titleof two lines --
+|_ rootleaf
+|= ab | c |
+}
+class B<TU>
+package "Thirdname" as P {
+class C
+}
+json J {
+"kl": "vwx"
+}
+A "12" --> "34" B : onetwon
+B --> C : <<ab>>
+note right of A
+* firstand second
+= largeand large
+end note
+note bottom of B : one= large
+@enduml

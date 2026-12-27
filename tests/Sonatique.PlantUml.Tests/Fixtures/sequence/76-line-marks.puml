@@ -1,0 +1,44 @@
+@startuml
+' The marks are characters of the private area, as functions put them into a text: U+E100 is %newline(),
+' U+E101 %left_align(), U+E102 %right_align(), U+E110 %backslash(), U+E111 %tab()
+title = Two linesand one more
+header topright
+footer bottommiddle
+participant "Firstname" as A
+participant B [
+= Secondname
+----
+ab
+]
+box "Twoboxes"
+participant "C <<xy>>" as C
+end box
+A -> B : onetwothreen four
+A -> B : a longer lineat the left
+B -> A : a longer lineat the right
+A -> C : * one* two= three| a | b |
+note right : one= large# item# other
+note over A, B
+* firstand second
+# onetwo
+= largeand large
+| ab | c |
+|_ rootleaf
+plainwith a blank line
+end note
+alt yesor so
+B -> C : <<ab>>
+else noor not
+C -> B : ""mono"" one**bold** two
+end
+group firstsecond [thirdfourth]
+A -> B : x
+end
+ref over A, B : seethere
+== onetwo ==
+...onetwo...
+legend
+= largeand large
+|= ab |= c |
+endlegend
+@enduml

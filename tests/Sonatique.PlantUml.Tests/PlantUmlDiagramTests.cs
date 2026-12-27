@@ -79,6 +79,29 @@ public class PlantUmlDiagramTests
         finally { CultureInfo.CurrentCulture = before; }
     }
 
+    // '#' is a text with every mark that a function can put into it, in each place of the kind that has a text
+    [Theory]
+    [InlineData("title #\nheader #\nfooter #\ncaption #\nlegend\n#\n|= # | # |\n|_ #\n<code>\n#\n</code>\nend legend\nmainframe #\nparticipant \"#\" as A <<#>>\nparticipant B [\n= #\n----\n#\n]\nbox \"#\"\nactor C\nend box\nautonumber \"0 #\"\nA -> B : #\nnote right : #\nnote over A\n* #\n#\n-- # --\nend note\nalt # [#]\nA -> B ++ : [[http://a.b{#} #]]\nelse #\nreturn #\nend\nref over A : #\nref over A\n#\nend ref\n== # ==\n...#...\nnewpage #\nA -> B : x")]
+    [InlineData("title\n#\nend title\n|#|\nstart\n:#;\n:x\n#;\n-> #;\nif (#) then (#)\n:a;\nelseif (#) then (#)\n:b;\nelse (#)\n:c;\nendif\nwhile (#) is (#)\n:d;\nendwhile (#)\nrepeat :#;\nbackward :#;\nrepeat while (#) is (#) not (#)\nswitch (#)\ncase (#)\n:e;\ncase (#)\n:f;\nendswitch\nnote right : #\npartition \"#\" {\n:g;\n}\nnote left\n#\nend note\nstop")]
+    [InlineData("class \"#\" as A <<#>> {\n+ #\n# (#) : #\n-- # --\n|_ #\n|# | #|\n}\nclass B<#> {\n* #\n}\npackage \"#\" <<#>> {\nclass C\n}\nA \"#\" --> \"#\" B : #\nnote on link : #\nnote right of A : #\nnote left of A\n#\nend note\nnote \"#\" as N\nenum E {\n#\n}\nB -() \"#\"")]
+    [InlineData("object \"#\" as o {\nx = #\n}\no : y = #\nmap \"#\" as m {\n# => #\n}\njson j {\n\"#\": [\"#\", {\"b\": \"#\"}]\n}")]
+    [InlineData("state \"#\" as A : #\nA : #\nstate \"#\" as B {\nstate C\n}\nB : #\nA --> B : #\nnote on link\n#\nend note\nnote right of A : #\nnote left of B\n#\nend note")]
+    [InlineData("actor \"#\" as A <<#>>\nusecase (#) as U\nusecase V as \"#\n--\n#\"\nrectangle \"#\" {\n(x)\n}\nA \"#\" --> \"#\" U : #\nnote right of A : #")]
+    [InlineData("[#] as X\ncomponent Y [\n#\n]\ncomponent \"#\" as Z {\nport \"#\" as p\n}\nX --> Y : #\ninterface \"#\" as I")]
+    [InlineData("node \"#\" {\nartifact \"#\" as A\n}\ndatabase \"#\" as D\ncloud \"#\" as C\nqueue \"#\" as Q\nstack \"#\" as S\nfile \"#\" as F\nlabel \"#\" as L\nagent \"#\" as T\nA --> D : #")]
+    public void PlantUmlDiagram_ToSvg_LineMarks_AreNeverInTheDrawing(string body)
+    {
+        var svg = PlantUmlDiagram.ToSvg($"@startuml\n{body.Replace("#", "a\uE100b\uE101c\uE102d\uE103e\uE110n\uE111f", StringComparison.Ordinal)}\n@enduml");
+        Assert.DoesNotContain(svg, c => c is >= '\uE100' and <= '\uE111');
+        Assert.Contains(@"e\n", svg, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("title a\uE100b\uE110n\uE111c")]
+    [InlineData("title\na\uE100b\uE110n\uE111c\nend title")]
+    public void PlantUmlDiagram_ToSvg_TitleWithLineMarks_IsWrittenWithSigns(string title) =>
+        Assert.Contains(@"<title>a\nb\n c</title>", PlantUmlDiagram.ToSvg($"@startuml\n{title}\nA -> B\n@enduml"), StringComparison.Ordinal);
+
     // Statements in capitals: in Turkish the small letter of I is not i
     [Theory]
     [InlineData("A -> B : one\nCREATE Ida\nA -> Ida : init\nREF OVER A, Ida\ninit\nEND REF")]
@@ -110,7 +133,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(241, sources.Length);
+        Assert.Equal(243, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];

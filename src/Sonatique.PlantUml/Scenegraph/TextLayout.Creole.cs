@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Sonatique.PlantUml.Preprocessing;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
@@ -322,8 +323,9 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Gets a text as it is drawn: with its escaped characters, and then a tab for <c>\t</c> and the characters
-        ///     written by their number. They are read after the marks, and so are never a part of one.
+        ///     Gets a text as it is drawn: with its escaped characters, and then a tab for <c>\t</c>, the characters
+        ///     written by their number, and the backslashes and tabs of functions. They are read after the marks, and so are
+        ///     never a part of one.
         /// </summary>
         /// <param name="text">The text without marks.</param>
         /// <returns>The text to draw.</returns>
@@ -342,7 +344,7 @@ internal sealed partial class TextLayout
                 else if (c is '<' or '&' && NumberAt(text, i, out var code) is var length and > 0)
                 {
                     // Not a line of its own, as a line feed in a label is
-                    result.Append(code is '\n' or '\r' ? " " : char.ConvertFromUtf32(code));
+                    result.Append(code is '\n' or '\r' or (>= LineMarks.Newline and <= LineMarks.Breakline) ? " " : char.ConvertFromUtf32(code));
                     i += length - 1;
                 }
                 else
@@ -351,7 +353,7 @@ internal sealed partial class TextLayout
                 }
             }
 
-            return result.ToString();
+            return result.Replace(LineMarks.Backslash, '\\').Replace(LineMarks.Tab, '\t').ToString();
         }
 
         /// <summary>

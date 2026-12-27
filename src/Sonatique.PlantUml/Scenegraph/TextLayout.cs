@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text;
+using Sonatique.PlantUml.Preprocessing;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -375,7 +376,7 @@ internal sealed partial class TextLayout
                 continue;
             }
 
-            sources[i] = SvekSyntax.Guillemets(sources[i]);
+            sources[i] = SvekSyntax.Guillemets(sources[i], acrossLines: sources[i].Contains(LineMarks.Newline));
         }
 
         if (sources.Count > 1 && sources[^1].Length == 0 && NestedDiagrams.IndexOf(sources[^2]) is not null)
@@ -440,11 +441,15 @@ internal sealed partial class TextLayout
 
     /// <summary>
     ///     Splits a display text into its lines: at PlantUML's <c>\n</c> (a backslash and an n, unless the backslash is
-    ///     escaped) and at real line feeds. An address in double brackets stays as written.
+    ///     escaped), at real line feeds, and at the marks that end a line. An address in double brackets stays as written.
     /// </summary>
+    /// <remarks>
+    ///     As in PlantUML, a mark in an address or in a line of a block (<see cref="SourceStatement.JoinLines"/>) stays in
+    ///     its line, as a <see cref="LineMarks.Newline"/>: there it breaks a cell, an item or a heading.
+    /// </remarks>
     /// <param name="display">The display text.</param>
     /// <param name="natural">Receives the alignment that the last <c>\l</c> or <c>\r</c> asks for, or null.</param>
-    /// <returns>The lines, with escaped backslashes undone.</returns>
+    /// <returns>The lines, with escaped backslashes undone, and with the marks of backslashes and tabs.</returns>
     internal static List<string> SplitLines(string display, out TextAlign? natural)
     {
         natural = null;
@@ -474,7 +479,12 @@ internal sealed partial class TextLayout
                 continue;
             }
 
-            if (c == '\n')
+            natural = c switch { LineMarks.NewlineRight => TextAlign.Right, LineMarks.NewlineLeft => TextAlign.Left, _ => natural };
+            if (IsLineEnd(c) && (isRaw || (i > 0 && display[i - 1] == '\r')))
+            {
+                current.Append(LineMarks.Newline);
+            }
+            else if (c == '\n' || IsLineEnd(c))
             {
                 lines.Add(current.ToString());
                 current.Clear();
@@ -490,6 +500,13 @@ internal sealed partial class TextLayout
         lines.Add(current.ToString());
         return lines;
     }
+
+    /// <summary>
+    ///     Decides whether a character is a mark that ends a line.
+    /// </summary>
+    /// <param name="c">The character.</param>
+    /// <returns>True for a mark of the four.</returns>
+    internal static bool IsLineEnd(char c) => c is >= LineMarks.Newline and <= LineMarks.Breakline;
 
     /// <summary>
     ///     Measures the styled pieces of one line into a line. As in PlantUML, the pieces stand with their bottoms on one

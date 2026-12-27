@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text.RegularExpressions;
+using Sonatique.PlantUml.Preprocessing;
 using Sonatique.PlantUml.Styling;
 
 namespace Sonatique.PlantUml.Scenegraph;
@@ -134,11 +135,12 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Splits a line of a table or a tree at every <c>\n</c>. A doubled backslash is a backslash.
+        ///     Splits a line of a table or a tree at every <c>\n</c> and every mark of a line end. A doubled backslash is a
+        ///     backslash.
         /// </summary>
         /// <param name="text">The text as written.</param>
         /// <returns>The lines.</returns>
         private static IEnumerable<string> SplitWritten(string text) =>
-            text.Replace(@"\\", HiddenBackslash.ToString()).Split(@"\n").Select(line => line.Replace(HiddenBackslash, '\\'));
+            text.Replace(@"\\", HiddenBackslash.ToString()).Replace(@"\n", LineMarks.Newline.ToString()).Split(LineMarks.Newline).Select(line => line.Replace(HiddenBackslash, '\\'));
     }
 }

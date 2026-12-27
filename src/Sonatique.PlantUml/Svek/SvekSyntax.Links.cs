@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
@@ -552,7 +553,7 @@ internal static partial class SvekSyntax
     {
         (inner, end) = (string.Empty, start);
         var j = start;
-        while (j < text.Length && text[j] != '>' && (acrossLines || !(text[j] == '\\' && j + 1 < text.Length && text[j + 1] == 'n')))
+        while (j < text.Length && text[j] != '>' && (acrossLines || !(TextLayout.IsLineEnd(text[j]) || (text[j] == '\\' && j + 1 < text.Length && text[j + 1] == 'n'))))
         {
             if (text[j] == '<')
             {

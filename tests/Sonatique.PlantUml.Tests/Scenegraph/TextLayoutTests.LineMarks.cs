@@ -1,0 +1,146 @@
+using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Syntax;
+
+namespace Sonatique.PlantUml.Tests.Scenegraph;
+
+/// <content>
+///     The marks that functions put into a text: line ends (U+E100 to U+E103), a backslash (U+E110), and a tab (U+E111).
+///     The drawings of <c>76-line-marks</c> and <c>52-line-marks</c> compare them with PlantUML.
+/// </content>
+public partial class TextLayoutTests
+{
+    /// <summary>
+    ///     Validates that each mark of a line end breaks a line in every kind of text, also in the line of a block.
+    /// </summary>
+    /// <param name="mode">The markup of the text.</param>
+    [Theory]
+    [InlineData((int)TextMode.Full)]
+    [InlineData((int)TextMode.NoUnderscores)]
+    [InlineData((int)TextMode.Line)]
+    [InlineData((int)TextMode.Body)]
+    [InlineData((int)TextMode.MemberBody)]
+    public void TextLayout_LineMarks_BreakTheLineInEveryMode(int mode)
+    {
+        foreach (var text in new[] { "a\uE100b", "a\uE101b", "a\uE102b", "a\uE103b" })
+        {
+            Assert.Equal("a\nb", CreateLayout().Layout(text, Font14, SkinColors.Black, mode: (TextMode)mode).Text);
+            Assert.Equal("a\nb", CreateLayout().Layout(SourceStatement.JoinLines([text]), Font14, SkinColors.Black, mode: (TextMode)mode).Text);
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the backslash of a function is drawn and starts no escape: of a line end, a tab, a backslash, a
+    ///     tilde, or the bar of a cell.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="expected">The text as drawn.</param>
+    [Theory]
+    [InlineData("\uE110n", @"\n")]
+    [InlineData("a\uE110tb", @"a\tb")]
+    [InlineData("a\uE110\uE110nb", @"a\\nb")]
+    [InlineData("a\\\uE110nb", @"a\\nb")]
+    [InlineData("a\uE110\\nb", "a\\\nb")]
+    [InlineData("a\uE110~**b", @"a\**b")]
+    [InlineData("**a\uE110**nb", @"a\nb")]
+    [InlineData("[[http://a.b c\uE110nd]]", @"c\nd")]
+    [InlineData("<code>\n**\uE110n**\n</code>", @"**\n**")]
+    public void TextLayout_BackslashMark_StartsNoEscape(string text, string expected)
+    {
+        Assert.Equal(expected, Block(text).Text);
+        if (!text.Contains('\\'))
+        {
+            Assert.Equal(expected, Block(SourceStatement.JoinLines(text.Split('\n'))).Text);
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a mark in a line of a block breaks the cell, or the line of a tree, and that one in a text of one
+    ///     line breaks the line before it is read, as PlantUML does.
+    /// </summary>
+    [Fact]
+    public void TextLayout_MarkInACell_BreaksTheCell()
+    {
+        // Act
+        var table = Assert.Single(Block(SourceStatement.JoinLines(["|a\uE100b|c\uE110|d|"])).Lines);
+        var tree = Block(SourceStatement.JoinLines(["|_ a\uE100b"]));
+
+        // Assert
+        var cells = table.Marks.OfType<SceneText>().Select(t => (Text: string.Concat(t.Runs.Select(r => r.Text)), t.X, t.Baseline)).ToList();
+        Assert.Equal(["a", "b", "c\\", "d"], cells.Select(c => c.Text));
+        Assert.Equal(cells[0].X, cells[1].X);
+        Assert.Equal(cells[0].Baseline, cells[2].Baseline);
+        Assert.Equal(17.609, cells[1].Baseline - cells[0].Baseline, 0.001);
+        Assert.Equal(2, tree.Lines.Count);
+        Assert.All(tree.Lines, line => Assert.Equal(3, line.Marks.Count));
+        Assert.Equal("|a\nb|c|", Block("|a\uE100b|c|").Text);
+    }
+
+    /// <summary>
+    ///     Validates that the lines that a mark breaks off a line of a block are items or headings as it is, and that they
+    ///     are read anew in a text of one line. Marks at the end of a line of a block break nothing off.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="block">The lines as drawn in a block, each with its indent, if any, and <c>*</c> for bold.</param>
+    /// <param name="single">The lines as drawn in a text of one line.</param>
+    [Theory]
+    [InlineData("* a\uE100* b", "a@12|* b@12", "a@12|b@12")]
+    [InlineData("* a\uE100b", "a@12|b@12", "a@12|b")]
+    [InlineData("= a\uE100b", "a*|b*", "a*|b")]
+    [InlineData("a\uE100= b", "a|= b", "a|b*")]
+    [InlineData("a\uE100\uE100b\uE100", "a| |b", "a| |b| ")]
+    [InlineData("\uE100", "", " | ")]
+    [InlineData("<<a\uE100b>>", "\u00ABa|b\u00BB", "<<a|b>>")]
+    [InlineData("[[http://a.b c\uE100d]]", "[[http://a.b c|d]]", "[[http://a.b c|d]]")]
+    public void TextLayout_MarkInABlock_KeepsTheKindOfItsLine(string text, string block, string single)
+    {
+        Assert.Equal(block, Lines(SourceStatement.JoinLines([text])));
+        Assert.Equal(single, Lines(text));
+
+        static string Lines(string text) => string.Join('|', Block(text).Lines.Select(line =>
+            string.Concat(line.Runs.Select(r => r.Text)) + (line.Runs.Any(r => r.Font.Bold) ? "*" : "") + (line.Indent > 0 ? $"@{line.Indent}" : "")));
+    }
+
+    /// <summary>
+    ///     Validates that the items of a numbered list that a mark makes have numbers of their own.
+    /// </summary>
+    [Fact]
+    public void TextLayout_MarkInANumberedItem_CountsOn()
+    {
+        var lines = Block(SourceStatement.JoinLines(["# a\uE100b", "# c"])).Lines;
+        Assert.Equal(["1.", "2.", "3."], lines.Select(line => Assert.IsType<SceneText>(Assert.Single(line.Marks)).Text));
+    }
+
+    /// <summary>
+    ///     Validates that the mark of a tab is as wide as a tab, and that code gives it no width, as a tab.
+    /// </summary>
+    [Fact]
+    public void TextLayout_TabMark_IsATab()
+    {
+        Assert.Equal(Block("a\\tb").Width, Block("a\uE111b").Width);
+        Assert.Equal("ab", Block("a\uE111b").Text);
+        Assert.Equal(Block("<code>\na\tb\n</code>").Width, Block("<code>\na\uE111b\n</code>").Width);
+    }
+
+    /// <summary>
+    ///     Validates that two of the marks set the lines to a side, as <c>\l</c> and <c>\r</c>.
+    /// </summary>
+    [Fact]
+    public void TextLayout_LineMarkWithASide_SetsTheLines()
+    {
+        Assert.Equal(TextAlign.Right, Block("a long line\uE102b").Natural);
+        Assert.Equal(TextAlign.Left, Block("a\uE102b\uE101c").Natural);
+        Assert.Null(Block("a\uE100b\uE103c").Natural);
+    }
+
+    /// <summary>
+    ///     Validates that a mark that is written by its number is not drawn either, and that it breaks no line, as a line
+    ///     feed. The other characters of the private area are drawn as before.
+    /// </summary>
+    [Fact]
+    public void TextLayout_MarkByItsNumber_IsNotDrawn()
+    {
+        Assert.Equal("a b c d e", Block("a<U+E100>b<U+E101>c<U+E102>d&#57603;e").Text);
+        Assert.Equal("a\\nb", Block("a<U+E110>nb<U+E111>").Text);
+        Assert.Equal("a\uE104\uE112\U0001E100b", Block("a\uE104<U+E112><U+1E100>b").Text);
+    }
+}

@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text;
+using Sonatique.PlantUml.Scenegraph;
 
 namespace Sonatique.PlantUml.Syntax;
 
@@ -262,14 +263,15 @@ internal sealed class SourceStatement
 
     /// <summary>
     ///     Joins the lines of a text block with line feeds, for the text layout. As in PlantUML, a backslash stands as
-    ///     written: only <c>\t</c> still is a tab.
+    ///     written: only <c>\t</c> still is a tab. A carriage return, which no line has, goes before a mark that breaks its
+    ///     line, not the text.
     /// </summary>
     /// <param name="lines">The lines.</param>
     /// <returns>The text.</returns>
     public static string JoinLines(IEnumerable<string> lines)
     {
         var text = string.Join('\n', lines);
-        if (!text.Contains('\\'))
+        if (!text.Any(c => c == '\\' || TextLayout.IsLineEnd(c)))
         {
             return text;
         }
@@ -279,7 +281,7 @@ internal sealed class SourceStatement
         for (var i = 0; i < text.Length; i++)
         {
             isRaw = text[i] != '\n' && IsRawAt(text.AsSpan(i), isRaw);
-            result.Append(text[i]).Append('\\', text[i] == '\\' && !isRaw ? 1 : 0);
+            result.Append('\r', TextLayout.IsLineEnd(text[i]) ? 1 : 0).Append(text[i]).Append('\\', text[i] == '\\' && !isRaw ? 1 : 0);
         }
 
         return result.ToString();
@@ -297,11 +299,12 @@ internal sealed class SourceStatement
         (wasRaw && !rest.StartsWith("]]") && !rest.StartsWith("</math>") && !rest.StartsWith("</latex>"));
 
     /// <summary>
-    ///     Gets the length of a text for the limit of a label: a doubled backslash is one character, as it is drawn.
+    ///     Gets the length of a text for the limit of a label: a doubled backslash is one character, as it is drawn, and so
+    ///     is a mark with its carriage return.
     /// </summary>
     /// <param name="text">The text, for example of <see cref="JoinLines"/>.</param>
     /// <returns>The length in characters.</returns>
-    public static int LengthOf(string text) => text.Length - text.AsSpan().Count("\\\\");
+    public static int LengthOf(string text) => text.Length - text.AsSpan().Count("\\\\") - text.AsSpan().Count('\r');
 
     /// <summary>
     ///     Gets the statement text.

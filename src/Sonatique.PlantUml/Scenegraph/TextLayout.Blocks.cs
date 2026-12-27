@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Preprocessing;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
@@ -328,11 +329,15 @@ internal sealed partial class TextLayout
                 }
 
                 _numbers.RemoveRange(signs, _numbers.Count - signs);
-                var number = string.Create(CultureInfo.InvariantCulture, $"{++_numbers[^1]}.");
-                var (left, width) = (layout.Width("9. ", font) * (signs - 1), layout.Width(number, font));
-                var (height, descent) = layout.LineMetrics(font);
-                var mark = new SceneText(left, height - descent, [new SceneTextRun(number, font, color, width)], new SceneRect(left, 0, width, height)) { Role = string.Empty };
-                AddText(source[signs..].Trim(), font, left + width + layout.Width(".", font), mark);
+                foreach (var item in PartsOf(source[signs..].Trim()))
+                {
+                    var number = string.Create(CultureInfo.InvariantCulture, $"{++_numbers[^1]}.");
+                    var (left, width) = (layout.Width("9. ", font) * (signs - 1), layout.Width(number, font));
+                    var (height, descent) = layout.LineMetrics(font);
+                    var mark = new SceneText(left, height - descent, [new SceneTextRun(number, font, color, width)], new SceneRect(left, 0, width, height)) { Role = string.Empty };
+                    AddText(item, font, left + width + layout.Width(".", font), mark);
+                }
+
                 return;
             }
 
@@ -347,7 +352,8 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Adds a text with marks inside it.
+        ///     Adds a text with marks inside it. As in PlantUML, each line that a function breaks off is an item or a heading
+        ///     too.
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="lineFont">The font of the line.</param>
@@ -355,16 +361,28 @@ internal sealed partial class TextLayout
         /// <param name="mark">The mark in that space, for a line whose top is at zero, or null.</param>
         private void AddText(string text, SceneFont lineFont, double indent = 0, SceneItem? mark = null)
         {
-            var parsed = _parser.Parse(text, lineFont);
-            _align = _parser.Align ?? _align;
-
-            // As in PlantUML, a line with nothing to draw is a blank, and lines with a largest width are not aligned by a tag
-            foreach (var pieces in Wrap(parsed.Count == 0 && mark is null ? _parser.Parse(" ", lineFont) : parsed, wrapWidth, indent))
+            foreach (var line in PartsOf(text))
             {
-                _lines.Add(Measure(pieces, lineFont, indent, mark) with { Align = wrapWidth > 0 ? null : _align });
-                mark = null;
+                var parsed = _parser.Parse(line, lineFont);
+                _align = _parser.Align ?? _align;
+
+                // As in PlantUML, a line with nothing to draw is a blank, and lines with a largest width are not aligned by a tag
+                var first = mark;
+                foreach (var pieces in Wrap(parsed.Count == 0 && mark is null ? _parser.Parse(" ", lineFont) : parsed, wrapWidth, indent))
+                {
+                    _lines.Add(Measure(pieces, lineFont, indent, first) with { Align = wrapWidth > 0 ? null : _align });
+                    first = null;
+                }
             }
         }
+
+        /// <summary>
+        ///     Splits a line at the marks in it. As in PlantUML, the marks at its end break nothing off.
+        /// </summary>
+        /// <param name="line">The line.</param>
+        /// <returns>The parts; none for a line of marks only.</returns>
+        private static string[] PartsOf(string line) =>
+            line.TrimEnd(LineMarks.Newline) is var rest && rest.Length == 0 && line.Length > 0 ? [] : rest.Split(LineMarks.Newline);
 
         /// <summary>
         ///     Adds the lines between <c>&lt;code&gt;</c> and <c>&lt;/code&gt;</c>: nothing is read in them.
@@ -377,7 +395,8 @@ internal sealed partial class TextLayout
             var (height, descent) = layout.LineMetrics(mono);
 
             // PlantUML gives a tab no width here
-            sources = sources.ConvertAll(source => source.Replace("\t", string.Empty));
+            sources = [.. sources.SelectMany(source => source.Split(LineMarks.Newline)).Select(source => source
+                .Replace("\t", string.Empty).Replace(LineMarks.Tab.ToString(), string.Empty).Replace(LineMarks.Backslash, '\\'))];
             var width = sources.Select(source => layout.Width(source, mono)).DefaultIfEmpty().Max();
             foreach (var source in sources)
             {
