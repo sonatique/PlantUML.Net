@@ -998,6 +998,31 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
+    ///     Finds the last line of the text block that a statement of a graph diagram opens.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="index">The index of the statement.</param>
+    /// <returns>
+    ///     The index of the last line, the same index when the statement opens no text block, or the number of statements
+    ///     when nothing closes it.
+    /// </returns>
+    internal static int EndOfBlock(IReadOnlyList<SourceStatement> statements, int index)
+    {
+        if (BlockCloser(statements[index].Text) is not { } closer || closer == ActionCloser)
+        {
+            return index;
+        }
+
+        var depth = 0;
+        do
+        {
+            index++;
+        }
+        while (index < statements.Count && !ClosesBlock(statements[index].Text, closer, ref depth));
+        return index;
+    }
+
+    /// <summary>
     ///     Checks whether a statement closes the open multi-line block, counting the nested blocks of a skin parameter
     ///     block (<c>element {</c> lines, each closed by its own brace).
     /// </summary>

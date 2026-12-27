@@ -116,6 +116,9 @@ internal sealed partial class ClassParser
     /// </summary>
     private readonly List<(NamePlace<ClassNode> Place, string Owner, string Name)> _wholeNames = [];
 
+    /// <summary>The first mistake, when statements after it were read, or null.</summary>
+    private PlantUmlException? _mistake;
+
     /// <summary>The number of links created.</summary>
     private int _linkCount;
 
@@ -183,12 +186,13 @@ internal sealed partial class ClassParser
                 next = parser.ReadPage(start, cancellationToken);
             }
 
-            return (parser.Build(start.Location), next);
+            return parser._mistake is null ? (parser.Build(start.Location), next) : throw parser._mistake;
         });
     }
 
     /// <summary>
-    ///     Reads the statements up to the next <c>newpage</c> or the end, where every block must be closed.
+    ///     Reads the statements up to the next <c>newpage</c> or the end, where every block must be closed. After a name in
+    ///     quotes was read as a whole, a mistake does not end the reading: a later statement may declare its element.
     /// </summary>
     /// <param name="page">Where the page starts.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
@@ -207,13 +211,21 @@ internal sealed partial class ClassParser
 
             if (_statements[i].Text.Length > 0)
             {
-                i = ReadStatement(i);
+                try
+                {
+                    i = ReadStatement(i);
+                }
+                catch (PlantUmlException mistake) when (_wholeNames.Count > 0)
+                {
+                    _mistake ??= mistake;
+                    i = DiagramDetector.EndOfBlock(_statements, i);
+                }
             }
 
             i++;
         }
 
-        if (_open.Count > 0)
+        if (_open.Count > 0 && _mistake is null)
         {
             var block = _open[^1];
             throw Error($"the {block.Keyword} is not closed", block.Location, "close it with '}'");

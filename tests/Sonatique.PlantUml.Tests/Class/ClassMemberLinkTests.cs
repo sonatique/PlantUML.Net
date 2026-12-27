@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.Class.ClassTestHelpers;
 using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
 
@@ -47,6 +50,75 @@ public class ClassMemberLinkTests
         static string End(string id, string? member) => member is null ? id : id + "|" + member;
         var (from, to) = (End(link.From.Id, link.FromMember), End(link.To.Id, link.ToMember));
         Assert.Contains(ends, new[] { $"{from} {to}", $"{to} {from}" });
+    }
+
+    /// <summary>
+    ///     Validates that a link to a member in quotes may stand before a statement about the element, and both before the
+    ///     declaration. The lines of the note are no statements, and a name whose element is never declared stays whole.
+    /// </summary>
+    /// <param name="body">What stands between the link <c>"A::x" --&gt; B</c> and <c>class A</c>.</param>
+    /// <param name="whole">The names with <c>::</c> that stay whole.</param>
+    [Theory]
+    [InlineData("note right of A : t")]
+    [InlineData("hide A members")]
+    [InlineData("A -() foo")]
+    [InlineData("url of A is [[http://example.com]]")]
+    [InlineData("(A, B) .. C")]
+    [InlineData("\"A::y\" --> B\nnote right of A\nstd : x\nnewpage\n}\nend note\n\"D::z\" --> \"std::x\"\nnote left of D : u\nclass D {\nz\n}", "std::x")]
+    [InlineData("newpage\nclass B\n\"A::x\" --> B\nnote right of A : t")]
+    [InlineData("package p {\n\"E::x\" --> B\nhide E members\nclass E {\nx\n}\n}")]
+    public void PlantUmlClass_QuotedMember_BeforeItsElement_IsRead(string body, string whole = "")
+    {
+        // Arrange
+        var source = Preprocessor.Run($"@startuml\n\"A::x\" --> B\n{body}\nclass A {{\nx\ny\n}}\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
+
+        // Act
+        var diagram = ClassParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), PlantUmlLimits.Default, CancellationToken.None);
+
+        // Assert
+        var pages = diagram is PagedDiagram paged ? paged.Pages.Cast<ClassModel>().ToList() : [(ClassModel)diagram];
+        Assert.Equal(whole, string.Join(' ', pages[^1].Entities.Select(e => e.Id).Where(id => id.Contains("::", StringComparison.Ordinal))));
+        Assert.Contains(pages[^1].Links, l => l is { From.Id: "A", FromMember: "x" });
+        Assert.NotEmpty(diagram.Layout(ClassTestHelpers.Context()).Items);
+    }
+
+    /// <summary>
+    ///     Validates that a mistake after such a link is reported at its own line, and a statement about an element that is
+    ///     never declared at that statement.
+    /// </summary>
+    /// <param name="body">The diagram body after the link <c>"A::x" --&gt; B</c>.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("note right of A : t\nclass A {\nx\n}\nno statement here", 7, "'no statement here' is not a class diagram statement")]
+    [InlineData("note right of A : t\nclass A {\nx\n}\npackage q {", 7, "the package is not closed")]
+    [InlineData("hide A members\nno statement here\nclass C", 3, "there is no element 'A'")]
+    [InlineData("hide A members\npackage q {\nclass C", 3, "there is no element 'A'")]
+    public void PlantUmlClass_QuotedMember_BeforeItsElement_MistakeIsAtItsLine(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse($"\"A::x\" --> B\n{body}"));
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a text with a mistake in nearly every line after such a link is refused in time.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClass_QuotedMember_ManyMistakes_AreRefusedInTime()
+    {
+        // Arrange
+        var body = "\"A::x\" --> B\n" + string.Concat(Enumerable.Repeat("}\n", 24_000)) + "class A";
+        var watch = Stopwatch.StartNew();
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
+
+        // Assert
+        Assert.Equal(3, ex.Line);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
     }
 
     /// <summary>
