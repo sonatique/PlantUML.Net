@@ -115,8 +115,14 @@ internal static partial class DagreOrdering
     ///     <c>resolveConflicts</c>, from Forster's "A Fast and Simple Heuristic for Constrained Two-Level Crossing
     ///     Reduction").
     /// </summary>
+    /// <remarks>
+    ///     dagre leaves some constraints unmet: those between groups that a merge has changed since they were compared, and
+    ///     those between two clusters whose common neighbor has no part in this rank. Sibling clusters then change sides
+    ///     from one rank to the next, their constraints form a circle, and the next rank with all of them loses them.
+    ///     Here every constraint holds, so no circle can form.
+    /// </remarks>
     /// <param name="entries">The barycenter entries in order.</param>
-    /// <param name="cg">The constraint graph.</param>
+    /// <param name="cg">The constraint graph, without a circle.</param>
     /// <returns>The resolved entries, each with its nodes, first index and barycenter.</returns>
     public static List<ConflictEntry> ResolveConflicts(List<BarycenterEntry> entries, Graph<object, object, object> cg)
     {
@@ -137,13 +143,16 @@ internal static partial class DagreOrdering
 
         foreach (var e in cg.Edges())
         {
-            if (!mappedEntries.TryGetValue(e.V, out var entryV) || !mappedEntries.TryGetValue(e.W, out var entryW))
+            if (!mappedEntries.TryGetValue(e.V, out var entryV))
             {
                 continue;
             }
 
-            entryW.Indegree++;
-            entryV.Out.Add(entryW);
+            foreach (var entryW in EntriesFrom(e.W, mappedEntries, cg))
+            {
+                entryW.Indegree++;
+                entryV.Out.Add(entryW);
+            }
         }
 
         var sourceSet = Array.FindAll(mappedEntries.Values(), entry => entry.Indegree == 0).ToList();
@@ -201,6 +210,33 @@ internal static partial class DagreOrdering
     }
 
     /// <summary>
+    ///     Finds the entries that a constraint on a cluster is about: the entry of the cluster, or those that come after
+    ///     it when the cluster has no part in this rank.
+    /// </summary>
+    /// <param name="w">The cluster at the head of the constraint.</param>
+    /// <param name="mappedEntries">The entries by node.</param>
+    /// <param name="cg">The constraint graph.</param>
+    /// <returns>The entries.</returns>
+    private static IEnumerable<ConflictEntry> EntriesFrom(string w, ObjectKeyMap<ConflictEntry> mappedEntries, Graph<object, object, object> cg)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>([w]);
+        while (pending.TryPop(out var v))
+        {
+            if (mappedEntries.TryGetValue(v, out var entry))
+            {
+                yield return entry;
+                continue;
+            }
+
+            foreach (var next in cg.Successors(v)!.Where(seen.Add))
+            {
+                pending.Push(next);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Takes the entries off a constraint-ordered source set, merging each into the next when their barycenters are
     ///     out of order.
     /// </summary>
@@ -215,19 +251,11 @@ internal static partial class DagreOrdering
             sourceSet.RemoveAt(sourceSet.Count - 1);
             entries.Add(entry);
 
-            // Merge a predecessor whose barycenter is not less
+            // Merge the predecessors whose barycenter is not less
             entry.In.Reverse();
-            foreach (var uEntry in entry.In)
+            while (NextConflict(entry) is { } uEntry)
             {
-                if (uEntry.Merged)
-                {
-                    continue;
-                }
-
-                if (uEntry.Barycenter is null || entry.Barycenter is null || uEntry.Barycenter >= entry.Barycenter)
-                {
-                    MergeEntries(entry, uEntry);
-                }
+                MergeEntries(entry, uEntry);
             }
 
             // Release the successors
@@ -241,11 +269,44 @@ internal static partial class DagreOrdering
             }
         }
 
-        return entries.FindAll(entry => !entry.Merged);
+        return entries.FindAll(entry => entry.MergedInto is null);
     }
 
     /// <summary>
-    ///     Merges one entry into another: the nodes of the source go first, and the barycenter is the weighted average.
+    ///     Finds the next predecessor to merge into an entry: of those whose barycenter is not less, the greatest one.
+    /// </summary>
+    /// <remarks>
+    ///     From the greatest down, no merge lifts the entry above a predecessor merged before. In another order it can
+    ///     pass the successors of that one, which must stay after it.
+    /// </remarks>
+    /// <param name="entry">The entry; its predecessors become the groups they are merged into.</param>
+    /// <returns>The predecessor, or null when every constraint on the entry holds.</returns>
+    private static ConflictEntry? NextConflict(ConflictEntry entry)
+    {
+        entry.In = entry.In.Select(Group).Where(u => u != entry).Distinct().ToList();
+        return entry.In
+            .Where(u => u.Barycenter is null || entry.Barycenter is null || u.Barycenter >= entry.Barycenter)
+            .MaxBy(u => u.Barycenter ?? double.PositiveInfinity);
+    }
+
+    /// <summary>
+    ///     Gets the entry that an entry is merged into, at the end of a chain of merges.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>The entry that remains, or the entry itself.</returns>
+    private static ConflictEntry Group(ConflictEntry entry)
+    {
+        while (entry.MergedInto is { } target)
+        {
+            entry = target;
+        }
+
+        return entry;
+    }
+
+    /// <summary>
+    ///     Merges one entry into another: the nodes of the source go first, the barycenter is the weighted average, and
+    ///     the constraints of the source are now on the target.
     /// </summary>
     /// <param name="target">The entry that remains.</param>
     /// <param name="source">The entry merged away.</param>
@@ -269,7 +330,8 @@ internal static partial class DagreOrdering
         target.Barycenter = sum / weight;
         target.Weight = weight;
         target.I = Math.Min(source.I, target.I);
-        source.Merged = true;
+        target.In.AddRange(source.In);
+        source.MergedInto = target;
     }
 
     /// <summary>
@@ -377,14 +439,14 @@ internal static partial class DagreOrdering
         /// <summary>Gets or sets the number of unresolved constraint predecessors.</summary>
         public int Indegree { get; set; }
 
-        /// <summary>Gets the resolved constraint predecessors.</summary>
-        public List<ConflictEntry> In { get; } = [];
+        /// <summary>Gets or sets the resolved constraint predecessors.</summary>
+        public List<ConflictEntry> In { get; set; } = [];
 
         /// <summary>Gets the constraint successors.</summary>
         public List<ConflictEntry> Out { get; } = [];
 
-        /// <summary>Gets or sets whether the entry was merged into another.</summary>
-        public bool Merged { get; set; }
+        /// <summary>Gets or sets the entry this one was merged into, or null.</summary>
+        public ConflictEntry? MergedInto { get; set; }
     }
 
     /// <summary>

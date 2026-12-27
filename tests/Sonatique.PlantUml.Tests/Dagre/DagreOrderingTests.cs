@@ -143,6 +143,74 @@ public class DagreOrderingTests
     }
 
     /// <summary>
+    ///     Validates that every constraint still holds after merges that change the barycenters, and across a cluster
+    ///     that has no part in the rank.
+    /// </summary>
+    /// <param name="entries">The entries as <c>v=barycenter</c>, each of weight 1.</param>
+    /// <param name="constraints">The constraints as <c>before-after</c>.</param>
+    /// <param name="expected">The expected order.</param>
+    [Theory]
+    [InlineData("a=2 b=3 c=0", "a-b b-c", "a b c")]
+    [InlineData("a=3 b=1 c=1.5", "a-b a-c", "a c b")]
+    [InlineData("a=5 b=5.5 c=4 d=8", "a-b a-c d-c", "a b d c")]
+    [InlineData("a=2 c=1", "a-b b-c", "a c")]
+    public void DagreOrdering_ResolveConflicts_SeveralConstraints_AllHold(string entries, string constraints, string expected)
+    {
+        // Arrange
+        var input = entries.Split(' ')
+            .Select(e => new DagreOrdering.BarycenterEntry(e[..1]) { Barycenter = double.Parse(e[2..], System.Globalization.CultureInfo.InvariantCulture), Weight = 1 })
+            .ToList();
+        var cg = new Graph<object, object, object>();
+        foreach (var constraint in constraints.Split(' '))
+        {
+            cg.SetEdge(constraint[..1], constraint[2..]);
+        }
+
+        // Act
+        var sorted = DagreOrdering.Sort(DagreOrdering.ResolveConflicts(input, cg), biasRight: false);
+
+        // Assert
+        Assert.Equal(expected, string.Join(' ', sorted.Vs));
+    }
+
+    /// <summary>
+    ///     Validates on random entries and constraints without a circle that no entry is lost and that every constraint
+    ///     holds, whichever way ties go.
+    /// </summary>
+    [Fact]
+    public void DagreOrdering_ResolveConflicts_RandomConstraints_AllHold()
+    {
+        for (var seed = 0; seed < 2000; seed++)
+        {
+            // Arrange: each constraint goes from a node to a later one; a node may have no part in the rank
+            var random = new Random(seed);
+            var nodes = Enumerable.Range(0, random.Next(3, 9)).ToList();
+            var cg = new Graph<object, object, object>();
+            var after = nodes.ConvertAll(_ => new HashSet<int>());
+            foreach (var v in Enumerable.Reverse(nodes))
+            {
+                foreach (var w in nodes.Where(w => w > v && random.Next(3) == 0))
+                {
+                    cg.SetEdge($"n{v}", $"n{w}");
+                    after[v].Add(w);
+                    after[v].UnionWith(after[w]);
+                }
+            }
+
+            var present = nodes.FindAll(_ => random.Next(5) > 0);
+            var entries = present.ConvertAll(v => new DagreOrdering.BarycenterEntry($"n{v}") { Barycenter = random.Next(0, 30) / 3.0, Weight = random.Next(1, 5) });
+            random.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(entries));
+
+            // Act
+            var sorted = DagreOrdering.Sort(DagreOrdering.ResolveConflicts(entries, cg), biasRight: seed % 2 == 0).Vs.ConvertAll(v => int.Parse(v[1..], System.Globalization.CultureInfo.InvariantCulture));
+
+            // Assert
+            Assert.Equal(present, sorted.Order());
+            Assert.All(sorted, (w, i) => Assert.True(sorted.Take(i).All(v => !after[w].Contains(v)), $"seed {seed}: {string.Join(' ', sorted)}"));
+        }
+    }
+
+    /// <summary>
     ///     Validates that an entry without a barycenter is kept alone without a constraint and merged with one.
     /// </summary>
     [Fact]
