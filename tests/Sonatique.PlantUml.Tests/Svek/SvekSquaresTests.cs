@@ -64,6 +64,24 @@ public class SvekSquaresTests
     }
 
     /// <summary>
+    ///     Validates that ports are no elements of a square, and that the square stands between them, with every type of
+    ///     lines.
+    /// </summary>
+    /// <param name="lineType">The type of the lines.</param>
+    [Theory]
+    [InlineData("spline")]
+    [InlineData("ortho")]
+    [InlineData("polyline")]
+    public void PlantUmlSvekSquares_BesidePorts_RowsStandBetweenThem(string lineType)
+    {
+        // Act
+        var placement = Place(DescriptionTestHelpers.Parse($"skinparam linetype {lineType}\ncomponent K {{\nportin p\nportout q\n[A]\n[B]\n[C]\n[D]\n[E]\n}}\n[X] --> p").Lower(Context()));
+
+        // Assert
+        Assert.Equal("X / p / A B C / D E / q", RowsOf(placement));
+    }
+
+    /// <summary>
     ///     Validates that the rows start at one line, whatever the widths, and that they stay together beside a package that
     ///     is as high as they are.
     /// </summary>

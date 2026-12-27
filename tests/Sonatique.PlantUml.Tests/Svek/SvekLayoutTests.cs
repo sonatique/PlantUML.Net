@@ -1124,25 +1124,32 @@ public class SvekLayoutTests
     ///     Validates generated diagrams with entities on the borders of nested clusters, links from inside and outside,
     ///     and notes: every such entity stands with its middle on its side of its cluster, inputs where the ranks begin
     ///     and outputs where they end, with its name beside it; the other members are inside, below the header; no two
-    ///     entities overlap; and every link ends on the outline of its entities.
+    ///     entities overlap; every link ends on the outline of its entities; and one with corners goes straight out of such
+    ///     an entity on the right side of the border, and not over its name.
     /// </summary>
     /// <param name="direction">The rank direction.</param>
+    /// <param name="lineType">The type of the lines.</param>
     [Theory]
-    [InlineData("TopToBottom")]
-    [InlineData("LeftToRight")]
-    public void PlantUmlSvekLayout_Run_EntitiesOnBorders_StandOnTheirSide(string direction)
+    [InlineData("TopToBottom", "Curve")]
+    [InlineData("LeftToRight", "Curve")]
+    [InlineData("TopToBottom", "Ortho")]
+    [InlineData("LeftToRight", "Ortho")]
+    [InlineData("TopToBottom", "Polyline")]
+    [InlineData("LeftToRight", "Polyline")]
+    public void PlantUmlSvekLayout_Run_EntitiesOnBorders_StandOnTheirSide(string direction, string lineType)
     {
         // (in 489 dagre alone does not keep the entities of a side in one rank)
         foreach (var seed in Enumerable.Range(0, 60).Append(489))
         {
             // Arrange
-            var diagram = WithBorders(new Random(seed), Enum.Parse<SvekRankDir>(direction));
+            var diagram = WithBorders(new Random(seed), Enum.Parse<SvekRankDir>(direction), Enum.Parse<LineType>(lineType));
 
             // Act
             var placement = Place(diagram);
 
             // Assert
             var clusters = placement.Clusters.ToDictionary(c => c.Cluster, c => c.Box);
+            var isAtRight = lineType != "Curve" && direction == "TopToBottom";
             Assert.Equal(diagram.Entities.Count, placement.Entities.Count);
             foreach (var (entity, box) in placement.Entities.Select(e => (e.Entity, e.Box)).Where(e => e.Entity.Parent is not null))
             {
@@ -1159,8 +1166,8 @@ public class SvekLayoutTests
                     : (side == BorderSide.In ? around.Y : around.Bottom, y, x, around.X, around.Right);
                 Assert.True(Math.Abs(line - at) < 1e-6 && along > low + 5 && along < high - 5, $"{seed}: {entity.Id} is not on the border");
                 var name = placement.Entities.Single(e => e.Entity == entity).Name!.Value;
-                Assert.Equal(x, name.X + (name.Width / 2), 6);
-                Assert.True(name.Bottom == box.Y - 12 || name.Y == box.Bottom, $"{seed}: the name of {entity.Id} is not beside it");
+                Assert.Equal(isAtRight ? box.Right + 2 : x, isAtRight ? name.X : name.X + (name.Width / 2), 6);
+                Assert.True(name.Bottom == box.Y - (isAtRight ? 0 : 12) || name.Y == box.Bottom, $"{seed}: the name of {entity.Id} is not beside it");
                 Assert.True(direction == "LeftToRight" || name.Y > box.Y == (side == BorderSide.Out), $"{seed}: the name of {entity.Id} is inside");
             }
 
@@ -1177,6 +1184,8 @@ public class SvekLayoutTests
                     Assert.True(end is not SvekEntity || OnBorder(BoxOf(placement, end.Id), point), $"{seed}: {link.Link.Id} does not end at {end.Id}");
                 }
             }
+
+            Assert.Empty(lineType == "Curve" ? [] : FaultsAtBorders(placement, diagram.RankDir).Select(f => $"{seed}: {f}"));
         }
     }
 
@@ -1487,8 +1496,9 @@ public class SvekLayoutTests
     /// </summary>
     /// <param name="random">The source of the choices.</param>
     /// <param name="direction">The rank direction.</param>
+    /// <param name="lineType">The type of the lines.</param>
     /// <returns>The diagram.</returns>
-    private static SvekDiagram WithBorders(Random random, SvekRankDir direction)
+    private static SvekDiagram WithBorders(Random random, SvekRankDir direction, LineType lineType)
     {
         var (entities, clusters, links, notes) = (new List<SvekEntity>(), new List<SvekCluster>(), new List<SvekLink>(), new List<SvekNote>());
         for (var k = 0; k < random.Next(1, 6); k++)
@@ -1516,7 +1526,7 @@ public class SvekLayoutTests
             notes.Add(new SvekNote("N", "a note") { Target = entities[^1], Parent = entities[^1].Parent, Position = (NotePosition)random.Next(4) });
         }
 
-        return new SvekDiagram { Entities = entities, Clusters = clusters, Links = links, Notes = notes, RankDir = direction };
+        return new SvekDiagram { Entities = entities, Clusters = clusters, Links = links, Notes = notes, RankDir = direction, LineType = lineType };
     }
 
     /// <summary>

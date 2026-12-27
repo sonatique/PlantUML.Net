@@ -637,6 +637,7 @@ internal sealed partial class SvekLayout
             else
             {
                 SnapRowEnds(work, edge, points);
+                LeadPastNames(work, edge, points);
             }
         }
 

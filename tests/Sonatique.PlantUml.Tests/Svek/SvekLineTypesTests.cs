@@ -146,6 +146,37 @@ public class SvekLineTypesTests
     }
 
     /// <summary>
+    ///     Validates the lines with corners at entities on a border: they go straight out of them on the right side, round
+    ///     the cluster when they have to, and not over a name, with both types and in both directions.
+    /// </summary>
+    /// <param name="body">The lines of a component diagram, of a class diagram, or of a state diagram.</param>
+    [Theory]
+    [InlineData("[A]\ncomponent C {\nportin \"in data\" as p\n[X]\nportout \"out data\" as q\n}\nA --> p\np --> X\nX --> q\nq --> [B]")]
+    [InlineData("component C {\n[X]\nportout first\nportout second\n}\ncomponent D {\nportin one\nportin two\n[Y]\n}\nX --> first\nX --> second\nfirst --> one\nsecond --> two\none --> Y\ntwo --> Y")]
+    [InlineData("[A]\ncomponent C {\nportin p\n[X]\nportout q\n}\nA --> p\np --> X\nX --> q\nq --> A\nq --> p : back")]
+    [InlineData("component C {\nportin p\nportin r\n[X]\n}\n[A]\nA --> p\nA --> p\np - r\nr --> X : in\np -[norank]-> A\np --> p")]
+    [InlineData("component C {\ncomponent I {\nportin \"inner in\" as i\n[X]\nportout o\n}\nportin p\nportout q\n}\np --> i\ni --> X\nX --> o\no --> q\n[A] --> p\nq --> [B]\nB --> i")]
+    [InlineData("allowmixing\nclass K {\nx\ny\n}\nnode N {\nport p\nportout q\nclass L {\nz\n}\n}\nK::x --> p\np --> L::z\nK::y --> q\nL::z --> q\nq --> K::x")]
+    [InlineData("allowmixing\nclass K {\nx\n}\nnode N {\nport p\nclass M\n}\nnote right of K::x\nn\nend note\nK \"1\" --> \"0..*\" p : uses\nK [key] --> p\nK - M\n(K, M) .. p")]
+    [InlineData("state S {\nstate \"enter\" as e <<entryPoint>>\nstate x <<exitPoint>>\nstate i <<inputPin>>\nstate a\ne --> a\ni --> a\na --> x : done\n}\n[*] --> e\nx --> T\nT --> i\nT --> e : again")]
+    public void PlantUmlSvekLineTypes_EntitiesOnBorders_LinesGoStraightOut(string body)
+    {
+        foreach (var (type, direction) in new[] { "ortho", "polyline" }.SelectMany(t => new[] { SvekRankDir.TopToBottom, SvekRankDir.LeftToRight }, (t, d) => (t, d)))
+        {
+            // Arrange
+            var text = $"skinparam linetype {type}\n{(direction == SvekRankDir.LeftToRight ? "left to right direction\n" : string.Empty)}{body}";
+
+            // Act
+            var placement = Place(body.StartsWith("state", StringComparison.Ordinal) ? StateTestHelpers.Parse(text).Lower(Context())
+                : body.StartsWith("allow", StringComparison.Ordinal) ? ClassTestHelpers.Parse(text).Lower(Context())
+                : DescriptionTestHelpers.Parse(text).Lower(Context()));
+
+            // Assert
+            Assert.Empty(FaultsAtBorders(placement, direction).Concat(type == "ortho" ? Crossings(placement) : []).Select(f => $"{type} {direction}: {f}"));
+        }
+    }
+
+    /// <summary>
     ///     Validates that the sign in the middle of a link with corners is on one of its pieces, and not on a corner.
     /// </summary>
     [Fact]
@@ -349,29 +380,6 @@ public class SvekLineTypesTests
         from node in placement.Entities.Select(e => (Node: (SvekNode)e.Entity, e.Box)).Concat(placement.Notes.Where(n => n.Note.Link is null).Select(n => (Node: (SvekNode)n.Note, n.Box)))
         where node.Node != link.Link.From && node.Node != link.Link.To && points.Any(p => IsInside(node.Box, p))
         select $"{link.Link.From.Id} to {link.Link.To.Id} runs through {node.Node.Id}";
-
-    /// <summary>
-    ///     Gets points along a drawn line, one pixel apart.
-    /// </summary>
-    /// <param name="link">The link.</param>
-    /// <returns>The points.</returns>
-    private static IEnumerable<SvekPoint> Samples(PlacedLink link)
-    {
-        var line = link.LineType == LineType.Curve ? SvekGeometry.Flatten(link.Route, 16) : link.Route;
-        return line.Skip(1).Zip(line).SelectMany(p =>
-        {
-            var steps = (int)Math.Ceiling(Math.Abs(p.First.X - p.Second.X) + Math.Abs(p.First.Y - p.Second.Y));
-            return Enumerable.Range(0, steps).Select(k => new SvekPoint(p.Second.X + ((p.First.X - p.Second.X) * k / steps), p.Second.Y + ((p.First.Y - p.Second.Y) * k / steps)));
-        });
-    }
-
-    /// <summary>
-    ///     Decides whether a point is more than one pixel inside a box.
-    /// </summary>
-    /// <param name="box">The box.</param>
-    /// <param name="p">The point.</param>
-    /// <returns>True when it is.</returns>
-    private static bool IsInside(SceneRect box, SvekPoint p) => p.X > box.X + 1 && p.X < box.Right - 1 && p.Y > box.Y + 1 && p.Y < box.Bottom - 1;
 
     /// <summary>
     ///     Decides whether a point is on the outline of an entity.

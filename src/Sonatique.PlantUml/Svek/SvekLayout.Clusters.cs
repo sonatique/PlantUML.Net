@@ -740,6 +740,9 @@ internal sealed partial class SvekLayout
         /// <summary>Gets or sets a value indicating whether the name beside an entity is above it, not below.</summary>
         public bool NameAbove { get; set; }
 
+        /// <summary>Gets or sets a value indicating whether that name is also right of the line there.</summary>
+        public bool NameAtRight { get; set; }
+
         /// <summary>
         ///     Gets the box of the node after the layout: the box of the unit, or for an entity with its name beside it the
         ///     middle of that.
@@ -751,10 +754,10 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the box of the unit with all of the name beside its entity, which can be wider.</summary>
         public SceneRect Whole => NameBox is { } name ? Box.Union(name) : Box;
 
-        /// <summary>Gets the box of the name beside an entity, centered on its first pixels as in PlantUML, or null.</summary>
-        public SceneRect? NameBox => (Node as SvekEntity)?.Name is { } name
-            ? new SceneRect(MainBox.X + BorderRadius - (name.Width / 2), NameAbove ? MainBox.Y - (2 * BorderRadius) - name.Height : MainBox.Bottom, name.Width, name.Height)
-            : null;
+        /// <summary>Gets the box of the name beside an entity, centered on its first pixels as in PlantUML or right of the line, or null.</summary>
+        public SceneRect? NameBox => (Node as SvekEntity)?.Name is not { } name ? null
+            : NameAtRight ? new SceneRect(MainBox.Right + NameGap, NameAbove ? MainBox.Y - name.Height : MainBox.Bottom, name.Width, name.Height)
+            : new SceneRect(MainBox.X + BorderRadius - (name.Width / 2), NameAbove ? MainBox.Y - (2 * BorderRadius) - name.Height : MainBox.Bottom, name.Width, name.Height);
     }
 
     /// <summary>

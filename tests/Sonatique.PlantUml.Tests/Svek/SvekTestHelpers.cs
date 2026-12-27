@@ -126,4 +126,72 @@ internal static class SvekTestHelpers
     /// <returns>True when it does.</returns>
     public static bool Contains(SceneRect outer, SceneRect inner) =>
         inner.X >= outer.X - 1e-6 && inner.Y >= outer.Y - 1e-6 && inner.Right <= outer.Right + 1e-6 && inner.Bottom <= outer.Bottom + 1e-6;
+
+    /// <summary>
+    ///     Gets points along a drawn line, one pixel apart.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    /// <returns>The points.</returns>
+    public static IEnumerable<SvekPoint> Samples(PlacedLink link)
+    {
+        var line = link.LineType == LineType.Curve ? SvekGeometry.Flatten(link.Route, 16) : link.Route;
+        return line.Skip(1).Zip(line).SelectMany(p =>
+        {
+            var steps = (int)Math.Ceiling(Math.Abs(p.First.X - p.Second.X) + Math.Abs(p.First.Y - p.Second.Y));
+            return Enumerable.Range(0, steps).Select(k => new SvekPoint(p.Second.X + ((p.First.X - p.Second.X) * k / steps), p.Second.Y + ((p.First.Y - p.Second.Y) * k / steps)));
+        });
+    }
+
+    /// <summary>
+    ///     Decides whether a point is more than one pixel inside a box.
+    /// </summary>
+    /// <param name="box">The box.</param>
+    /// <param name="p">The point.</param>
+    /// <returns>True when it is.</returns>
+    public static bool IsInside(SceneRect box, SvekPoint p) => p.X > box.X + 1 && p.X < box.Right - 1 && p.Y > box.Y + 1 && p.Y < box.Bottom - 1;
+
+    /// <summary>
+    ///     Finds what is wrong with the lines with corners at the entities on a border: such a line goes straight out of the
+    ///     cluster, or into it to what is inside, and over no name.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <param name="direction">The rank direction.</param>
+    /// <returns>A description of each fault.</returns>
+    public static IEnumerable<string> FaultsAtBorders(SvekPlacement placement, SvekRankDir direction)
+    {
+        foreach (var link in placement.Links.Where(l => l.Drawn))
+        {
+            var name = $"{link.Link.From.Id} to {link.Link.To.Id}";
+            foreach (var port in placement.Entities.Where(e => e.Name is { } text && Samples(link).Any(p => IsInside(text, p))))
+            {
+                yield return $"{name} runs through the name of {port.Entity.Id}";
+            }
+
+            foreach (var (node, other, line) in new[] { (link.Link.From, link.Link.To, link.Route), (link.Link.To, link.Link.From, [.. link.Route.Reverse()]) })
+            {
+                if (node is not SvekEntity { Border: { } side, Parent: { } cluster } || node == other)
+                {
+                    continue;
+                }
+
+                // (two entities on one border are linked inside the cluster only from an input to an output)
+                var isInside = other is SvekEntity { Border: not null } && other.Parent == cluster
+                    ? link.Link is { From: SvekEntity { Border: BorderSide.In }, To: SvekEntity { Border: BorderSide.Out } }
+                    : IsWithin(other, cluster);
+                var (x, y) = (line[1].X - line[0].X, line[1].Y - line[0].Y);
+                var (along, across) = direction == SvekRankDir.LeftToRight ? (x, y) : (y, x);
+                if (Math.Abs(across) > 0.01 || along * ((side == BorderSide.Out) != isInside ? 1 : -1) < 9)
+                {
+                    yield return $"{name} does not go straight out of {node.Id}";
+                }
+
+                if (!isInside && placement.Clusters.Single(c => c.Cluster == cluster).Box is var box && Samples(link).Any(p => IsInside(box, p)))
+                {
+                    yield return $"{name} runs through {cluster.Id}";
+                }
+            }
+        }
+
+        static bool IsWithin(SvekNode? node, SvekCluster cluster) => node is not null && (node == cluster || IsWithin(node.Parent, cluster));
+    }
 }
