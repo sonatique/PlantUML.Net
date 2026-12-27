@@ -311,4 +311,27 @@ public class DagreOrderingTests
         // Assert
         Assert.Equal(0.0, DagreOrdering.CrossCount(g, layers, Meter()));
     }
+
+    /// <summary>
+    ///     Validates that the work of the ordering grows with the number of ranks, not with its square.
+    /// </summary>
+    [Fact]
+    public void DagreOrdering_Order_LongPath_WorkGrowsWithItsLength()
+    {
+        // Arrange
+        var g = NewLayoutGraph(compound: true);
+        for (var rank = 0; rank < 1_000; rank++)
+        {
+            g.SetNode($"n{rank}", Ranked(rank));
+        }
+
+        g.SetPath([.. g.Nodes()]);
+        var meter = new TestLayoutWorkMeter(long.MaxValue, CancellationToken.None);
+
+        // Act
+        DagreOrdering.Order(g, meter);
+
+        // Assert
+        Assert.InRange(meter.Used, 0, 100_000);
+    }
 }

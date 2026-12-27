@@ -60,8 +60,9 @@ internal static partial class DagreOrdering
             upRanks.Add(0);
         }
 
-        var downLayerGraphs = downRanks.ConvertAll(rank => BuildLayerGraph(g, meter, rank, inEdges: true));
-        var upLayerGraphs = upRanks.ConvertAll(rank => BuildLayerGraph(g, meter, rank, inEdges: false));
+        var ranks = NodesByRank(g, meter);
+        var downLayerGraphs = downRanks.ConvertAll(rank => BuildLayerGraph(g, meter, rank, ranks.GetValueOrDefault(rank, []), inEdges: true));
+        var upLayerGraphs = upRanks.ConvertAll(rank => BuildLayerGraph(g, meter, rank, ranks.GetValueOrDefault(rank, []), inEdges: false));
 
         var layering = InitOrder(g, meter);
         AssignOrder(g, layering);
@@ -140,43 +141,68 @@ internal static partial class DagreOrdering
     }
 
     /// <summary>
+    ///     Collects the nodes of every rank, in the order of the graph; a cluster is in each of its ranks. dagre walks all
+    ///     nodes again for each rank, which takes the square of the length of a long diagram.
+    /// </summary>
+    /// <param name="g">The layout graph.</param>
+    /// <param name="meter">The work meter.</param>
+    /// <returns>The nodes by rank.</returns>
+    private static Dictionary<double, List<string>> NodesByRank(LayoutGraph g, LayoutWorkMeter meter)
+    {
+        var ranks = new Dictionary<double, List<string>>();
+        meter.Charge(g.NodeCount);
+        foreach (var v in g.Nodes())
+        {
+            var node = g.Node(v)!;
+            for (var rank = node.MinRank ?? node.Rank; rank <= (node.MaxRank ?? node.Rank); rank++)
+            {
+                if (!ranks.TryGetValue(rank.Value, out var nodes))
+                {
+                    ranks[rank.Value] = nodes = [];
+                }
+
+                nodes.Add(v);
+            }
+        }
+
+        return ranks;
+    }
+
+    /// <summary>
     ///     Builds the layer graph of one rank (dagre's <c>buildLayerGraph</c>).
     /// </summary>
     /// <param name="g">The layout graph.</param>
     /// <param name="meter">The work meter, which also names the dummy root.</param>
     /// <param name="rank">The rank.</param>
+    /// <param name="nodes">The nodes of the rank, in the order of the graph.</param>
     /// <param name="inEdges">True for the in-edges (down sweeps), false for the out-edges (up sweeps).</param>
     /// <returns>The layer graph.</returns>
-    public static LayerGraph BuildLayerGraph(LayoutGraph g, LayoutWorkMeter meter, int rank, bool inEdges)
+    public static LayerGraph BuildLayerGraph(LayoutGraph g, LayoutWorkMeter meter, int rank, List<string> nodes, bool inEdges)
     {
         var root = CreateRootNode(g, meter);
         var result = new LayerGraph(compound: true)
             .SetGraph(new LayerGraphLabel(root))
             .SetDefaultNodeLabel(v => new LayerNode(g.Node(v)));
-        var nodes = g.Nodes();
-        meter.Charge(nodes.Length);
+        meter.Charge(nodes.Count);
         foreach (var v in nodes)
         {
             var node = g.Node(v)!;
             var parent = g.Parent(v);
-            if ((node.Rank is { } nodeRank && DagreLayout.Same(nodeRank, rank)) || (node.MinRank <= rank && rank <= node.MaxRank))
+            result.SetNode(v);
+            result.SetParent(v, string.IsNullOrEmpty(parent) ? root : parent);
+
+            // The edges from the fixed rank, with the weights of parallel edges summed
+            foreach (var e in (inEdges ? g.InEdges(v) : g.OutEdges(v))!)
             {
-                result.SetNode(v);
-                result.SetParent(v, string.IsNullOrEmpty(parent) ? root : parent);
+                var u = e.V == v ? e.W : e.V;
+                var edge = result.Edge(u, v);
+                var weight = edge is not null ? edge.Weight : 0;
+                result.SetEdge(u, v, new LayerEdge(g.Edge(e)!.Weight + weight));
+            }
 
-                // The edges from the fixed rank, with the weights of parallel edges summed
-                foreach (var e in (inEdges ? g.InEdges(v) : g.OutEdges(v))!)
-                {
-                    var u = e.V == v ? e.W : e.V;
-                    var edge = result.Edge(u, v);
-                    var weight = edge is not null ? edge.Weight : 0;
-                    result.SetEdge(u, v, new LayerEdge(g.Edge(e)!.Weight + weight));
-                }
-
-                if (node.MinRank is not null)
-                {
-                    result.SetNode(v, new LayerNode(null, BorderAt(node.BorderLeft, rank), BorderAt(node.BorderRight, rank)));
-                }
+            if (node.MinRank is not null)
+            {
+                result.SetNode(v, new LayerNode(null, BorderAt(node.BorderLeft, rank), BorderAt(node.BorderRight, rank)));
             }
         }
 

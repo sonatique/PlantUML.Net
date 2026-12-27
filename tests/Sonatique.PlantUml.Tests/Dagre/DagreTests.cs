@@ -12,10 +12,10 @@ namespace Sonatique.PlantUml.Tests.Dagre;
 public class DagreTests
 {
     /// <summary>The work the complete DAG on 30 nodes takes (pinned).</summary>
-    private const long K30Work = 2_955_593;
+    private const long K30Work = 1_985_486;
 
     /// <summary>The work the small graph takes (pinned).</summary>
-    private const long SmallGraphWork = 1_369;
+    private const long SmallGraphWork = 1_179;
 
     /// <summary>The default layout work budget (<c>PlantUmlLimits.MaxLayoutWork</c>).</summary>
     private const long DefaultMaxWork = 50_000_000;
