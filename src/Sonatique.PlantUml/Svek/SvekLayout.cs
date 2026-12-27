@@ -310,6 +310,9 @@ internal sealed partial class SvekLayout
     /// <summary>The lines near the label that is being placed; one list, because they are collected for every arc tried.</summary>
     private readonly List<(SvekPoint A, SvekPoint B)> _nearLines = [];
 
+    /// <summary>The rectangle around each line that was compared with a label: most lines are far from it.</summary>
+    private readonly Dictionary<List<SvekPoint>, SceneRect> _lineBounds = [];
+
     /// <summary>The graph id of every node.</summary>
     private readonly Dictionary<SvekNode, string> _ids = new(ReferenceEqualityComparer.Instance);
 

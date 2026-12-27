@@ -747,6 +747,9 @@ internal sealed partial class SvekLayout
             .Select(e => e.Placed?.Route ?? []).Where(r => r.Count > 1).Select(PointsAlong).Select(p => p[p.Count / 2]).ToList();
         List<List<SvekPoint>> lines = edge.Slot is null ? [] : [.. work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 }).SelectMany(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType))];
         _meter.Charge(lines.Sum(l => l.Count));
+
+        // (these lists are new for every link: those of the last one are not kept)
+        _lineBounds.Clear();
         var count = CountPair(work, edge);
         var (mid, up, first) = (new SvekPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2), UpNormal(a, b), count % 2 == 1 ? -1 : 1);
         var start = (count + 1) / 2 * ParallelArcStep;
@@ -1653,10 +1656,10 @@ internal sealed partial class SvekLayout
 
         bool IsHidden(SceneRect part)
         {
-            _meter.Charge(((own.Sum(l => l.Count) + others.Sum(l => l.Count)) / 4) + work.Units.Count + taken.Count);
+            _meter.Charge(work.Units.Count + taken.Count);
             var inner = Grow(At(part), -LabelMargin);
             return part.Width > 0
-                && (own.Concat(others).Any(l => Crosses(l, inner)) || work.Units.Exists(u => Overlaps(u.Box, inner) || (u.NameBox is { } name && Overlaps(name, inner)))
+                && (LinesNear([.. own, .. others], inner).Exists(l => SegmentHitsRect(l.A, l.B, inner)) || work.Units.Exists(u => Overlaps(u.Box, inner) || (u.NameBox is { } name && Overlaps(name, inner)))
                     || PlacedLabels(work).Concat(work.LinkNotes.Select(n => n.Box)).Any(b => Overlaps(b, inner)));
         }
     }
@@ -1686,7 +1689,7 @@ internal sealed partial class SvekLayout
     {
         var curve = PointsAlong(route);
         var reach = Grow(curve.Select(p => new SceneRect(p.X, p.Y, 0, 0)).Aggregate((r, s) => r.Union(s)), slot.Width + slot.Height + (8 * LabelClearance));
-        _meter.Charge((others.Sum(l => l.Count) / 4) + work.Units.Count + blocked.Count);
+        _meter.Charge(work.Units.Count + blocked.Count);
         var units = work.Units.Select(u => u.Whole).Where(u => Overlaps(u, reach)).ToList();
         var labels = blocked.Where(b => Overlaps(b, reach)).ToList();
         var lines = LinesNear(others, reach);
@@ -1855,7 +1858,7 @@ internal sealed partial class SvekLayout
         // Only what is near the places is measured again at each of them
         var places = shifts.Select(s => (Shift: s, Box: new SceneRect(box.X + s.X, box.Y + s.Y, box.Width, box.Height))).ToList();
         var reach = Grow(places.Aggregate(box, (r, p) => r.Union(p.Box)), LabelClearance);
-        _meter.Charge((lines.Sum(l => l.Count) / 4) + work.Units.Count + blocked.Count);
+        _meter.Charge(work.Units.Count + blocked.Count);
         var near = LinesNear(lines, reach);
         var taken = work.Units.SelectMany(u => new[] { u.Box, u.NameBox }).OfType<SceneRect>().Concat(blocked).Where(b => Overlaps(b, reach)).ToList();
         foreach (var (shift, place) in places)
@@ -1880,8 +1883,22 @@ internal sealed partial class SvekLayout
     private List<(SvekPoint A, SvekPoint B)> LinesNear(List<List<SvekPoint>> lines, SceneRect reach)
     {
         _nearLines.Clear();
+        _meter.Charge(lines.Count);
         foreach (var line in lines)
         {
+            if (!_lineBounds.TryGetValue(line, out var bounds))
+            {
+                _meter.Charge(line.Count);
+                bounds = line.Select(p => new SceneRect(p.X, p.Y, 0, 0)).Aggregate((a, b) => a.Union(b));
+                _lineBounds.Add(line, bounds);
+            }
+
+            if (!Overlaps(bounds, reach))
+            {
+                continue;
+            }
+
+            _meter.Charge(line.Count / 4);
             for (var k = 1; k < line.Count; k++)
             {
                 if (IsNear(line[k - 1], line[k], reach))
