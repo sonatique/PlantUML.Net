@@ -564,7 +564,8 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Reads the tags of an element (<c>$a $b</c>), which <c>hide</c> and <c>remove</c> find it by.
+    ///     Reads the tags of an element (<c>$a $b</c>), which <c>hide</c> and <c>remove</c> find it by. As in PlantUML, a
+    ///     tag with another one right after it (<c>$a$b</c>) is the last.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="index">The index; advanced past the tags and the white space after them.</param>
@@ -578,27 +579,13 @@ internal static partial class SvekSyntax
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(tags);
-        var read = new List<(int Start, int End)>();
-        while (EndOfTag(text, index) is var end && end > index)
+        var read = TagsAt(text, ref index);
+        if (needsText is { } needed && !EndsOrHasText(text, index, needed) && LastWithColon(text, read) is >= 0 and var last)
         {
-            read.Add((index + 1, end));
-            index = end;
-            SkipSpaces(text, ref index);
-        }
-
-        if (needsText is { } needed && !EndsOrHasText(text, index, needed))
-        {
-            for (var i = read.Count - 1; i >= 0; i--)
-            {
-                var (start, end) = read[i];
-                if (text.AsSpan(start + 1, end - start - 1).LastIndexOf(':') is >= 0 and var colon)
-                {
-                    index = start + 1 + colon;
-                    read.RemoveRange(i, read.Count - i);
-                    read.Add((start, index));
-                    break;
-                }
-            }
+            var start = read[last].Start;
+            index = text.LastIndexOf(':', read[last].End - 1);
+            read.RemoveRange(last, read.Count - last);
+            read.Add((start, index));
         }
 
         foreach (var (start, end) in read)
@@ -608,6 +595,38 @@ internal static partial class SvekSyntax
 
         return read.Count > 0;
     }
+
+    /// <summary>
+    ///     Finds the tags at an index, up to one with another right after it.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index; advanced past the tags and the white space after them.</param>
+    /// <returns>Where each tag starts, after its <c>$</c>, and ends.</returns>
+    private static List<(int Start, int End)> TagsAt(string text, ref int index)
+    {
+        var tags = new List<(int Start, int End)>();
+        while (EndOfTag(text, index) is var end && end > index)
+        {
+            tags.Add((index + 1, end));
+            index = end;
+            SkipSpaces(text, ref index);
+            if (index == end)
+            {
+                break;
+            }
+        }
+
+        return tags;
+    }
+
+    /// <summary>
+    ///     Finds the last tag with a colon that a text can start with, which is not its first character.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="tags">The tags.</param>
+    /// <returns>Its index in the list, or -1.</returns>
+    private static int LastWithColon(string text, List<(int Start, int End)> tags) =>
+        tags.FindLastIndex(t => text.AsSpan(t.Start + 1, t.End - t.Start - 1).Contains(':'));
 
     /// <summary>
     ///     Finds the end of a tag.
@@ -632,8 +651,9 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Decides whether what follows the tags of a state or a note is complete: an address and a color, for a note also
-    ///     stereotypes with tags after them, and then a colon, a brace, or, for a state, nothing.
+    ///     Decides whether what follows the tags of a state or a note is complete: for a note stereotypes, then more tags
+    ///     (one of them may hold the colon of the text), an address and a color, and then a colon, a brace, or, for a
+    ///     state, nothing.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="index">The index after the tags.</param>
@@ -641,9 +661,14 @@ internal static partial class SvekSyntax
     /// <returns>True when it is.</returns>
     private static bool EndsOrHasText(string text, int index, bool ofNote)
     {
-        if (ofNote && Stereotype.ReadNames(text, ref index).Count > 0)
+        if (ofNote)
         {
-            ReadTags(text, ref index, []);
+            Stereotype.ReadNames(text, ref index);
+        }
+
+        if (LastWithColon(text, TagsAt(text, ref index)) >= 0)
+        {
+            return true;
         }
 
         SkipAddress(text, ref index);

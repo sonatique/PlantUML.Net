@@ -129,6 +129,25 @@ public class PlantUmlStateIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that a transition to the left that moves nothing keeps its first state at the left, as in PlantUML.
+    /// </summary>
+    /// <param name="transition">The transition, whose states stand nowhere else.</param>
+    [Theory]
+    [InlineData("A <-[norank]- B")]
+    [InlineData("A <-up[norank]- B")]
+    [InlineData("A -[norank]-> B")]
+    public void PlantUml_State_TransitionWithoutRankToTheLeft_KeepsTheFirstStateAtTheLeft(string transition)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\nstate C\n{transition}\n@enduml\n").LayoutScene();
+
+        // Assert
+        SceneRect Box(string id) => Scene.BoundsOf(scene.Items.Where(i => i.Role == "state" && i.Id == id))!.Value;
+        Assert.Equal(Box("A").Y, Box("B").Y, 6);
+        Assert.True(Box("A").Right < Box("B").X);
+    }
+
+    /// <summary>
     ///     Validates that the cross at the start of a transition stands in a circle on the border of its state, in the
     ///     color of the line, and that the line begins 8 away from the border, as in PlantUML.
     /// </summary>

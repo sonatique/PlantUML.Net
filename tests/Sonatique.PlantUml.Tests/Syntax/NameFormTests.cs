@@ -6,6 +6,13 @@ namespace Sonatique.PlantUml.Tests.Syntax;
 ///     Tests of the forms of names. The detector and the parsers read a name each on their own, so every form goes through
 ///     both here: the kind of the diagram and the words of its drawing are the ones of PlantUML's drawing.
 /// </summary>
+/// <remarks>
+///     Two rows have a word less than PlantUML, which draws the name after <c>as</c> once more when a link uses it:
+///     <c>package H &lt;&lt;s&gt;&gt; as Q &lt;&lt;t&gt;&gt; {</c> and <c>frame X &lt;&lt;e&gt;&gt; as Y &lt;&lt;s&gt;&gt; {</c>.
+///     Nine rows are errors in PlantUML: the six of <see cref="PlantUml_NamesBesideClasses_StayInAClassDiagram"/>,
+///     <c>package x=y</c> with its brace on the next line, <c>namespace x=y {</c>, and the frame with two stereotypes
+///     before its <c>as</c>.
+/// </remarks>
 public class NameFormTests
 {
     /// <summary>
@@ -25,6 +32,8 @@ public class NameFormTests
     [InlineData("entity a/b.c", "a/b|c")]
     [InlineData("entity x+y", "x+y")]
     [InlineData("entity x:y", "x:y")]
+    [InlineData("entity X=y", "X=y")]
+    [InlineData("state X-ray\nclass A", "A|ay|state")]
     [InlineData("entity : f", "entity|f")]
     [InlineData("entity (x)", "x")]
     [InlineData("entity [x]", "x")]
@@ -53,6 +62,8 @@ public class NameFormTests
     [InlineData("package a* {\nclass A\n}", "A|a*")]
     [InlineData("card c {\nclass A\n}\nhide \"c.A\"", "A|c")]
     [InlineData("A -> B\nhide \"a-b\"", "A|B")]
+    [InlineData("A X--> B\nA : text", "A|B|text")]
+    [InlineData("A X--> B\nobject O", "A|B|O", "object")]
     [InlineData("class A\nhide \"a\" --> \"b.c\"", "A|a|b|c|hide")]
     [InlineData("class A $x: #red\nnote left of A $x:$y : b", "A|b")]
     [InlineData("class A\nnote left of A $x: #red : b", "A|b")]

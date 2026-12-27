@@ -416,6 +416,32 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
+    ///     Validates that a large <c>X</c> at an arrow is a cross like a small one, but not when it touches the second name:
+    ///     there it is its first letter, which PlantUML takes away.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="expected">The first end, both signs, and the second end.</param>
+    [Theory]
+    [InlineData("A X--> B", "A NotNavigable Arrow B")]
+    [InlineData("A --X B", "A None NotNavigable B")]
+    [InlineData("X X--X X", "X NotNavigable NotNavigable X")]
+    [InlineData("AX--> B", "AX None Arrow B")]
+    [InlineData("A X.left.> B", "A NotNavigable Arrow B")]
+    [InlineData("A --X", "A None None X")]
+    [InlineData("A --Xy", "A None None Xy")]
+    [InlineData("A <--X.b", "A Arrow None X.b")]
+    [InlineData("A <--X[H]", "A Arrow None X")]
+    public void PlantUmlSvekSyntax_TryReadLink_LargeX_IsACrossOrPartOfAName(string text, string expected)
+    {
+        // Act
+        var read = SvekSyntax.TryReadLink(Statement(text), out var link);
+
+        // Assert
+        Assert.True(read);
+        Assert.Equal(expected, $"{link.From.Text} {link.Arrow.TailDecor} {link.Arrow.HeadDecor} {link.To.Text}");
+    }
+
+    /// <summary>
     ///     Validates what is a link in one kind of diagram only: a waved body, a large letter, and a name with other
     ///     signs or a direction word right before the head.
     /// </summary>

@@ -627,8 +627,39 @@ public class SvekVisibilityTests
     [InlineData("state A $x:a: b\nhide $x:a\nstate B", "B")]
     [InlineData("() D <<s>> $x", "D «s»")]
     [InlineData("() \"D e\" as D $x\nhide $x", "")]
+    [InlineData("state A $x:a$y$z", "A a$y$z")]
+    [InlineData("state A $x:$y$z : f", "$y$z : f A")]
+    [InlineData("state A $x:a$y:z f", "A z f")]
+    [InlineData("state A $x:a$y b", "A a$y b")]
+    [InlineData("class A\nnote left of A $x:a <<s>> $y:z b", "A z b")]
     public void PlantUmlSvekVisibility_TagsAndStereotypes_EndWherePlantUmlEndsThem(string statements, string expected) =>
         Assert.Equal(expected, TextsOf(Draw(statements)));
+
+    /// <summary>
+    ///     Validates that a tag with another one right after it is the last one that an element has, as in PlantUML:
+    ///     <c>$x$y $z</c> is the tag <c>x</c>.
+    /// </summary>
+    /// <param name="statements">The statements, with <c>@</c> where the tags of the element A stand.</param>
+    [Theory]
+    [InlineData("class A@\nclass B")]
+    [InlineData("interface A@\nclass B")]
+    [InlineData("state A@\nstate B")]
+    [InlineData("node A@\nnode B")]
+    [InlineData("[A]@\n[B]")]
+    [InlineData("(A)@\nactor B")]
+    [InlineData("actor/ A@\nactor B")]
+    [InlineData("() A@\n() B")]
+    [InlineData("package A@ {\nclass C\n}\nclass B")]
+    [InlineData("frame A@ {\nclass C\n}\nclass B")]
+    public void PlantUmlSvekVisibility_TagsWithoutASpaceBetween_OnlyTheFirstCounts(string statements)
+    {
+        bool Hides(string tags, string tag) =>
+            !TextsOf(Draw(statements.Replace("@", " " + tags, StringComparison.Ordinal) + "\nhide $" + tag)).Contains('A', StringComparison.Ordinal);
+
+        Assert.Equal((true, false), (Hides("$x$y", "x"), Hides("$x$y", "y")));
+        Assert.Equal((true, false), (Hides("$x$y $z", "x"), Hides("$x$y $z", "z")));
+        Assert.Equal((true, true, false), (Hides("$z $x$y", "z"), Hides("$z $x$y", "x"), Hides("$z $x$y", "y")));
+    }
 
     /// <summary>
     ///     Validates that a group whose last element is removed is drawn as one that is written without elements, and a link
@@ -757,6 +788,13 @@ public class SvekVisibilityTests
     [InlineData("component a $x: text", 2, 17, "'text' cannot follow the component 'a'")]
     [InlineData("class a\nnote as N <<s>> $x\nt\nend note", 3, 17, "'note as N <<s>> $x' is not a note")]
     [InlineData("class a\nnote as N foo\nt\nend note", 3, 11, "'note as N foo' is not a note")]
+    [InlineData("class A $x$y$z", 2, 13, "'$z' cannot follow the declaration of 'A'")]
+    [InlineData("class A $x$y <<s>>", 2, 14, "'<<s>>' cannot follow the declaration of 'A'")]
+    [InlineData("state A $x$y$z", 2, 13, "'$z' cannot follow the state 'A'")]
+    [InlineData("node A <<s>> $x$y", 2, 16, "'$y' cannot follow the node 'A'")]
+    [InlineData("package A $x$y$z {\nclass B\n}", 2, 15, "'$z {' cannot follow the package 'A'")]
+    [InlineData("class A\nnote \"x\" as N $x$y", 3, 17, "'note \"x\" as N $x$y' is not a note")]
+    [InlineData("class A\nnote left of A $x$y$z : b", 3, 20, "'note left of A $x$y$z : b' is not a note")]
     public void PlantUmlSvekVisibility_Refusal_NamesItsPlace(string statements, int line, int column, string message)
     {
         // Act

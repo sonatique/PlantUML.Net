@@ -704,7 +704,7 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates that a transition may start with a cross, on both sides of the arrow, with a style, a direction, a
-    ///     label and a pseudo-state, as in PlantUML: the cross stands in a circle.
+    ///     label and a pseudo-state, as in PlantUML: the cross, a small or a large letter, stands in a circle.
     /// </summary>
     /// <param name="transition">The transition.</param>
     /// <param name="expected">Its two ends.</param>
@@ -716,6 +716,11 @@ public class StateParserTests
     [InlineData("[*] x-[#red]-> A", ".start.>A", null)]
     [InlineData("A <-x B", "B>A", null)]
     [InlineData("A <--x [*] : x", ".start.>A", "x")]
+    [InlineData("A X--> B", "A>B", null)]
+    [InlineData("A X-left[#red]-> B : go", "A>B", "go")]
+    [InlineData("A <--X B", "B>A", null)]
+    [InlineData("[*] X--> A", ".start.>A", null)]
+    [InlineData("X X--> B", "X>B", null)]
     public void PlantUmlStateParser_Parse_CrossAtTheStart_StandsInACircle(string transition, string expected, string? label)
     {
         // Act

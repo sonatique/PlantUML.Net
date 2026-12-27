@@ -172,9 +172,9 @@ internal static partial class DiagramDetector
         var package = false;
         foreach (var statement in outer)
         {
-            // (the brace of a package may stand on the next line; a class diagram draws package x.-y as a link)
+            // (a class diagram draws package x.-y as a link, and only it takes the brace of a package on the next line)
             var text = statement.Text;
-            if (package && text != "{")
+            if (package)
             {
                 return true;
             }

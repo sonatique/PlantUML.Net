@@ -606,9 +606,14 @@ internal sealed partial class StateParser
         var arrow = read.Arrow;
         var location = read.Location;
         var backward = arrow.HeadDecor != LinkDecor.Arrow;
-        var from = ResolveEnd(backward ? read.To : read.From, source: true, statement, current);
+
+        // (nothing but the order of new states puts A first when the line may move nothing)
+        var targetFirst = backward && arrow is { NoRank: true, Direction: LinkDirection.None or LinkDirection.Up };
+        StateNode End(bool source) => ResolveEnd(source == backward ? read.To : read.From, source, statement, current);
+        var first = End(source: !targetFirst);
         _position++;
-        var to = ResolveEnd(backward ? read.From : read.To, source: false, statement, current);
+        var second = End(source: targetFirst);
+        var (from, to) = targetFirst ? (second, first) : (first, second);
         if (_transitions.Count >= _limits.MaxEdges)
         {
             throw new PlantUmlException(

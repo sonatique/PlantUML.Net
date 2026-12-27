@@ -267,8 +267,8 @@ internal static partial class SvekSyntax
     /// <param name="link">Receives the link.</param>
     /// <param name="description">
     ///     Whether the link is one of a description diagram (<c>CommandLinkElement</c>, else <c>CommandLinkClass</c>): a
-    ///     name has letters, digits, <c>_</c>, and <c>.</c> only, a body may have <c>~</c>, an end may be written with a
-    ///     large letter (<c>O--X</c>), a direction word needs more of the arrow after it, and the second end may be an
+    ///     name has letters, digits, <c>_</c>, and <c>.</c> only, a body may have <c>~</c>, a circle may be written with a
+    ///     large letter (<c>O--</c>), a direction word needs more of the arrow after it, and the second end may be an
     ///     actor between colons. Elsewhere a label that ends with a colon stays a label
     ///     (<c>A --&gt; "Shop b" : Order:</c>).
     /// </param>
@@ -931,8 +931,12 @@ internal static partial class SvekSyntax
     /// <returns>The matching decorations with their text.</returns>
     private static IEnumerable<(string Text, LinkDecor Decor)> DecorCandidates(string text, int index, (string Text, LinkDecor Decor)[] table, bool ignoreCase)
     {
-        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        foreach (var entry in table.Where(e => string.Compare(text, index, e.Text, 0, e.Text.Length, comparison) == 0 && HasWordBoundaries(text, index, e.Text)))
+        // (a large X is a cross everywhere, but the first letter of the second name when it touches it: A --Xy)
+        var largeCross = index + 1 < text.Length && text[index] == 'X' && (table == TailDecors || char.IsWhiteSpace(text[index + 1]));
+        bool Matches(string decor) =>
+            string.Compare(text, index, decor, 0, decor.Length, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) == 0 || (largeCross && decor == "x");
+
+        foreach (var entry in table.Where(e => Matches(e.Text) && HasWordBoundaries(text, index, e.Text)))
         {
             yield return entry;
         }
