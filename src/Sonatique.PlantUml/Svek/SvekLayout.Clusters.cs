@@ -164,14 +164,16 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Gets the space dagre keeps between links and between the sides of clusters: <see cref="EdgeSep"/>, or as much
-    ///     more as nested clusters need whose paddings, or the names of the entities on their borders, do not fit in.
+    ///     more as nested clusters need whose paddings, or the names of the entities on their borders, do not fit in. The
+    ///     room is for the worst pair of levels in the scope, whether or not the two are neighbors.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <returns>The space.</returns>
     private double EdgeSepFor(ScopeWork work)
     {
-        // How far clusters reach out of their members on each side, by the number of levels
-        var ports = work.Units.Where(u => u.Port is not null).ToLookup(u => u.Parent);
+        // How far clusters reach out of their members on each side, by the number of levels. From top to bottom the names
+        // stand out along the ranks
+        var ports = work.Units.Where(u => u.Port is not null && _diagram.RankDir == SvekRankDir.LeftToRight).ToLookup(u => u.Parent);
         var reaches = new (double Before, double After)[work.Compounds.Select(c => c.Depth + 1).DefaultIfEmpty(0).Max()];
         foreach (var compound in work.Compounds)
         {

@@ -188,17 +188,35 @@ public class SvekLayoutRandomTests
     }
 
     /// <summary>
+    ///     Validates that a container with ports has its room beside one that is nested deeper, where neither needs more
+    ///     space beside its like.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_PortsBesideDeeperCluster_StayApart()
+    {
+        // Arrange
+        const string Text = "left to right direction\nnode A {\ncomponent B {\n[a]\n}\n}\nnode D {\nportin \"port\" as d\nportin \"port\" as e\n}\n[C]\nC --> a\nC --> d\n";
+
+        // Act
+        var boxes = Place(DescriptionTestHelpers.Parse(Text).Lower(Context())).Clusters.Where(c => c.Cluster.Parent is null).Select(c => c.Box).OrderBy(b => b.Y).ToList();
+
+        // Assert
+        Assert.Equal(10, boxes[1].Y - boxes[0].Bottom, 1);
+    }
+
+    /// <summary>
     ///     Validates that no container with ports lies on another one, or on an element or a name of a port that is not its
-    ///     own, however deep they are nested.
+    ///     own, however deep they are nested. In each of these diagrams one did when the room did not depend on the depth,
+    ///     and from left to right also when it did not count the names.
     /// </summary>
     /// <param name="direction">The direction line, or none.</param>
+    /// <param name="seeds">The numbers of the diagrams.</param>
     [Theory]
-    [InlineData("")]
-    [InlineData("left to right direction\n")]
-    public void PlantUmlSvekLayout_Run_RandomNestedPorts_StayApart(string direction)
+    [InlineData("", 9, 27, 126, 186, 286, 333, 356, 467)]
+    [InlineData("left to right direction\n", 42, 49, 230, 238, 254, 337, 447, 457)]
+    public void PlantUmlSvekLayout_Run_RandomNestedPorts_StayApart(string direction, params int[] seeds)
     {
-        // Without room for the names, containers lie on others in 42 and 49
-        for (var seed = 40; seed < 60; seed++)
+        foreach (var seed in seeds)
         {
             // Act
             var placement = Place(DescriptionTestHelpers.Parse(NestedPorts(seed, direction)).Lower(Context()));
