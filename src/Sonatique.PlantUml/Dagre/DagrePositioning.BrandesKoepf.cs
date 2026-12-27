@@ -134,30 +134,26 @@ internal static partial class DagrePositioning
             var north = layering[l - 1];
             var south = layering[l];
             var prevNorthPos = -1.0;
-            var nextNorthPos = double.NaN;
             var southPos = 0;
             for (var southLookahead = 0; southLookahead < south.Count; southLookahead++)
             {
                 var v = south[southLookahead];
-                if (g.Node(v)!.Dummy == "border")
+                if (g.Node(v)!.Dummy == "border" && g.Predecessors(v) is [var predecessor, ..])
                 {
-                    var predecessors = g.Predecessors(v)!;
-                    if (predecessors.Length > 0)
-                    {
-                        nextNorthPos = g.Node(predecessors[0])!.Order;
-                        Scan(southPos, southLookahead, prevNorthPos, nextNorthPos);
-                        southPos = southLookahead;
-                        prevNorthPos = nextNorthPos;
-                    }
+                    // dagre scans all the rest of the rank for every node; the greatest border so far marks the same
+                    var northPos = g.Node(predecessor)!.Order;
+                    Scan(southPos, southLookahead, prevNorthPos, northPos);
+                    southPos = southLookahead;
+                    prevNorthPos = Math.Max(prevNorthPos, northPos);
                 }
-
-                Scan(southPos, south.Count, nextNorthPos, north.Count);
             }
+
+            Scan(southPos, south.Count, prevNorthPos, north.Count);
 
             // Mark the edges from the south range whose north end lies outside the borders
             void Scan(int start, int southEnd, double prevNorthBorder, double nextNorthBorder)
             {
-                foreach (var i in Range(start, southEnd))
+                for (var i = start; i < southEnd; i++)
                 {
                     meter.Charge(1);
                     var sv = south[i];
@@ -537,19 +533,4 @@ internal static partial class DagrePositioning
     /// <param name="v">The node.</param>
     /// <returns>The coordinate.</returns>
     private static double Value(Dictionary<string, double> xs, string v) => xs.TryGetValue(v, out var x) ? x : double.NaN;
-
-    /// <summary>
-    ///     lodash's <c>_.range(start, end)</c>: ascending, or descending when the end is below the start.
-    /// </summary>
-    /// <param name="start">The start.</param>
-    /// <param name="end">The end (exclusive).</param>
-    /// <returns>The numbers.</returns>
-    private static IEnumerable<int> Range(int start, int end)
-    {
-        var step = start < end ? 1 : -1;
-        for (var i = start; step > 0 ? i < end : i > end; i += step)
-        {
-            yield return i;
-        }
-    }
 }

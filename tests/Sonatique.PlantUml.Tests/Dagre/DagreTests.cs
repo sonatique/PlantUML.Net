@@ -12,10 +12,10 @@ namespace Sonatique.PlantUml.Tests.Dagre;
 public class DagreTests
 {
     /// <summary>The work the complete DAG on 30 nodes takes (pinned).</summary>
-    private const long K30Work = 1_985_486;
+    private const long K30Work = 492_218;
 
     /// <summary>The work the small graph takes (pinned).</summary>
-    private const long SmallGraphWork = 1_179;
+    private const long SmallGraphWork = 1_134;
 
     /// <summary>The default layout work budget (<c>PlantUmlLimits.MaxLayoutWork</c>).</summary>
     private const long DefaultMaxWork = 50_000_000;
@@ -53,14 +53,14 @@ public class DagreTests
     {
         // Arrange
         var g = CompleteDag(30);
-        var meter = new TestLayoutWorkMeter(1_000_000, CancellationToken.None);
+        var meter = new TestLayoutWorkMeter(100_000, CancellationToken.None);
 
         // Act
         var ex = Assert.Throws<LayoutTestException>(() => DagreLayout.Run(g, meter));
 
         // Assert
-        Assert.Equal(1_000_000, ex.MaxWork);
-        Assert.Equal(1_000_000, meter.Used);
+        Assert.Equal(100_000, ex.MaxWork);
+        Assert.Equal(100_000, meter.Used);
     }
 
     /// <summary>

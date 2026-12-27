@@ -73,6 +73,52 @@ public class DagrePositioningTests
     }
 
     /// <summary>
+    ///     Validates that the leftmost place that an edge may come from is that of all borders before it, not of the last
+    ///     one: here the two borders cross each other, and only the first one is crossed by the edge.
+    /// </summary>
+    [Fact]
+    public void DagrePositioning_FindType2Conflicts_BordersCross_MarksEdgeOfAnEarlierBorder()
+    {
+        // Arrange
+        var g = NewLayoutGraph(multigraph: false);
+        g.SetNode("a", new LayoutNode { Rank = 0, Order = 0, Dummy = "border" }).SetNode("b", Ranked(0, 1));
+        g.SetNode("c", new LayoutNode { Rank = 0, Order = 2, Dummy = "border" }).SetNode("d", Ranked(0, 3));
+        g.SetNode("e", new LayoutNode { Rank = 1, Order = 0, Dummy = "border" }).SetNode("f", new LayoutNode { Rank = 1, Order = 1, Dummy = "border" });
+        g.SetNode("g", Ranked(1, 2)).SetNode("h", Ranked(1, 3));
+        g.SetEdge("c", "e").SetEdge("a", "f").SetEdge("b", "g").SetEdge("d", "h");
+
+        // Act
+        var conflicts = DagrePositioning.FindType2Conflicts(g, DagreLayout.BuildLayerMatrix(g), Meter());
+
+        // Assert
+        Assert.True(DagrePositioning.HasConflict(conflicts, "b", "g"));
+        Assert.False(DagrePositioning.HasConflict(conflicts, "d", "h"));
+    }
+
+    /// <summary>
+    ///     Validates that the work of the type-2 conflicts grows with the number of boxes in a rank, not with its square.
+    /// </summary>
+    [Fact]
+    public void DagrePositioning_FindType2Conflicts_WideRank_WorkGrowsWithItsWidth()
+    {
+        // Arrange
+        var g = NewLayoutGraph(multigraph: false);
+        g.SetNode("a", Ranked(0));
+        for (var order = 0; order < 1_000; order++)
+        {
+            g.SetNode($"n{order}", Ranked(1, order));
+        }
+
+        var meter = new TestLayoutWorkMeter(long.MaxValue, CancellationToken.None);
+
+        // Act
+        DagrePositioning.FindType2Conflicts(g, DagreLayout.BuildLayerMatrix(g), meter);
+
+        // Assert
+        Assert.Equal(1_000, meter.Used);
+    }
+
+    /// <summary>
     ///     Validates the vertical alignment with medians: the left median when possible, the right when the left
     ///     conflicts, and the order of the neighbors by position rather than by name.
     /// </summary>
