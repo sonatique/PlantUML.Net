@@ -1,0 +1,35 @@
+@startuml
+|Shop|
+start
+:User: --> [cart]
+rectangle Cart [
+two books
+]
+as text;
+partition Order {
+  :Write
+  component Price as "
+  ten
+  "
+  down;
+}
+|Store|
+switch (Which way?)
+case (by hand)
+  :User: --> (Pack)
+  node Box [
+  one
+  ];
+case (by machine)
+  :Pack it;
+endswitch
+repeat
+  :Send;
+backward :Look at
+rectangle Label [
+the street
+]
+again;
+repeat while (Lost?) is (yes) not (no)
+stop
+@enduml

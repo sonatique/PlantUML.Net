@@ -649,6 +649,11 @@ public class DiagramDetectorTests
     [InlineData(":User: --> [a]\nrectangle R [\nx\n];")]
     [InlineData(":a: b\nrectangle R [\nx\n]\nc;\n:d;")]
     [InlineData(":User: --> (a)\nrectangle R as \"\nx;")]
+    [InlineData("|A|\n:User: --> [a]\nrectangle R [\nx\n]\nb;")]
+    [InlineData("rectangle P {\n:User: --> [a]\nrectangle R [\nx\n]\nb;\n}")]
+    [InlineData("switch (q)\ncase (a)\n:User: --> [a]\nrectangle R [\nx\n]\nb;\nendswitch")]
+    [InlineData("repeat\n:a;\nbackward :User: --> [a]\nrectangle R [\nx\n]\nb;\nrepeat while (q)")]
+    [InlineData("if (a\nrectangle R [\nx\n] b) then\n:c;\nendif\n-> d\nrectangle R [\nx\n];\n:e;")]
     public void PlantUmlDiagramDetector_Detect_ElementInAnAction_IsActivity(string text)
     {
         // Act
