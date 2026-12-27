@@ -193,6 +193,30 @@ internal sealed class SourceStatement
     }
 
     /// <summary>
+    ///     Joins the lines of a statement that has several, with line feeds. The later lines keep their indent.
+    /// </summary>
+    /// <param name="statements">The statements of the diagram.</param>
+    /// <param name="start">The index of the first line.</param>
+    /// <param name="end">The index of the last line.</param>
+    /// <returns>The statement.</returns>
+    public static SourceStatement Join(IReadOnlyList<SourceStatement> statements, int start, int end)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        var first = statements[start];
+        var text = new StringBuilder(first.Text);
+        var origins = new List<int>(first._origins);
+        for (var i = start + 1; i <= end; i++)
+        {
+            var line = statements[i];
+            text.Append('\n').Append(line.Indent).Append(line.Text);
+            origins.AddRange(Enumerable.Repeat(line._origins[0], line.Indent.Length));
+            origins.AddRange(line._origins);
+        }
+
+        return new SourceStatement(text.ToString(), [.. origins], first.Lines, first.Indent);
+    }
+
+    /// <summary>
     ///     Gets the lines of a text block (a note, a legend, an action), with the blanks at their ends. As in PlantUML, the
     ///     columns that are blank in every line are left out, except in a text in brackets.
     /// </summary>

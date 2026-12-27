@@ -123,7 +123,17 @@ internal static partial class DiagramDetector
     {
         "start", "stop", "kill", "detach", "endif", "elseif", "while", "endwhile", "repeat", "fork", "split",
         "partition", "switch", "case", "endswitch", "goto", "label", "backward", "floating", "if", "swimlane",
+        "forkagain", "forkend", "endfork", "endmerge", "splitagain", "splitend", "endsplit", "whileend", "repeatwhile",
     };
+
+    /// <summary>The options of an activity arrow in brackets, apart from colors (<c>-[dashed]-&gt;</c>).</summary>
+    private static readonly HashSet<string> ArrowOptions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "dotted", "dashed", "plain", "bold", "hidden", "norank", "single", "node", "nonode",
+    };
+
+    /// <summary>The most lines that may follow the first line of a test, as in PlantUML.</summary>
+    private const int MaxTestLines = 50;
 
     /// <summary>The keywords whose statement is read even when an arrow follows, as in <c>Loop -&gt; Bob</c>.</summary>
     private static readonly HashSet<string> KeywordsBeforeMessages = new(StringComparer.OrdinalIgnoreCase)
@@ -305,11 +315,12 @@ internal static partial class DiagramDetector
             return graph;
         }
 
-        // Then the activity diagram of the new syntax
-        var activityReject = outer.FirstOrDefault(s => !AcceptsActivity(s.Text));
-        if (activityReject is null && outer.Any(s => Classify(s.Text) == StatementFamily.Activity))
+        // Then the activity diagram of the new syntax; the later lines of its tests and arrow texts are text
+        var activity = Each(OuterStatements(statements, withActions: true, cancellationToken, withTests: true), cancellationToken);
+        var activityReject = activity.FirstOrDefault(s => !AcceptsActivity(s.Text));
+        if (activityReject is null && activity.Any(s => Classify(s.Text) == StatementFamily.Activity && !IsMessageFromNowhere(s.Text)))
         {
-            var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
+            var first = activity.First(s => Classify(s.Text) != StatementFamily.Common);
             return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
         }
 
@@ -440,19 +451,34 @@ internal static partial class DiagramDetector
     /// </param>
     /// <param name="cancellationToken">A token that stops the work.</param>
     /// <param name="withElementTexts">Whether an element may have a text over several lines (<c>component C [</c>).</param>
+    /// <param name="withTests">Whether a test and the text of an arrow may have several lines, as in an activity diagram.</param>
     /// <returns>The outer statements, block openers and closers included.</returns>
-    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool withActions, CancellationToken cancellationToken, bool withElementTexts = false)
+    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool withActions, CancellationToken cancellationToken, bool withElementTexts = false, bool withTests = false)
     {
         var outer = new List<SourceStatement>();
         string? closer = null;
-        var (depth, index, textStart) = (0, 0, 0);
-        foreach (var statement in Each(statements, cancellationToken))
+        var (depth, semicolon, textStart) = (0, 0, 0);
+        for (var i = 0; i < statements.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var statement = statements[i];
             var text = statement.Text;
-            index++;
             if (closer is null)
             {
+                if (withTests && EndOfTest(statements, i) is var end && end > i)
+                {
+                    outer.Add(SourceStatement.Join(statements, i, end));
+                    i = end;
+                    continue;
+                }
+
                 outer.Add(statement);
+                if (withTests && EndOfArrowText(statements, i, ref semicolon) is var last && last > i)
+                {
+                    i = last;
+                    continue;
+                }
+
                 closer = BlockCloser(text);
                 depth = 0;
                 if (closer == ActionCloser && !withActions)
@@ -462,7 +488,7 @@ internal static partial class DiagramDetector
 
                 if (closer is null && withElementTexts)
                 {
-                    (closer, textStart) = (ElementTextCloser(text), index);
+                    (closer, textStart) = (ElementTextCloser(text), i + 1);
                 }
             }
             else if (ClosesBlock(text, closer, ref depth))
@@ -485,6 +511,241 @@ internal static partial class DiagramDetector
         }
 
         return outer;
+    }
+
+    /// <summary>
+    ///     Finds the last line of a test of an activity diagram: <c>if (one</c>, then <c>two?) then (yes)</c>. As in
+    ///     PlantUML, the next line that can end a test ends it.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="index">The index of a statement.</param>
+    /// <returns>The index of the last line, or the same index when the statement is one line.</returns>
+    internal static int EndOfTest(IReadOnlyList<SourceStatement> statements, int index)
+    {
+        if (OpensTest(statements[index].Text))
+        {
+            for (var i = index + 1; i < statements.Count && i <= index + MaxTestLines; i++)
+            {
+                if (EndsTest(statements[i].Text))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return index;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement starts a test, or the label before an <c>elseif</c>, and does not end it.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when the test may go on in the next line.</returns>
+    private static bool OpensTest(string text)
+    {
+        if (text.StartsWith('(') && !text.Contains(')', StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // (PlantUML takes any other colored statement of several lines for an action)
+        var colon = ColonOfColor(text);
+        var rest = text.AsSpan(colon + 1);
+        var opens = SkipWord(ref rest, "if") || (colon < 0 && (SkipElseIf(ref rest) || SkipWord(ref rest, "else")
+            || (SkipWord(ref rest, "repeat") && SkipWord(ref rest, "while") && !HasArrowAfterTest(rest))));
+        return opens && rest.StartsWith("(") && !EndsTest(text);
+    }
+
+    /// <summary>
+    ///     Decides whether a line can end a test: a closing parenthesis, <c>then</c>, a semicolon and a stereotype, of
+    ///     which only the first is needed.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>True when it can.</returns>
+    private static bool EndsTest(string line)
+    {
+        var end = line.AsSpan(0, StartOfDecorations(line));
+        end = end.EndsWith(";") ? end[..^1].TrimEnd() : end;
+        end = end.EndsWith("then", StringComparison.OrdinalIgnoreCase) ? end[..^4].TrimEnd() : end;
+        return end.EndsWith(")");
+    }
+
+    /// <summary>
+    ///     Decides whether a statement is a message without a sender (<c>-&gt; Bob : text</c>). PlantUML draws a sequence
+    ///     diagram when a source has nothing else; beside the statements of an activity diagram it is an action.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True for such a message.</returns>
+    private static bool IsMessageFromNowhere(string text)
+    {
+        var rest = text.AsSpan().TrimStart('-');
+        if (rest.Length < text.Length && rest.StartsWith("[") && rest.IndexOf(']') is var close and > 0)
+        {
+            rest = rest[(close + 1)..].TrimStart('-');
+        }
+
+        var name = rest.TrimStart("_>/\\");
+        if (rest.Length == text.Length || name.Length == rest.Length)
+        {
+            return false;
+        }
+
+        // The head may have a circle or a cross
+        name = (name is ['o' or 'x', ' ', ..] ? name[1..] : name).TrimStart();
+        var end = name.StartsWith("\"") ? name[1..].IndexOf('"') + 1 : name.IndexOfAny(" \t:;,+-*!#<[(&");
+        if (name.IsEmpty || end == 0)
+        {
+            return false;
+        }
+
+        var after = end < 0 ? [] : name[end..].TrimStart('"').TrimStart();
+        return after.IsEmpty || after[0] is ':' or '!' or '#' || after.StartsWith("++") || after.StartsWith("--") || after.StartsWith("**");
+    }
+
+    /// <summary>
+    ///     Decides whether an arrow follows a test, as in <c>(more?) -&gt; text</c>.
+    /// </summary>
+    /// <param name="text">The text from the test on.</param>
+    /// <returns>True when one does.</returns>
+    private static bool HasArrowAfterTest(ReadOnlySpan<char> text)
+    {
+        var lastHead = text.LastIndexOf("->");
+        for (var i = 0; i < lastHead; i++)
+        {
+            if (text[i] == ')' && text[(i + 1)..].TrimStart() is var after && (after.StartsWith("->") || after.StartsWith("-[")))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Skips a word, without regard to case, and the white space after it.
+    /// </summary>
+    /// <param name="text">The text; shortened when it starts with the word.</param>
+    /// <param name="word">The word.</param>
+    /// <returns>True when the text starts with the word.</returns>
+    private static bool SkipWord(ref ReadOnlySpan<char> text, string word)
+    {
+        if (!text.StartsWith(word, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        text = text[word.Length..].TrimStart();
+        return true;
+    }
+
+    /// <summary>
+    ///     Skips <c>elseif</c> or <c>else if</c>, also after the label of its arrow (<c>(label) elseif</c>).
+    /// </summary>
+    /// <param name="text">The text; shortened when it starts so.</param>
+    /// <returns>True when the text starts so.</returns>
+    private static bool SkipElseIf(ref ReadOnlySpan<char> text)
+    {
+        var rest = text.StartsWith("(") ? text[(text.IndexOf(')') + 1)..].TrimStart() : text;
+        if (!SkipWord(ref rest, "else") || !SkipWord(ref rest, "if"))
+        {
+            return false;
+        }
+
+        text = rest;
+        return true;
+    }
+
+    /// <summary>
+    ///     Finds the colon after one color at the start of a statement (<c>#red:if (a) then</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The index of the colon, or -1 when the statement starts otherwise, or with a color of several parts.</returns>
+    private static int ColonOfColor(string text)
+    {
+        var end = text.StartsWith('#') ? text.AsSpan().IndexOfAny(" \t:;") : -1;
+        return end > 0 && text[end] == ':' ? end : -1;
+    }
+
+    /// <summary>
+    ///     Finds the test, loop or connector that follows a color and a colon: <c>#red:if (a) then</c>,
+    ///     <c>#red:repeat</c>, <c>#red:(B)</c>. As in PlantUML, another statement that ends like an action is one.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The index of the keyword or of the connector, or -1 when the statement is an action.</returns>
+    internal static int StartOfColoredKeyword(string text)
+    {
+        var start = ColonOfColor(text) + 1;
+        var rest = text.AsSpan(start);
+        if (start == 0)
+        {
+            return -1;
+        }
+
+        if (SkipWord(ref rest, "repeat"))
+        {
+            var label = rest.ToString();
+            return StartOfDecorations(label) == 0 || (label[0] == ':' && EndsAction(label)) ? start : -1;
+        }
+
+        if (rest.Length == 3 && rest[0] == '(' && !char.IsWhiteSpace(rest[1]) && rest[2] == ')')
+        {
+            return start;
+        }
+
+        var hasTest = SkipWord(ref rest, "if") || SkipElseIf(ref rest) || SkipWord(ref rest, "while");
+        return hasTest && rest.StartsWith("(") && !EndsAction(text) && EndsTest(text) ? start : -1;
+    }
+
+    /// <summary>
+    ///     Finds the last line of the text of an arrow (<c>-&gt; one</c>, then <c>two;</c>): as in PlantUML, the next line
+    ///     that ends with a semicolon, whatever it is.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="index">The index of a statement.</param>
+    /// <param name="semicolon">
+    ///     The line that an earlier search found, zero at first. A search starts anew only after that line, so all
+    ///     searches together read each line once.
+    /// </param>
+    /// <returns>The index of the last line, or the same index when the statement is one line.</returns>
+    internal static int EndOfArrowText(IReadOnlyList<SourceStatement> statements, int index, ref int semicolon)
+    {
+        var text = statements[index].Text;
+        if (EndOfArrowHead(text) is var head && (head < 0 || head == text.Length || text.EndsWith(';')))
+        {
+            return index;
+        }
+
+        if (semicolon <= index)
+        {
+            semicolon = index + 1;
+            while (semicolon < statements.Count && !statements[semicolon].Text.EndsWith(';'))
+            {
+                semicolon++;
+            }
+        }
+
+        return semicolon < statements.Count ? semicolon : index;
+    }
+
+    /// <summary>
+    ///     Finds the end of the arrow <c>-&gt;</c> or <c>-[options]-&gt;</c> at the start of a text. The options are colors
+    ///     and line styles with commas or semicolons between them.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The index after the arrow, or -1 when the text does not start with one.</returns>
+    internal static int EndOfArrowHead(ReadOnlySpan<char> text)
+    {
+        if (text.StartsWith("->"))
+        {
+            return 2;
+        }
+
+        var close = text.StartsWith("-[") ? text.IndexOf("]->") : -1;
+        return close > 0 && text[2..close].ToString().Split(',', ';').All(IsArrowOption) ? close + 3 : -1;
+
+        static bool IsArrowOption(string option) => ArrowOptions.Contains(option)
+            || (option.StartsWith('#') && option.Length > 1 && FirstWord(option[1..]).Length == option.Length - 1)
+            || (option.StartsWith("thickness=", StringComparison.OrdinalIgnoreCase) && option.Length > 10 && option.AsSpan(10).IndexOfAnyExceptInRange('0', '9') < 0);
     }
 
     /// <summary>
@@ -724,8 +985,10 @@ internal static partial class DiagramDetector
             return StatementFamily.Sequence;
         }
 
-        if (text.StartsWith(':') || text.StartsWith('|') || IsActivityArrow(text) || ActivityKeywords.Contains(word) ||
-            (word.Equals("end", StringComparison.OrdinalIgnoreCase) && IsActivityEnd(text)) || IsDecoratedAction(text))
+        // (- text and * text are actions too, in a list)
+        if (text is [':' or '|' or '-' or '*', ..] || ActivityKeywords.Contains(word) || IsDecoratedAction(text) ||
+            (word.Equals("link", StringComparison.OrdinalIgnoreCase) && text.AsSpan(word.Length).TrimStart().StartsWith("#")) ||
+            (word.Equals("end", StringComparison.OrdinalIgnoreCase) && IsActivityEnd(text)))
         {
             return StatementFamily.Activity;
         }
@@ -827,10 +1090,10 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        // Group closers, colored actions and tests, the group keywords, and labeled elseif or backward statements
+        // Group closers, colored tests, the group keywords, and labeled elseif or backward statements
         var word = FirstWord(text).ToLowerInvariant();
-        return text == "}" || (text.StartsWith('#') && (text.Contains(':', StringComparison.Ordinal) || ColoredKeyword(text))) ||
-               (word is "group" or "package" or "rectangle" or "card" && text.TrimEnd().EndsWith('{')) || word == "break" ||
+        return text == "}" || (text.StartsWith('#') && ColoredKeyword(text)) || word is "group" or "endgroup" or "break" ||
+               (word is "package" or "rectangle" or "card" && text.TrimEnd().EndsWith('{')) ||
                (text.StartsWith('(') && (text.Contains("elseif", StringComparison.OrdinalIgnoreCase) ||
                                          text.Contains("else if", StringComparison.OrdinalIgnoreCase) ||
                                          text.Contains("backward", StringComparison.OrdinalIgnoreCase)));
@@ -881,7 +1144,7 @@ internal static partial class DiagramDetector
             colon = text.IndexOf(':', StringComparison.Ordinal);
         }
 
-        if (colon < 0 || (colon > 0 && text[..colon].Contains(' ', StringComparison.Ordinal)))
+        if (colon < 0 || (colon > 0 && text[..colon].Contains(' ', StringComparison.Ordinal)) || StartOfColoredKeyword(text) >= 0)
         {
             return false;
         }
@@ -950,13 +1213,32 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement is an activity connector <c>(A)</c>: a short name in parentheses alone.
+    ///     Finds the start of the stereotypes and links at the end of a line.
+    /// </summary>
+    /// <param name="text">The line.</param>
+    /// <returns>The index after the text before them, without the white space between.</returns>
+    internal static int StartOfDecorations(string text)
+    {
+        var end = text.AsSpan().TrimEnd();
+        while ((end.EndsWith(">>") ? end.LastIndexOf("<<") : end.EndsWith("]]") ? end.LastIndexOf("[[") : -1) is var open and >= 0)
+        {
+            end = end[..open].TrimEnd();
+        }
+
+        return end.Length;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement is an activity connector <c>(A)</c>: a short name in parentheses alone, or with a
+    ///     semicolon.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True for a connector.</returns>
-    private static bool IsConnector(string text) =>
-        text.Length >= 3 && text[0] == '(' && text[^1] == ')' && text.IndexOf(')', StringComparison.Ordinal) == text.Length - 1 &&
-        text.Length <= 34;
+    private static bool IsConnector(string text)
+    {
+        var name = text.EndsWith(';') ? text[..^1] : text;
+        return name.Length is >= 3 and <= 34 && name[0] == '(' && name.IndexOf(')', StringComparison.Ordinal) == name.Length - 1;
+    }
 
     /// <summary>
     ///     Gets the type that only another (not drawn) diagram type uses a statement for, or null.
@@ -1063,15 +1345,6 @@ internal static partial class DiagramDetector
         var rest = text[word.Length..].TrimStart();
         return word == "else" && rest.StartsWith('(');
     }
-
-    /// <summary>
-    ///     Decides whether a statement is an arrow of an activity diagram (<c>-&gt; label;</c> or <c>-[#red]-&gt;</c>).
-    /// </summary>
-    /// <param name="text">The statement text.</param>
-    /// <returns>True for an activity arrow.</returns>
-    private static bool IsActivityArrow(string text) =>
-        text.StartsWith("->", StringComparison.Ordinal) || text.StartsWith("-[", StringComparison.Ordinal) ||
-        text.StartsWith("-->", StringComparison.Ordinal);
 
     /// <summary>
     ///     Decides whether a statement is a sequence separator: a divider <c>== x ==</c>, a delay <c>...</c>, or a space
@@ -1353,8 +1626,16 @@ internal static partial class DiagramDetector
     /// </summary>
     /// <param name="text">The statement.</param>
     /// <returns>At most 60 characters.</returns>
-    internal static string Shorten(string text) =>
-        text.Length <= 60 ? text : string.Concat(text.AsSpan(0, char.IsHighSurrogate(text[56]) ? 56 : 57), "...");
+    internal static string Shorten(string text)
+    {
+        // Of a statement of several lines, a message shows the first
+        if (text.IndexOf('\n', StringComparison.Ordinal) is var end && end >= 0)
+        {
+            text = text[..end] + "...";
+        }
+
+        return text.Length <= 60 ? text : string.Concat(text.AsSpan(0, char.IsHighSurrogate(text[56]) ? 56 : 57), "...");
+    }
 
     /// <summary>
     ///     Computes the Levenshtein distance of two words, for the nearest-tag hint.

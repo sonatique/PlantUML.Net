@@ -294,47 +294,102 @@ internal sealed partial class ActivityLayout
     }
 
     /// <summary>
-    ///     Converts an arrow into shapes: its segments, its heads, and its label.
+    ///     Converts an arrow into shapes: its segments, its heads, and its label. An arrow with several colors is drawn
+    ///     once for each, side by side (PlantUML's <c>Snake.drawRainbow</c>).
     /// </summary>
     /// <param name="shapes">The shapes.</param>
     /// <param name="snake">The arrow.</param>
     private void AddSnake(List<ActivityShape> shapes, Snake snake)
     {
-        Tick(snake.Points.Count);
         var link = snake.Link;
-        var color = link.Color ?? ArrowColor;
-        if (link.Style != ActivityLinkStyle.Hidden)
+        var parts = link.MoreColors.Prepend((link.Color, link.Style)).ToList();
+        Tick((long)snake.Points.Count * parts.Count);
+        var labelShift = 0.0;
+        if (parts.Count == 1 || snake.Points.Count < 2)
         {
-            var stroke = link.Style switch
+            AddArrow(shapes, snake, snake.Points, link.Color ?? ArrowColor, link.Style, 1.5);
+        }
+        else
+        {
+            // The outer segments start half the width to the side, so that the arrows lie around the place of one
+            var steps = snake.SideSteps();
+            var points = snake.Points.ToArray();
+            var back = (1 - parts.Count) / 2.0;
+            Move(0, 1, steps[0]);
+            if (points.Length > 2)
             {
-                ActivityLinkStyle.Dashed => new SceneStroke(color, 1.5) { Dash = [7, 7] },
-                ActivityLinkStyle.Dotted => new SceneStroke(color, 1.5) { Dash = [1, 3] },
-                ActivityLinkStyle.Bold => new SceneStroke(color, 2),
-                _ => new SceneStroke(color, 1),
-            };
-            var emphasized = false;
-            for (var i = 0; i + 1 < snake.Points.Count; i++)
-            {
-                var (p1, p2) = (snake.Points[i], snake.Points[i + 1]);
-                shapes.Add(new ActivityShape(ActivityShapeKind.Line, "arrow") { X = p1.X, Y = p1.Y, X2 = p2.X, Y2 = p2.Y, Stroke = stroke });
-                if (!emphasized && snake.Emphasize != ArrowDirection.None && Snake.DirectionOf(p1, p2) == snake.Emphasize)
-                {
-                    emphasized = true;
-                    shapes.Add(Head(snake.Emphasize, (p1.X + p2.X) / 2, (p1.Y + p2.Y) / 2, color, false));
-                }
+                Move(points.Length - 2, points.Length - 1, steps[^1]);
             }
 
-            if (snake.End != ArrowDirection.None)
+            if (steps[0].X < 0)
             {
-                var end = snake.Points[^1];
-                shapes.Add(Head(snake.End, end.X, end.Y, color, snake.IgnoreForCompression));
+                parts.Reverse();
+            }
+
+            for (var n = 0; n < parts.Count; n++)
+            {
+                AddArrow(shapes, snake, points, parts[n].Color ?? ArrowColor, parts[n].Style, n == parts.Count - 1 ? 2 : 3);
+                points = [.. points.Zip(steps, (p, step) => (p.X + step.X, p.Y + step.Y))];
+            }
+
+            var (min, max) = (steps.Min(step => step.X), steps.Max(step => step.X));
+            labelShift = (max > -min ? max : min) * (parts.Count - 1);
+
+            void Move(int from, int to, (double X, double Y) step)
+            {
+                for (var i = from; i <= to; i++)
+                {
+                    points[i] = (points[i].X + (step.X * back), points[i].Y + (step.Y * back));
+                }
             }
         }
 
         if (snake.Label is { Lines.Count: > 0 } label)
         {
             var (x, y) = snake.LabelPosition();
-            shapes.AddRange(label.Draw(x, y, TextAlign.Left, "arrow-text", line: TextRule.Hidden).Select(ActivityShape.Of));
+            shapes.AddRange(label.Draw(x + labelShift, y, TextAlign.Left, "arrow-text", line: TextRule.Hidden).Select(ActivityShape.Of));
+        }
+    }
+
+    /// <summary>
+    ///     Adds the segments and the heads of an arrow in one color.
+    /// </summary>
+    /// <param name="shapes">The shapes.</param>
+    /// <param name="snake">The arrow.</param>
+    /// <param name="points">The points to draw it at.</param>
+    /// <param name="color">The color.</param>
+    /// <param name="style">The style; a hidden arrow adds nothing.</param>
+    /// <param name="width">The width of a dashed or dotted line.</param>
+    private static void AddArrow(List<ActivityShape> shapes, Snake snake, IReadOnlyList<(double X, double Y)> points, Rgba32 color, ActivityLinkStyle style, double width)
+    {
+        if (style == ActivityLinkStyle.Hidden)
+        {
+            return;
+        }
+
+        var stroke = style switch
+        {
+            ActivityLinkStyle.Dashed => new SceneStroke(color, width) { Dash = [7, 7] },
+            ActivityLinkStyle.Dotted => new SceneStroke(color, width) { Dash = [1, 3] },
+            ActivityLinkStyle.Bold => new SceneStroke(color, 2),
+            _ => new SceneStroke(color, 1),
+        };
+        var emphasized = false;
+        for (var i = 0; i + 1 < points.Count; i++)
+        {
+            var (p1, p2) = (points[i], points[i + 1]);
+            shapes.Add(new ActivityShape(ActivityShapeKind.Line, "arrow") { X = p1.X, Y = p1.Y, X2 = p2.X, Y2 = p2.Y, Stroke = stroke });
+            if (!emphasized && snake.Emphasize != ArrowDirection.None && Snake.DirectionOf(p1, p2) == snake.Emphasize)
+            {
+                emphasized = true;
+                shapes.Add(Head(snake.Emphasize, (p1.X + p2.X) / 2, (p1.Y + p2.Y) / 2, color, false));
+            }
+        }
+
+        if (snake.End != ArrowDirection.None)
+        {
+            var end = points[^1];
+            shapes.Add(Head(snake.End, end.X, end.Y, color, snake.IgnoreForCompression));
         }
     }
 

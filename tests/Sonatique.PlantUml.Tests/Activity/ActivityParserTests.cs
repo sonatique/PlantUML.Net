@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sonatique.PlantUml.Activity;
 using Sonatique.PlantUml.Styling;
 
@@ -162,6 +163,199 @@ public class ActivityParserTests
         Assert.Equal("reply", items[2].InLink.Label);
         Assert.Equal(new Rgba32(0, 0, 0xFF, 255), items[2].InLink.Color);
         Assert.Equal(ActivityLinkStyle.Dashed, items[2].InLink.Style);
+    }
+
+    /// <summary>
+    ///     Validates that the text of an arrow runs to the next line with a semicolon, also over an action, that the
+    ///     indent of its lines goes, and that a double semicolon leaves one.
+    /// </summary>
+    /// <param name="arrow">The lines between two actions.</param>
+    /// <param name="label">The label of the arrow into the second action.</param>
+    [Theory]
+    [InlineData("  -> one\n    two\n  lines;", "one\n  two\nlines")]
+    [InlineData("-> one\n:x;", "one\n:x")]
+    [InlineData("-> one\n\ntwo;", "one\n\ntwo")]
+    [InlineData("-> a\\nb;", "a\\nb")]
+    [InlineData("-> a;;", "a;")]
+    [InlineData("->;", null)]
+    public void PlantUmlActivityParser_ArrowText_RunsToTheSemicolon(string arrow, string? label)
+    {
+        var model = ActivityTestHelpers.Parse(":a;\n" + arrow + "\n:b;");
+
+        Assert.Equal(["a", "b"], model.Root.Items.Cast<ActivityAction>().Select(a => a.Text));
+        Assert.Equal(label, model.Root.Items[1].InLink.Label);
+    }
+
+    /// <summary>
+    ///     Validates that an arrow keeps each of its colors with its own style, and that of two colors in one part the
+    ///     last counts.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_ArrowWithSeveralColors_KeepsEachWithItsStyle()
+    {
+        var link = ActivityTestHelpers.Parse(":a;\n-[#red;#lime,#blue,DASHED;hidden]-> t;\n:b;").Root.Items[1].InLink;
+
+        Assert.Equal((new Rgba32(0xFF, 0, 0, 255), ActivityLinkStyle.Normal, "t"), (link.Color, link.Style, link.Label));
+        Assert.Equal([(new Rgba32(0, 0, 0xFF, 255), ActivityLinkStyle.Dashed), (null, ActivityLinkStyle.Hidden)], link.MoreColors);
+    }
+
+    /// <summary>
+    ///     Validates that <c>link</c> colors the next arrow, also the one out of a loop just before.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_Link_ColorsTheNextArrow()
+    {
+        var items = ActivityTestHelpers.Parse("while (a)\n:x;\nendwhile (no)\nlink #red\n:b;\nlink #blue;\n:c;").Root.Items;
+
+        Assert.Equal((new Rgba32(0xFF, 0, 0, 255), "no"), (((ActivityWhile)items[0]).OutLink.Color, ((ActivityWhile)items[0]).OutLink.Label));
+        Assert.Equal(new Rgba32(0, 0, 0xFF, 255), items[2].InLink.Color);
+    }
+
+    /// <summary>
+    ///     Validates that a line with a dash or a star is an action, also when it looks like an arrow that PlantUML does
+    ///     not read, and that a stereotype gives it its colors and no other shape.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="text">The text of the action.</param>
+    [Theory]
+    [InlineData("- one", "one")]
+    [InlineData("* two", "two")]
+    [InlineData("** three", "* three")]
+    [InlineData("-four", "four")]
+    [InlineData("- five;", "five;")]
+    [InlineData("-", "")]
+    [InlineData("--> go;", "-> go;")]
+    [InlineData("-down-> go;", "down-> go;")]
+    [InlineData("-[red]-> go;", "[red]-> go;")]
+    [InlineData("-[wavy]->", "[wavy]->")]
+    [InlineData("- a : b -> c", "a : b -> c")]
+    [InlineData("- six <<input>>", "six")]
+    [InlineData("- seven <<#red>>", "seven")]
+    public void PlantUmlActivityParser_ListLine_IsAnAction(string line, string text)
+    {
+        var action = Assert.IsType<ActivityAction>(ActivityTestHelpers.Parse(":a;\n" + line).Root.Items[1]);
+
+        Assert.Equal(text, action.Text);
+        Assert.Equal(line.Contains("#red", StringComparison.Ordinal) ? new Rgba32(0xFF, 0, 0, 255) : null, action.Colors?.Back);
+    }
+
+    /// <summary>
+    ///     Validates the tests that have several lines, with their labels. Such a test has no <c>is</c>.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_TestsOfSeveralLines_KeepTheirLines()
+    {
+        var items = ActivityTestHelpers.Parse(
+            "if (one\ntwo?) then (yes\nsir)\n:x;\n(in\nto) elseif (b\n  c) is (d) then\n:y;\nelse (n\no)\nendif\nrepeat\n:z;\nrepeat while (more\n  work?) is (yes\nplease)").Root.Items;
+
+        var block = Assert.IsType<ActivityIf>(items[0]);
+        Assert.Equal(["one\ntwo?", "b\n  c) is (d"], block.Thens.Select(t => t.Test));
+        Assert.Equal(["yes\nsir", null], block.Thens.Select(t => t.LabelPositive.Label));
+        Assert.Equal(("in\nto", "n\no"), (block.Thens[1].InLabel.Label, block.Else!.LabelPositive.Label));
+        var loop = Assert.IsType<ActivityRepeat>(items[1]);
+        Assert.Equal(("more\nwork?", "yes\nplease"), (loop.Test, loop.Yes));
+    }
+
+    /// <summary>
+    ///     Validates that a test has at most 50 lines after its first. The second line of a longer one is no statement.
+    /// </summary>
+    /// <param name="lines">The number of lines after the first.</param>
+    /// <param name="isRead">Whether the test is read.</param>
+    [Theory]
+    [InlineData(50, true)]
+    [InlineData(51, false)]
+    public void PlantUmlActivityParser_TestOfManyLines_EndsWithin50(int lines, bool isRead)
+    {
+        var body = "start\nif (a\n" + string.Concat(Enumerable.Repeat("x\n", lines - 1)) + "b) then\nendif";
+
+        var refused = Record.Exception(() => ActivityTestHelpers.Parse(body)) as PlantUmlException;
+
+        Assert.Equal(isRead ? null : 4, refused?.Line);
+    }
+
+    /// <summary>
+    ///     Validates <c>elseif</c> with a value, and the arrows in the parentheses of its labels.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_ElseIfWithAValue_ReadsTheValueAndTheArrow()
+    {
+        var block = Assert.IsType<ActivityIf>(ActivityTestHelpers.Parse("if (a) then\n(-[#red]->in) elseif (b?) is (2) then (-[#blue]->)\nelseif (c) then (-[#lime]-> x)\nendif").Root.Items[0]);
+
+        Assert.Equal(["a", "b?", "c"], block.Thens.Select(t => t.Test));
+        Assert.Equal(("in", new Rgba32(0xFF, 0, 0, 255)), (block.Thens[1].InLabel.Label, block.Thens[1].InLabel.Color));
+        Assert.Equal(("2", new Rgba32(0, 0, 0xFF, 255)), (block.Thens[1].LabelPositive.Label, block.Thens[1].LabelPositive.Color));
+        Assert.Equal((" x", new Rgba32(0, 0xFF, 0, 255)), (block.Thens[2].LabelPositive.Label, block.Thens[2].LabelPositive.Color));
+    }
+
+    /// <summary>
+    ///     Validates that a color before a test, a loop or a connector stays with it, and that any other colored line is
+    ///     an action, also one that ends like an action.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_ColorBeforeAKeyword_StaysWithIt()
+    {
+        var red = new Rgba32(0xFF, 0, 0, 255);
+        var items = ActivityTestHelpers.Parse(
+            "#red:if (a) then\n#red:elseif (b) then\nendif\n#red:while (c)\nendwhile\n#red:repeat\nrepeat while (d)\n#red:(B)\n#red:a;\n#red:if (e);\n#red:start\nx;").Root.Items;
+
+        Assert.All(((ActivityIf)items[0]).Thens, then => Assert.Equal(red, then.Color));
+        Assert.Equal(red, ((ActivityWhile)items[1]).Color);
+        Assert.Equal(red, ((ActivityRepeat)items[2]).Color);
+        Assert.Equal(red, ((ActivitySpot)items[3]).Fill);
+        Assert.Equal(["a", "if (e)", "start\nx"], items.Skip(4).Cast<ActivityAction>().Select(a => a.Text));
+        Assert.All(items.Skip(4).Cast<ActivityAction>(), a => Assert.Equal(red, a.Colors!.Back));
+    }
+
+    /// <summary>
+    ///     Validates that only a semicolon ends an action, whatever its other lines end with.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_ActionLineWithAnyEnd_GoesOn()
+    {
+        var items = ActivityTestHelpers.Parse(":x\n<code>\ny **b**\n</code>\nz;\n:List<S>\nb|\nc];").Root.Items;
+
+        Assert.Equal(["x\n<code>\ny **b**\n</code>\nz", "List<S>\nb|\nc]"], items.Cast<ActivityAction>().Select(a => a.Text));
+    }
+
+    /// <summary>
+    ///     Validates the new keywords in capitals with the line ends of Windows, on a computer that is set to Turkish,
+    ///     where the small letter of I is not i.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_CapitalsInTurkish_AreRead()
+    {
+        const string Body = "IF (a\nb) THEN (c)\nELSEIF (d) IS (e) THEN\nENDIF\nLINK #WHITE\n:f;\n-[#INDIGO;HIDDEN]->\nSPLIT\nSPLITAGAIN\nSPLITEND\nREPEAT\nREPEATWHILE (g\nh) IS (i)\n#INDIGO:IF (j) THEN\nENDIF";
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+        try
+        {
+            var items = ActivityTestHelpers.Parse(Body.Replace("\n", "\r\n", StringComparison.Ordinal)).Root.Items;
+
+            Assert.Equal(["a\nb", "d"], ((ActivityIf)items[0]).Thens.Select(t => t.Test));
+            Assert.Equal(new Rgba32(0xFF, 0xFF, 0xFF, 255), items[1].InLink.Color);
+            Assert.Equal(ActivityLinkStyle.Hidden, items[2].InLink.MoreColors[0].Style);
+            Assert.Equal(("g\nh", "i"), (((ActivityRepeat)items[3]).Test, ((ActivityRepeat)items[3]).Yes));
+            Assert.Equal(new Rgba32(0x4B, 0, 0x82, 255), ((ActivityIf)items[4]).Thens[0].Color);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    /// <summary>
+    ///     Validates the keywords of two words that are written in one.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_KeywordsInOneWord_AreRead()
+    {
+        var items = ActivityTestHelpers.Parse(
+            "fork\nforkagain\nendfork\nfork\nforkend\nfork\nendmerge\nsplit\nsplitagain\nendsplit\nsplit\nsplitend\nwhile (a)\nwhileend\nrepeat\nrepeatwhile (b)\ngroup g\n:a;\nendgroup").Root.Items;
+
+        Assert.Equal(
+            [typeof(ActivityFork), typeof(ActivityFork), typeof(ActivityFork), typeof(ActivitySplit), typeof(ActivitySplit), typeof(ActivityWhile), typeof(ActivityRepeat), typeof(ActivityGroup)],
+            items.Select(i => i.GetType()));
+        Assert.Equal(2, ((ActivityFork)items[0]).Branches.Count);
     }
 
     /// <summary>

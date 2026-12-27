@@ -13,11 +13,12 @@ namespace Sonatique.PlantUml.Activity;
 ///     <para>
 ///         The parser reads PlantUML's activity statements one by one, by their leading keywords and punctuation,
 ///         without regular expressions, and builds the instruction tree as PlantUML's <c>ActivityDiagram3</c> does:
-///         actions (<c>:text;</c>, on one line or many, with stereotypes and an address), <c>start</c>, <c>stop</c>,
-///         <c>end</c>, <c>kill</c>, <c>detach</c>, ifs (<c>if</c>, <c>elseif</c>, <c>else</c>, <c>endif</c>), while and repeat loops (with
-///         <c>backward</c>), forks (<c>end fork</c> or <c>end merge</c>), splits, swimlanes, partitions and groups,
-///         notes, arrows (<c>-&gt; label;</c>, <c>-[#color,dashed]-&gt;</c>), connectors (<c>(A)</c>), page texts,
-///         <c>skinparam</c> and <c>scale</c>.
+///         actions (<c>:text;</c>, on one line or many, with stereotypes and an address, or as a list, <c>- text</c>),
+///         <c>start</c>, <c>stop</c>, <c>end</c>, <c>kill</c>, <c>detach</c>, ifs (<c>if</c>, <c>elseif</c>,
+///         <c>else</c>, <c>endif</c>), while and repeat loops (with <c>backward</c>), forks (<c>end fork</c> or
+///         <c>end merge</c>), splits, swimlanes, partitions and groups, notes, arrows (<c>-&gt; label;</c>,
+///         <c>-[#color,dashed]-&gt;</c>, <c>link #color</c>), connectors (<c>(A)</c>), page texts, <c>skinparam</c>
+///         and <c>scale</c>.
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (<c>switch</c>, <c>goto</c>, <c>break</c>, a
@@ -33,7 +34,10 @@ namespace Sonatique.PlantUml.Activity;
 internal sealed partial class ActivityParser
 {
     /// <summary>The statements of the diagram.</summary>
-    private readonly IReadOnlyList<SourceStatement> _statements;
+    private IReadOnlyList<SourceStatement> _statements;
+
+    /// <summary>The statements with the tests of several lines joined into their first line, or null when there is none.</summary>
+    private SourceStatement[]? _joined;
 
     /// <summary>The limits of the call.</summary>
     private readonly PlantUmlLimits _limits;
@@ -61,6 +65,9 @@ internal sealed partial class ActivityParser
 
     /// <summary>Whether a swimlane may still be declared (only before the first instruction).</summary>
     private bool? _lanesAllowed;
+
+    /// <summary>The next line that ends with a semicolon, as last searched (see <see cref="DiagramDetector.EndOfArrowText"/>).</summary>
+    private int _semicolon;
 
     /// <summary>The number of nodes read so far.</summary>
     private int _nodes;
@@ -117,7 +124,15 @@ internal sealed partial class ActivityParser
             _cancellationToken.ThrowIfCancellationRequested();
             if (_statements[i].Text.Length > 0)
             {
-                i = ReadStatement(i);
+                var last = DiagramDetector.EndOfTest(_statements, i);
+                if (last > i)
+                {
+                    _joined ??= [.. _statements];
+                    _joined[i] = SourceStatement.Join(_statements, i, last);
+                    _statements = _joined;
+                }
+
+                i = Math.Max(ReadStatement(i), last);
             }
 
             i++;

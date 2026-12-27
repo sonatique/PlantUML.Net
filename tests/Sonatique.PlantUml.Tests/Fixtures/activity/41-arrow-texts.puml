@@ -1,0 +1,46 @@
+@startuml
+start
+-> the first
+  arrow
+has three lines;
+:one;
+-[#red]-> a **red**
+//text//;
+:two;
+--> not an arrow;
+-down-> nor this;
+:three;
+-[#red;#blue]->
+:four;
+-[#green;#orange,dashed;#blue,bold]-> three
+colors;
+:five;
+-[dotted;#red]-> one style;
+if (left?) then (yes)
+  -[#red;#blue]->
+  :six;
+  -[#blue;#red]->
+else (-[#purple]->no)
+  -[#red;#blue]-> down
+  here;
+  :seven;
+  -[#orange]->
+endif
+-[#red;#green]->
+while (more?) is (yes)
+  -[#red;#blue]->
+  :eight;
+  -[#red;#blue]->
+endwhile (no)
+-[#purple;#orange]->
+:nine;
+repeat
+  -[#red;#blue]->
+  :ten;
+backward :back; (-[#green;#red]->again)
+repeat while (again?) is (yes) not (no)
+-> to the end
+
+of it;
+stop
+@enduml

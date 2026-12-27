@@ -59,7 +59,7 @@ internal sealed partial class ActivityLayout
         var inner = new ParallelTile(this, branches);
 
         // Step 1: the thin line on top, with an arrow to every branch
-        var thinColor = branches.Exists(b => b.InLink.Style != ActivityLinkStyle.Hidden) ? ArrowColor : (Rgba32?)null;
+        var thinColor = branches.Exists(b => b.InLink.Style != ActivityLinkStyle.Hidden && b.InLink.MoreColors.All(c => c.Style != ActivityLinkStyle.Hidden)) ? ArrowColor : (Rgba32?)null;
         var thin = new ThinSplitTile(this, thinColor, branches[0].LaneIn);
         var connections = new List<TileConnection>();
         double x = 0;

@@ -39,6 +39,21 @@ internal sealed partial class ActivityParser
         ["switch"] = "'switch' blocks are not drawn",
     };
 
+    /// <summary>The keywords of two words that may be written in one, with their first word.</summary>
+    private static readonly Dictionary<string, string> JoinedKeywords = new(StringComparer.Ordinal)
+    {
+        ["forkagain"] = "fork",
+        ["forkend"] = "fork",
+        ["splitagain"] = "split",
+        ["splitend"] = "split",
+        ["whileend"] = "while",
+        ["repeatwhile"] = "repeat",
+        ["endfork"] = "end",
+        ["endmerge"] = "end",
+        ["endsplit"] = "end",
+        ["endgroup"] = "end",
+    };
+
     /// <summary>
     ///     Reads one statement (and the lines of its block).
     /// </summary>
@@ -71,13 +86,9 @@ internal sealed partial class ActivityParser
                 CloseGroup(statement);
                 return index;
             case '(':
-                return ReadParenthesisStatement(index);
-        }
-
-        if (text.StartsWith("->", StringComparison.Ordinal) || text.StartsWith("-[", StringComparison.Ordinal))
-        {
-            ReadArrow(statement);
-            return index;
+                return ReadParenthesisStatement(index, 0, null);
+            case '-' or '*':
+                return ReadArrow(index);
         }
 
         return ReadKeywordStatement(index, null, 0);
@@ -85,8 +96,9 @@ internal sealed partial class ActivityParser
 
     /// <summary>
     ///     Reads a statement that starts with a color or a stereotype: <c>#color:action;</c> (also
-    ///     <c>#color;line:color:action;</c>), <c>&lt;&lt;S&gt;&gt; :action;</c>, <c>#color if</c>, <c>#color while</c>,
-    ///     <c>#color repeat</c> or <c>#color (A)</c>.
+    ///     <c>#color;line:color:action;</c>), <c>&lt;&lt;S&gt;&gt; :action;</c>, <c>#color:if</c>, <c>#color:elseif</c>,
+    ///     <c>#color:while</c>, <c>#color:repeat</c> or <c>#color:(A)</c>, these also with a blank for the colon. (PlantUML
+    ///     draws these tests in the color of the theme, with a warning.)
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
@@ -98,7 +110,10 @@ internal sealed partial class ActivityParser
         var colors = ElementColors.Read(text, ref i, statement.Location);
         if (DiagramDetector.ColonOfAction(text, i) is var colon and >= 0)
         {
-            return ReadAction(index, colon, colors, oneLine: !text.AsSpan(i, colon - i).IsWhiteSpace());
+            var start = DiagramDetector.StartOfColoredKeyword(text);
+            return start < 0 ? ReadAction(index, colon, colors, oneLine: !text.AsSpan(i, colon - i).IsWhiteSpace())
+                : text[start] == '(' ? ReadParenthesisStatement(index, start, colors?.Back)
+                : ReadKeywordStatement(index, colors?.Back, start);
         }
 
         // Only an action takes several parts, or a stereotype
@@ -125,8 +140,9 @@ internal sealed partial class ActivityParser
         var statement = _statements[index];
         var text = statement.Text;
         var word = DiagramDetector.FirstWord(text[start..]).ToLowerInvariant();
+        word = JoinedKeywords.GetValueOrDefault(word, word);
         var rest = text[(start + word.Length)..];
-        if (color is not null && word is not ("if" or "while" or "repeat"))
+        if (color is not null && word is not ("if" or "elseif" or "else" or "while" or "repeat"))
         {
             throw Error($"a color cannot start '{Shorten(text)}'", statement.Location, "write a color only before an action, if, while, repeat or connector");
         }
@@ -152,10 +168,10 @@ internal sealed partial class ActivityParser
                 ReadIf(statement, start + word.Length, color);
                 return index;
             case "elseif":
-                ReadElseIf(statement, start + word.Length, ActivityLink.None);
+                ReadElseIf(statement, start + word.Length, ActivityLink.None, color);
                 return index;
             case "else":
-                ReadElse(statement, rest);
+                ReadElse(statement, rest, color);
                 return index;
             case "endif":
                 RequireEnd(statement, rest, "endif");
@@ -192,6 +208,9 @@ internal sealed partial class ActivityParser
             case "hide" or "show" when CommonStatements.HidesPortion(text, out _):
             case "set" when CommonStatements.SetsSeparator(text):
                 // (Only the elements of a class diagram have members, circles, stereotypes and packages in their names)
+                return index;
+            case "link":
+                ReadLinkColor(statement, rest);
                 return index;
         }
 
@@ -261,11 +280,7 @@ internal sealed partial class ActivityParser
             }
             while (end < 0);
 
-            var last = _statements[i].Text;
-            var lines = SourceStatement.BlockLines(_statements, index, i + 1, ";");
-            lines[0] = first;
-            lines[^1] = lines[^1].TrimEnd()[..^last.Length] + last[..end];
-            label = SourceStatement.JoinLines(lines);
+            label = JoinText(index, i, first, _statements[i].Text[..end]);
             index = i;
         }
 
@@ -277,6 +292,40 @@ internal sealed partial class ActivityParser
         colors = Stereotype.ReadColors(stereotypes, colors, _statements[index], end);
         Add(new ActivityAction(label, colors is null ? null : colors with { Pattern = null }, _lane, TakeNext(), statement.Location) { Shape = ShapeOf(stereotypes) });
         return index;
+    }
+
+    /// <summary>
+    ///     Joins the text of an action or of an arrow that has several lines.
+    /// </summary>
+    /// <param name="start">The index of the first line.</param>
+    /// <param name="end">The index of the last line.</param>
+    /// <param name="first">The text of the first line.</param>
+    /// <param name="last">The text of the last line, from its start on.</param>
+    /// <returns>The text.</returns>
+    private string JoinText(int start, int end, string first, string last)
+    {
+        var lines = SourceStatement.BlockLines(_statements, start, end + 1, ";");
+        lines[0] = first;
+        lines[^1] = lines[^1].TrimEnd()[..^_statements[end].Text.Length] + last;
+        return SourceStatement.JoinLines(lines);
+    }
+
+    /// <summary>
+    ///     Reads an action of a list: <c>- text</c> or <c>* text</c>, with stereotypes and an address at the end. As in
+    ///     PlantUML, a stereotype gives it colors, but no other shape than the box.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    private void ReadListAction(SourceStatement statement)
+    {
+        var text = statement.Text;
+        var start = text.Length > 1 && char.IsWhiteSpace(text[1]) ? 2 : 1;
+        var end = Math.Max(start, DiagramDetector.StartOfDecorations(text));
+        var at = end;
+        var colors = Stereotype.ReadColors(Stereotype.ReadNames(text, ref at), null, statement, end);
+        var label = text[start..end];
+        CheckLabel(label, statement.Location);
+        Started();
+        Add(new ActivityAction(label, colors is null ? null : colors with { Pattern = null }, _lane, TakeNext(), statement.Location));
     }
 
     /// <summary>
@@ -389,7 +438,8 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads <c>if (test) then (label)</c> or <c>if (test) is (value) then</c>.
+    ///     Reads <c>if (test) then (label)</c> or <c>if (test) is (value) then</c>. As in PlantUML, a test of several
+    ///     lines takes no <c>is</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="start">The index after the keyword.</param>
@@ -401,7 +451,8 @@ internal sealed partial class ActivityParser
         SkipSpace(text, ref i);
         string? when = null;
         var (noValueEnd, noLabelEnd) = (false, false);
-        var test = ReadParenthesized(text, i, rest => TryIfRest(rest, out when, ref noValueEnd, ref noLabelEnd)) ??
+        var withValue = !text.Contains('\n', StringComparison.Ordinal);
+        var test = ReadParenthesized(text, i, rest => TryIfRest(rest, withValue, out when, ref noValueEnd, ref noLabelEnd)) ??
             throw Error($"'{Shorten(text)}' is not a valid if", statement.Location, "write for example 'if (valid?) then (yes)'");
         CheckLabel(test, statement.Location);
         CheckLabel(when, statement.Location);
@@ -414,16 +465,17 @@ internal sealed partial class ActivityParser
     ///     Reads what follows the test of an if: <c>then</c>, <c>then (label)</c>, <c>is (value) then</c>, or nothing.
     /// </summary>
     /// <param name="rest">The text after the closing parenthesis of the test.</param>
+    /// <param name="withValue">Whether <c>is (value)</c> is read.</param>
     /// <param name="when">Receives the label of the then arrow, or null.</param>
     /// <param name="noValueEnd">Whether no value after <c>is</c> has an end from here on (<see cref="ReadLabel"/>).</param>
     /// <param name="noLabelEnd">The same for a label after <c>then</c>.</param>
     /// <returns>True when the text is valid.</returns>
-    private bool TryIfRest(ReadOnlySpan<char> rest, out string? when, ref bool noValueEnd, ref bool noLabelEnd)
+    private bool TryIfRest(ReadOnlySpan<char> rest, bool withValue, out string? when, ref bool noValueEnd, ref bool noLabelEnd)
     {
         when = null;
         var i = 0;
         SkipSpace(rest, ref i);
-        if (TryWord(rest, ref i, "is") || TryWord(rest, ref i, "equals") || TryWord(rest, ref i, "equal"))
+        if (withValue && TryIs(rest, ref i))
         {
             SkipSpace(rest, ref i);
             when = ReadLabel(rest, i, after =>
@@ -460,42 +512,106 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads <c>elseif (test) then (label)</c> (also written <c>else if</c>), after an optional incoming label.
+    ///     Reads the word before the value of a test.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index; advanced past the word when it matches.</param>
+    /// <returns>True for <c>is</c>, <c>equals</c> or <c>equal</c>.</returns>
+    private static bool TryIs(ReadOnlySpan<char> text, ref int index) =>
+        TryWord(text, ref index, "is") || TryWord(text, ref index, "equals") || TryWord(text, ref index, "equal");
+
+    /// <summary>
+    ///     Reads <c>elseif (test) then (label)</c> or <c>elseif (test) is (value) then</c> (also written <c>else if</c>),
+    ///     after an optional incoming label. As in PlantUML, a test of several lines takes no <c>is</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="start">The index of the opening parenthesis of the test (or the space before it).</param>
     /// <param name="inLabel">The label of the arrow to the diamond.</param>
-    private void ReadElseIf(SourceStatement statement, int start, ActivityLink inLabel)
+    /// <param name="color">The fill of the diamond, or null.</param>
+    private void ReadElseIf(SourceStatement statement, int start, ActivityLink inLabel, Rgba32? color)
     {
         var text = statement.Text;
         var i = start;
         SkipSpace(text, ref i);
-        string? when = null;
-        var noLabelEnd = false;
-        var test = ReadParenthesized(text, i, rest => TryElseIfRest(rest, out when, ref noLabelEnd)) ??
+        var when = ActivityLink.None;
+        var noEnd = false;
+        var test = text.Contains('\n', StringComparison.Ordinal)
+            ? null
+            : ReadParenthesized(text, i, rest => TryElseIfValue(rest, statement.Location, out when, ref noEnd));
+        noEnd = false;
+        test ??= ReadParenthesized(text, i, rest => TryElseIfRest(rest, statement.Location, out when, ref noEnd)) ??
             throw Error($"'{Shorten(text)}' is not a valid elseif", statement.Location, "write for example 'elseif (other?) then (yes)'");
         CheckLabel(test, statement.Location);
+        CheckLabel(when.Label, statement.Location);
         if (Current is not ActivityIf block)
         {
             throw Error("'elseif' must be inside an if", statement.Location, "open the if first with 'if (test) then'");
         }
 
-        if (!block.ElseIf(inLabel, test, Label(when, statement.Location), TakeNext(), null))
+        if (!block.ElseIf(inLabel, test, when, TakeNext(), color))
         {
             throw Error("'elseif' cannot follow 'else'", statement.Location, "write the elseif branches before the else branch");
         }
     }
 
     /// <summary>
+    ///     Reads the value after the test of an elseif: <c>is (value)</c>, then <c>then</c> or nothing. An arrow in
+    ///     parentheses may follow (<c>then (-[#red]-&gt;)</c>).
+    /// </summary>
+    /// <param name="rest">The text after the closing parenthesis of the test.</param>
+    /// <param name="location">The location for the exception.</param>
+    /// <param name="when">Receives the then arrow, with the value as its label.</param>
+    /// <param name="noValueEnd">Whether no value has an end from here on (<see cref="ReadLabel"/>).</param>
+    /// <returns>True when the text is valid.</returns>
+    private bool TryElseIfValue(ReadOnlySpan<char> rest, PlantUmlLocation location, out ActivityLink when, ref bool noValueEnd)
+    {
+        when = ActivityLink.None;
+        var i = 0;
+        SkipSpace(rest, ref i);
+        if (!TryIs(rest, ref i))
+        {
+            return false;
+        }
+
+        SkipSpace(rest, ref i);
+        var arrow = ActivityLink.None;
+        var value = ReadLabel(rest, i, after =>
+        {
+            var j = 0;
+            SkipSpace(after, ref j);
+            if (TryWord(after, ref j, "then"))
+            {
+                SkipSpace(after, ref j);
+                if (after[j..].StartsWith("("))
+                {
+                    var head = DiagramDetector.EndOfArrowHead(after[(j + 1)..]);
+                    if (head < 0 || !after[(j + 1 + head)..].StartsWith(")"))
+                    {
+                        return false;
+                    }
+
+                    TryReadArrowHead(after[(j + 1)..], location, out arrow, out _);
+                    j += head + 2;
+                }
+            }
+
+            return IsStereotypeEnd(after[j..]);
+        }, ref noValueEnd);
+        when = arrow with { Label = value, Location = location };
+        return value is { Length: > 0 };
+    }
+
+    /// <summary>
     ///     Reads what follows the test of an elseif: nothing, <c>then</c>, or <c>then (label)</c>.
     /// </summary>
     /// <param name="rest">The text after the closing parenthesis of the test.</param>
-    /// <param name="when">Receives the label of the then arrow, or null.</param>
+    /// <param name="location">The location for the exception.</param>
+    /// <param name="when">Receives the then arrow.</param>
     /// <param name="noLabelEnd">Whether no label has an end from here on (<see cref="ReadLabel"/>).</param>
     /// <returns>True when the text is valid.</returns>
-    private bool TryElseIfRest(ReadOnlySpan<char> rest, out string? when, ref bool noLabelEnd)
+    private bool TryElseIfRest(ReadOnlySpan<char> rest, PlantUmlLocation location, out ActivityLink when, ref bool noLabelEnd)
     {
-        when = null;
+        when = ActivityLink.None;
         var i = 0;
         SkipSpace(rest, ref i);
         if (TryWord(rest, ref i, "then"))
@@ -504,7 +620,7 @@ internal sealed partial class ActivityParser
             if (i < rest.Length && rest[i] == '(')
             {
                 var label = ReadLabel(rest, i, IsStereotypeEnd, ref noLabelEnd);
-                when = label is null ? null : StripArrowPrefix(label);
+                when = ArrowLabel(label, location);
                 return label is not null;
             }
         }
@@ -513,26 +629,34 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Removes the <c>-&gt;</c> that may start the label of a branch arrow.
+    ///     Reads the text in parentheses of the arrow of a branch: a label, which an arrow may start
+    ///     (<c>-&gt; label</c>, <c>-[#red]-&gt; label</c>).
     /// </summary>
-    /// <param name="label">The label.</param>
-    /// <returns>The label without it.</returns>
-    private static string StripArrowPrefix(string label) =>
-        label.StartsWith("->", StringComparison.Ordinal) ? label[2..] : label;
+    /// <param name="text">The text, or null.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The arrow.</returns>
+    private static ActivityLink ArrowLabel(string? text, PlantUmlLocation location) =>
+        TryReadArrowHead(text, location, out var link, out var label) ? link with { Label = label.Length == 0 ? null : label } : Label(text, location);
 
     /// <summary>
     ///     Reads <c>else</c>, <c>else (label)</c>, or <c>else if (...)</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="rest">The text after <c>else</c>.</param>
-    private void ReadElse(SourceStatement statement, string rest)
+    /// <param name="color">The fill of the diamond of an <c>else if</c>, or null.</param>
+    private void ReadElse(SourceStatement statement, string rest, Rgba32? color)
     {
         var i = 0;
         SkipSpace(rest, ref i);
         if (TryWord(rest, ref i, "if"))
         {
-            ReadElseIf(statement, statement.Text.Length - rest.Length + i, ActivityLink.None);
+            ReadElseIf(statement, statement.Text.Length - rest.Length + i, ActivityLink.None, color);
             return;
+        }
+
+        if (color is not null)
+        {
+            throw Error("a color cannot start 'else'", statement.Location, "remove the color");
         }
 
         string? when = null;
@@ -540,7 +664,6 @@ internal sealed partial class ActivityParser
         {
             when = ReadParenthesized(rest, i, IsEnd) ??
                 throw Error($"'{Shorten(statement.Text)}' is not a valid else", statement.Location, "write 'else' or 'else (label)'");
-            when = StripArrowPrefix(when);
         }
         else if (!IsEnd(rest))
         {
@@ -553,7 +676,7 @@ internal sealed partial class ActivityParser
             throw Error("'else' must be inside an if", statement.Location, "open the if first with 'if (test) then'");
         }
 
-        if (!block.SwitchToElse(Label(when, statement.Location), TakeNext()))
+        if (!block.SwitchToElse(ArrowLabel(when, statement.Location), TakeNext()))
         {
             throw Error("the if already has an else branch", statement.Location, "write one 'else' per if");
         }
@@ -615,7 +738,7 @@ internal sealed partial class ActivityParser
         label = null;
         var i = 0;
         SkipSpace(rest, ref i);
-        if (TryWord(rest, ref i, "is") || TryWord(rest, ref i, "equals") || TryWord(rest, ref i, "equal"))
+        if (TryIs(rest, ref i))
         {
             SkipSpace(rest, ref i);
             label = ReadLabel(rest, i, IsStereotypeEnd, ref noLabelEnd);
@@ -714,7 +837,11 @@ internal sealed partial class ActivityParser
         string? yes = null;
         string? exit = null;
         var back = ActivityLink.None;
-        if (i < rest.Length && rest[i] == '(')
+        if (rest.Contains('\n', StringComparison.Ordinal))
+        {
+            (test, yes) = SplitLongTest(rest[(i + 1)..rest.LastIndexOf(')')]);
+        }
+        else if (i < rest.Length && rest[i] == '(')
         {
             test = ReadParenthesized(rest, i, after => TryRepeatRest(after, statement.Location, out yes, out exit, out back)) ??
                 throw Error($"'{Shorten(statement.Text)}' is not a valid repeat while", statement.Location, "write for example 'repeat while (more?) is (yes) not (no)'");
@@ -739,6 +866,51 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
+    ///     Reads the test of a <c>repeat while</c> that has several lines. As in PlantUML, all up to the last closing
+    ///     parenthesis is the test, but one <c>) is (</c> in it starts the label of the arrow back.
+    /// </summary>
+    /// <param name="text">The text between the first and the last parenthesis.</param>
+    /// <returns>The test, and the label or null.</returns>
+    private static (string Test, string? Yes) SplitLongTest(string text)
+    {
+        // Only the first line may have \n for a new line
+        var lines = text.Split('\n').Select((line, n) => n == 0 ? line : SourceStatement.JoinLines([line.Trim()])).ToList();
+        if (lines[^1].Length == 0)
+        {
+            lines.RemoveAt(lines.Count - 1);
+        }
+
+        var splits = lines.Select((line, n) => (Line: n, Span: FindIs(line))).Where(s => s.Span.End > 0).ToList();
+        if (splits is not [var (at, (start, end))])
+        {
+            return (string.Join('\n', lines), null);
+        }
+
+        return (
+            string.Join('\n', lines.Take(at).Append(lines[at][..start])),
+            string.Join('\n', lines.Skip(at + 1).Prepend(lines[at][end..])));
+
+        static (int Start, int End) FindIs(string line)
+        {
+            for (var close = line.IndexOf(')', StringComparison.Ordinal); close >= 0; close = line.IndexOf(')', close + 1))
+            {
+                var i = close + 1;
+                SkipSpace(line, ref i);
+                if (TryIs(line, ref i))
+                {
+                    SkipSpace(line, ref i);
+                    if (i < line.Length && line[i] == '(')
+                    {
+                        return (close, i + 1);
+                    }
+                }
+            }
+
+            return default;
+        }
+    }
+
+    /// <summary>
     ///     Reads what follows the test of a repeat loop: <c>is (yes)</c>, <c>not (no)</c>, both, or neither, then an
     ///     optional arrow back.
     /// </summary>
@@ -755,7 +927,7 @@ internal sealed partial class ActivityParser
         back = ActivityLink.None;
         var i = 0;
         SkipSpace(rest, ref i);
-        if (TryWord(rest, ref i, "is") || TryWord(rest, ref i, "equals") || TryWord(rest, ref i, "equal"))
+        if (TryIs(rest, ref i))
         {
             SkipSpace(rest, ref i);
             if (!TryReadGroup(rest, ref i, out yes))
@@ -865,7 +1037,7 @@ internal sealed partial class ActivityParser
                 throw Error($"'{Shorten(text)}' is not a valid backward", statement.Location, "write for example 'backward :retry;'");
             }
 
-            outgoing = Label(StripArrowPrefix(outLabel!), statement.Location);
+            outgoing = ArrowLabel(outLabel, statement.Location);
         }
 
         CheckLabel(label, statement.Location);
@@ -1075,20 +1247,23 @@ internal sealed partial class ActivityParser
     ///     label of the arrow into it (<c>(label) elseif (...)</c>).
     /// </summary>
     /// <param name="index">The index of the statement.</param>
+    /// <param name="start">The index of the parenthesis in the statement.</param>
+    /// <param name="color">The color written before it, or null.</param>
     /// <returns>The index of the last statement read.</returns>
-    private int ReadParenthesisStatement(int index)
+    private int ReadParenthesisStatement(int index, int start, Rgba32? color)
     {
         var statement = _statements[index];
         var text = statement.Text;
-        var close = text.IndexOf(')', StringComparison.Ordinal);
+        var close = text.IndexOf(')', start);
         if (close > 0)
         {
             var i = close + 1;
             SkipSpace(text, ref i);
-            var inLabel = Label(StripArrowPrefix(text[1..close]), statement.Location);
+            var inLabel = ArrowLabel(text[(start + 1)..close], statement.Location);
+            CheckLabel(inLabel.Label, statement.Location);
             if (TryWord(text, ref i, "elseif"))
             {
-                ReadElseIf(statement, i, inLabel);
+                ReadElseIf(statement, i, inLabel, color);
                 return index;
             }
 
@@ -1098,7 +1273,7 @@ internal sealed partial class ActivityParser
                 SkipSpace(text, ref j);
                 if (TryWord(text, ref j, "if"))
                 {
-                    ReadElseIf(statement, j, inLabel);
+                    ReadElseIf(statement, j, inLabel, color);
                     return index;
                 }
             }
@@ -1110,7 +1285,7 @@ internal sealed partial class ActivityParser
             }
         }
 
-        ReadSpot(statement, 0, null);
+        ReadSpot(statement, start, color);
         return index;
     }
 
@@ -1134,56 +1309,83 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads an arrow: <c>-&gt;</c>, <c>-&gt; label;</c>, <c>-[#color,dashed]-&gt; label;</c>.
+    ///     Reads an arrow (<c>-&gt;</c>, <c>-&gt; label;</c>, <c>-[#color,dashed]-&gt; label;</c>), whose label may have
+    ///     several lines. As in PlantUML, any other statement that starts with a dash is an action of a list, also an
+    ///     arrow whose label no semicolon ends.
     /// </summary>
-    /// <param name="statement">The statement.</param>
-    private void ReadArrow(SourceStatement statement)
+    /// <param name="index">The index of the statement.</param>
+    /// <returns>The index of the last statement read.</returns>
+    private int ReadArrow(int index)
     {
+        var statement = _statements[index];
         var text = statement.Text;
-        if (!TryReadArrowHead(text, statement.Location, out var link, out var after))
+        var last = DiagramDetector.EndOfArrowText(_statements, index, ref _semicolon);
+        if (!TryReadArrowHead(text, statement.Location, out var link, out var after)
+            || after.Trim() is var rest && rest.Length > 0 && last == index && !rest.EndsWith(';'))
         {
-            throw Error($"'{Shorten(text)}' is not a valid arrow", statement.Location, "write '-> label;' or '-[#color]-> label;'");
+            ReadListAction(statement);
+            return index;
         }
 
-        var rest = after.Trim();
-        string? label = null;
-        if (rest.Length > 0)
-        {
-            if (!rest.EndsWith(';'))
-            {
-                throw Error($"'{Shorten(text)}' is not a valid arrow", statement.Location, "end the label of the arrow with ';'");
-            }
-
-            label = rest[..^1];
-        }
-
+        var label = last > index ? JoinText(index, last, rest, _statements[last].Text[..^1])
+            : rest.Length > 0 ? rest[..^1] : string.Empty;
         CheckLabel(label, statement.Location);
 
-        // A color or style replaces the pending arrow (and colors the exit of a loop or if just before)
+        // A color or style replaces the pending arrow
         if (link.HasRainbow)
         {
-            if (LastOf(Current) is ActivityWhile loop)
-            {
-                loop.OutLink = loop.OutLink with { Color = link.Color, Style = link.Style };
-            }
-            else if (LastOf(Current) is ActivityIf branches)
-            {
-                branches.OutLink = link;
-            }
-
-            _next = link;
+            ColorNext(link);
         }
 
-        if (label is { Length: > 0 })
+        if (label.Length > 0)
         {
             if (Current is ActivityWhile body && body.Body.Last is null)
             {
                 body.Yes = label;
-                return;
             }
-
-            _next = _next with { Label = label, Location = statement.Location };
+            else
+            {
+                _next = _next with { Label = label, Location = statement.Location };
+            }
         }
+
+        return last;
+    }
+
+    /// <summary>
+    ///     Reads <c>link #color</c>, the color of the next arrow.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="rest">The text after the keyword.</param>
+    private void ReadLinkColor(SourceStatement statement, string rest)
+    {
+        var text = (rest.EndsWith(';') ? rest[..^1] : rest).Trim();
+        var i = 0;
+        if (ReadLeadingColor(text, ref i, statement.Location) is not { } color || i < text.Length)
+        {
+            throw Error($"'{Shorten(statement.Text)}' is not a valid link", statement.Location, "write for example 'link #red'");
+        }
+
+        ColorNext(new ActivityLink(null, color, ActivityLinkStyle.Normal, statement.Location));
+    }
+
+    /// <summary>
+    ///     Sets the color and the style of the next arrow, and of the exit of a loop or an if just before (PlantUML's
+    ///     <c>setColorNextArrow</c>).
+    /// </summary>
+    /// <param name="link">The arrow.</param>
+    private void ColorNext(ActivityLink link)
+    {
+        if (LastOf(Current) is ActivityWhile loop)
+        {
+            loop.OutLink = link with { Label = loop.OutLink.Label, Location = loop.OutLink.Location };
+        }
+        else if (LastOf(Current) is ActivityIf branches)
+        {
+            branches.OutLink = link;
+        }
+
+        _next = link;
     }
 
     /// <summary>
@@ -1191,81 +1393,66 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="text">The text, which starts with the arrow.</param>
     /// <param name="location">The location for the exception.</param>
-    /// <param name="link">Receives the arrow's color and style.</param>
+    /// <param name="link">Receives the arrow's colors and styles.</param>
     /// <param name="after">Receives the text after the arrow.</param>
     /// <returns>True when the text starts with an arrow.</returns>
     private static bool TryReadArrowHead(ReadOnlySpan<char> text, PlantUmlLocation location, out ActivityLink link, out string after)
     {
         link = ActivityLink.None with { Location = location };
         after = string.Empty;
-        if (text.StartsWith("->"))
-        {
-            after = text[2..].ToString();
-            return true;
-        }
-
-        if (!text.StartsWith("-["))
+        var end = DiagramDetector.EndOfArrowHead(text);
+        if (end < 0)
         {
             return false;
         }
 
-        var close = text.IndexOf("]->");
-        if (close < 0)
+        after = text[end..].ToString();
+        if (end > 2)
         {
-            return false;
+            var parts = text[2..(end - 3)].ToString().Split(';').Select(part => ReadArrowOptions(part, location)).ToList();
+            link = link with { Color = parts[0].Color, Style = parts[0].Style, MoreColors = parts[1..] };
         }
 
-        link = ReadArrowOptions(text[2..close].ToString(), location);
-        after = text[(close + 3)..].ToString();
         return true;
     }
 
     /// <summary>
-    ///     Reads the options of an arrow: colors and styles separated by commas or semicolons.
+    ///     Reads one color of an arrow with its style, with commas between them. Of two colors, the last counts.
     /// </summary>
-    /// <param name="options">The text between the brackets.</param>
+    /// <param name="options">The options.</param>
     /// <param name="location">The location for the exception.</param>
-    /// <returns>The arrow's color and style.</returns>
-    private static ActivityLink ReadArrowOptions(string options, PlantUmlLocation location)
+    /// <returns>The color, or null for the theme's, and the style.</returns>
+    private static (Rgba32? Color, ActivityLinkStyle Style) ReadArrowOptions(string options, PlantUmlLocation location)
     {
         Rgba32? color = null;
         var style = ActivityLinkStyle.Normal;
-        foreach (var option in options.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var option in options.Split(','))
         {
-            var lower = option.ToLowerInvariant();
-            switch (lower)
+            switch (option.ToLowerInvariant())
             {
                 case "dashed":
                     style = ActivityLinkStyle.Dashed;
-                    continue;
+                    break;
                 case "dotted":
                     style = ActivityLinkStyle.Dotted;
-                    continue;
+                    break;
                 case "bold":
                     style = ActivityLinkStyle.Bold;
-                    continue;
+                    break;
                 case "hidden":
                     style = ActivityLinkStyle.Hidden;
-                    continue;
+                    break;
                 case "plain":
-                    continue;
+                    break;
+                default:
+                    color = SkinParams.TryParseColor(option, out var parsed)
+                        ? parsed
+                        : throw Unsupported($"the arrow option '{Shorten(option)}' is not drawn", location);
+                    break;
             }
-
-            if (SkinParams.TryParseColor(option, out var parsed))
-            {
-                if (color is not null)
-                {
-                    throw Unsupported("arrows with several colors are not supported", location);
-                }
-
-                color = parsed;
-                continue;
-            }
-
-            throw Unsupported($"the arrow option '{Shorten(option)}' is not drawn", location);
         }
 
-        return new ActivityLink(null, color, style, location);
+        return (color, style);
     }
 
     /// <summary>

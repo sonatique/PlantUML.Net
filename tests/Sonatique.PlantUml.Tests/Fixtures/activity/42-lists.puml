@@ -1,0 +1,27 @@
+@startuml
+- one
+* two
+** three
+-- four
+*five;
+- **six** // seven//
+- eight <<#pink>>
+* nine <<#yellow;line:red>>
+fork
+  - ten
+  -> with a
+  text;
+  * eleven
+forkagain
+  * twelve
+endfork
+split
+  - left
+splitagain
+  - right
+endsplit
+- a -> b
+* # numbered
+-
+stop
+@enduml

@@ -1,0 +1,39 @@
+@startuml
+start
+link #red
+:one;
+#lightblue:(A)
+link #00AA00;
+-> green;
+:two;
+#pink:(B)
+if (a?) then (yes)
+  link #blue
+  :three;
+else (-[#red,dashed]->no)
+  :four;
+endif
+link #orange
+while (b?) is (yes)
+  link #purple
+  :five;
+endwhile (no)
+link #red
+fork
+  link #blue
+  :six;
+fork again
+  -[#red;#blue]-> both;
+  :seven;
+end fork
+-[#red;#blue]->
+split
+  -[#red;#blue]->
+  :eight;
+split again
+  :nine;
+  -[#red;#blue]->
+end split
+-[#blue;#red]->
+stop
+@enduml

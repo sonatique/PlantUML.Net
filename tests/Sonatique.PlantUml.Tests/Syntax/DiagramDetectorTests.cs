@@ -440,8 +440,37 @@ public class DiagramDetectorTests
     [InlineData(":a -> b;", "activity")]
     [InlineData(":a;\n(A)", "activity")]
     [InlineData("start\n:a --> b\nc;", "activity")]
+    [InlineData("#red:a;", "activity")]
+    [InlineData("#red:if (a) then\n:b;\nendif", "activity")]
+    [InlineData("- one\n* two", "activity")]
+    [InlineData("group one\n:a;\nend group", "activity")]
+    [InlineData("group one\nA -> B\nend", "sequence")]
+    [InlineData(":x\n<code>\ny **b**\n</code>\nz;", "activity")]
+    [InlineData(":a;\n-> one\nA -> B : two;\n:b;", "activity")]
+    [InlineData("if (A -> B\nC -> D) then\n:b;\nendif", "activity")]
+    [InlineData("-> go, then stop", "activity")]
+    [InlineData("-> Bob;", "activity")]
+    [InlineData("link -> B", "sequence")]
+    [InlineData("endfork -> forkagain", "sequence")]
     public void PlantUmlDiagramDetector_Detect_Colons_AreActorsOrActions(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
+    ///     Validates that a source of messages without a sender is refused: PlantUML draws a sequence diagram, and a list
+    ///     of actions would be another picture.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    [Theory]
+    [InlineData("-> Bob")]
+    [InlineData("--> Bob : hello;")]
+    [InlineData("-[#red]>> \"Bob B\" ++ : hello")]
+    [InlineData("->x Bob\n-> Eve")]
+    public void PlantUmlDiagramDetector_Detect_MessagesWithoutSender_AreRefused(string text)
+    {
+        var refused = Assert.Throws<PlantUmlException>(() => Detect(text));
+
+        Assert.EndsWith("is not a statement of a sequence diagram", refused.Message, StringComparison.Ordinal);
+    }
 
     /// <summary>
     ///     Validates that colors of several parts, which no message and no participant has, make another kind of diagram,

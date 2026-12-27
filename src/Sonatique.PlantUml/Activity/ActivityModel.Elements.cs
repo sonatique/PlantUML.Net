@@ -35,6 +35,12 @@ internal enum ActivityLinkStyle
 internal sealed record ActivityLink(string? Label, Rgba32? Color, ActivityLinkStyle Style, PlantUmlLocation Location)
 {
     /// <summary>
+    ///     Gets the further colors of an arrow with several (<c>-[#red;#blue,dashed]-&gt;</c>), each with its own style. The
+    ///     arrow is drawn once for each color, side by side.
+    /// </summary>
+    public IReadOnlyList<(Rgba32? Color, ActivityLinkStyle Style)> MoreColors { get; init; } = [];
+
+    /// <summary>
     ///     Gets the rendering of an arrow without label, color or style.
     /// </summary>
     public static ActivityLink None { get; } = new(null, null, ActivityLinkStyle.Normal, default);
@@ -42,12 +48,12 @@ internal sealed record ActivityLink(string? Label, Rgba32? Color, ActivityLinkSt
     /// <summary>
     ///     Gets a value indicating whether the arrow has neither a label, a color nor a style.
     /// </summary>
-    public bool IsNone => Label is null && Color is null && Style == ActivityLinkStyle.Normal;
+    public bool IsNone => Label is null && !HasRainbow;
 
     /// <summary>
     ///     Gets a value indicating whether the arrow has a color or a style (PlantUML's non-empty rainbow).
     /// </summary>
-    public bool HasRainbow => Color is not null || Style != ActivityLinkStyle.Normal;
+    public bool HasRainbow => Color is not null || Style != ActivityLinkStyle.Normal || MoreColors.Count > 0;
 }
 
 /// <summary>

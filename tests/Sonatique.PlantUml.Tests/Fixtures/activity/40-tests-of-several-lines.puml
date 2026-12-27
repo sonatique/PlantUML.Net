@@ -1,0 +1,33 @@
+@startuml
+start
+if (is the
+  **order** paid
+and packed?) then (yes,
+  both)
+  :ship it;
+elseif (paid
+only?) then (wait
+a day)
+  :pack it;
+elseif (packed?) is (only that) then
+  :send a letter;
+(in
+time) elseif (new?) then (true)
+  :read it;
+else (none
+of these)
+  :close it;
+endif
+repeat
+  :look again;
+repeat while (more orders
+  or more
+  letters?) is (some)
+if (last
+one?) then (at
+
+last)
+  :stop the clock;
+endif
+stop
+@enduml

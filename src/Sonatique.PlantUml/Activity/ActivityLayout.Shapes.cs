@@ -432,6 +432,41 @@ internal sealed class Snake
     }
 
     /// <summary>
+    ///     Gets how far each point moves from one color of the arrow to the next (PlantUML's <c>WormMutation</c>): two
+    ///     pixels across its segments, always to the same side of the arrow.
+    /// </summary>
+    /// <returns>The step of each point.</returns>
+    public (double X, double Y)[] SideSteps()
+    {
+        var across = new (double X, double Y)[_points.Count - 1];
+        for (var i = 0; i < across.Length; i++)
+        {
+            across[i] = DirectionOf(_points[i], _points[i + 1]) switch
+            {
+                ArrowDirection.Right => (0, -2),
+                ArrowDirection.Left => (0, 2),
+                ArrowDirection.Down => (2, 0),
+                ArrowDirection.Up => (-2, 0),
+                _ => (0, 0),
+            };
+        }
+
+        // To the outer side of the first turn; an arrow without a turn moves right or down
+        var (x, y) = across[0];
+        var turn = across.Length > 1 ? (x * across[1].Y) - (y * across[1].X) : 0;
+        var side = turn != 0 ? Math.Sign(turn) : Math.Sign(x + y);
+        var steps = new (double X, double Y)[_points.Count];
+        for (var i = 0; i < steps.Length; i++)
+        {
+            var before = i > 0 ? across[i - 1] : across[i];
+            var after = i < across.Length ? across[i] : before;
+            steps[i] = before == after ? (side * after.X, side * after.Y) : (side * (before.X + after.X), side * (before.Y + after.Y));
+        }
+
+        return steps;
+    }
+
+    /// <summary>
     ///     Gets the top left corner of the label (PlantUML's <c>Snake.getTextBlockPosition</c>).
     /// </summary>
     /// <returns>The corner.</returns>

@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(161, sources.Length);
+        Assert.Equal(165, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -264,7 +264,7 @@ public class PlantUmlDiagramTests
     [Theory]
     [InlineData("start\n#LONG:a;")]
     [InlineData("|#LONG|lane|\nstart\n:a;")]
-    [InlineData("start\n-[LONG]->\n:a;")]
+    [InlineData("start\n-[#LONG]->\n:a;")]
     [InlineData("class LONG {\nx\n}\npackage LONG {\n}")]
     [InlineData("class LONG\nclass LONG.A")]
     [InlineData("package LONG {\n}\nclass LONG")]
@@ -335,8 +335,8 @@ public class PlantUmlDiagramTests
 
     [Theory]
     [InlineData("start\npartition A <<x>> {\n:a;\n}", 3, "stereotypes of groups are not drawn")]
-    [InlineData("start\n-[#red,#blue]->\n:a;", 3, "arrows with several colors are not supported")]
-    [InlineData("start\n-[wavy]->\n:a;", 3, "the arrow option 'wavy' is not drawn")]
+    [InlineData("start\n-[#red,norank]->\n:a;", 3, "the arrow option 'norank' is not drawn")]
+    [InlineData("start\n-[thickness=3]->\n:a;", 3, "the arrow option 'thickness=3' is not drawn")]
     [InlineData("start\n:a;\nscale max 100", 4, "'scale max 100' is not a size")]
     [InlineData("class A\nset foo bar", 3, "'set foo bar' is not drawn")]
     [InlineData("class A #foo:red", 2, "'foo:red' is not drawn")]

@@ -56,7 +56,8 @@ internal sealed partial class ActivityLayout
         switch (instruction)
         {
             case ActivityAction action:
-                var box = WithNotes(new BoxTile(this, action.Text, action.Colors, action.Lane, action.InLink, action.Location) { Shape = action.Shape }, action);
+                // An action without text is as high as one with a blank
+                var box = WithNotes(new BoxTile(this, action.Text.Length == 0 ? " " : action.Text, action.Colors, action.Lane, action.InLink, action.Location) { Shape = action.Shape }, action);
                 return action.Killed ? new KilledTile(box) : box;
             case ActivityStart start:
                 return WithNotes(new CircleTile(this, CircleKind.Start, start.Lane, start.InLink, start.Location), start);
