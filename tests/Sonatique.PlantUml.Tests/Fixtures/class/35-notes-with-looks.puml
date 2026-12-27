@@ -1,0 +1,40 @@
+@startuml
+mainframe **Shop** model
+title Notes with a look
+package Stock <<area>> [[http://example.com/stock{tip} label]] #AliceBlue {
+  class Shelf <<(S,Gold) store>> [[http://example.com/shelf]] #Ivory;line:SteelBlue {
+    +rows : int /' in the line '/
+    {static} count() : int
+    ' a whole line
+    label = "a : b"
+  }
+  /' over
+  two lines '/
+  interface Place <<open>>
+}
+class Item <<entity>>
+Shelf --> Item : holds
+note on link #LightCyan : on the link
+
+note right of Stock <<hint>> #Wheat [[http://example.com/a:b]]
+|= Part |= Size |
+| shelf | <&grid-three-up> 3 |
+end note
+note left of Shelf::rows $tag <<hint>> [[http://example.com/rows]]
+  <&star> counted
+  ' this line is a comment
+  <color:Red>from the floor</color>
+end note
+note left of Shelf::label #Pink
+| a | b |
+end note
+note right of Shelf::count <<one>> <<two>> #LightGreen {
+  **static** //text//
+}
+note bottom of Item <<hint>> : <&tag> has a price /' in the line '/
+note "Free <&heart> text" as Free <<hint>> #Violet
+Free .. Place
+legend top
+  The page has a legend
+endlegend
+@enduml

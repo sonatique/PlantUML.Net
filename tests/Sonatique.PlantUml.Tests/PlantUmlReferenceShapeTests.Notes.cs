@@ -75,8 +75,8 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Gets the notes of a golden: an outline, the fold as wide as it is high after it, and the texts inside it. The
-    ///     outline of a note with a pointer has arcs of no size.
+    ///     Gets the notes of a golden: an outline, the fold as wide as it is high after it, and the texts inside it, also
+    ///     between icons, up to the outline of the next note. The outline of a note with a pointer has arcs of no size.
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <returns>The look and the size, without the pointer, of every note.</returns>
@@ -93,9 +93,9 @@ public partial class PlantUmlReferenceShapeTests
             // (the tip of a pointer is no corner)
             var left = pointer ? points.Where(p => points.Count(q => q == p) > 1).Min(p => p.X) : points.Min(p => p.X);
             var bottom = pointer ? points.Where(p => points.Count(q => q == p) > 1).Max(p => p.Y) : points.Max(p => p.Y);
-            var texts = fold.ElementsAfterSelf().TakeWhile(e => e.Name.LocalName is not ("path" or "g"))
+            var texts = fold.ElementsAfterSelf().TakeWhile(e => e.Name.LocalName != "g" && !(e.ElementsAfterSelf().FirstOrDefault() is { Name.LocalName: "path" } next && IsFold(next)))
                 .Where(e => e.Name.LocalName == "text" && Number(e, "x") >= left && Number(e, "x") <= right && Number(e, "y") >= top && Number(e, "y") <= bottom)
-                .Select(e => e.Value);
+                .Select(e => e.Value).Where(t => !string.IsNullOrWhiteSpace(t));
             yield return (LookOf(texts, Color((string)outline.Attribute("fill")!), Color(StyleOf(outline, "stroke")!), pointer), right - left, bottom - top);
         }
     }

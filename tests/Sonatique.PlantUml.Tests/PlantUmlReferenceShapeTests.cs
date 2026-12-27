@@ -734,13 +734,13 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Gets the texts of the note drawn on a golden link: the texts inside the outline of a note path.
+    ///     Gets the texts of the note drawn on a golden link: the texts inside the outline before its fold.
     /// </summary>
     /// <param name="link">The golden group of the link.</param>
     /// <returns>The texts of its note.</returns>
     private static IEnumerable<XElement> LinkNoteTexts(XElement link)
     {
-        var outline = link.Elements(Svg + "path").FirstOrDefault(p => string.Equals((string?)p.Attribute("fill"), "#FEFFDD", StringComparison.OrdinalIgnoreCase));
+        var outline = link.Elements(Svg + "path").FirstOrDefault(IsFold)?.ElementsBeforeSelf().Last();
         if (outline is null)
         {
             return [];

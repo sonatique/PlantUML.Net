@@ -149,7 +149,7 @@ internal sealed record SvekPlacement(
 ///         diagram) shares its rank, <see cref="NoteGap"/> away, and the others are one rank before or after it, so
 ///         the routes of the links keep clear of the notes. The notes on one side of an entity are stacked when one of
 ///         them points at a row of it; else the last one is the nearest, and the pointers of the others pass above it
-    ///         (<see cref="PointPastNotes"/>). A floating note is a node of its own, and one with a single link to an entity
+///         (<see cref="PointPastNotes"/>). A floating note is a node of its own, and one with a single link to an entity
 ///         points at it instead of drawing the link; a note on a cluster or on another note is laid out as one
 ///         (<see cref="TieNotes"/>). A note on a link enlarges the label of the link.
 ///     </para>

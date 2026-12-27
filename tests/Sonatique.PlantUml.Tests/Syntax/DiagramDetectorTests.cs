@@ -457,6 +457,12 @@ public class DiagramDetectorTests
     [InlineData("A -> B\nnote right of A {\nt\n}", "class")]
     [InlineData("A -> B\nnote right #aqua;line:red : t", "class")]
     [InlineData("A -> B\nnote top of A : t", "class")]
+    [InlineData("A -> B\nnote right $x : t", "class")]
+    [InlineData("A -> B\nnote right <<s>> $x\nt\nend note", "class")]
+    [InlineData("A -> B\nnote right of A <<s>> $x : t", "class")]
+    [InlineData("actor A\nnote left of A $x #pink : t", "usecase")]
+    [InlineData("A -> B\nnote right : $x", "sequence")]
+    [InlineData("A -> B\nnote right of A : $x", "sequence")]
     [InlineData("(a)\nnote right of (a) {\nt\n}", "usecase")]
     [InlineData("[*] --> S\nnote right of S {\nt\n}", "state")]
     public void PlantUmlDiagramDetector_Detect_Notes_FollowTheirForm(string text, string type) =>

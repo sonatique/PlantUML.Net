@@ -1,0 +1,37 @@
+@startuml
+title Notes with a look
+state Order <<main>> [[http://example.com/order{tip} label]] #Ivory;text:Green {
+  frame Checks <<area>> #AliceBlue {
+    state Paid <<##SteelBlue>> : words
+    state Sent <<#Pink>>
+  }
+  /' over
+  two lines '/
+  state Closed
+  Paid --> Closed : done
+  note on link #LightCyan : on the link
+}
+state Return #Wheat;text:Blue {
+  state Asked
+}
+state Alone <<#LightGreen;text:Red>>
+
+note right of Paid <<hint>> #Wheat [[http://example.com/a:b]]
+|= Part |= Size |
+| money | <&grid-three-up> 3 |
+end note
+note left of Checks $tag <<hint>> : <&star> on the frame /' in the line '/
+note bottom of Return <<one>> <<two>> #LightGreen [[http://example.com/back]]
+  **the state** loses its text color
+  ' this line is a comment
+  <color:Red>without a line into it</color>
+end note
+note "Free <&heart> text" as Free <<hint>> #Violet
+Free --> Alone
+note left of Alone #Pink {
+| a | b |
+}
+legend top
+  The page has a legend
+endlegend
+@enduml

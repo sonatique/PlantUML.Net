@@ -307,8 +307,8 @@ internal static partial class DiagramDetector
 
         /// <summary>
         ///     A note that only graphs have: with a name (<c>note "text" as N</c>), on a link, in braces, above or below
-        ///     an element, at an element in brackets (<c>[A]</c>, <c>(A)</c>), or at the statement before it with a color
-        ///     of several parts.
+        ///     an element, at an element in brackets (<c>[A]</c>, <c>(A)</c>), with a tag (<c>$x</c>), or at the statement
+        ///     before it with a color of several parts.
         /// </summary>
         Graph,
     }
@@ -345,17 +345,26 @@ internal static partial class DiagramDetector
             SvekSyntax.SkipSpaces(text, ref i);
         }
 
+        var form = NoteForm.Previous;
         if (SvekSyntax.TryKeyword(text, ref i, "of"))
         {
             SvekSyntax.SkipSpaces(text, ref i);
-            return side is "left" or "right" && !(i < text.Length && text[i] is '[' or '(') ? NoteForm.Participant : NoteForm.Graph;
+            if (side is not ("left" or "right") || (i < text.Length && text[i] is '[' or '('))
+            {
+                return NoteForm.Graph;
+            }
+
+            form = NoteForm.Participant;
+            SvekSyntax.TryReadName(text, ref i, out _);
         }
 
         Stereotype.ReadNames(text, ref i);
-        return SvekSyntax.TryKeyword(text, ref i, "on")
-            || (i < text.Length && text[i] == '#' && text.AsSpan(i..EndOfColor(text, i)).ContainsAny(':', ';'))
+        SvekSyntax.SkipSpaces(text, ref i);
+        return (i < text.Length && text[i] == '$')
+            || (form == NoteForm.Previous && (SvekSyntax.TryKeyword(text, ref i, "on")
+                || (i < text.Length && text[i] == '#' && text.AsSpan(i..EndOfColor(text, i)).ContainsAny(':', ';'))))
             ? NoteForm.Graph
-            : NoteForm.Previous;
+            : form;
     }
 
     /// <summary>

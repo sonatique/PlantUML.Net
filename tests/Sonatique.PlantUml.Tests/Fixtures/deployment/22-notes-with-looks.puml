@@ -1,0 +1,36 @@
+@startuml
+mainframe **Hall** plan
+title Notes with a look
+node Hall <<area>> $tag [[http://example.com/hall{tip} label]] #AliceBlue {
+  artifact Press <<tool>> [[http://example.com/press]] #Ivory;line:SteelBlue [
+    first line
+    ----
+    last line
+  ]
+  /' over
+  two lines '/
+  database Stock <<(D,Gold) data>> #Pink;text:Blue
+}
+person Smith <<guest>>
+Smith --> Press : uses
+note on link #LightCyan : on the link
+
+note right of Hall <<hint>> #Wheat [[http://example.com/a:b]]
+|= Part |= Size |
+| press | <&grid-three-up> 3 |
+end note
+note left of Press $tag <<hint>> : <&star> on the text /' in the line '/
+note bottom of Stock <<one>> <<two>> #LightGreen
+  **two** //styles//
+  ' this line is a comment
+  <color:Red>and a color</color>
+end note
+note top of [Smith] <<hint>> [[http://example.com/smith]] {
+| a | b |
+}
+note "Free <&heart> text" as Free <<hint>> #Violet
+Hall .. Free
+legend top
+  The page has a legend
+endlegend
+@enduml

@@ -234,6 +234,27 @@ public class StateModelTests
     }
 
     /// <summary>
+    ///     Validates that a composite state keeps its text color when the line of a note outside enters it, and loses it
+    ///     when the note is on the state itself, as in PlantUML.
+    /// </summary>
+    /// <param name="after">The statements after the composite state <c>Order</c>.</param>
+    /// <param name="isGreen">Whether the name of the state has its text color.</param>
+    [Theory]
+    [InlineData("note right of F : memo", true)]
+    [InlineData("note right of Order : memo", false)]
+    [InlineData("note \"memo\" as N\nN --> Idle", true)]
+    [InlineData("note \"memo\" as N\nN --> Order", false)]
+    [InlineData("note right of Order : memo\nnote right : second", false)]
+    public void PlantUmlStateModel_Layout_NoteIntoACompositeState_KeepsItsTextColor(string after, bool isGreen)
+    {
+        // Act
+        var texts = Parse($"state Order #pink;text:green {{\nframe F {{\nstate Idle\n}}\n}}\n{after}").Layout(Context()).Items.OfType<SceneText>();
+
+        // Assert
+        Assert.Equal(isGreen, Assert.Single(texts, t => t.Text == "Order").Runs[0].Color == new Rgba32(0, 0x80, 0, 255));
+    }
+
+    /// <summary>
     ///     Validates that the only transition of a note is drawn with its label, not as the pointer of the note, when its
     ///     other end is a composite state that a transition enters, as in PlantUML.
     /// </summary>
