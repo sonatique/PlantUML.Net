@@ -119,8 +119,8 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Validates that the layout of a sequence fixture matches PlantUML's: size, texts, participants, life lines and
-    ///     message lines.
+    ///     Validates that the layout of a sequence fixture matches PlantUML's: size, texts, participants, life lines,
+    ///     message lines and notes.
     /// </summary>
     /// <param name="name">The fixture name.</param>
     [Theory]
@@ -142,6 +142,36 @@ public class PlantUmlReferenceLayoutTests
         AssertLifelines(golden, scene);
         AssertMessageLines(golden, scene);
         AssertLinesAndMarks(golden, scene);
+        AssertNotes(golden, scene);
+    }
+
+    /// <summary>
+    ///     Checks the box of every note with a folded corner.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">The scene.</param>
+    private static void AssertNotes(XDocument golden, Scene scene)
+    {
+        var ours = scene.Items.OfType<ScenePath>().Where(p => p.Role == "note").Select(p => Scene.BoundsOf([p])!.Value).ToList();
+        foreach (var path in golden.Descendants(Svg + "path"))
+        {
+            // The outline has five corners: down the left side, along the bottom, and up to the fold of 10 by 10
+            var points = path.Attribute("d")!.Value.Split(' ')
+                .Where(p => p[0] is 'M' or 'L')
+                .Select(p => p[1..].Split(','))
+                .Where(p => p.Length == 2)
+                .Select(p => (X: Number(p[0]), Y: Number(p[1])))
+                .ToList();
+            if (points.Count != 6 || Math.Abs(points[3].X - points[4].X - 10) > 0.01 || Math.Abs(points[3].Y - points[4].Y - 10) > 0.01)
+            {
+                continue;
+            }
+
+            Assert.True(
+                ours.Exists(b => Math.Abs(b.X - points[0].X) <= Tolerance && Math.Abs(b.Right - points[2].X) <= Tolerance
+                    && Math.Abs(b.Y - points[0].Y) <= Tolerance && Math.Abs(b.Bottom - points[2].Y) <= Tolerance),
+                string.Create(CultureInfo.InvariantCulture, $"no note from ({points[0].X}, {points[0].Y}) to ({points[2].X}, {points[2].Y})"));
+        }
     }
 
     /// <summary>

@@ -288,7 +288,8 @@ internal sealed partial class SequenceLayout
                 x = positions[first] + (LiveDelta * info.LevelFrom);
                 break;
             default:
-                if (first != last)
+                // (as PlantUML does, a note over 'B, A' with A before B is as wide as its text)
+                if (note.First < note.Last)
                 {
                     var span = positions[last] + (_columns[last].Width / 2) - (positions[first] - (_columns[first].Width / 2));
                     used = Math.Max(width, span);
