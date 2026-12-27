@@ -94,7 +94,8 @@ public class JsonReaderTests
     [InlineData("{\"a\": 1 \"b\": 2}", 2, 9, "',' or '}' is missing before")]
     [InlineData("[1 2]", 2, 4, "',' or ']' is missing before")]
     [InlineData("[1,\n2", 3, 2, "',' or ']' is missing at the end")]
-    [InlineData("\"open", 2, 6, "'\"' is missing at the end")]
+    [InlineData("\"open", 2, 1, "the text is not closed")]
+    [InlineData("[1,\n\"open, 2]\nlast", 3, 1, "the text is not closed")]
     [InlineData("True", 2, 1, "a value is missing before 'True'")]
     [InlineData("nul", 2, 1, "a value is missing before 'nul'")]
     [InlineData("+1", 2, 1, "a value is missing before '+1'")]
@@ -118,8 +119,9 @@ public class JsonReaderTests
     }
 
     /// <summary>
-    ///     Validates that a block without its end is refused at the statement that opened it, and that nothing may stand
-    ///     beside the brace that closes it.
+    ///     Validates that a block without its end is refused at the statement that opened it, that nothing may stand
+    ///     beside the brace that closes it, and that a text without its closing quote and a key without quotes are named
+    ///     at their own place.
     /// </summary>
     /// <param name="text">The block.</param>
     /// <param name="line">The line of the error.</param>
@@ -128,11 +130,17 @@ public class JsonReaderTests
     [Theory]
     [InlineData("json J {", 2, 1, "the json block is not closed")]
     [InlineData("json J {\n\"a\": 1", 2, 1, "the json block is not closed")]
-    [InlineData("json J {\n\"a\": \"x\n}\nclass B", 2, 1, "the json block is not closed")]
+    [InlineData("json J {\n\"a\": 1,\n\"b\": \"x\n}\nclass B", 4, 6, "the text is not closed")]
     [InlineData("json J {\n\"a\": {\n\"b\": 1\n}", 2, 1, "the json block is not closed")]
     [InlineData("json J {\n\"a\": 1 }", 3, 8, "the '}' that closes the block must stand alone on its line")]
     [InlineData("json J {\n[1]\n} x", 4, 1, "the '}' that closes the block must stand alone on its line")]
     [InlineData("json J {\n[1]\n[2]\n}", 4, 1, "'}' is missing before '[2]'")]
+    [InlineData("json J {\n12", 2, 1, "the json block is not closed")]
+    [InlineData("json J {\na: 1\n}", 3, 1, "a key in double quotes is missing before 'a: 1'")]
+    [InlineData("json J {\n1: 2\n}", 3, 1, "a key in double quotes is missing before '1: 2'")]
+    [InlineData("json J {\n  true: 1\n}", 3, 3, "a key in double quotes is missing before 'true: 1'")]
+    [InlineData("json J {\nnullable: 1\n}", 3, 1, "a key in double quotes is missing before 'nullable: 1'")]
+    [InlineData("json J {\n\"a\" 1\n}", 3, 5, "':' is missing before '1'")]
     public void ReadBlock_WithoutItsEnd_IsRefused(string text, int line, int column, string message)
     {
         var index = 0;

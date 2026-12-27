@@ -582,7 +582,7 @@ public class ClassParserTests
     [InlineData("JSON J [[1, 2], [3]]", "J", "3")]
     [InlineData("json \"The title\" as J <<x>> #red {\"k\": true}", "The title", "true")]
     [InlineData("json J as \"The title\" <<x>> {\n\"k\": {\n\"l\": \"}\"\n}\n}", "The title", "}")]
-    [InlineData("A --> J\njson J {\n[\nnull\n]\n}", "J", "null")]
+    [InlineData("json J {\n[\nnull\n]\n}\nA --> J", "J", "null")]
     public void PlantUmlClassParser_Json_IsRead(string statement, string display, string last)
     {
         // Act
@@ -604,8 +604,8 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a json table shares its name with no other declaration and has no members, as in PlantUML, and
-    ///     that an error in its value has its place in the text.
+    ///     Validates that a json table has a name that nothing before it used, not even a link, and has no members, as in
+    ///     PlantUML, and that an error in its value has its place in the text.
     /// </summary>
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the error.</param>
@@ -616,6 +616,9 @@ public class ClassParserTests
     [InlineData("json J 1\njson J 2", 3, 1, "'J' is already an element")]
     [InlineData("json J 1\nobject J", 3, 1, "'J' is already an element")]
     [InlineData("J : x\njson J 1", 3, 1, "'J' is already an element")]
+    [InlineData("class A\nA --> J\njson J {\n\"a\": 1\n}", 4, 1, "'J' is already an element")]
+    [InlineData("class A extends J\njson J 1", 3, 1, "'J' is already an element")]
+    [InlineData("package J {\nclass A\n}\njson J 1", 5, 1, "'J' is already a package")]
     [InlineData("json J 1\nJ : x", 3, 1, "'J' is not a class, so it has no members")]
     [InlineData("class A\njson J", 3, 7, "a value is missing at the end")]
     [InlineData("class A\njson J <<x>> [1, 2,]", 3, 20, "a value is missing before ']'")]

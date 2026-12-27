@@ -429,11 +429,6 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public JsonValue? Json { get; set; }
 
     /// <summary>
-    ///     Gets or sets a value indicating whether a statement declared the entity: a link or a member only names it.
-    /// </summary>
-    public bool IsDeclared { get; set; }
-
-    /// <summary>
     ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
     /// </summary>
     public ElementColors? Colors { get; set; }

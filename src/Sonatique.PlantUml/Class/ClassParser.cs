@@ -441,22 +441,19 @@ internal sealed partial class ClassParser
     /// <param name="statement">The statement.</param>
     /// <returns>The entity.</returns>
     /// <exception cref="PlantUmlException">
-    ///     Thrown when the name is a package or a note, a circle or a diamond has the name of another element, a JSON
-    ///     table has the name of a declared one, or a limit is exceeded.
+    ///     Thrown when the name is a package or a note, a circle, a diamond, or a JSON table shares its name with another
+    ///     element, or a limit is exceeded.
     /// </exception>
     private ClassEntity Declare(SvekName name, ClassKind kind, string? display, SourceStatement statement)
     {
         CheckLabel(display, statement.Location);
         var entity = Lookup(name, shortNames: false) switch
         {
-            ClassEntity { Kind: ClassKind.Json } table => throw NameUsed(name, table, statement),
-            ClassEntity existing when kind == ClassKind.Json && (existing.IsDeclared || existing.Body.Count > 0) => throw NameUsed(name, existing, statement),
-            ClassEntity existing when !existing.IsShape && kind is not (ClassKind.Circle or ClassKind.Diamond) => existing,
+            ClassEntity { IsShape: false, Kind: not ClassKind.Json } existing when kind is not (ClassKind.Circle or ClassKind.Diamond or ClassKind.Json) => existing,
             null => Create(name, kind, statement),
             var other => throw NameUsed(name, other, statement),
         };
         entity.Kind = kind;
-        entity.IsDeclared = true;
         entity.Display = display ?? entity.Display;
         _lastEntity = entity;
         return entity;

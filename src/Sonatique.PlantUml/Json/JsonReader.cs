@@ -110,14 +110,10 @@ internal sealed class JsonReader
     {
         var first = SkipSpaces();
         var start = _next;
-        JsonValue? value = first switch
+        var value = first is '{' or '[' or '"' or '-' or (>= '0' and <= '9') ? ReadValue(0) : ReadWord();
+        if (value is null || (value is JsonScalar && SkipSpaces() is not (null or '}')))
         {
-            '}' => null,
-            '"' => ReadString(),
-            _ => ReadValue(0),
-        };
-        if (value is null || (first == '"' && SkipSpaces() == ':'))
-        {
+            // Not one whole value: ReadMembers reads it, or says what is missing
             _next = start;
             return ReadMembers(0);
         }
@@ -158,7 +154,7 @@ internal sealed class JsonReader
             case '-' or (>= '0' and <= '9'):
                 return ReadNumber();
             default:
-                return ReadWord();
+                return ReadWord() ?? throw Missing("a value");
         }
     }
 
@@ -248,9 +244,14 @@ internal sealed class JsonReader
         Take();
         while (Peek() is var c && c != '"')
         {
-            if (c is null or < ' ')
+            if (c is null)
             {
-                throw c is null ? Missing("'\"'") : Error("a control character cannot stand in a JSON text", "write a tab as \\t");
+                throw SvekSyntax.Error("the text is not closed", location, "close it with '\"'");
+            }
+
+            if (c < ' ')
+            {
+                throw Error("a control character cannot stand in a JSON text", "write a tab as \\t");
             }
 
             text.Append(c == '\\' ? ReadEscape() : Take());
@@ -386,8 +387,8 @@ internal sealed class JsonReader
     /// <summary>
     ///     Reads <c>true</c>, <c>false</c>, or <c>null</c>.
     /// </summary>
-    /// <returns>The word.</returns>
-    private JsonScalar ReadWord()
+    /// <returns>The word, or null when none of them comes next.</returns>
+    private JsonScalar? ReadWord()
     {
         var start = _next;
         var location = Location;
@@ -401,7 +402,7 @@ internal sealed class JsonReader
         }
 
         _next = start;
-        throw Missing("a value");
+        return null;
     }
 
     /// <summary>Gets the location of the next character (at the end, of the end of the last statement).</summary>
