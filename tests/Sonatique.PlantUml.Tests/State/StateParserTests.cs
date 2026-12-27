@@ -721,6 +721,12 @@ public class StateParserTests
     [InlineData("A <--X B", "B>A", null)]
     [InlineData("[*] X--> A", ".start.>A", null)]
     [InlineData("X X--> B", "X>B", null)]
+    [InlineData("A x--> ==b==", "A>b", null)]
+    [InlineData("==b== X--> A", "b>A", null)]
+    [InlineData("==b== <--x A", "A>b", null)]
+    [InlineData("A X-->==b==", "A>b", null)]
+    [InlineData("state S {\nstate In <<entryPoint>>\n}\nA x--> In : go", "A>S.In", "go")]
+    [InlineData("state S {\nstate Out <<outputPin>>\n}\nB <--X Out", "S.Out>B", null)]
     public void PlantUmlStateParser_Parse_CrossAtTheStart_StandsInACircle(string transition, string expected, string? label)
     {
         // Act

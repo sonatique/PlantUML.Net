@@ -34,6 +34,7 @@ public class NameFormTests
     [InlineData("entity x:y", "x:y")]
     [InlineData("entity X=y", "X=y")]
     [InlineData("state X-ray\nclass A", "A|ay|state")]
+    [InlineData("component C {\nportin X-ray\n}", "C|ay|portin")]
     [InlineData("entity : f", "entity|f")]
     [InlineData("entity (x)", "x")]
     [InlineData("entity [x]", "x")]
@@ -151,6 +152,13 @@ public class NameFormTests
     [InlineData("[A]\nnote left of [A] $x:$y : b", "A|b", "component")]
     [InlineData("node x.y", "node|y", "deployment")]
     [InlineData("node x=y\n[A]", "A|node|y", "component")]
+    [InlineData("port x.y", "port|y", "component")]
+    [InlineData("component C {\nport x.y\n}\nA --> x.y", "A|C|port|x.y|y", "component")]
+    [InlineData("component C {\nport p$x\nport q\n}\nhide $x", "C|q", "component")]
+    [InlineData("component C {\nport p $x$y\nport q\n}\nhide $y", "C|p|q", "component")]
+    [InlineData("frame X as Y {\nport p\n}", "X|p", "component")]
+    [InlineData("package x.y {\nportin a\n[X]\n}\na --> X", "X|a|x.y", "component")]
+    [InlineData("package \"H i\" <<s>> as Q {\nportout a\n}\na --> B", "B|H i|a|«s»", "component")]
     [InlineData("actor x.y\n[A]", "A|actor|y", "usecase")]
     [InlineData("x.y as Z", "x.y", "usecase")]
     public void PlantUml_NamesOfElements_AreReadAsInPlantUml(string text, string words, string type) => Check(text, words, type);
@@ -204,6 +212,10 @@ public class NameFormTests
     [InlineData("state A $x:$y f", "$y f|A")]
     [InlineData("frame X <<e>> as Y <<s>> {\nstate A\n}\nB --> Y", "A|B|X|«e»|«s»")]
     [InlineData("frame X <<e>> <<f>> as Y #red {\nstate A\n}\nB --> Y", "A|B|X|«e»|«f»")]
+    [InlineData("frame F <<e>> as Y <<s>> {\nstate In <<entryPoint>>\n}\nB x--> In", "B|F|In|«e»|«s»")]
+    [InlineData("state S {\nstate a.b <<exitPoint>>\n}", "S|a|b")]
+    [InlineData("state S {\nstate \"i n\" as In <<entryPoint>>\n}\nA X--> In", "A|S|i n")]
+    [InlineData("A X--> ==b==", "A")]
     public void PlantUml_NamesOfStates_AreReadAsInPlantUml(string text, string words) => Check(text, words, "state");
 
     /// <summary>
