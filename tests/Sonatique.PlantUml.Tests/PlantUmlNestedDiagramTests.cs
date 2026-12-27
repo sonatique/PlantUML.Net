@@ -320,6 +320,27 @@ public class PlantUmlNestedDiagramTests
     }
 
     /// <summary>
+    ///     Validates that what is hidden or removed in the outer diagram stays in the nested one, and the other way round.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="texts">The texts that are drawn.</param>
+    [Theory]
+    [InlineData("class Z {\n{{\nclass A\nclass B\n}}\n}\nclass A\nremove A", "A B C C C Z")]
+    [InlineData("class Z {\n{{\nclass A\nclass Z\nremove Z\n}}\n}\nclass A", "A A C C C Z")]
+    [InlineData("class Z {\n{{\nclass A\nhide *\n}}\n}\nclass A\nnewpage\nclass A", "A A C C C Z")]
+    [InlineData("A -> B\nactor C\nhide unlinked\nnote over A\n{{\nactor C\nA -> A : m\n}}\nend note", "A A A A B B C C m")]
+    [InlineData("A -> B\nactor C\nnote over A\n{{\nactor D\nhide unlinked\n}}\nend note", "A A B B C C D")]
+    [InlineData("state A\nstate B\nremove A\nnote right of B\n{{\nstate A\nstate B\nhide B\n}}\nend note", "A B")]
+    public void PlantUmlNested_Hidden_StaysInItsDiagram(string body, string texts)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n").LayoutScene();
+
+        // Assert
+        Assert.Equal(texts, string.Join(' ', scene.Items.OfType<SceneText>().Select(t => t.Text).Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>
     ///     Validates that the title of the drawing names no part of a nested diagram.
     /// </summary>
     [Fact]

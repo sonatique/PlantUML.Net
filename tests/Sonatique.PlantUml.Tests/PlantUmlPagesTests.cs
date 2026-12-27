@@ -82,8 +82,9 @@ public class PlantUmlPagesTests
     }
 
     /// <summary>
-    ///     Validates that every page of a graph diagram is a diagram of its own, and that the title, the numbers and the type
-    ///     are those of the whole text.
+    ///     Validates that every page of a graph diagram is a diagram of its own, also for what is hidden or removed, and that
+    ///     the title, the numbers and the type are those of the whole text. ('hide unlinked' looks at all pages of a sequence
+    ///     diagram; when it leaves nobody, the text is a graph diagram.)
     /// </summary>
     /// <param name="body">The statements.</param>
     /// <param name="type">The type.</param>
@@ -98,6 +99,16 @@ public class PlantUmlPagesTests
     [InlineData("(A)\nnewpage\nnode B", "usecase", "A|B")]
     [InlineData("title T\nnewpage\nheader H", "class", "T|H")]
     [InlineData("newpage\nnote \"n\" as N", "class", "|n")]
+    [InlineData("class A $x\nclass B\nremove $x\nnewpage\nclass A $x\nclass B", "class", "B C|A B C C")]
+    [InlineData("class A $x\nclass B\nnewpage\nremove $x\nclass A $x\nclass B", "class", "A B C C|B C")]
+    [InlineData("package P {\nclass A\n}\nremove P\nnewpage\npackage P {\nclass A\n}\nclass E", "class", "|A C C E P")]
+    [InlineData("package P {\nclass A\nnewpage\nclass B\n}\nremove B", "class", "A C P|")]
+    [InlineData("together {\nclass A\nclass B\n}\nremove A\nnewpage\nclass A", "class", "B C|A C")]
+    [InlineData("[A]\n[B]\nhide A\nnewpage\n[A]\n[B]", "component", "B|A B")]
+    [InlineData("node N {\n[A]\n}\nremove A\nnewpage\n[A] --> [B]\nhide B", "component", "N|A")]
+    [InlineData("actor A\nhide unlinked\nnewpage\nactor B", "usecase", "A|B")]
+    [InlineData("actor A\nhide unlinked\nnewpage\nparticipant B\nA -> A : m", "sequence", "A A|A A m")]
+    [InlineData("box \"P\"\nactor A\nend box\nactor B\nnewpage\nhide unlinked\nB -> B : n", "sequence", "B B|B B n")]
     public void PlantUmlPages_Graph_EachPageIsADiagram(string body, string type, string pages)
     {
         // Act
