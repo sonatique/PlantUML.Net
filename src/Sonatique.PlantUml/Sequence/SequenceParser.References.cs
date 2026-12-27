@@ -11,8 +11,8 @@ namespace Sonatique.PlantUml.Sequence;
 internal sealed partial class SequenceParser
 {
     /// <summary>
-    ///     Reads a reference: <c>ref[#color] over A[, B ...] [[[address]]] : text</c>, or the same without a colon and the text
-    ///     on the following lines up to <c>end ref</c> or <c>end</c>. The address is not drawn.
+    ///     Reads a reference: <c>ref[#color] over A[, B ...] [[[address]]] : text</c>, or the same with <c>[#color]</c> in
+    ///     place of the colon and the text on the following lines up to <c>end ref</c> or <c>end</c>. The address is not drawn.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <param name="statement">The statement.</param>
@@ -44,8 +44,18 @@ internal sealed partial class SequenceParser
         var text = reader.ReadLabel();
         if (!reader.ConsumedColon)
         {
-            // (as in PlantUML, a color at the end is that of nothing)
-            reader.TryReadColor(out _, single: true);
+            // (PlantUML drops a color at the end)
+            var place = reader.Location;
+            if (reader.TryReadColor(out var last, single: true))
+            {
+                if (colors is not null && colors.Back != last)
+                {
+                    throw Error("a reference has one color", place, "write it only after 'ref'");
+                }
+
+                colors = new ElementColors(last, null, null, null, null);
+            }
+
             if (!reader.AtEnd)
             {
                 throw Error($"'{Shorten(reader.Rest)}' is not expected in a reference", reader.Location, "write the text after a colon, or on the next lines up to 'end ref'");
@@ -61,7 +71,7 @@ internal sealed partial class SequenceParser
 
     /// <summary>
     ///     Reads a participant with a text block: <c>participant A [order N] [[[address]]] [#color] [</c>, its lines, and a
-    ///     closing bracket. As in PlantUML, the color and the address are not drawn.
+    ///     closing bracket. The address is not drawn.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <param name="statement">The statement.</param>
@@ -79,19 +89,14 @@ internal sealed partial class SequenceParser
             throw Unsupported("stereotypes of participants are not drawn", statement.Location);
         }
 
-        int? order = null;
-        if (reader.TryReadWord("order"))
-        {
-            order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'");
-        }
-
-        var address = reader.ReadAddress();
-        Rgba32? fill = reader.TryReadColor(out var color, single: true) ? color : null;
+        // (PlantUML drops the color)
+        var participant = ReadParts(reader, new SequenceParticipant(name.Text, string.Empty, ParticipantKind.Participant, statement.Location));
         if (!reader.TryReadChar('[') || !reader.AtEnd)
         {
             throw Error($"'{Shorten(reader.Rest)}' is not expected before the text block of a participant", reader.Location, "write for example 'participant Alice order 10 ['");
         }
 
+        var start = index + 1;
         (var text, index) = ReadBlock(index, DiagramDetector.ParticipantCloser, "the text block");
         var end = _statements[index];
         if (end.Text.Length > 1)
@@ -100,17 +105,15 @@ internal sealed partial class SequenceParser
             throw Error("a text before the closing bracket is not drawn", end.Location, "write the ']' on a line of its own");
         }
 
-        CheckLabel(text, statement.Location);
-        var participant = new SequenceParticipant(name.Text, text, ParticipantKind.Participant, statement.Location) { Order = order, Address = address };
-        if (_byCode.TryGetValue(name.Text, out var existing))
+        if (index == start)
         {
-            DeclareAgain(existing, participant with { Fill = fill }, hasText: true);
-        }
-        else
-        {
-            Declare(participant);
+            throw Error("the text block has no text", statement.Location, "write the text on the lines between the brackets");
         }
 
+        CheckLabel(text, statement.Location);
+        participant = participant with { Display = text };
+        RefuseChange(participant, p => p.Display, "text", _statements[start].Location);
+        DeclareOrMove(participant);
         return index;
     }
 }

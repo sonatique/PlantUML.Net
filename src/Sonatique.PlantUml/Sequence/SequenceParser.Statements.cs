@@ -73,8 +73,7 @@ internal sealed partial class SequenceParser
 
     /// <summary>
     ///     Reads a participant declaration: <c>kind name [as alias] [&lt;&lt;S&gt;&gt;] [order N] [[[address]]]
-    ///     [#color]</c>. The address is not drawn. A participant that exists only moves to the last place (see
-    ///     <see cref="DeclareAgain"/>).
+    ///     [#color]</c>. The address is not drawn. A participant that exists only moves to the last place, as in PlantUML.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="kind">The kind.</param>
@@ -84,67 +83,95 @@ internal sealed partial class SequenceParser
     {
         var reader = new StatementReader(statement, keywordEnd);
         var first = reader.ReadName() ?? throw Error("a participant declaration needs a name", statement.Location, "write for example 'participant Alice'");
-        var (code, display) = (first.Text, first.Text);
-        var hasText = reader.TryReadWord("as");
-        if (hasText)
+        var (code, display, text) = (first.Text, first.Text, (Name?)null);
+        if (reader.TryReadWord("as"))
         {
             var second = reader.ReadName() ?? throw Error("'as' needs an alias", reader.Location, "write for example 'participant \"Long name\" as L'");
             // The quoted name is the display; with two plain names the second is the alias
-            (code, display) = (second.Text, first.Text);
+            (code, display, text) = (second.Text, first.Text, first);
             if (!first.Quoted && second.Quoted)
             {
-                (code, display) = (first.Text, second.Text);
+                (code, display, text) = (first.Text, second.Text, second);
             }
         }
 
+        if (create && _byCode.TryGetValue(code, out var existing))
+        {
+            // (PlantUML only moves it, and draws no creation)
+            throw InUse(existing, "so this creates nothing", statement.Location, "write 'create' and the name alone");
+        }
+
+        var participant = new SequenceParticipant(code, display, kind, statement.Location);
+        if (kind != ParticipantKind.Participant)
+        {
+            RefuseChange(participant, p => p.Kind, "kind", statement.Location);
+        }
+
+        if (text is not null)
+        {
+            RefuseChange(participant, p => p.Display, "text", statement.Locate(text.Start));
+        }
+
+        var place = reader.AtEnd ? statement.Location : reader.Location;
         var names = reader.ReadStereotypes();
         foreach (var name in names)
         {
             CheckLabel(name, statement.Location);
         }
 
-        Rgba32? fill = null;
-        int? order = null;
-        string? address = null;
-        while (!reader.AtEnd)
+        if (names.Count > 0)
         {
-            if (reader.TryReadColor(out var color, single: true))
-            {
-                fill = color;
-            }
-            else if (reader.TryReadWord("order"))
-            {
-                order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'");
-            }
-            else if (reader.ReadAddress() is { } written)
-            {
-                address = written;
-            }
-            else
-            {
-                throw Error($"'{Shorten(reader.Rest)}' is not expected in a participant declaration", reader.Location, "a declaration may hold 'as alias', '<<stereotype>>', 'order N', '[[address]]' and '#color', in this order");
-            }
+            participant = participant with { Stereotype = Stereotype.From(names, statement.Location, isParticipant: true) };
+            RefuseChange(participant, p => p.Stereotype is { } s ? (string.Join('\n', s.Labels), s.Spot, s.SpotColor) : default, "stereotype", place);
         }
 
-        var stereotype = names.Count == 0 ? null : Stereotype.From(names, statement.Location, isParticipant: true);
-        var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order, Stereotype = stereotype, Address = address };
-        if (_byCode.TryGetValue(code, out var existing))
+        participant = ReadParts(reader, participant);
+        if (!reader.AtEnd)
         {
-            if (create)
-            {
-                // (PlantUML only moves it, and draws no creation)
-                throw InUse(existing, "so this creates nothing", statement.Location, "write 'create' and the name alone");
-            }
-
-            DeclareAgain(existing, participant, hasText);
-            return;
+            throw Error($"'{Shorten(reader.Rest)}' is not expected in a participant declaration", reader.Location, "a declaration may hold 'as alias', '<<stereotype>>', 'order N', '[[address]]' and '#color', in this order");
         }
 
-        var index = Declare(participant);
+        var index = DeclareOrMove(participant);
         if (create)
         {
             AddCreate(index, statement.Location);
         }
+    }
+
+    /// <summary>
+    ///     Reads the order, the address and the color of a participant.
+    /// </summary>
+    /// <param name="reader">The reader after the name and the stereotypes.</param>
+    /// <param name="participant">The participant without them.</param>
+    /// <returns>The participant with them.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the participant exists with another one of them.</exception>
+    private SequenceParticipant ReadParts(StatementReader reader, SequenceParticipant participant)
+    {
+        while (!reader.AtEnd)
+        {
+            var place = reader.Location;
+            if (reader.TryReadColor(out var color, single: true))
+            {
+                participant = participant with { Fill = color };
+                RefuseChange(participant, p => p.Fill, "color", place);
+            }
+            else if (reader.TryReadWord("order"))
+            {
+                participant = participant with { Order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'") };
+                RefuseChange(participant, p => p.Order ?? 0, "order", place);
+            }
+            else if (reader.ReadAddress() is { } address)
+            {
+                participant = participant with { Address = address };
+                RefuseChange(participant, p => p.Address, "address", place);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return participant;
     }
 
     /// <summary>
@@ -217,9 +244,8 @@ internal sealed partial class SequenceParser
             reader.Location,
             "write the label after a colon: 'A -> B : label'");
         CheckLabel(label, statement.Location);
-        int Index(SequenceMessageSyntax.Name name) => Participant(name.Code, statement.Location, name.HasAlias ? name.Display : null);
-        var left = syntax.Left is null ? -1 : Index(syntax.Left);
-        var right = syntax.Right is null ? left : Index(syntax.Right);
+        var left = syntax.Left is null ? -1 : Participant(syntax.Left, statement);
+        var right = syntax.Right is null ? left : Participant(syntax.Right, statement);
         SequenceArrow message;
         if (left < 0 || syntax.Right is null)
         {
@@ -1058,7 +1084,8 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="Text">The text, without quotes.</param>
     /// <param name="Quoted">Whether it was quoted.</param>
-    private sealed record Name(string Text, bool Quoted);
+    /// <param name="Start">The index of its first character, or of its quote, in the statement.</param>
+    private sealed record Name(string Text, bool Quoted, int Start);
 
     /// <summary>
     ///     Reads the parts of one statement from left to right.
@@ -1125,9 +1152,9 @@ internal sealed partial class SequenceParser
                     return null;
                 }
 
-                var quoted = _text[(_pos + 1)..close];
+                var quoted = new Name(_text[(_pos + 1)..close], true, _pos);
                 _pos = close + 1;
-                return new Name(quoted, true);
+                return quoted;
             }
 
             var begin = _pos;
@@ -1136,7 +1163,7 @@ internal sealed partial class SequenceParser
                 _pos++;
             }
 
-            return _pos > begin ? new Name(_text[begin.._pos], false) : null;
+            return _pos > begin ? new Name(_text[begin.._pos], false, begin) : null;
         }
 
         /// <summary>

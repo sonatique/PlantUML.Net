@@ -8,6 +8,8 @@ Order -> Clerk : check
 ref#Gold over Clerk
 two lines
 in **one** block
+----
+and a third
 end ref
 note right : beside the reference
 ref over Clerk, Stock, Order [[http://example.org/orders]] : a text that is wider than all of the participants together, so the last one moves

@@ -45,4 +45,12 @@ end
 note left : after it
 note right : on both sides
 Cid -> Ann : last
+== a divider ==
+note left : before the divider
+Ann -> Bob : more
+... a delay ...
+note right : before the delay
+Bob -> Cid : and more
+|||
+note right : before the space
 @enduml

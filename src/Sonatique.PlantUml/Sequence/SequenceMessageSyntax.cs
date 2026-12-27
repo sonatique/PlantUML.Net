@@ -353,7 +353,7 @@ internal sealed class SequenceMessageSyntax
             if (Right is null && rightEnd != '\0')
             {
                 End = arrowEnd + 1;
-                Right = new Name(rightEnd.ToString(), rightEnd.ToString(), false);
+                Right = new Name(rightEnd.ToString());
                 rightEnd = '\0';
             }
 
@@ -381,7 +381,7 @@ internal sealed class SequenceMessageSyntax
                 : ($"'{arrow}' is not a message arrow", "write an arrow such as ->, -->, ->>, ->x, -\\, ->o, <- or <->");
         }
 
-        if (bordered && (Left ?? Right)!.HasAlias)
+        if (bordered && (Left ?? Right)!.Display is not null)
         {
             End = 0;
             return ("'as' is not read in a message from or to the border", "declare the participant first: 'participant \"Long name\" as L'");
@@ -537,15 +537,16 @@ internal sealed class SequenceMessageSyntax
             End += 2;
             var spaced = char.IsWhiteSpace(Current);
             SkipSpace();
+            var secondStart = End;
             var second = quoted ? (spaced ? ReadCode() : null) : Current == '"' ? ReadQuoted() : null;
             if (!string.IsNullOrEmpty(second))
             {
-                return quoted ? new Name(second, name, true) : new Name(name, second, true);
+                return quoted ? new Name(second, name, start) : new Name(name, second, secondStart);
             }
         }
 
         End = end;
-        return new Name(name, name, false);
+        return new Name(name);
     }
 
     /// <summary>
@@ -762,7 +763,7 @@ internal sealed class SequenceMessageSyntax
     ///     A participant as a message names it.
     /// </summary>
     /// <param name="Code">The name other statements use (the alias when one is given).</param>
-    /// <param name="Display">The text of its head.</param>
-    /// <param name="HasAlias">Whether it is written with <c>as</c>.</param>
-    internal sealed record Name(string Code, string Display, bool HasAlias);
+    /// <param name="Display">The text of its head when it is written with <c>as</c>, or null.</param>
+    /// <param name="DisplayStart">The index of that text in the statement.</param>
+    internal sealed record Name(string Code, string? Display = null, int DisplayStart = 0);
 }

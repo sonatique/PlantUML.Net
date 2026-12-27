@@ -22,7 +22,7 @@ end box
 box "a" "b"
   participant G
 end box
-box "Nobody"
+box #Gold
 end box
 Free -> A : a
 A -> B : to the next box

@@ -76,7 +76,7 @@ internal static partial class SequenceRenderer
         });
         var rule = new SceneStroke(frame.Line ?? SkinTheme.Black, 1);
         items.AddRange(reference.Header.Draw(x + 13, y + 2, TextAlign.Left, "reference-text", line: rule));
-        items.AddRange(reference.Text.Draw(x + ((reference.Width - reference.Text.Width) / 2), y + tabH + 4, TextAlign.Center, "reference-text", line: rule));
+        items.AddRange(reference.Text.Draw(x + ((reference.Width - reference.Text.Width) / 2), y + tabH + 4, TextAlign.Center, "reference-text", reference.Text.Width + 8, rule, 4, frame.Fill));
     }
 
     /// <summary>

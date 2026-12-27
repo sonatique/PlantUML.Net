@@ -460,6 +460,7 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="sorted">The declared indexes of the participants in their order.</param>
     /// <returns>The boxes.</returns>
+    /// <exception cref="PlantUmlException">Thrown when nobody stands in a box with a title, which PlantUML drops.</exception>
     private List<SequenceBox> BuildBoxes(List<int> sorted)
     {
         var spans = new (int First, int Last)[_boxes.Count];
@@ -472,10 +473,25 @@ internal sealed partial class SequenceParser
             }
         }
 
+        // (one that is empty only through 'hide unlinked' goes with its participants)
+        var isUsed = new bool[_boxes.Count];
+        foreach (var own in _boxOf)
+        {
+            for (var b = own; b >= 0 && !isUsed[b]; b = _boxes[b].Parent)
+            {
+                isUsed[b] = true;
+            }
+        }
+
         var boxes = new SequenceBox?[_boxes.Count];
         for (var b = 0; b < boxes.Length; b++)
         {
             var (title, fill, parent, depth, location) = _boxes[b];
+            if (!isUsed[b] && !string.IsNullOrWhiteSpace(title))
+            {
+                throw Error($"nobody stands in the box '{Shorten(title.Trim())}', so its title is not drawn", location, "declare a participant between 'box' and 'end box', and not again after it");
+            }
+
             if (spans[b].Last >= 0)
             {
                 boxes[b] = new SequenceBox(title, spans[b].First, spans[b].Last, location) { Fill = fill, Parent = parent < 0 ? null : boxes[parent], Depth = depth };
@@ -532,17 +548,27 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="code">The code.</param>
     /// <param name="location">The location of the use.</param>
-    /// <param name="display">The text of its head, or null when none is written.</param>
+    /// <returns>The declared index.</returns>
+    private int Participant(string code, PlantUmlLocation location) =>
+        _byCode.TryGetValue(code, out var index) ? index : Declare(new SequenceParticipant(code, code, ParticipantKind.Participant, location));
+
+    /// <summary>
+    ///     Finds the participant at an end of a message, declaring it when it is new.
+    /// </summary>
+    /// <param name="name">The participant as the message names it.</param>
+    /// <param name="statement">The message.</param>
     /// <returns>The declared index.</returns>
     /// <exception cref="PlantUmlException">Thrown when the participant exists with another text.</exception>
-    private int Participant(string code, PlantUmlLocation location, string? display = null)
+    private int Participant(SequenceMessageSyntax.Name name, SourceStatement statement)
     {
-        if (_byCode.TryGetValue(code, out var index))
+        if (name.Display is not { } display)
         {
-            return display is null || display == _participants[index].Display ? index : throw CannotChange(index, "text", location);
+            return Participant(name.Code, statement.Location);
         }
 
-        return Declare(new SequenceParticipant(code, display ?? code, ParticipantKind.Participant, location));
+        var participant = new SequenceParticipant(name.Code, display, ParticipantKind.Participant, statement.Location);
+        RefuseChange(participant, p => p.Display, "text", statement.Locate(name.DisplayStart));
+        return _byCode.TryGetValue(name.Code, out var index) ? index : Declare(participant);
     }
 
     /// <summary>
@@ -572,42 +598,40 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Moves a participant to the last place, into the open box if there is one: all that PlantUML does for a
-    ///     declaration of a participant that exists. What the declaration would change is refused, because PlantUML drops
-    ///     it. (Its <c>order</c> counts for nothing.)
+    ///     Declares a participant. One that exists moves to the last place, and into the open box or out of any: all that
+    ///     PlantUML does for a later declaration.
     /// </summary>
-    /// <param name="index">The declared index of the participant.</param>
-    /// <param name="again">The participant as it is declared now.</param>
-    /// <param name="hasText">Whether the declaration has a text and not only a name.</param>
-    private void DeclareAgain(int index, SequenceParticipant again, bool hasText)
+    /// <param name="participant">The participant.</param>
+    /// <returns>Its declared index.</returns>
+    private int DeclareOrMove(SequenceParticipant participant)
     {
-        var first = _participants[index];
-        var change = again.Kind != first.Kind ? "kind"
-            : hasText && again.Display != first.Display ? "text"
-            : again.Stereotype is { } stereotype && !IsSame(stereotype, first.Stereotype) ? "stereotype"
-            : again.Address is not null && again.Address != first.Address ? "address"
-            : again.Fill is not null && again.Fill != first.Fill ? "color"
-            : null;
-        if (change is not null)
+        if (!_byCode.TryGetValue(participant.Code, out var index))
         {
-            throw CannotChange(index, change, again.Location);
+            return Declare(participant);
         }
 
         _places[index] = _nextPlace++;
         _boxOf[index] = _openBox;
-
-        static bool IsSame(Stereotype a, Stereotype? b) => b is not null && a.Spot == b.Spot && a.SpotColor == b.SpotColor && a.Labels.SequenceEqual(b.Labels);
+        return index;
     }
 
     /// <summary>
-    ///     Creates the exception of a statement that gives a participant another look than it has.
+    ///     Refuses a part of a statement that gives a participant that exists another look or order than it has, because
+    ///     PlantUML drops it.
     /// </summary>
-    /// <param name="index">The declared index of the participant.</param>
-    /// <param name="change">What is different.</param>
-    /// <param name="location">The location of the statement.</param>
-    /// <returns>The exception.</returns>
-    private PlantUmlException CannotChange(int index, string change, PlantUmlLocation location) =>
-        InUse(index, $"so its {change} cannot change", location, "declare it once, with all its parts, before its first use");
+    /// <typeparam name="T">The type of the part.</typeparam>
+    /// <param name="again">The participant as the statement gives it.</param>
+    /// <param name="part">Reads the part.</param>
+    /// <param name="what">What the part is, for the error.</param>
+    /// <param name="location">The location of the part.</param>
+    /// <exception cref="PlantUmlException">Thrown when the part is different.</exception>
+    private void RefuseChange<T>(SequenceParticipant again, Func<SequenceParticipant, T> part, string what, PlantUmlLocation location)
+    {
+        if (_byCode.TryGetValue(again.Code, out var index) && !EqualityComparer<T>.Default.Equals(part(again), part(_participants[index])))
+        {
+            throw InUse(index, $"so its {what} cannot change", location, "declare it once, with all its parts, before its first use");
+        }
+    }
 
     /// <summary>
     ///     Creates the exception of a statement that comes too late for a participant.

@@ -332,6 +332,36 @@ public class SequenceNotesAndBoxesTests
     }
 
     /// <summary>
+    ///     Validates that the color before a text block is that of the participant or of the reference. (PlantUML drops it.)
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_ColorsBeforeATextBlock_AreRead()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("participant A #red [\none\n]\nref over A [[http://x.org]] #Gold\ntwo\nend ref\nref#gold over A #FFD700\nthree\nend ref");
+
+        // Assert
+        Assert.Equal(new Rgba32(255, 0, 0, 255), model.Participants[0].Fill);
+        Assert.Equal(
+            [("two", new Rgba32(255, 215, 0, 255)), ("three", new Rgba32(255, 215, 0, 255))],
+            model.Events.OfType<SequenceReference>().Select(r => (r.Text, r.Colors!.Back!.Value)));
+    }
+
+    /// <summary>
+    ///     Validates the boxes in which nobody stands and that lose no title: one with a color alone, one with a box inside
+    ///     it that has participants, and one whose participants are hidden.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_EmptyBoxWithoutALostTitle_IsPassedOver()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("box #gold\nend box\nbox \" \"\nend box\nbox \"outer\"\nbox \"inner\"\nparticipant A\nend box\nend box\nbox \"hidden\"\nparticipant B\nend box\nA -> A\nhide unlinked");
+
+        // Assert
+        Assert.Equal(["outer", "inner"], model.Boxes.Select(b => b.Title));
+    }
+
+    /// <summary>
     ///     Validates the titles, the colors and the nesting of boxes: only a title in quotes that nothing but a stereotype
     ///     and a color follows loses its quotes.
     /// </summary>
@@ -349,7 +379,7 @@ public class SequenceNotesAndBoxesTests
             "endbox",
             "end box",
             "participant D",
-            "box empty",
+            "box #Gold",
             "end box",
             "end box",
             "box two <<st>>",
@@ -475,6 +505,13 @@ public class SequenceNotesAndBoxesTests
     [InlineData("participant C [\ntext ]", 4, 1, "a text before the closing bracket is not drawn")]
     [InlineData("participant \"C\" [\nx\n]", 3, 13, "a participant with a text block needs a name without quotes")]
     [InlineData("hide linked", 3, 1, "'hide linked' is not drawn")]
+    [InlineData("participant C [\n]", 3, 1, "the text block has no text")]
+    [InlineData("participant C [\n' nothing\n]", 3, 1, "the text block has no text")]
+    [InlineData("ref#gold over A #red\nx\nend ref", 3, 17, "a reference has one color")]
+    [InlineData("box #gold\nend box\nbox \"one\"\nend box", 5, 1, "nobody stands in the box 'one', so its title is not drawn")]
+    [InlineData("box one #gold\nend box", 3, 1, "nobody stands in the box 'one', so its title is not drawn")]
+    [InlineData("box a\nbox b\nparticipant C\nend box\nbox c\nend box\nend box", 7, 1, "nobody stands in the box 'c', so its title is not drawn")]
+    [InlineData("box \"one\"\nparticipant A\nend box\nparticipant A", 3, 1, "nobody stands in the box 'one', so its title is not drawn")]
     public void PlantUmlSequenceParser_InvalidNoteReferenceOrBox_IsRefusedAtItsPlace(string statements, int line, int column, string reason)
     {
         // Act

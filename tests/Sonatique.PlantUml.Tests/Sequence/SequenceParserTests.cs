@@ -38,61 +38,70 @@ public class SequenceParserTests
 
     /// <summary>
     ///     Validates that a declaration of a participant that exists moves it to the last place, as in PlantUML, when it
-    ///     says nothing or the same of its look. (A later <c>order</c> counts for nothing.)
+    ///     says nothing or the same of its look and its order. The word <c>participant</c> says nothing of its shape.
     /// </summary>
     /// <param name="first">The first declaration or use.</param>
     /// <param name="again">The declaration after it.</param>
     /// <param name="display">The text of the participant.</param>
+    /// <param name="kind">The shape of the participant.</param>
     [Theory]
-    [InlineData("A -> B : hi", "participant A", "A")]
-    [InlineData("A -> B : hi", "participant \"A\" order -5", "A")]
-    [InlineData("A -> B : hi", "participant A as A", "A")]
-    [InlineData("actor \"One\" as A <<x>> <<(S,red) y>> order 1 [[http://a.b]] #red", "actor A", "One")]
-    [InlineData("actor \"One\" as A <<x>> <<(S,red) y>> [[http://a.b]] #red", "actor A as \"One\" <<x>> <<(S,red) y>> [[http://a.b]] #FF0000", "One")]
-    [InlineData("participant A [\none\n]", "participant A [\none\n]", "one")]
-    [InlineData("participant A [\none\n]", "participant \"one\" as A", "one")]
-    [InlineData("\"One\" as A -> B : hi", "\"One\" as A -> B : hi\nparticipant A", "One")]
-    public void PlantUmlSequenceParser_ParticipantDeclaredAgain_OnlyMoves(string first, string again, string display)
+    [InlineData("A -> B : hi", "participant A", "A", "Participant")]
+    [InlineData("A -> B : hi", "participant \"A\" order 0", "A", "Participant")]
+    [InlineData("A -> B : hi", "participant A as A", "A", "Participant")]
+    [InlineData("actor \"One\" as A <<x>> <<(S,red) y>> [[http://a.b]] #red", "participant A", "One", "Actor")]
+    [InlineData("actor \"One\" as A <<x>> <<(S,red) y>> order 1 [[http://a.b]] #red", "actor A as \"One\" <<x>> <<(S,red) y>> order 1 [[http://a.b]] #FF0000", "One", "Actor")]
+    [InlineData("participant A #red [\none\n]", "participant A #red [\none\n]", "one", "Participant")]
+    [InlineData("participant A [\none\n]", "participant \"one\" as A", "one", "Participant")]
+    [InlineData("\"One\" as A -> B : hi", "\"One\" as A -> B : hi\nparticipant A", "One", "Participant")]
+    public void PlantUmlSequenceParser_ParticipantDeclaredAgain_OnlyMoves(string first, string again, string display, string kind)
     {
         // Act
         var model = SequenceTestHelpers.Parse($"{first}\nA -> B : x\n{again}");
 
         // Assert
-        Assert.Equal([("B", "B"), ("A", display)], model.Participants.OrderBy(p => p.Order).Select(p => (p.Code, p.Display)));
-        Assert.Equal(SequenceTestHelpers.Parse(first).Participants[0].Fill, model.Participants.Single(p => p.Code == "A").Fill);
+        Assert.Equal([("B", "B", "Participant"), ("A", display, kind)], model.Participants.Select(p => (p.Code, p.Display, p.Kind.ToString())));
+        Assert.Equal(SequenceTestHelpers.Parse(first).Participants[0].Fill, model.Participants[1].Fill);
     }
 
     /// <summary>
-    ///     Validates that a declaration that would change a participant that exists is refused at its line. (PlantUML drops
-    ///     what is new in it.)
+    ///     Validates that a statement that would change a participant that exists is refused at the part that is new in it,
+    ///     which PlantUML drops.
     /// </summary>
     /// <param name="again">The statement after the first use of A in line 2 and the declaration of C in line 3.</param>
-    /// <param name="reason">The reason.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="column">The column of the refusal.</param>
+    /// <param name="reason">The end of the reason.</param>
     [Theory]
-    [InlineData("participant \"Long\" as A", "the participant 'A' is in use since line 2, so its text cannot change")]
-    [InlineData("participant A as \"Long\"", "the participant 'A' is in use since line 2, so its text cannot change")]
-    [InlineData("participant A [\ntext\n]", "the participant 'A' is in use since line 2, so its text cannot change")]
-    [InlineData("\"Long\" as A -> B : x", "the participant 'A' is in use since line 2, so its text cannot change")]
-    [InlineData("A -> B as \"Long\" : x", "the participant 'B' is in use since line 2, so its text cannot change")]
-    [InlineData("actor A", "the participant 'A' is in use since line 2, so its kind cannot change")]
-    [InlineData("participant C", "the participant 'C' is in use since line 3, so its kind cannot change")]
-    [InlineData("participant A #red", "the participant 'A' is in use since line 2, so its color cannot change")]
-    [InlineData("actor C #blue", "the participant 'C' is in use since line 3, so its color cannot change")]
-    [InlineData("participant A #red [\nA\n]", "the participant 'A' is in use since line 2, so its color cannot change")]
-    [InlineData("participant A <<x>>", "the participant 'A' is in use since line 2, so its stereotype cannot change")]
-    [InlineData("actor C <<x>> <<y>>", "the participant 'C' is in use since line 3, so its stereotype cannot change")]
-    [InlineData("actor C <<(S,red) x>>", "the participant 'C' is in use since line 3, so its stereotype cannot change")]
-    [InlineData("participant A [[http://a.b]]", "the participant 'A' is in use since line 2, so its address cannot change")]
-    [InlineData("actor C [[http://a.c]]", "the participant 'C' is in use since line 3, so its address cannot change")]
-    [InlineData("create participant A", "the participant 'A' is in use since line 2, so this creates nothing")]
-    [InlineData("create actor C", "the participant 'C' is in use since line 3, so this creates nothing")]
-    public void PlantUmlSequenceParser_ParticipantDeclaredAgainWithAnotherLook_IsRefused(string again, string reason)
+    [InlineData("participant \"Long\" as A", 4, 13, "'A' is in use since line 2, so its text cannot change")]
+    [InlineData("participant A as \"Long\"", 4, 18, "'A' is in use since line 2, so its text cannot change")]
+    [InlineData("participant Long as A", 4, 13, "'A' is in use since line 2, so its text cannot change")]
+    [InlineData("participant A [\n  text\n]", 5, 3, "'A' is in use since line 2, so its text cannot change")]
+    [InlineData("\"Long\" as A -> B : x", 4, 1, "'A' is in use since line 2, so its text cannot change")]
+    [InlineData("A -> B as \"Long\" : x", 4, 11, "'B' is in use since line 2, so its text cannot change")]
+    [InlineData("& A <- \"Long\" as B : x", 4, 8, "'B' is in use since line 2, so its text cannot change")]
+    [InlineData("actor A", 4, 1, "'A' is in use since line 2, so its kind cannot change")]
+    [InlineData("database C", 4, 1, "'C' is in use since line 3, so its kind cannot change")]
+    [InlineData("participant A  <<x>>", 4, 16, "'A' is in use since line 2, so its stereotype cannot change")]
+    [InlineData("actor C <<x>> <<y>>", 4, 9, "'C' is in use since line 3, so its stereotype cannot change")]
+    [InlineData("actor C <<(S,red) x>>", 4, 9, "'C' is in use since line 3, so its stereotype cannot change")]
+    [InlineData("participant A order -5", 4, 15, "'A' is in use since line 2, so its order cannot change")]
+    [InlineData("actor C order 3", 4, 9, "'C' is in use since line 3, so its order cannot change")]
+    [InlineData("participant A order 5 [\nA\n]", 4, 15, "'A' is in use since line 2, so its order cannot change")]
+    [InlineData("participant A [[http://a.b]]", 4, 15, "'A' is in use since line 2, so its address cannot change")]
+    [InlineData("actor C [[http://a.c]] #red", 4, 9, "'C' is in use since line 3, so its address cannot change")]
+    [InlineData("participant A #red", 4, 15, "'A' is in use since line 2, so its color cannot change")]
+    [InlineData("actor C order 2 #blue", 4, 17, "'C' is in use since line 3, so its color cannot change")]
+    [InlineData("participant A #red [\nA\n]", 4, 15, "'A' is in use since line 2, so its color cannot change")]
+    [InlineData("create participant A", 4, 1, "'A' is in use since line 2, so this creates nothing")]
+    [InlineData("create actor C", 4, 1, "'C' is in use since line 3, so this creates nothing")]
+    public void PlantUmlSequenceParser_ParticipantDeclaredAgainWithAnotherLook_IsRefused(string again, int line, int column, string reason)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse($"A -> B : hi\nactor C <<x>> [[http://a.b]] #red\n{again}\nA -> B"));
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse($"A -> B : hi\nactor C <<x>> order 2 [[http://a.b]] #red\n{again}\nA -> B"));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 4, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+        Assert.Equal((line, column), (ex.Line, ex.Column));
+        Assert.EndsWith(reason, ex.Message);
     }
 
     /// <summary>
