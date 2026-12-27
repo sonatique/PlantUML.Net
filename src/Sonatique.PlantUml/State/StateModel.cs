@@ -167,7 +167,7 @@ internal sealed class StateModel : IPlantUmlDiagram
                 Parent = ClusterOf(composite),
                 Handle = HandleOf(composite),
                 IsState = !composite.IsFrame,
-                TakesPointers = !composite.IsFrame,
+                TakesPointers = IsAlone(composite),
                 Image = composite.IsFrame
                     ? StateRenderer.FrameImage(composite, Theme, context.Text)
                     : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text),

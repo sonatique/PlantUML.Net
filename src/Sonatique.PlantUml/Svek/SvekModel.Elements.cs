@@ -477,10 +477,11 @@ internal sealed class SvekCluster(string id) : SvekNode(id)
     public bool Autonomous { get; init; }
 
     /// <summary>
-    ///     Gets a value indicating whether a note points at the cluster as at an entity while no link crosses its border
-    ///     (a composite state); false by default, when a note has a line to its border.
+    ///     Gets or sets a value indicating whether a note points at the cluster as at an entity while no link crosses its
+    ///     border: a composite state, or a cluster that <c>remove</c> emptied. False by default, when a note has a line to
+    ///     its border.
     /// </summary>
-    public bool TakesPointers { get; init; }
+    public bool TakesPointers { get; set; }
 }
 
 /// <summary>
@@ -514,15 +515,26 @@ internal sealed class SvekNote(string id, string text) : SvekNode(id)
     public ElementColors? Colors { get; init; }
 
     /// <summary>
-    ///     Gets the entity, the cluster, or the note the note is attached to, or null.
+    ///     Gets or sets the entity, the cluster, or the note the note is attached to, or null.
     /// </summary>
-    public SvekNode? Target { get; init; }
+    public SvekNode? Target { get; set; }
 
     /// <summary>
-    ///     Gets the row of the target that the note points at, relative to the top-left corner of the target
-    ///     (<see cref="ISvekRows"/>), or null for a note on the whole target.
+    ///     Gets or sets the row of the target that the note points at, relative to the top-left corner of the target
+    ///     (<see cref="ISvekRows"/>), or null for a note on the whole target, and on a member that is not shown.
     /// </summary>
-    public SceneRect? Row { get; init; }
+    public SceneRect? Row { get; set; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the note is on a member of its target. PlantUML has another kind of element for
+    ///     it, without a visible link: <c>hide</c> and <c>remove</c> find it by a name of its own.
+    /// </summary>
+    public bool IsOnMember { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether only the room of the note is left, because its member is not shown.
+    /// </summary>
+    public bool IsBlank => IsOnMember && Row is null;
 
     /// <summary>
     ///     Gets the link whose label the note is attached to, or null.

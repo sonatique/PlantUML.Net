@@ -268,7 +268,7 @@ internal sealed class SvekVisibilityJudge
 
         var crossed = new HashSet<SvekNode>(ReferenceEqualityComparer.Instance);
         var links = diagram.Links.Select(l => (l.From, l.To))
-            .Concat(diagram.Notes.Where(n => n.Target is not null).Select(n => (From: (SvekNode)n, To: (SvekNode)n.Target!)));
+            .Concat(diagram.Notes.Where(n => n.Target is not null && !n.IsOnMember).Select(n => (From: (SvekNode)n, To: n.Target!)));
         foreach (var (from, to) in links)
         {
             Add(_others, from, to);
@@ -347,6 +347,9 @@ internal sealed class SvekVisibilityJudge
         var links = _diagram.Links.Where(l => !IsRemoved(l.From) && !IsRemoved(l.To) && !IsRemovedByStereotype(l)).ToList();
         var linked = new HashSet<SvekNode>(links.SelectMany(l => new[] { l.From, l.To }), ReferenceEqualityComparer.Instance);
 
+        // (a line of a note keeps a group too)
+        linked.UnionWith(_diagram.Notes.Where(n => n.Target is not null && !n.IsOnMember && !IsRemoved(n)).Select(n => n.Target!));
+
         // Children first: a group is empty when all in it is gone
         var gone = new HashSet<SvekNode>(Nodes.Where(IsRemoved), ReferenceEqualityComparer.Instance);
         var emptied = new HashSet<SvekNode>(ReferenceEqualityComparer.Instance);
@@ -369,7 +372,12 @@ internal sealed class SvekVisibilityJudge
             else
             {
                 emptied.Add(cluster);
-                cluster.Image = cluster.EmptiedImage?.Invoke() ?? cluster.Image;
+                if (draws || cluster.IsState)
+                {
+                    cluster.Image = cluster.EmptiedImage?.Invoke() ?? cluster.Image;
+                }
+
+                cluster.TakesPointers |= draws;
             }
         }
 
@@ -378,15 +386,22 @@ internal sealed class SvekVisibilityJudge
             node.IsHidden = !_turns.ContainsKey(node) && IsHidden(node);
         }
 
-        // (a note that had several links does not point at the end of the one that is left)
-        foreach (var note in _diagram.Notes)
-        {
-            note.KeepsLinks = _others.GetValueOrDefault(note, []).Count > 1;
-        }
-
         foreach (var link in links)
         {
             link.IsHidden = IsHidden(link.From) || IsHidden(link.To);
+        }
+
+        foreach (var note in _diagram.Notes)
+        {
+            // (a note that had several links does not point at the end of the one that is left)
+            note.KeepsLinks = _others.GetValueOrDefault(note, []).Count > 1;
+
+            // A note goes with its link. One whose element is gone stands alone in the group it is written in
+            note.IsHidden = note.Link?.IsHidden ?? note.IsHidden;
+            if (note.Target is { } target && gone.Contains(target))
+            {
+                (note.Target, note.Row) = (null, null);
+            }
         }
 
         var kept = new HashSet<SvekLink>(links, ReferenceEqualityComparer.Instance);
@@ -394,7 +409,7 @@ internal sealed class SvekVisibilityJudge
         {
             Entities = _diagram.Entities.Where(e => !gone.Contains(e)).ToList(),
             Clusters = _diagram.Clusters.Where(c => !gone.Contains(c)).ToList(),
-            Notes = _diagram.Notes.Where(n => n.Link is { } link ? kept.Contains(link) : !gone.Contains(n)).Select(NoteOf).ToList(),
+            Notes = _diagram.Notes.Where(n => n.Link is { } link ? kept.Contains(link) : !gone.Contains(n)).ToList(),
             Links = links,
             RankDir = _diagram.RankDir,
             NodeSep = _diagram.NodeSep,
@@ -402,19 +417,6 @@ internal sealed class SvekVisibilityJudge
             Theme = _diagram.Theme,
             Location = _diagram.Location,
         };
-
-        // A note goes with its link. One whose element is gone stands alone in the group it is written in
-        SvekNote NoteOf(SvekNote note)
-        {
-            if (note.Link is { } link)
-            {
-                note.IsHidden = link.IsHidden;
-            }
-
-            return note.Target is { } target && gone.Contains(target)
-                ? new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = note.Parent, Location = note.Location, IsHidden = note.IsHidden }
-                : note;
-        }
     }
 
     /// <summary>
@@ -516,8 +518,8 @@ internal sealed class SvekVisibilityJudge
             _turn = turn;
         }
 
-        // A note with one link has no fate of its own
-        if (node is SvekNote && OthersOf(node, turn) is [not SvekNote and var other])
+        // A note with one link has no fate of its own, but one on a member has
+        if (node is SvekNote { IsOnMember: false } && OthersOf(node, turn) is [not SvekNote { IsOnMember: false } and var other])
         {
             node = other;
         }

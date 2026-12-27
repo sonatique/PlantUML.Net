@@ -26,7 +26,7 @@ internal sealed partial class SvekLayout
         var tied = new Dictionary<SvekNode, SvekNote>(ReferenceEqualityComparer.Instance);
         foreach (var note in diagram.Notes)
         {
-            var beside = note.Target is SvekEntity entity && (note.Row is not null || !targets.Contains(note))
+            var beside = note.Target is SvekEntity entity && (note.IsOnMember || !(targets.Contains(note) || note.KeepsLinks))
                 && (note.Parent is null || Ancestors(entity).Contains(note.Parent, ReferenceEqualityComparer.Instance));
             if (note.Target is not null && !beside)
             {
@@ -35,6 +35,7 @@ internal sealed partial class SvekLayout
                     Colors = note.Colors,
                     Parent = note.Parent,
                     Row = note.Row,
+                    IsOnMember = note.IsOnMember,
                     Position = note.Position,
                     Location = note.Location,
                     IsHidden = note.IsHidden,
@@ -51,11 +52,11 @@ internal sealed partial class SvekLayout
         var links = diagram.Links.ToList();
         foreach (var note in diagram.Notes.Where(tied.ContainsKey))
         {
-            // (a note on a row always has its pointer)
+            // (a note on a member always has its pointer)
             var (from, to, length) = NoteEnds(diagram.RankDir, note.Position, tied[note], tied.GetValueOrDefault(note.Target!) ?? note.Target!);
             links.Add(new SvekLink(IdOfTie(note), from, to)
             {
-                Style = note.Row is null ? LinkStyle.Dashed : LinkStyle.Hidden,
+                Style = note.IsOnMember ? LinkStyle.Hidden : LinkStyle.Dashed,
                 Length = length,
                 Location = note.Location,
                 IsHidden = from.IsHidden || to.IsHidden,
@@ -103,9 +104,9 @@ internal sealed partial class SvekLayout
     private static string IdOfTie(SvekNote note) => "~" + note.Id;
 
     /// <summary>
-    ///     Finds the floating notes that have exactly one link, to an entity, to a note on a row, or to a composite state
-    ///     that no link crosses: PlantUML draws them with a pointer to that node instead of the link. It loses the texts of
-    ///     the link then, so a link with a text stays a link here.
+    ///     Finds the floating notes that have exactly one link, to an entity, to a note on a member, or to a composite
+    ///     state that no link crosses: PlantUML draws them with a pointer to that node instead of the link. It loses the
+    ///     texts of the link then, so a link with a text stays a link here.
     /// </summary>
     private void FindPointerNotes()
     {
@@ -126,10 +127,10 @@ internal sealed partial class SvekLayout
         {
             var other = ReferenceEquals(link.From, note) ? link.To : link.From;
 
-            // (a note on a row keeps its pointer when another note is on it; its own link is the first)
+            // (a note on a member keeps its pointer when another note is on it; its own link is the first)
             var isAlone = count == 1 && !((SvekNote)note).KeepsLinks;
-            if ((isAlone || ((SvekNote)note).Row is not null) && !HasTexts(link)
-                && (other is SvekEntity or SvekNote { Row: not null } || (other is SvekCluster { TakesPointers: true } cluster && !crossed.Contains(cluster))))
+            if ((isAlone || ((SvekNote)note).IsOnMember) && !HasTexts(link)
+                && (other is SvekEntity or SvekNote { IsOnMember: true } || (other is SvekCluster { TakesPointers: true } cluster && !crossed.Contains(cluster))))
             {
                 _pointerNotes[link] = (SvekNote)note;
             }

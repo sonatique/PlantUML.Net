@@ -1110,8 +1110,9 @@ internal static partial class DiagramDetector
                 : CommonKeywords.Contains(word) && !text.AsSpan(word.Length).StartsWith(".");
 
     /// <summary>
-    ///     Decides whether a word, a number or a tag follows a word of the settings (<c>hide A</c>, <c>page 2</c>). No
-    ///     statement about an element of that name goes on so, and the parser says what is wrong.
+    ///     Decides whether a word, a number or a tag follows a word of the settings (<c>hide A</c>, <c>page 2</c>), or what
+    ///     else names elements to hide (<c>hide *A</c>). No statement about an element of that name goes on so, and the
+    ///     parser says what is wrong.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <param name="word">Its first word.</param>
@@ -1120,7 +1121,11 @@ internal static partial class DiagramDetector
     {
         var rest = text.AsSpan(word.Length);
         var next = rest.TrimStart();
-        return next.Length > 0 && next.Length < rest.Length && (char.IsLetterOrDigit(next[0]) || next[0] is '@' or '$') && !StartsWithArrowFromFirstWord(text);
+
+        // (hide *-- A and hide "1"-->A are links)
+        return next.Length > 0 && next.Length < rest.Length && !StartsWithArrowFromFirstWord(text)
+            && (char.IsLetterOrDigit(next[0]) || next[0] is '@' or '$'
+                || (next[0] is '*' or '_' or '#' or '"' or '[' or '(' && !next.ContainsAny("-.=~") && SvekVisibility.IsStatement(text)));
     }
 
     /// <summary>

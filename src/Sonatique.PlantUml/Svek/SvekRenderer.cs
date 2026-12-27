@@ -98,7 +98,7 @@ internal static partial class SvekRenderer
             items.AddRange(entity.Entity.Image.Draw(entity.Box.X + dx, entity.Box.Y + dy));
         }
 
-        foreach (var note in placement.Notes.Where(n => !n.Note.IsHidden))
+        foreach (var note in placement.Notes.Where(n => !n.Note.IsHidden && !n.Note.IsBlank))
         {
             items.AddRange(DrawNote(note, diagram.Theme, dx, dy));
         }

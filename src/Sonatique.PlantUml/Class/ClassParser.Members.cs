@@ -774,7 +774,6 @@ internal sealed partial class ClassParser
         {
             Colors = read.Colors,
             Position = read.Position ?? NotePosition.Right,
-            Package = read.OnLink ? null : CurrentPackage,
             KnownName = UnnamedNote(),
         };
         note.Tags.AddRange(read.Tags);
@@ -791,6 +790,10 @@ internal sealed partial class ClassParser
         note.Member = onWhole ? null : read.Member;
         note.Target = (onWhole ? note.Whole : read.Target is { } target ? ResolveEnd(target, statement, ofNote: true) : _lastNode)
             ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
+
+        // (as in PlantUML, a note on a member stands beside the element when the name says where that is)
+        var isBeside = note.Member is not null && _names.Separator.Text is { } separator && read.Target!.Value.Text.Contains(separator, StringComparison.Ordinal);
+        note.Package = isBeside ? note.Target.Package : CurrentPackage;
 
         // (PlantUML makes one node of the notes on the members of one side, when it reads the first)
         if (note.Member is null || _besideMembers.Add((note.Target, note.Position)))

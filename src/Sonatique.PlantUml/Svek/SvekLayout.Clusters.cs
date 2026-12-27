@@ -178,7 +178,7 @@ internal sealed partial class SvekLayout
             if (member is SvekEntity owner && _attached.TryGetValue(owner, out var notes))
             {
                 var stacks = new Dictionary<NotePosition, Unit>();
-                foreach (var side in notes.Where(n => n.Row is not null).Select(n => n.Position).Distinct())
+                foreach (var side in notes.Where(n => n.IsOnMember).Select(n => n.Position).Distinct())
                 {
                     stacks[side] = NoteUnit(notes.Where(n => n.Position == side).ToArray());
                 }

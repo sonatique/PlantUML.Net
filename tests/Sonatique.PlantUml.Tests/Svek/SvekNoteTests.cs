@@ -95,7 +95,7 @@ public class SvekNoteTests
     [Theory]
     [InlineData("class Duck {\nage\n}\nnote left of Duck.age : t", 5, 1, "the note is on 'Duck.age', but nothing has this name")]
     [InlineData("class Duck {\nage\n}\nnote right of Duck::nope\nt\nend note", 5, 1, "no member 'nope' is drawn in 'Duck'")]
-    [InlineData("class Duck {\nage\n}\nhide fields\nnote right of Duck::age\nt\nend note", 6, 1, "no member 'age' is drawn in 'Duck'")]
+    [InlineData("class Duck {\nage\n}\nhide fields\nnote right of Duck::nope\nt\nend note", 6, 1, "no member 'nope' is drawn in 'Duck'")]
     [InlineData("class Duck {\nage\n}\nnote right of Duck::age : t", 5, 1, "this is not a note on the member 'Duck::age'")]
     [InlineData("class Duck {\nage\n}\nnote top of Duck::age\nt\nend note", 5, 1, "this is not a note on the member 'Duck::age'")]
     [InlineData("class Duck {\nage\n}\nnote right of Duck::\"age\" : t", 5, 1, "this is not a note on the member 'Duck::\"age\" : t'")]

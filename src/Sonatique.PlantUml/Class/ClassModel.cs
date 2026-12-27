@@ -283,19 +283,27 @@ internal sealed class ClassModel : IPlantUmlDiagram
             };
         }
 
+        var shownWhole = new Dictionary<ClassNode, ISvekRows?>(ReferenceEqualityComparer.Instance);
         foreach (var note in Notes.Where(n => !n.IsFloating))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var target = note.Target is null ? null : nodes[note.Target];
-            var row = note.Member is null ? null : RowOf(note, target!);
-            target = row is null && note.Whole is { } whole ? nodes[whole] : target;
+            var row = note.Member is null ? null : ((target as SvekEntity)?.Image as ISvekRows)?.RowOf(note.Member);
+            var isOnMember = note.Member is not null && (row is not null || note.Whole is null);
+            if (isOnMember && row is null)
+            {
+                CheckMember(note, shownWhole, context.Text);
+            }
+
+            target = isOnMember || note.Whole is null ? target : nodes[note.Whole];
             var svek = new SvekNote(note.Id, note.Text)
             {
                 Colors = note.Colors,
                 Parent = ParentOf(note),
-                Handle = HandleOf(note, note.Stereotypes),
+                Handle = isOnMember ? new SvekHandle(NameOnMember(note), [], []) : HandleOf(note, note.Stereotypes),
                 Target = target,
                 Row = row,
+                IsOnMember = isOnMember,
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,
                 Location = note.Location,
@@ -321,21 +329,40 @@ internal sealed class ClassModel : IPlantUmlDiagram
     }
 
     /// <summary>
-    ///     Finds the row of the member that a note points at.
+    ///     Checks that the member of a note without a row is one that <c>hide</c> took. As in PlantUML, its note is not
+    ///     drawn either.
     /// </summary>
     /// <param name="note">The note, which names a member.</param>
-    /// <param name="target">The lowered target of the note.</param>
-    /// <returns>The row, or null when the target has none but another node has the whole name.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the target has no such member, or does not show it.</exception>
-    private static SceneRect? RowOf(ClassNote note, SvekNode target)
+    /// <param name="images">The images with all their members of the elements asked for before.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <exception cref="PlantUmlException">Thrown when the target has no such member, or never shows it.</exception>
+    private void CheckMember(ClassNote note, Dictionary<ClassNode, ISvekRows?> images, TextLayout text)
     {
-        var row = ((target as SvekEntity)?.Image as ISvekRows)?.RowOf(note.Member!);
-        return row is not null || note.Whole is not null
-            ? row
-            : throw SvekSyntax.Error(
+        if (!images.TryGetValue(note.Target!, out var image))
+        {
+            images[note.Target!] = image = note.Target is ClassEntity entity ? ClassRenderer.Image(entity, ClassPortions.All, Theme, text) as ISvekRows : null;
+        }
+
+        if (image?.RowOf(note.Member!) is null)
+        {
+            throw SvekSyntax.Error(
                 $"no member '{DiagramDetector.Shorten(note.Member!)}' is drawn in '{DiagramDetector.Shorten(note.Target!.Id)}'",
                 note.Location,
                 "name a member that the element shows, or attach the note to the whole element");
+        }
+    }
+
+    /// <summary>
+    ///     Gets the name by which <c>hide</c> and <c>remove</c> find a note on a member: PlantUML names it after the
+    ///     element and the side, which is one of the ranks.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <returns>The name.</returns>
+    private string NameOnMember(ClassNote note)
+    {
+        var isFirst = note.Position == NotePosition.Left;
+        var side = RankDir == SvekRankDir.LeftToRight ? (isFirst ? "TOP" : "BOTTOM") : isFirst ? "LEFT" : "RIGHT";
+        return note.Target!.KnownName + "$$$" + side;
     }
 
     /// <summary>
