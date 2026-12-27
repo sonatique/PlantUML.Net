@@ -286,11 +286,9 @@ internal sealed partial class SequenceParser
         }
 
         var reader = new StatementReader(statement, syntax.End);
-        Rgba32? activationFill = null;
-        if (reader.TryReadColor(out var color))
-        {
-            activationFill = color;
-        }
+        var creates = syntax.Shorthands.Contains("**");
+        var colorAt = reader.AtEnd ? statement.Location : reader.Location;
+        Rgba32? fill = reader.TryReadColor(out var color, single: creates) ? color : null;
 
         // (as in PlantUML, a message from or to the border has no stereotypes)
         if (syntax is { Left: not null, Right: not null })
@@ -304,6 +302,7 @@ internal sealed partial class SequenceParser
             reader.Location,
             "write the label after a colon: 'A -> B : label'");
         CheckLabel(label, statement.Location);
+        var known = _participants.Count;
         var left = syntax.Left is null ? -1 : Participant(syntax.Left, statement);
         var right = syntax.Right is null ? left : Participant(syntax.Right, statement);
         SequenceArrow message;
@@ -323,11 +322,23 @@ internal sealed partial class SequenceParser
         }
 
         var (sender, receiver) = message.Ends;
-        if (syntax.Shorthands.Contains("**"))
+        if (creates)
         {
             if (syntax.Shorthands.Count > 1)
             {
                 throw Error("'**' does not stand with another shorthand", statement.Location, "write 'A -> B **', and 'activate B' on the next line");
+            }
+
+            // PlantUML loses the color, as after 'create'
+            if (fill is not null)
+            {
+                var colored = _participants[receiver] with { Fill = fill };
+                if (receiver < known)
+                {
+                    RefuseChange(colored, p => p.Fill, "color", colorAt);
+                }
+
+                _participants[receiver] = colored;
             }
 
             // (as in PlantUML, it creates nothing right after a delay)
@@ -344,7 +355,7 @@ internal sealed partial class SequenceParser
             switch (shorthand)
             {
                 case "++":
-                    AddChange(new LifeChange(receiver, LifeAction.Activate, activationFill), statement.Location);
+                    AddChange(new LifeChange(receiver, LifeAction.Activate, fill), statement.Location);
                     break;
                 case "--":
                     AddChange(new LifeChange(sender, LifeAction.Deactivate, null), statement.Location);
@@ -360,7 +371,7 @@ internal sealed partial class SequenceParser
             AddChange(
                 syntax.Arrow.Dotted && !syntax.Hidden
                     ? new LifeChange(sender, LifeAction.Deactivate, null)
-                    : new LifeChange(receiver, LifeAction.Activate, activationFill),
+                    : new LifeChange(receiver, LifeAction.Activate, fill),
                 statement.Location);
         }
     }

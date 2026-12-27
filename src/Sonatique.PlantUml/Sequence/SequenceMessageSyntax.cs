@@ -376,6 +376,14 @@ internal sealed class SequenceMessageSyntax
         {
             var arrow = DiagramDetector.Shorten(_text[start..arrowEnd].Trim());
             End = start;
+            var at = start;
+
+            // (<<..> is an arrow without a dash)
+            if (arrow == "<<" && Stereotype.ReadNames(_text, ref at) is [[not ('.' or '_'), ..], ..])
+            {
+                return ("a stereotype cannot stand between a name and an arrow", "write it in the declaration of the name: 'participant A <<S>>' or 'class A <<S>>'");
+            }
+
             return arrow.Length == 0
                 ? ($"'{DiagramDetector.Shorten(_text[start..].Trim())}' does not start with a message arrow", "write a message such as 'Alice -> Bob : hello'")
                 : ($"'{arrow}' is not a message arrow", "write an arrow such as ->, -->, ->>, ->x, -\\, ->o, <- or <->");

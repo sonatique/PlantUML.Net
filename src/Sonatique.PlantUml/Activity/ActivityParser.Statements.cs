@@ -356,7 +356,9 @@ internal sealed partial class ActivityParser
             }
         }
 
-        return Error("the action is not closed", _statements[index].Location, "end the action with ';'");
+        return _statements[index].Text.StartsWith("::", StringComparison.Ordinal)
+            ? Error("no class stands before '::', and an action would end with ';'", _statements[index].Location, "write the class of the member, 'A::b --> C', or end the action with ';'")
+            : Error("the action is not closed", _statements[index].Location, "end the action with ';'");
     }
 
     /// <summary>

@@ -94,6 +94,8 @@ public class SequenceParserTests
     [InlineData("participant A #red [\nA\n]", 4, 15, "'A' is in use since line 2, so its color cannot change")]
     [InlineData("create A #red", 4, 10, "'A' is in use since line 2, so its color cannot change")]
     [InlineData("create C #blue", 4, 10, "'C' is in use since line 3, so its color cannot change")]
+    [InlineData("B -> A ** #red", 4, 11, "'A' is in use since line 2, so its color cannot change")]
+    [InlineData("B -> C **  #blue : m", 4, 12, "'C' is in use since line 3, so its color cannot change")]
     [InlineData("create participant A", 4, 1, "'A' is in use since line 2, so this creates nothing")]
     [InlineData("create actor C", 4, 1, "'C' is in use since line 3, so this creates nothing")]
     public void PlantUmlSequenceParser_ParticipantDeclaredAgainWithAnotherLook_IsRefused(string again, int line, int column, string reason)
@@ -104,6 +106,21 @@ public class SequenceParserTests
         // Assert
         Assert.Equal((line, column), (ex.Line, ex.Column));
         Assert.EndsWith(reason, ex.Message);
+    }
+
+    /// <summary>
+    ///     Validates that the color of a participant that a message creates is one color, as after <c>create</c>, and that
+    ///     the color after another shorthand is still that of the activation.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_ColorAfterAShorthand_BelongsToWhatItMakes()
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> C ** #red;line:blue"));
+        var model = SequenceTestHelpers.Parse("A -> C ++ #red;line:blue");
+
+        Assert.Equal(("'#red;line:blue' is not a color", 2, 11), (ex.Message, ex.Line, ex.Column));
+        Assert.Null(model.Participants[1].Fill);
+        Assert.Equal(new Rgba32(0xFF, 0, 0, 255), model.Events.OfType<SequenceLifeEvent>().Single().Change.Fill);
     }
 
     /// <summary>
@@ -313,7 +330,11 @@ public class SequenceParserTests
     [InlineData("create actor\nA -> actor", "actor", "actor", "Participant", false)]
     [InlineData("create create\nA -> create", "create", "create", "Participant", false)]
     [InlineData("A -> C ** : new", "C", "C", "Participant", false)]
-    [InlineData("C <- A ** #red", "C", "C", "Participant", false)]
+    [InlineData("A -> C ** #red : new", "C", "C", "Participant", true)]
+    [InlineData("A -> C **#red-blue", "C", "C", "Participant", true)]
+    [InlineData("C <- A ** #red", "C", "C", "Participant", true)]
+    [InlineData("A -> \"The C\" as C ** #red", "C", "The C", "Participant", true)]
+    [InlineData("participant C #red\nA -> C ** #FF0000", "C", "C", "Participant", true)]
     [InlineData("actor C\nA ->> C **", "C", "C", "Actor", false)]
     public void PlantUmlSequenceParser_Create_NextMessageCreatesTheParticipant(string body, string code, string display, string kind, bool filled)
     {
