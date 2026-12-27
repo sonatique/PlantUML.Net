@@ -134,6 +134,8 @@ public class NameFormTests
     [InlineData("() D$x\nD --> B\nhide $x", "B", "component")]
     [InlineData("interface E\ncomponent D\nhide \"f.D\"", "D|E", "component")]
     [InlineData("actor A\nhide \"a.b\"", "A", "usecase")]
+    [InlineData("actor/ x", "x", "usecase")]
+    [InlineData("actor/ x.y\nA -> B", "A|B|x.y", "usecase")]
     [InlineData("actor A\nhide [a-b]", "A", "usecase")]
     [InlineData("[A]\nnote left of [A] $x:$y : b", "A|b", "component")]
     [InlineData("node x.y", "node|y", "deployment")]

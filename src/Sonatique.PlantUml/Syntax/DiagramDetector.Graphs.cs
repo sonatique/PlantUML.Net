@@ -172,7 +172,7 @@ internal static partial class DiagramDetector
         var package = false;
         foreach (var statement in outer)
         {
-            // (the brace of a package may stand on the next line)
+            // (the brace of a package may stand on the next line; a class diagram draws package x.-y as a link)
             var text = statement.Text;
             if (package && text != "{")
             {
@@ -180,7 +180,8 @@ internal static partial class DiagramDetector
             }
 
             var word = DeclarationWord(text).ToLowerInvariant();
-            package = word == "package" && DeclaresClass(statement) && text[^1] is not ('{' or '}') && !IsLinkOfPackage(statement);
+            package = word == "package" && DeclaresClass(statement) && text[^1] is not ('{' or '}')
+                && !(SvekSyntax.TryReadLink(statement, out var link) && link.Arrow.Text.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '~')));
             var i = word.Length;
             if ((word is "interface" or "circle" or "entity" && NextIsPlainName() && SvekSyntax.TryKeyword(text, ref i, "as") && NextIsPlainName())
                 || (text.StartsWith("()", StringComparison.Ordinal) && SvekSyntax.TryReadName(text, ref i, out var circle) && circle.Text.IndexOf('$', StringComparison.Ordinal) > 0))

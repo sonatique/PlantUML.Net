@@ -1143,7 +1143,8 @@ internal static partial class DiagramDetector
             return StatementFamily.Common;
         }
 
-        if (ParticipantKeywords.Contains(word) || SequenceKeywords.Contains(word) || IsSequenceArrow(text) ||
+        // (actor/ is an actor of a business use case diagram)
+        if ((ParticipantKeywords.Contains(word) && !text.AsSpan(word.Length).StartsWith("/")) || SequenceKeywords.Contains(word) || IsSequenceArrow(text) ||
             IsSequenceSeparator(text) || SvekSyntax.IsUrl(text, out _) || text.StartsWith("@newpage", StringComparison.OrdinalIgnoreCase))
         {
             return StatementFamily.Sequence;
