@@ -279,7 +279,7 @@ internal sealed class SequenceMessageSyntax
     /// </summary>
     /// <param name="c">The character.</param>
     /// <returns>True when it can.</returns>
-    public static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '@' or '$' || (c > 0x7F && !char.IsWhiteSpace(c));
+    public static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '@' || (c > 0x7F && !char.IsWhiteSpace(c));
 
     /// <summary>Gets the character at the current index, or a null character at the end.</summary>
     private char Current => Peek(0);

@@ -691,6 +691,8 @@ public class PlantUmlDiagramTests
     [Theory]
     [InlineData("participant A #red <<s>>", 2, 20, "'<<s>>' is not expected in a participant declaration")]
     [InlineData("participant A <<s", 2, 15, "'<<s' is not expected in a participant declaration")]
+    [InlineData("participant A$x", 2, 14, "'$x' is not expected in a participant declaration")]
+    [InlineData("A -> B\nactivate B$x", 3, 11, "'$x' is not expected after 'activate B'")]
     [InlineData("participant A [[http://a.b", 2, 15, "'[[http://a.b' is not expected in a participant declaration")]
     [InlineData("participant A <<(C,nocolor) s>>", 2, 1, "'nocolor' is not a color")]
     [InlineData("A -> B [[http://a.b]] <<s>> : x", 2, 23, "'<<s>> : x' is not expected after the receiver")]

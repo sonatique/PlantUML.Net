@@ -234,12 +234,9 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement is a relationship that only the graph families draw (so a sequence diagram
-    ///     refuses it, as PlantUML's message grammar does): a link whose arrow has no head, a dotted or doubled body, a
-    ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), a sign in the
-    ///     middle, a waved body (of a description diagram), or a style that
-    ///     no message has (<c>thickness=2</c>, <c>plain</c>, ...); one with a label, a role, or a qualifier at the arrow,
-    ///     or a weight; or one whose ends are not participant names. What PlantUML reads as a message never is.
+    ///     Decides whether a statement is a relationship that only the graph families draw, so a sequence diagram refuses
+    ///     it: a link that is no message in PlantUML's grammar (for its ends, its arrow, or what stands at the arrow),
+    ///     also one with a waved body, which only a description diagram has.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it is.</returns>
@@ -247,49 +244,42 @@ internal static partial class DiagramDetector
     {
         ArgumentNullException.ThrowIfNull(statement);
 
-        // ('?o-> A' reads as a link with the end '?o')
+        // ('?o-> A' reads as a link with the end '?o', and 'participant x.y' as one with a cross)
         return !SequenceMessageSyntax.IsMessage(statement.Text)
-            && (SvekSyntax.TryReadLink(statement, out var link)
-                ? IsGraphLink(link)
-                : SvekSyntax.TryReadLink(statement, out link, description: true) && link.Arrow.Waved);
+            && !DeclaresParticipant(statement.Text)
+            && (SvekSyntax.TryReadLink(statement, out _) || (SvekSyntax.TryReadLink(statement, out var link, description: true) && link.Arrow.Waved));
     }
 
     /// <summary>
-    ///     Decides whether a link has a part that no message has (see <see cref="IsClassOnlyLink"/>).
+    ///     Decides whether a statement that may read as a link declares a participant whose name holds a dotted arrow
+    ///     (<c>participant x.y</c>). As in PlantUML, several colors leave it a link.
     /// </summary>
-    /// <param name="link">The link.</param>
-    /// <returns>True when it has.</returns>
-    private static bool IsGraphLink(SvekLinkStatement link)
-    {
-        static bool MessageDecor(LinkDecor decor) => decor is LinkDecor.None or LinkDecor.Arrow or LinkDecor.ArrowTriangle
-            or LinkDecor.Aggregation or LinkDecor.NotNavigable or LinkDecor.HalfArrowUp or LinkDecor.HalfArrowDown;
-        static bool Headless(LinkDecor decor) => decor is LinkDecor.None or LinkDecor.Aggregation;
-        static bool MessageName(SvekName name) => name.Kind == SvekNameKind.Quoted
-            || (name.Kind == SvekNameKind.Plain && name.Text.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '@'));
-        var arrow = link.Arrow;
-
-        // The slash of a half head (A -/ B) reads as an empty role
-        var halfHead = link.HeadRole is { Length: 0 };
-        return arrow.Dotted || arrow.Doubled || arrow.Direction != LinkDirection.None || !MessageDecor(arrow.TailDecor)
-            || !MessageDecor(arrow.HeadDecor) || arrow.Middle != LinkMiddle.None || !MessageName(link.From) || !MessageName(link.To)
-            || (Headless(arrow.TailDecor) && Headless(arrow.HeadDecor) && !halfHead)
-            || arrow.HasSeveralStyles || arrow.Thickness is not null || arrow.NoRank || HasGraphStyle(arrow.Text)
-            || link.HasColorParts || link.HasLabelAtArrow || link.TailRole is not null || (link.HeadRole is not null && !halfHead)
-            || link.TailQualifier is not null || link.HeadQualifier is not null || link.Weight is not null;
-    }
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool DeclaresParticipant(string text) =>
+        ParticipantKeywords.Contains(FirstWord(text)) && DeclaresElement(text, isParticipant: true, out var end)
+        && !(text.AsSpan(end).TrimStart() is ['#', ..] colors && colors.IndexOfAny(';', ':') >= 0);
 
     /// <summary>
-    ///     Decides whether the brackets of an arrow hold a word that no message arrow has (<c>plain</c>, <c>single</c>,
-    ///     ...): a message takes a color, <c>dashed</c>, <c>dotted</c>, <c>bold</c>, and <c>hidden</c>.
+    ///     Decides whether a statement that starts with a keyword and may read as a link declares a participant or an
+    ///     element. As in PlantUML, a name without quotes has only dots of an arrow: <c>node x.y</c> does,
+    ///     <c>node x=y</c> does not. Only a participant has an at sign in it, and only an element a tag after it.
     /// </summary>
-    /// <param name="arrow">The arrow as written.</param>
-    /// <returns>True when they do.</returns>
-    private static bool HasGraphStyle(string arrow)
+    /// <param name="text">The statement text.</param>
+    /// <param name="isParticipant">Whether it is for a sequence diagram.</param>
+    /// <param name="end">Receives the index after a name without quotes, else the index of the name.</param>
+    /// <returns>True when it does.</returns>
+    private static bool DeclaresElement(string text, bool isParticipant, out int end)
     {
-        var open = arrow.IndexOf('[', StringComparison.Ordinal);
-        var close = arrow.IndexOf(']', open + 1);
-        return open >= 0 && close > open && arrow[(open + 1)..close].Split(',', ';').Any(item =>
-            !item.StartsWith('#') && item.ToLowerInvariant() is not ("dashed" or "dotted" or "bold" or "hidden"));
+        end = FirstWord(text).Length;
+        SvekSyntax.SkipSpaces(text, ref end);
+        while (end < text.Length && SequenceMessageSyntax.IsNameChar(text[end]) && (isParticipant || text[end] != '@'))
+        {
+            end++;
+        }
+
+        return SvekSyntax.IsDeclarationOfName(text)
+            && (end == text.Length || char.IsWhiteSpace(text[end]) || text[end] is '#' or '<' or '[' or '"' || (text[end] == '$' && !isParticipant));
     }
 
     /// <summary>
@@ -530,12 +520,13 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        // (node x.y declares a node here, which PlantUML refuses; in a description diagram it is a link with a cross)
+        // (node x.y declares a node here, which PlantUML refuses; in a description diagram it is a link with a cross.
+        // node x=y is a link here)
         if (SvekSyntax.TryReadLink(statement, out var link))
         {
             var first = FirstWord(text).ToLowerInvariant();
             return !link.Arrow.HasSeveralStyles
-                && !((first is "state" || (first is not "archimate" && DescriptionKeywords.Contains(first))) && SvekSyntax.IsDeclarationOfName(text))
+                && !((first is "state" || (first is not "archimate" && DescriptionKeywords.Contains(first))) && DeclaresElement(text, isParticipant: false, out _))
                 && ((IsClassName(link.From) && IsClassName(link.To))
                 || (link.From.Kind == SvekNameKind.Parenthesized && link.From.Text.Contains(',', StringComparison.Ordinal)));
         }

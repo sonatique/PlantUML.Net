@@ -311,12 +311,12 @@ public class SequenceParserTests
     {
         // Act
         var model = SequenceTestHelpers.Parse(
-            "B++ #gold\nB ++\nB--\nactivate B #red #blue\nnote++\nalt++\nTitle --\ncreate ++\nref--\nalso++\ntitle ++ #red\ngroup --\nB -- #red\nend\n$a++");
+            "B++ #gold\nB ++\nB--\nactivate B #red #blue\nnote++\nalt++\nTitle --\ncreate ++\nref--\nalso++\ntitle ++ #red\ngroup --\nB -- #red\nend\na++");
 
         // Assert
         var gold = new Rgba32(0xFF, 0xD7, 0, 255);
         var red = new Rgba32(0xFF, 0, 0, 255);
-        Assert.Equal(["B", "note", "alt", "Title", "create", "ref", "also", "$a"], model.Participants.Select(p => p.Code));
+        Assert.Equal(["B", "note", "alt", "Title", "create", "ref", "also", "a"], model.Participants.Select(p => p.Code));
         Assert.Equal(
             [
                 new LifeChange(0, LifeAction.Activate, gold), new(0, LifeAction.Activate, null), new(0, LifeAction.Deactivate, null),

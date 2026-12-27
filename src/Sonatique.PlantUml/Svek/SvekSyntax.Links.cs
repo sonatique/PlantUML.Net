@@ -148,12 +148,6 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
     /// <summary>Gets the color of the label written after the second end (<c>#text:red</c>), or null.</summary>
     public Rgba32? TextColor { get; init; }
 
-    /// <summary>
-    ///     Gets a value indicating whether the colors after the second end have several parts or a name
-    ///     (<c>#red;text:blue</c>, <c>#line:red</c>), which no message has.
-    /// </summary>
-    public bool HasColorParts { get; init; }
-
     /// <summary>Gets everything after the colon as written, or null when there is no colon.</summary>
     public string? LabelText { get; init; }
 
@@ -567,7 +561,6 @@ internal static partial class SvekSyntax
                         LabelArrow = labelArrow,
                         Color = colors?.Line,
                         TextColor = colors?.Text,
-                        HasColorParts = colors is not null && text.AsSpan(tail.ColorStart, colorStart - tail.ColorStart).IndexOfAny(':', ';', '.') >= 0,
                         LabelText = tail.Label,
                         Stereotypes = tail.Stereotypes,
                     };
