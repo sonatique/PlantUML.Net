@@ -577,7 +577,7 @@ internal sealed partial class SvekLayout
         foreach (var k in Enumerable.Range(0, routed.Count).OrderBy(k => IsFree(routed[k])))
         {
             _meter.Charge(routed.Count);
-            List<List<SvekPoint>> others = routed[k].Slot is not { } slot || (slot.Text is null && !IsFree(routed[k]))
+            List<List<SvekPoint>> others = routed[k].Slot is not { } slot || (slot.Text is null && !IsFree(routed[k]) && !IsNoteWithoutPlace(routed[k]))
                 ? []
                 : [.. routed.Select((e, i) => (e, i)).Where(p => p.i != k && p.e.Placed!.Drawn).SelectMany(p => lines[p.i])];
             List<SceneRect> blocked = [.. ends, .. labels.Where((_, i) => i != k).OfType<SceneRect>()];
@@ -591,6 +591,14 @@ internal sealed partial class SvekLayout
     /// <param name="edge">The edge.</param>
     /// <returns>True when it is.</returns>
     private static bool IsFree(EdgeWork edge) => edge.Straight && edge.Link.NoRank;
+
+    /// <summary>
+    ///     Decides whether a link has a note on it for which dagre keeps no place: in a row, or where the place was in a
+    ///     cluster that the link ends at.
+    /// </summary>
+    /// <param name="edge">The edge.</param>
+    /// <returns>True when it has.</returns>
+    private static bool IsNoteWithoutPlace(EdgeWork edge) => edge is { Slot.Note: not null, LabelCenter: null };
 
     /// <summary>
     ///     Routes a link without a rank: straight for the first one between two nodes, else, or when that crosses another
@@ -1355,15 +1363,23 @@ internal sealed partial class SvekLayout
             return null;
         }
 
-        var center = IsFree(edge)
-            ? FreePlace(work, slot, placed.Route, own, others, [.. blocked, .. FrameBoxes(work, edge, whole: false)], double.PositiveInfinity).Center
-            : edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
+        // A note on a link that dagre keeps no place for stays beside the middle of the line only where nothing is
+        var center = edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
+        var search = IsFree(edge) || IsNoteWithoutPlace(edge);
+        if (search)
+        {
+            List<SceneRect> taken = [.. blocked, .. work.LinkNotes.Select(n => n.Box), .. FrameBoxes(work, edge, whole: false)];
+            center = !IsFree(edge) && ClearOfLink(work, own, others, taken, new SceneRect(center.X - (slot.Width / 2), center.Y - (slot.Height / 2), slot.Width, slot.Height)) is { } move
+                ? new SvekPoint(center.X + move.X, center.Y + move.Y)
+                : FreePlace(work, slot, placed.Route, own, others, taken, double.PositiveInfinity).Center;
+        }
+
         var (x, y) = (center.X - (slot.Width / 2), center.Y - (slot.Height / 2));
         SceneRect? placedBox = null;
         if (slot.Text is { } text)
         {
             // (dagre placed the label beside its own route, which the drawn curve no longer follows exactly)
-            var shift = IsFree(edge) ? null : ClearOfLink(work, own, others, blocked, new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height));
+            var shift = search ? null : ClearOfLink(work, own, others, blocked, new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height));
             (x, y) = (x + (shift?.X ?? 0), y + (shift?.Y ?? 0));
             var box = new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height);
             double? angle = null;

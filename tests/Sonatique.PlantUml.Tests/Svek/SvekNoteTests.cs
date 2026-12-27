@@ -599,6 +599,31 @@ public class SvekNoteTests
     }
 
     /// <summary>
+    ///     Validates that the note of a link in a row stands on no other note, element or label, and that no line goes
+    ///     through it, where the place beside the middle of the line is taken.
+    /// </summary>
+    /// <param name="type">The kind of diagram.</param>
+    /// <param name="body">The diagram body.</param>
+    [Theory]
+    [InlineData("class", "left to right direction\nclass A\nclass B\nA --> C\nA -left-> B : go\nnote on link\non the link\nsecond line\nend note\nnote left of A : one\nnote top of A : two\nnote left of B : three")]
+    [InlineData("class", "class A\nclass B\nA -left-> B : go\nnote on link : on the link\nnote right of B : one\nA -> B : again\nnote on link : second")]
+    [InlineData("state", "left to right direction\nstate A\nstate B\nA -left-> B\nnote on link\non the link\nsecond line\nend note\nnote left of A : one\nnote top of A : two\nnote left of B : three")]
+    public void PlantUmlSvekNotes_OnALinkOfARow_StandsWhereNothingIs(string type, string body)
+    {
+        // Act
+        var placement = Place(Lower(type, body));
+
+        // Assert
+        foreach (var note in placement.Notes.Where(n => n.Note.Link is not null))
+        {
+            Assert.DoesNotContain(placement.Notes, n => n != note && Overlap(n.Box, note.Box));
+            Assert.DoesNotContain(placement.Entities, e => Overlap(e.Box, note.Box));
+            Assert.DoesNotContain(placement.Links, l => l.Label is { } label && Overlap(label.Box, note.Box));
+            Assert.DoesNotContain(placement.Links.Where(l => l.Drawn), l => SvekGeometry.Flatten(l.Route, 40).Exists(p => SvekGeometry.Contains(ClipShape.Rectangle, note.Box, p)));
+        }
+    }
+
+    /// <summary>
     ///     Validates that the second link between two elements ends on their outlines when the middle between their centers
     ///     is in the wider one, or exactly on its border.
     /// </summary>
