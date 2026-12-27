@@ -146,8 +146,8 @@ public class PlantUmlDocumentTests
     }
 
     /// <summary>
-    ///     Validates that a mistake in a class diagram gives its reason: no other kind draws a note on a name that nothing
-    ///     declares, although a description or a state diagram that is one from the start makes the element.
+    ///     Validates that a mistake in a class diagram gives its reason: no other kind draws a note on a name or a member
+    ///     that nothing declares.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="line">The line of the reason.</param>
@@ -156,12 +156,16 @@ public class PlantUmlDocumentTests
     [InlineData("Animal <|-- Duck\nAnimal <|-- Fish\nnote left of Duck.age : years", 4, "the note is on 'Duck.age', but nothing has this name")]
     [InlineData("Store *-- Bill\nhide members\nnote top of Bill.sum : in euros", 4, "the note is on 'Bill.sum', but nothing has this name")]
     [InlineData("note right of Store : x\nItem -- Store.Order", 2, "the note is on 'Store', but nothing has this name")]
+    [InlineData("Animal <|-- Duck\nnote left of Duck::age\nyears\nend note", 3, "no member 'age' is drawn in 'Duck'")]
+    [InlineData("Animal <|-- Duck\nnote left of Goose::age\nyears\nend note", 3, "the note is on 'Goose', but nothing has this name")]
+    [InlineData("Animal <|-- Duck\nnote left of Duck::age : years", 3, "this is not a note on the member 'Duck::age'")]
+    [InlineData("A --> B\nB --> C\nnote \"n\" as B\nnote right of A::x\nt\nend note", 4, "the name 'B' is already used")]
     [InlineData("frame Store {\ninterface Order\n}\ninterface Go\nGo -- Go.In\nnote right of Store.Bill : x", 6, "the name 'Go' is already used by an element; a package cannot have it")]
     [InlineData("A --> B\nB --> C\nnote \"n\" as B\nnote right of Bill : x", 4, "the name 'B' is already used")]
     public void PlantUmlDocument_Parse_NoteOnAnUndeclaredName_GivesTheFirstReason(string body, int line, string reason)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
 
         // Assert
         Assert.Equal((line, reason), (ex.Line, ex.Message));

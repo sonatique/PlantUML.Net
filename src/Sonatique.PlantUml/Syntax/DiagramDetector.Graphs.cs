@@ -74,8 +74,7 @@ internal static partial class DiagramDetector
     public static IEnumerable<DetectedDiagram> DetectNext(PreprocessedSource source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return DetectGraphs([.. source.Block.Statements.Where(s => s.Text.Length > 0)], cancellationToken).Skip(1)
-            .Select(d => d with { FollowsRefusal = true });
+        return DetectGraphs([.. source.Block.Statements.Where(s => s.Text.Length > 0)], cancellationToken).Skip(1);
     }
 
     /// <summary>

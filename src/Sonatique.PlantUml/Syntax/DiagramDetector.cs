@@ -19,12 +19,6 @@ namespace Sonatique.PlantUml.Syntax;
 internal sealed record DetectedDiagram(string DiagramType, string Keyword, PlantUmlLocation Location)
 {
     /// <summary>
-    ///     Gets a value indicating whether the type is tried because another one refused the text. A note on a name that
-    ///     nothing declares is then refused, as in PlantUML: the text may be the other type with a mistake in it.
-    /// </summary>
-    public bool FollowsRefusal { get; init; }
-
-    /// <summary>
     ///     Gets a value indicating whether PlantUML draws these elements in a class diagram, where a point in a name
     ///     makes a package: the statements are ones of a class diagram, and an element has a text over several lines.
     /// </summary>

@@ -92,10 +92,9 @@ internal sealed partial class SvekLayout
             }
         }
 
-        // (every note has a link in PlantUML, also one that stands beside its entity here)
-        var crossed = _diagram.Links.Select(l => (l.From, l.To))
-            .Concat(_diagram.Notes.Where(n => n.Target is not null).Select(n => (From: (SvekNode)n, To: n.Target!)))
-            .SelectMany(l => Ancestors(l.From).Except(Ancestors(l.To)).Concat(Ancestors(l.To).Except(Ancestors(l.From))))
+        // (every note has a link in PlantUML, also one that was written outside and stands beside its entity here)
+        var crossed = _diagram.Links.SelectMany(l => Ancestors(l.From).Except(Ancestors(l.To)).Concat(Ancestors(l.To).Except(Ancestors(l.From))))
+            .Concat(_diagram.Notes.Where(n => n.Target is not null).SelectMany(n => Ancestors(n.Target!).TakeWhile(c => !ReferenceEquals(c, n.Parent))))
             .ToHashSet();
         foreach (var (note, (link, count)) in links)
         {

@@ -146,7 +146,7 @@ internal sealed class StateModel : IPlantUmlDiagram
         }
 
         var crossed = Transitions.Select(t => (t.From, t.To))
-            .Concat(Notes.Where(n => n.Target is not null).Select(n => (From: (StateNode)n, To: (StateNode)n.Target!)))
+            .Concat(Notes.Where(n => n.Target is not null).Select(n => (From: (StateNode)n, To: n.Target!)))
             .SelectMany(l => Around(l.From).Except(Around(l.To)).Concat(Around(l.To).Except(Around(l.From))))
             .ToHashSet();
 

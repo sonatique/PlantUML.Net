@@ -525,6 +525,29 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates that the notes on states, composite states, frames, pseudo-states and notes find the one of their
+    ///     composite state when several have its name, before and after the declarations, and that the three readings make
+    ///     no note and no state twice.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="ids">The expected ids, in order.</param>
+    /// <param name="notes">The text of every note and what it is on, in order.</param>
+    [Theory]
+    [InlineData("note left of Order.Open : a\nstate Cart {\nstate Open\n}\nstate Order {\nstate Open\n}\nnote right of Cart.Open : b\nCart.Open --> Order.Open\nnote top of Order : c", "Cart|Cart.Open|Order|Order.Open", "a on Order.Open|b on Cart.Open|c on Order")]
+    [InlineData("state Cart {\nframe Open {\nstate X\n}\n}\nCart.Open --> Order.Open\nframe Order {\nstate Open {\nstate Y\n}\nnote left of Open : a\n}\nnote right of Cart.Open : b", "Cart|Cart.Open|Cart.Open.X|Order|Order.Open|Cart.Open.Y", "a on Order.Open|b on Cart.Open")]
+    [InlineData("state Cart {\nstate Way <<choice>>\n}\nstate Order {\nstate Way <<choice>>\nnote left : a\nnote right : b\n}\nCart.Way --> Order.Way\nnote right of Cart.Way : c", "Cart|Cart.Way|Order|Order.Way", "a on Order.Way|b on a|c on Cart.Way")]
+    [InlineData("state Cart {\nstate Open\nnote \"m\" as N\nnote left of N : a\n}\nstate Order {\nstate Open {\nstate X\n}\nnote left of Open : b\nnote left : c\n}\nCart.N --> Order.Open", "Cart|Cart.Open|Order|Order.Open|Cart.Open.X", "m|a on m|b on Order.Open|c on b")]
+    public void PlantUmlStateParser_Parse_NotesOnSharedNames_AreOnTheirOwn(string body, string ids, string notes)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(ids, string.Join('|', model.Elements.Select(e => e.Id)));
+        Assert.Equal(notes, string.Join('|', model.Notes.Select(n => n.Target is null ? n.Text : $"{n.Text} on {(n.Target as StateNote)?.Text ?? n.Target.Id}")));
+    }
+
+    /// <summary>
     ///     Validates that the history of a composite state that only a dotted name makes gives it the title of a declared
     ///     one, as in PlantUML.
     /// </summary>

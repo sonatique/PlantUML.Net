@@ -211,7 +211,7 @@ public class SvekNoteTests
 
     /// <summary>
     ///     Validates how a note is joined to what is no element beside it: with a dashed line to the border of a package,
-    ///     of a composite state that a link crosses, and to a note, and with a pointer to another composite state and to
+    ///     of a composite state that a link or another note crosses, and to a note, and with a pointer to another composite state and to
     ///     an element outside the frame of the note.
     /// </summary>
     /// <param name="type">The kind of diagram.</param>
@@ -225,6 +225,8 @@ public class SvekNoteTests
     [InlineData("description", "node N {\n[A]\nnote bottom of N : x\n}", false)]
     [InlineData("state", "state S {\nstate A\n}\nnote left of S : x", true)]
     [InlineData("state", "state S {\nstate A\n}\nstate B\nB --> A\nnote left of S : x", false)]
+    [InlineData("state", "state S {\nstate A\n}\nnote right of A : y\nnote left of S : x", false)]
+    [InlineData("state", "state S {\nstate A\nnote right of A : y\n}\nnote left of S : x", true)]
     [InlineData("state", "state S {\nstate A\n--\nstate B\n}\nnote bottom of S : x", true)]
     [InlineData("state", "frame S {\nstate A\n}\nnote left of S : x", false)]
     public void PlantUmlSvekNotes_NotBesideAnElement_HaveALineOrAPointer(string type, string body, bool points)

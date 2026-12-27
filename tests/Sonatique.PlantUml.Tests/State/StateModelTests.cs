@@ -208,6 +208,32 @@ public class StateModelTests
     }
 
     /// <summary>
+    ///     Validates that a composite state with concurrent regions is one box without separators when a note outside is on
+    ///     something in it, as in PlantUML, and keeps them when the note is on the state itself or in it; the note is drawn
+    ///     once.
+    /// </summary>
+    /// <param name="inside">The note in the first region of the composite state <c>Order</c>.</param>
+    /// <param name="after">The note after the composite state.</param>
+    /// <param name="separators">The number of separators.</param>
+    [Theory]
+    [InlineData("", "note right of Idle : memo", 0)]
+    [InlineData("", "note right of Pay : memo", 0)]
+    [InlineData("", "note right of Cash : memo", 0)]
+    [InlineData("", "note right of N : memo", 0)]
+    [InlineData("note right of Idle : memo", "", 1)]
+    [InlineData("note right of Pay : memo", "", 1)]
+    [InlineData("", "note right of Order : memo", 1)]
+    public void PlantUmlStateModel_Layout_NoteIntoAConcurrentState_IsDrawnInOneBox(string inside, string after, int separators)
+    {
+        // Act
+        var items = Parse($"state Order {{\nstate Idle\nstate Pay {{\nstate Cash\n}}\nnote \"free\" as N\n{inside}\n--\nstate Done\n}}\n{after}").Layout(Context()).Items;
+
+        // Assert
+        Assert.Equal(separators, items.Count(i => i.Role == "cluster-separator"));
+        Assert.Single(items, i => i is SceneText { Text: "memo" });
+    }
+
+    /// <summary>
     ///     Validates that the only transition of a note is drawn with its label, not as the pointer of the note, when its
     ///     other end is a composite state that a transition enters, as in PlantUML.
     /// </summary>

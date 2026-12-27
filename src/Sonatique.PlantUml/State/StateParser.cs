@@ -90,9 +90,6 @@ internal sealed partial class StateParser
     /// <summary>Whether the text was read to its end once, and the transitions or the notes are read now.</summary>
     private bool _isReadAgain;
 
-    /// <summary>Whether another kind of diagram refused the text (see <see cref="DetectedDiagram.FollowsRefusal"/>).</summary>
-    private readonly bool _followsRefusal;
-
     /// <summary>The page texts and the size read so far.</summary>
     private readonly CommonStatements _common;
 
@@ -119,10 +116,8 @@ internal sealed partial class StateParser
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="limits">The limits.</param>
-    /// <param name="detected">The detected type.</param>
-    private StateParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, DetectedDiagram detected)
+    private StateParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits)
     {
-        _followsRefusal = detected.FollowsRefusal;
         _statements = statements;
         _limits = limits;
         _names = new NameTree<StateNode>(NameSeparator.Dot, limits);
@@ -154,7 +149,7 @@ internal sealed partial class StateParser
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        var parser = new StateParser(source.Block.Statements, limits, detected);
+        var parser = new StateParser(source.Block.Statements, limits);
         parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }
