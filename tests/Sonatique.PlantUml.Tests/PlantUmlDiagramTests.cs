@@ -139,6 +139,11 @@ public class PlantUmlDiagramTests
             "state N0\n" + Repeated(500, "N{0} --> N{1}"),
             Repeated(500, "[N{0}] --> [N{1}]"),
             "start\nif (a) then\n:x;\n" + Repeated(200, "elseif (c{0}) then\n:x{0};") + "endif\n",
+            "A -> B\nnote over A\n" + new string('*', 1000) + " a\nend note\n",
+            "A -> B\nnote over A\n" + new string(' ', 2000) + "|_ a\nend note\n",
+            "A -> B\nnote over A\n" + Repeated(250, "* a{0}\n--b--") + "end note\n",
+            "class A {\n" + Repeated(400, "|_ a{0}\nb{0}") + "}\n",
+            "usecase U1\nusecase U as \"" + string.Concat(Enumerable.Repeat("a\\n--b--\\n", 400)) + "\"\n",
         }.Select(body => $"@startuml\n{body}@enduml"));
 
         static string Nested(string open, string inner, string close) =>
@@ -314,23 +319,22 @@ public class PlantUmlDiagramTests
     }
 
     [Theory]
-    [InlineData("start\nif (a) then (* x)\n:b;\nendif", 3)]
-    [InlineData("start\nif (a) then (b)\n:b;\nelse (* x)\n:c;\nendif", 5)]
-    [InlineData("start\nif (a) then (b)\n:b;\nelseif (c) then (* x)\n:c;\nendif", 5)]
-    [InlineData("start\nif (a) then (b)\n:b;\n(* x) elseif (c) then (d)\n:c;\nendif", 5)]
-    [InlineData("start\nwhile (a) is (b)\n:b;\nendwhile (* x)", 5)]
-    [InlineData("start\nrepeat\n:b;\nbackward :c; (* x)\nrepeat while (a)", 5)]
-    public void ToSvg_ListInAnArrowLabel_NamesItsLine(string body, int line)
+    [InlineData("start\nif (a) then (<img:x>)\n:b;\nendif", 3)]
+    [InlineData("start\nif (a) then (b)\n:b;\nelse (<img:x>)\n:c;\nendif", 5)]
+    [InlineData("start\nif (a) then (b)\n:b;\nelseif (c) then (<img:x>)\n:c;\nendif", 5)]
+    [InlineData("start\nif (a) then (b)\n:b;\n(<img:x>) elseif (c) then (d)\n:c;\nendif", 5)]
+    [InlineData("start\nwhile (a) is (b)\n:b;\nendwhile (<img:x>)", 5)]
+    [InlineData("start\nrepeat\n:b;\nbackward :c; (<img:x>)\nrepeat while (a)", 5)]
+    public void ToSvg_PictureInAnArrowLabel_NamesItsLine(string body, int line)
     {
         var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
-        Assert.Equal((line, 1, "the creole markup '* x' is not supported"), (refused.Line, refused.Column, refused.Message));
+        Assert.Equal((line, 1, "the creole markup '<img:x>' is not supported"), (refused.Line, refused.Column, refused.Message));
     }
 
     [Theory]
     [InlineData("class A\nset xy")]
     [InlineData("start\nif xyz")]
     [InlineData("A -> B : <img:a")]
-    [InlineData("A -> B : * a")]
     public void ToSvg_ReasonCutAtAPairOfSurrogates_KeepsThePairWhole(string body)
     {
         var emoji = string.Concat(Enumerable.Repeat("\U0001F600", 40));

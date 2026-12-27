@@ -202,13 +202,13 @@ internal static class ScenePage
         double y = 0;
         if (header is not null)
         {
-            items.AddRange(header.Draw(AlignedX(page.Header!.Align, width, header.Width, spacing.Inset, trim), spacing.HeaderTop + spacing.Inset, TextAlign.Left, "header"));
+            items.AddRange(header.Draw(AlignedX(page.Header!.Align, width, header.Width, spacing.Inset, trim), spacing.HeaderTop + spacing.Inset, TextAlign.Right, "header", line: TextRule.Hidden));
             y += header.Height + 1;
         }
 
         if (title is not null)
         {
-            items.AddRange(title.Draw((width - trim - title.Width) / 2, y + spacing.TitleTop + spacing.Inset, TextAlign.Center, "title"));
+            items.AddRange(title.Draw((width - trim - title.Width) / 2, y + spacing.TitleTop + spacing.Inset, TextAlign.Center, "title", line: TextRule.Hidden));
             y += title.Height + 21;
         }
 
@@ -227,25 +227,26 @@ internal static class ScenePage
                 TextAlign.Right => width - 18 - boxWidth,
                 _ => (width - trim - boxWidth) / 2,
             };
+            var stroke = style.Line is { } line ? new SceneStroke(line, style.LineWidth) : null;
             items.Add(new ScenePath(SceneShapes.Rect(boxX, y + 7, boxWidth, boxHeight, style.RoundCorner / 2))
             {
                 Role = "legend",
                 Fill = style.Fill,
-                Stroke = style.Line is { } line ? new SceneStroke(line, style.LineWidth) : null,
+                Stroke = stroke,
             });
-            items.AddRange(legend.Draw(boxX + style.Padding, y + 7 + style.Padding, TextAlign.Left, "legend"));
+            items.AddRange(legend.Draw(boxX + style.Padding, y + 7 + style.Padding, TextAlign.Left, "legend", boxWidth, stroke ?? TextRule.Hidden, style.Padding));
             y += boxHeight + 25;
         }
 
         if (caption is not null)
         {
-            items.AddRange(caption.Draw((width - trim - caption.Width) / 2, y - 4, TextAlign.Center, "caption"));
+            items.AddRange(caption.Draw((width - trim - caption.Width) / 2, y - 4, TextAlign.Center, "caption", line: TextRule.Hidden));
             y += caption.Height + 3;
         }
 
         if (footer is not null)
         {
-            items.AddRange(footer.Draw(AlignedX(page.Footer!.Align, width, footer.Width, spacing.Inset, trim), y - 5, TextAlign.Left, "footer"));
+            items.AddRange(footer.Draw(AlignedX(page.Footer!.Align, width, footer.Width, spacing.Inset, trim), y - 5, TextAlign.Center, "footer", line: TextRule.Hidden));
             y += footer.Height + 1;
         }
 

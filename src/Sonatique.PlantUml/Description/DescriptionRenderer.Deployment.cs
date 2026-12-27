@@ -47,7 +47,7 @@ internal static partial class DescriptionRenderer
         {
             items.Add(p.Path(SceneShapes.Rect(x, y, w, h, p.Radius), "description"));
             ArtifactIcon(items, x + w, y, (segments, role) => p.Path(segments, role));
-            p.DrawTexts(items, x + 10, y + 13);
+            p.DrawTexts(items, x + 10, y + 13, x, w);
         });
     }
 
@@ -78,7 +78,7 @@ internal static partial class DescriptionRenderer
         return Painter.Box(w, h, (x, y, items) =>
         {
             items.Add(p.Path(StorageOutline(x, y, w, h), "description"));
-            p.DrawTexts(items, x + 10, y + 10);
+            p.DrawTexts(items, x + 10, y + 10, x, w);
         });
     }
 
@@ -123,7 +123,7 @@ internal static partial class DescriptionRenderer
         {
             items.Add(p.Path(FileOutline(x, y, w, h, p.Radius), "description"));
             items.Add(p.Path(FileFold(x, y, w, p.Radius), "description-detail"));
-            p.DrawTexts(items, x + 10, y + 10);
+            p.DrawTexts(items, x + 10, y + 10, x, w);
         });
     }
 
@@ -197,7 +197,11 @@ internal static partial class DescriptionRenderer
             var paths = SequenceRenderer.Queue(x, y, w - 10, h, p.Fill, p.Stroke).ToList();
             items.Add(p.Own(paths[0], "description"));
             items.Add(p.Own(paths[1], "description-detail"));
-            p.DrawTexts(items, x + 5, y + 5);
+
+            // A rule goes to the curve at the right
+            var middle = h / 2;
+            p.DrawTexts(items, x + 5, y + 5, (rule, ruleY) =>
+                rule.Draw(lineY => (x, x + w - 10 + (5 * Math.Abs(1 - ((lineY - y) / middle)))), ruleY, p.Stroke, "description-name"));
         });
     }
 
@@ -214,7 +218,7 @@ internal static partial class DescriptionRenderer
         {
             items.Add(p.Path(SceneShapes.Rect(x + StackBorder, y, w - (2 * StackBorder), h, p.Radius), "description") with { Stroke = null });
             items.Add(p.Path(StackLedges(x, y, w, h, p.Radius), "description-detail", filled: false));
-            p.DrawTexts(items, x + 25, y + 10);
+            p.DrawTexts(items, x + 25, y + 10, x, w);
         });
     }
 
@@ -264,7 +268,7 @@ internal static partial class DescriptionRenderer
         return Painter.Box(w, h, (x, y, items) =>
         {
             items.Add(p.Path(HexagonOutline(x, y, w, h, w / 4), "description"));
-            p.DrawTexts(items, x + (w / 4), y + 5);
+            p.DrawTexts(items, x + (w / 4), y + 5, x + (w / 4), w / 2);
         });
     }
 
@@ -294,7 +298,7 @@ internal static partial class DescriptionRenderer
         {
             items.Add(p.Path(SceneShapes.Ellipse(x + (bodyWidth / 2), y + (head / 2), head / 2, head / 2), "description"));
             items.Add(p.Path(SceneShapes.Rect(x, y + head, bodyWidth, bodyHeight, head / 2), "description-detail"));
-            p.DrawTexts(items, x + 10, y + head + 10);
+            p.DrawTexts(items, x + 10, y + head + 10, x, bodyWidth);
         });
     }
 
@@ -333,7 +337,8 @@ internal static partial class DescriptionRenderer
                 items.AddRange(p.DrawText(stereo, x + ((w - p.StereotypeWidth) / 2) + 1, y, TextAlign.Center, "description-stereotype"));
             }
 
-            items.AddRange(p.DrawText(name, x + ((w - name.Width) / 2), y + stereoHeight + symbolHeight, TextAlign.Left, "description-name"));
+            items.AddRange(p.DrawText(name, x + ((w - name.Width) / 2), y + stereoHeight + symbolHeight, TextAlign.Left, "description-name", (rule, ruleY) =>
+                rule.Draw(x, x + name.Width, ruleY, p.Stroke, "description-name")));
         });
     }
 
@@ -351,7 +356,7 @@ internal static partial class DescriptionRenderer
             var (boxWidth, boxHeight) = (w - CollectionsDelta, h - CollectionsDelta);
             items.Add(p.Path(SceneShapes.Rect(x + CollectionsDelta, y + CollectionsDelta, boxWidth, boxHeight, p.Radius), "description"));
             items.Add(p.Path(SceneShapes.Rect(x, y, boxWidth, boxHeight, p.Radius), "description-detail"));
-            p.DrawTexts(items, x + 10 - (CollectionsDelta / 2), y + 10 - (CollectionsDelta / 2));
+            p.DrawTexts(items, x + 10 - (CollectionsDelta / 2), y + 10 - (CollectionsDelta / 2), x, w);
         });
     }
 
@@ -363,7 +368,7 @@ internal static partial class DescriptionRenderer
     private static DescriptionImage LabelImage(Painter p)
     {
         var (w, h) = (p.TextWidth + 20, p.TextHeight + 20);
-        return Painter.Box(w, h, (x, y, items) => p.DrawTexts(items, x + 10, y + 10));
+        return Painter.Box(w, h, (x, y, items) => p.DrawTexts(items, x + 10, y + 10, x, w));
     }
 
     /// <summary>

@@ -21,7 +21,7 @@ internal sealed partial class ActivityLayout
         var diamond = new HexagonTile(this, test, loop.Color ?? DiamondFill, loop.Lane)
         {
             North = ArrowText(loop.Yes, loop.Location),
-            West = Label(loop.OutLink),
+            West = Label(loop.OutLink, TextMode.Full),
         };
         var special = loop.SpecialOut is { } stop ? Build(stop, false) : null;
         var backward = loop.Backward is { } text ? new BoxTile(this, text, null, loop.Lane, ActivityLink.None, loop.Location) : null;
@@ -121,7 +121,7 @@ internal sealed class WhileTile : Tile
         _diamond = diamond;
         _special = special;
         _backward = backward;
-        _back1 = layout.Label(loop.Incoming1);
+        _back1 = layout.Label(loop.Incoming1, TextMode.Full);
     }
 
     /// <inheritdoc/>
@@ -218,7 +218,7 @@ internal sealed class WhileTile : Tile
             else
             {
                 connections.Add(tile.BackBackward1(incoming1));
-                connections.Add(tile.BackBackward2(layout.Rainbow(loop.Incoming2), layout.Label(loop.Incoming2)));
+                connections.Add(tile.BackBackward2(layout.Rainbow(loop.Incoming2), layout.Label(loop.Incoming2, TextMode.Full)));
             }
         }
 
@@ -554,7 +554,7 @@ internal sealed class RepeatTile : Tile
         if (backward is not null)
         {
             connections.Add(tile.BackBackward1(incoming1, incomingText));
-            connections.Add(tile.BackBackward2(layout.Rainbow(loop.Incoming2), layout.Label(loop.Incoming2)));
+            connections.Add(tile.BackBackward2(layout.Rainbow(loop.Incoming2), layout.Label(loop.Incoming2, TextMode.Full)));
         }
         else if (loop.Lane is null || loop.Lane == loop.LaneOut)
         {

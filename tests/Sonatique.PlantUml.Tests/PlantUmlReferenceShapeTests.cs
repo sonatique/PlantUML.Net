@@ -114,7 +114,7 @@ public partial class PlantUmlReferenceShapeTests
 
         // Act
         var boxes = scene.Items.OfType<ScenePath>().Where(p => p.Role == "class").ToList();
-        var noteTexts = scene.Items.OfType<SceneText>().Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
+        var noteTexts = Texts(scene.Items).Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
 
         // Assert: the same entities and notes
         Assert.Equal(entities.Select(QualifiedName).Order(StringComparer.Ordinal), boxes.Select(b => b.Id!).Order(StringComparer.Ordinal));
@@ -150,7 +150,7 @@ public partial class PlantUmlReferenceShapeTests
             var (left, top) = OutlineCorner(group);
             var outline = Scene.BoundsOf(scene.Items.Where(i => i.Role == "cluster" && i.Id == id).ToList())!.Value;
             var title = group.Elements(Svg + "text").Single();
-            var drawn = scene.Items.OfType<SceneText>().Single(t => t.Role == "cluster-title" && t.Id == id);
+            var drawn = Texts(scene.Items).Single(t => t.Role == "cluster-title" && t.Id == id);
             Assert.Equal(title.Value, TextOf(drawn));
             AssertTitleX(Number(title, "x") - left, OutlineWidth(group), drawn, outline, id);
             AssertClose(Number(title, "y") - top, drawn.Baseline - outline.Y, $"{id} title y");
@@ -210,7 +210,7 @@ public partial class PlantUmlReferenceShapeTests
             .ToList();
 
         // Act
-        var noteTexts = scene.Items.OfType<SceneText>().Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
+        var noteTexts = Texts(scene.Items).Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
         var grouped = groups.Where(g => !IsNote(g)).Select(QualifiedName).ToHashSet(StringComparer.Ordinal);
 
         // Assert: PlantUML's elements are drawn, and the others are those PlantUML draws without a group
@@ -350,7 +350,7 @@ public partial class PlantUmlReferenceShapeTests
             AssertClose(Number(line, "y1") - y, drawn.Y - bounds.Y, $"{id} line y");
         }
 
-        var texts = items.OfType<SceneText>().ToList();
+        var texts = Texts(items).ToList();
         foreach (var expected in group.Elements(Svg + "text"))
         {
             var match = texts.FirstOrDefault(t => TextOf(t) == expected.Value);
@@ -385,7 +385,7 @@ public partial class PlantUmlReferenceShapeTests
         Assert.Equal(Color(StyleOf(rect, "stroke")!), shapes[1].Stroke!.Color);
         Assert.Equal(double.Parse(StyleOf(rect, "stroke-width")!, CultureInfo.InvariantCulture), shapes[1].Stroke!.Width);
         var title = group.Elements(Svg + "text").First();
-        var drawn = scene.Items.OfType<SceneText>().Single(t => t.Role == "cluster-title" && t.Id == id);
+        var drawn = Texts(scene.Items).Single(t => t.Role == "cluster-title" && t.Id == id);
         Assert.Equal(title.Value, TextOf(drawn));
         AssertTitleX(Number(title, "x") - Number(rect, "x"), width, drawn, outline, id);
         AssertClose(Number(title, "y") - y + (autonomous ? 0 : StateRenderer.Margin), drawn.Baseline - outline.Y, $"{id} title y");
@@ -470,7 +470,7 @@ public partial class PlantUmlReferenceShapeTests
         Assert.Equal(double.Parse(StyleOf(rect, "stroke-width")!, CultureInfo.InvariantCulture), box.Stroke.Width);
 
         // Every text at its offset from the box, matched by content in order (the spot letter is a path in PlantUML)
-        var texts = items.OfType<SceneText>().Where(t => t.Role != "class-spot-text").ToList();
+        var texts = Texts(items).Where(t => t.Role != "class-spot-text").ToList();
         foreach (var expected in group.Descendants(Svg + "text"))
         {
             var match = texts.FirstOrDefault(t => TextOf(t) == expected.Value);
@@ -524,8 +524,9 @@ public partial class PlantUmlReferenceShapeTests
         // The labels (a note on the link is drawn by the note, not the link)
         var notes = LinkNoteTexts(link).ToHashSet();
         var labels = link.Elements(Svg + "text").Where(t => !notes.Contains(t)).Select(t => t.Value).Order(StringComparer.Ordinal).ToList();
-        var drawn = scene.Items.OfType<SceneText>().Where(t => t.Id == id && t.Role.StartsWith("link-", StringComparison.Ordinal)).Select(TextOf);
+        var drawn = Texts(scene.Items).Where(t => t.Id == id && t.Role.StartsWith("link-", StringComparison.Ordinal)).Select(TextOf);
         Assert.Equal(labels, drawn.Order(StringComparer.Ordinal));
+        Assert.Equal(link.Elements(Svg + "line").Count(IsLevel), scene.Items.Count(i => i is ScenePath && i.Id == id && i.Role is "link-label" or "link-tail-label" or "link-head-label"));
     }
 
     /// <summary>
@@ -704,6 +705,28 @@ public partial class PlantUmlReferenceShapeTests
 
         var value = int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         return new Rgba32((byte)(value >> 16), (byte)(value >> 8), (byte)value, 255);
+    }
+
+    /// <summary>
+    ///     Gets the texts of a scene as PlantUML writes them: one for every run, without the blanks around it.
+    /// </summary>
+    /// <param name="items">The items.</param>
+    /// <returns>The texts, each of one run.</returns>
+    internal static IEnumerable<SceneText> Texts(IEnumerable<SceneItem> items)
+    {
+        foreach (var text in items.OfType<SceneText>())
+        {
+            var x = text.X;
+            foreach (var run in text.Runs)
+            {
+                var start = x + TextLayout.WidthOf(run.Text[..^run.Text.TrimStart().Length], run.Font);
+                x += run.Width;
+                if (!string.IsNullOrWhiteSpace(run.Text))
+                {
+                    yield return text with { X = start, Runs = [run with { Text = run.Text.Trim() }] };
+                }
+            }
+        }
     }
 
     /// <summary>

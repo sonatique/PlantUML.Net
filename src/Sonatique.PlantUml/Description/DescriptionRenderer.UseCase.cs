@@ -74,7 +74,8 @@ internal static partial class DescriptionRenderer
                 items.AddRange(p.DrawText(stereo, x + ((w - p.StereotypeWidth) / 2) + 1, y, TextAlign.Center, "description-stereotype"));
             }
 
-            items.AddRange(p.DrawText(name, x + ((w - name.Width) / 2), y + stereoHeight + figureHeight, TextAlign.Left, "description-name"));
+            items.AddRange(p.DrawText(name, x + ((w - name.Width) / 2), y + stereoHeight + figureHeight, TextAlign.Left, "description-name", (rule, ruleY) =>
+                rule.Draw(x, x + name.Width, ruleY, p.Stroke, "description-name")));
         });
     }
 
@@ -137,7 +138,15 @@ internal static partial class DescriptionRenderer
                 items.AddRange(p.DrawText(stereo, x + dx + stereoLeft + 1, y + dy, TextAlign.Center, "description-stereotype"));
             }
 
-            items.AddRange(p.DrawText(name, x + dx + nameLeft, y + dy + stereoHeight, TextAlign.Center, "description-name"));
+            // A rule goes from one side of the ellipse to the other
+            (double Left, double Right) Sides(double lineY)
+            {
+                var reach = w / 2 * Math.Sqrt(Math.Max(0, 1 - Math.Pow((2 * (lineY - y) / h) - 1, 2)));
+                return (x + (w / 2) - reach, x + (w / 2) + reach);
+            }
+
+            items.AddRange(p.DrawText(name, x + dx + nameLeft, y + dy + stereoHeight, TextAlign.Center, "description-name", (rule, ruleY) =>
+                rule.Draw(Sides, ruleY, p.Stroke, "description-name")));
             return items;
         });
     }
@@ -239,7 +248,8 @@ internal static partial class DescriptionRenderer
 
     /// <summary>
     ///     Adds the footprint of a text block to the points: the corners of each line's box as PlantUML's
-    ///     <c>Footprint</c> measures a text (from 1.5 below the top of the line's ascent to 1.5 below its baseline).
+    ///     <c>Footprint</c> measures a text (from 1.5 below the top of the line's ascent to 1.5 below its baseline), two
+    ///     corners of each mark of a list or a tree, and two corners of each section with its margins; rules do not count.
     /// </summary>
     /// <param name="points">The points.</param>
     /// <param name="block">The block, its lines centered in its width.</param>
@@ -247,20 +257,42 @@ internal static partial class DescriptionRenderer
     /// <param name="top">The top of the block.</param>
     private static void AddFootprint(List<(double X, double Y)> points, TextBlock block, double left, double top)
     {
-        var width = block.Width;
-        foreach (var line in block.Lines)
+        foreach (var item in block.Draw(left, top, TextAlign.Center, string.Empty, null, (_, _) => []))
         {
-            if (line.Runs.Count > 0)
+            if (item is SceneText text)
             {
-                var x = left + ((width - line.Width) / 2);
-                var (y1, y2) = (top + 1.5 - line.Descent, top + line.Height + 1.5 - line.Descent);
-                points.Add((x, y1));
-                points.Add((x, y2));
-                points.Add((x + line.Width, y1));
-                points.Add((x + line.Width, y2));
+                var (x1, x2, y1, y2) = (text.X, text.X + text.Box.Width, text.Baseline - text.Box.Height + 1.5, text.Baseline + 1.5);
+                points.AddRange([(x1, y1), (x1, y2), (x2, y1), (x2, y2)]);
+            }
+            else if (item is ScenePath { Segments.Count: > 2 } && Scene.BoundsOf([item]) is { } box)
+            {
+                points.AddRange([(box.X, box.Y), (box.Right, box.Bottom)]);
+            }
+        }
+
+        var blockWidth = block.Width;
+        for (var i = 0; i < block.Lines.Count; i++)
+        {
+            var line = block.Lines[i];
+            if (line.Rule is { } rule)
+            {
+                var section = block.Lines.Skip(i).TakeWhile((l, n) => n == 0 || l.Rule is null).ToList();
+                var (width, height) = (new TextBlock(section).Width, new TextBlock(section).Height);
+                var x = left + ((blockWidth - width) / 2);
+                if (width > 0)
+                {
+                    points.AddRange([(x, top), (x + width, top + height)]);
+                }
+
+                // The text below a title has its own margins: 6 at the right, half the title above, and 4 below
+                if (rule.Title is { Height: var titleHeight })
+                {
+                    var bottom = height > 1.5 * titleHeight ? height : titleHeight + section.Skip(1).Sum(l => l.Height) + 4;
+                    points.AddRange([(x, top + (titleHeight / 2)), (x + line.Section!.Value.Inner + 6, top + bottom)]);
+                }
             }
 
-            top += line.Height;
+            top += line.Above + line.Height + line.Below;
         }
     }
 

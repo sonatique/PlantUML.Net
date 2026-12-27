@@ -157,17 +157,17 @@ internal static partial class SvekRenderer
         // The labels: the middle one with its triangle, then the end labels
         if (link.Label is { } label)
         {
-            items.AddRange(DrawLabel(label, model, style, "link-label", dx, dy));
+            items.AddRange(DrawLabel(label, model, style, color, "link-label", dx, dy));
         }
 
         if (link.TailLabel is { } tailLabel)
         {
-            items.AddRange(DrawLabel(tailLabel, model, style, "link-tail-label", dx, dy));
+            items.AddRange(DrawLabel(tailLabel, model, style, color, "link-tail-label", dx, dy));
         }
 
         if (link.HeadLabel is { } headLabel)
         {
-            items.AddRange(DrawLabel(headLabel, model, style, "link-head-label", dx, dy));
+            items.AddRange(DrawLabel(headLabel, model, style, color, "link-head-label", dx, dy));
         }
 
         return items;
@@ -181,16 +181,17 @@ internal static partial class SvekRenderer
     /// <param name="label">The label.</param>
     /// <param name="link">The link.</param>
     /// <param name="style">The style of the link labels.</param>
+    /// <param name="color">The color of the link, which the rules in the label have.</param>
     /// <param name="role">The role of the text.</param>
     /// <param name="dx">The horizontal offset of the drawing.</param>
     /// <param name="dy">The vertical offset of the drawing.</param>
     /// <returns>The items.</returns>
-    private static IEnumerable<SceneItem> DrawLabel(PlacedLabel label, SvekLink link, ElementStyle style, string role, double dx, double dy)
+    private static IEnumerable<SceneItem> DrawLabel(PlacedLabel label, SvekLink link, ElementStyle style, Rgba32 color, string role, double dx, double dy)
     {
         var box = Shift(label.Box, dx, dy);
         var arrowSize = label.ArrowAngle is null ? 0 : style.FontSize;
         var top = box.Y + ((box.Height - label.Text.Height) / 2);
-        foreach (var item in label.Text.Draw(box.X + SvekLayout.LabelMargin + arrowSize, top, TextAlign.Left, role))
+        foreach (var item in label.Text.Draw(box.X + SvekLayout.LabelMargin + arrowSize, top, TextAlign.Center, role, line: new SceneStroke(color, 1)))
         {
             yield return item with { Id = link.Id };
         }

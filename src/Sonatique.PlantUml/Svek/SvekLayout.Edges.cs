@@ -359,7 +359,7 @@ internal sealed partial class SvekLayout
     private LabelSlot? MeasureSlot(SvekLink link)
     {
         var style = _diagram.Theme[SkinElement.SvekArrow];
-        TextBlock? text = link.Label is null ? null : Measure(link.Label, SkinElement.SvekArrow, link.Location);
+        TextBlock? text = link.Label is null ? null : Measure(link.Label, SkinElement.SvekArrow, link.Location, TextMode.NoUnderscores);
         var arrow = text is not null && link.LabelArrow != LinkLabelArrow.None;
         var arrowSize = arrow ? style.FontSize : 0;
         var (textW, textH) = text is null
@@ -367,7 +367,7 @@ internal sealed partial class SvekLayout
             : (text.Width + (2 * LabelMargin) + arrowSize, Math.Max(text.Height + (2 * LabelMargin), arrowSize));
 
         _linkNotes.TryGetValue(link, out var note);
-        var noteText = note is null ? null : Measure(note.Text, SkinElement.Note, note.Location);
+        var noteText = note is null ? null : Measure(note.Text, SkinElement.Note, note.Location, TextMode.Body);
         var (noteW, noteH) = noteText is null ? (0.0, 0.0) : (noteText.Width + NoteMarginLeft + NoteMarginRight, noteText.Height + (2 * NoteMarginY));
         if (text is null && note is null)
         {
@@ -1024,7 +1024,7 @@ internal sealed partial class SvekLayout
             return null;
         }
 
-        var block = Measure(text, SkinElement.SvekArrow, location);
+        var block = Measure(text, SkinElement.SvekArrow, location, TextMode.Full);
         var (w, h) = (block.Width + (2 * LabelMargin), block.Height + (2 * LabelMargin));
 
         // The direction into the line from the end, and the side of the label

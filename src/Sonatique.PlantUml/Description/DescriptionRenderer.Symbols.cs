@@ -135,7 +135,7 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
 
         if (_title is not null)
         {
-            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + stereoTop + titleGap + stereoHeight, TextAlign.Center, "cluster-title").Select(t => t with { Id = id }));
+            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + stereoTop + titleGap + stereoHeight, TextAlign.Center, "cluster-title", line: _stroke).Select(t => t with { Id = id }));
         }
 
         return items;
@@ -162,8 +162,34 @@ internal static partial class DescriptionRenderer
             items.Add(p.Path(SceneShapes.Line(x + w - 10, y + 10, x + w, y), "description-detail", filled: false));
             items.Add(p.Path(SceneShapes.Line(x, y + 10, x + w - 10, y + 10), "description-detail", filled: false));
             items.Add(p.Path(SceneShapes.Line(x + w - 10, y + 10, x + w - 10, y + h), "description-detail", filled: false));
-            p.DrawTexts(items, x + 15, y + 20);
+
+            // A rule goes on across the side of the box
+            var right = x + w - 10;
+            p.DrawTexts(items, x + 15, y + 20, (rule, ruleY) => rule.Lines(ruleY)
+                .SelectMany(lineY => new[] { SceneShapes.Line(x, lineY, right, lineY), SceneShapes.Line(right, lineY, x + w, lineY - 10) })
+                .Select(line => p.Path(line, "description-name", filled: false) with { Stroke = rule.Stroke(p.Stroke) })
+                .Concat(BoxedTitle(p, rule, x, right, ruleY)));
         });
+    }
+
+    /// <summary>
+    ///     Draws the title of a rule in a box that covers the rule, as a node and a database have it.
+    /// </summary>
+    /// <param name="p">The painter.</param>
+    /// <param name="rule">The rule.</param>
+    /// <param name="left">The left of the shape.</param>
+    /// <param name="right">The right of the shape.</param>
+    /// <param name="y">The y of the rule.</param>
+    /// <returns>The items; none without a title.</returns>
+    private static IEnumerable<SceneItem> BoxedTitle(Painter p, TextRule rule, double left, double right, double y)
+    {
+        if (rule.Title is not { } title)
+        {
+            return [];
+        }
+
+        var box = SceneShapes.Rect((left + right - title.Width) / 2, y - (title.Height / 2) - 0.5, title.Width, title.Height);
+        return rule.DrawTitle(left, right, y, p.Stroke, "description-name").Prepend(p.Path(box, "description-name") with { Stroke = rule.Stroke(p.Stroke) });
     }
 
     /// <summary>
@@ -182,7 +208,9 @@ internal static partial class DescriptionRenderer
         if (packageTitle)
         {
             title = p.Bold;
-            p.Label = p.Name.Text == title.Text ? TextBlock.Empty : p.Name;
+
+            // Only a package has its lines centered
+            p.Label = p.Name.Text == title.Text ? TextBlock.Empty : p.Name with { Natural = TextAlign.Center };
             (titleWidth, titleHeight) = (title.Width + 12, title.Height);
         }
 
@@ -197,7 +225,7 @@ internal static partial class DescriptionRenderer
                 items.AddRange(p.DrawText(title, x + 10, y + 3, TextAlign.Left, "description-name"));
             }
 
-            p.DrawTexts(items, x + 10, y + 13 + titleHeight);
+            p.DrawTexts(items, x + 10, y + 13 + titleHeight, x, w);
         });
     }
 
@@ -215,7 +243,7 @@ internal static partial class DescriptionRenderer
             items.Add(p.Path(SceneShapes.Rect(x, y, w, h, p.Radius), "description"));
             var corner = w / 3;
             items.Add(p.Path(SceneShapes.Polyline((x + corner, y), (x + corner, y + 5), (x + corner - 7, y + 12), (x, y + 12)), "description-detail", filled: false));
-            p.DrawTexts(items, x + 15, y + 20);
+            p.DrawTexts(items, x + 15, y + 20, x, w);
         });
     }
 
@@ -230,7 +258,7 @@ internal static partial class DescriptionRenderer
         return Painter.Box(w, h, (x, y, items) =>
         {
             items.Add(p.Path(SvekRenderer.CloudOutline(x, y, w, h), "description"));
-            p.DrawTexts(items, x + 15, y + 15);
+            p.DrawTexts(items, x + 15, y + 15, x, w);
         });
     }
 
@@ -246,15 +274,18 @@ internal static partial class DescriptionRenderer
         return Painter.Box(w, h, (x, y, items) =>
         {
             items.Add(p.Path(SvekRenderer.DatabaseOutline(x, y, w, h), "description"));
-            items.Add(p.Path(
-                [
-                    SceneSegment.Move(x, y + 10),
-                    SceneSegment.Cubic(x, y + 20, x + (w / 2), y + 20, x + (w / 2), y + 20),
-                    SceneSegment.Cubic(x + (w / 2), y + 20, x + w, y + 20, x + w, y + 10),
-                ],
-                "description-detail",
-                filled: false));
-            p.DrawTexts(items, x + 10, y + 24);
+            IReadOnlyList<SceneSegment> Curve(double top) =>
+            [
+                SceneSegment.Move(x, top + 10),
+                SceneSegment.Cubic(x, top + 20, x + (w / 2), top + 20, x + (w / 2), top + 20),
+                SceneSegment.Cubic(x + (w / 2), top + 20, x + w, top + 20, x + w, top + 10),
+            ];
+            items.Add(p.Path(Curve(y), "description-detail", filled: false));
+
+            // A rule is a curve like the front of the top
+            p.DrawTexts(items, x + 10, y + 24, (rule, ruleY) => rule.Lines(ruleY)
+                .Select(lineY => p.Path(Curve(lineY - 15), "description-name", filled: false) with { Stroke = rule.Stroke(p.Stroke) })
+                .Concat(BoxedTitle(p, rule, x, x + w, ruleY)));
         });
     }
 
@@ -269,7 +300,7 @@ internal static partial class DescriptionRenderer
         return Painter.Box(w, h, (x, y, items) =>
         {
             items.Add(p.Path(SceneShapes.Rect(x, y, w, h, p.Radius), "description"));
-            p.DrawTexts(items, x + 10, y + 3);
+            p.DrawTexts(items, x + 10, y + 3, x, w);
         });
     }
 }

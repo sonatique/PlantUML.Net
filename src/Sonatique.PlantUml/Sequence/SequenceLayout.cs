@@ -384,11 +384,12 @@ internal sealed partial class SequenceLayout
     /// <param name="style">The style.</param>
     /// <param name="location">The location for the exception.</param>
     /// <param name="wrap">The wrapping width, or zero.</param>
+    /// <param name="mode">The markup that the text has.</param>
     /// <returns>The block.</returns>
-    private TextBlock Text(string text, ElementStyle style, PlantUmlLocation location, double wrap = 0)
+    private TextBlock Text(string text, ElementStyle style, PlantUmlLocation location, double wrap = 0, TextMode mode = TextMode.Full)
     {
         Tick(1 + (text.Length / 64));
-        return _context.Text.Layout(text, FontOf(style), style.FontColor, wrap, location);
+        return _context.Text.Layout(text, FontOf(style), style.FontColor, wrap, location, mode);
     }
 
     /// <summary>
@@ -558,6 +559,12 @@ internal sealed partial class SequenceLayout
     {
         var style = Theme[SkinElement.Arrow];
         info.Label = Text(message.Label, style, message.Location, Theme.MaxMessageSize);
+        if (message.Number is not null)
+        {
+            // PlantUML does not read the alignment of a text beside a number
+            info.Label = info.Label with { Natural = null };
+        }
+
         info.Number = message.Number is null ? null : Text(message.Number, style, message.Location);
         var numberWidth = info.Number is null ? 0 : info.Number.Width + 4;
         info.TextWidth = numberWidth + info.Label.Width;
@@ -581,7 +588,7 @@ internal sealed partial class SequenceLayout
     {
         // A note has paddings of 6 and 15 around its text and 5 above and below; a hexagon 12 and a rectangle 4 on
         // every side; every outline is 5 pixels inside its layout box
-        info.Text = Text(note.Text, Theme[SkinElement.Note], note.Location);
+        info.Text = Text(note.Text, Theme[SkinElement.Note], note.Location, mode: note.Shape == NoteShape.Note ? TextMode.Body : TextMode.Full) with { Natural = null };
         var (padX, padY) = note.Shape switch
         {
             NoteShape.Hexagon => (24.0, 8.0),
@@ -607,7 +614,9 @@ internal sealed partial class SequenceLayout
         info.TabWidth = info.Text.Width + 45;
         info.TabHeight = info.Text.Height + 2;
         info.TextWidth = info.TabWidth + (info.Label is null ? 0 : info.Label.Width + 15);
-        info.Height = info.TabHeight + 10 + FrameTopMargin;
+
+        // Beside the tab there is room for 15 of the condition
+        info.Height = info.TabHeight + 10 + FrameTopMargin + Math.Max(0, (info.Label?.Height ?? 0) - 15);
     }
 
     /// <summary>

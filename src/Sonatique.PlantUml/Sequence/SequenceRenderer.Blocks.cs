@@ -28,19 +28,20 @@ internal static partial class SequenceRenderer
             Stroke = StrokeOf(header),
         });
         items.Add(new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "group", Stroke = StrokeOf(frame) });
-        items.AddRange(group.Keyword.Draw(x + 15, y + 1, TextAlign.Left, "group-text"));
+        var rule = new SceneStroke(frame.Line ?? SkinTheme.Black, 1);
+        items.AddRange(group.Keyword.Draw(x + 15, y + 1, TextAlign.Left, "group-text", tabW, rule, 15));
         if (group.Label is { } label)
         {
-            items.AddRange(label.Draw(x + tabW + 15, y + 2, TextAlign.Left, "group-text"));
+            items.AddRange(label.Draw(x + tabW + 15, y + 2, TextAlign.Left, "group-text", line: rule));
         }
 
-        var dashed = new SceneStroke(frame.Line ?? SkinTheme.Black, 1) { Dash = [2, 2] };
+        var dashed = rule with { Dash = [2, 2] };
         foreach (var section in group.Sections)
         {
             items.Add(new ScenePath(SceneShapes.Line(x, section.Y, x + w, section.Y)) { Role = "group-else", Stroke = dashed });
             if (section.Label is { } condition)
             {
-                items.AddRange(condition.Draw(x + 5, section.Y + 2, TextAlign.Left, "group-text"));
+                items.AddRange(condition.Draw(x + 5, section.Y + 2, TextAlign.Left, "group-text", condition.Width + 10, rule, 5));
             }
         }
     }
@@ -78,6 +79,6 @@ internal static partial class SequenceRenderer
             Fill = back,
             Stroke = new SceneStroke(line, style.LineWidth),
         });
-        items.AddRange(text.Draw(rectX + 6, rectY + style.Padding, TextAlign.Left, "divider-text"));
+        items.AddRange(text.Draw(rectX + 6, rectY + style.Padding, TextAlign.Left, "divider-text", text.Width + 8, new SceneStroke(line, style.LineWidth), 4));
     }
 }

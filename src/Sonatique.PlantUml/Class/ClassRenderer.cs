@@ -202,7 +202,6 @@ internal static partial class ClassRenderer
         /// <summary>Gets the line color of the box.</summary>
         public Rgba32 LineColor { get; }
 
-
         /// <summary>Gets the id the items carry.</summary>
         public string Id => Entity.Id;
 
@@ -215,11 +214,12 @@ internal static partial class ClassRenderer
         /// <param name="value">The text.</param>
         /// <param name="style">The style of the font.</param>
         /// <param name="italic">Whether the text is italic regardless of the style.</param>
+        /// <param name="mode">The markup that the text has.</param>
         /// <returns>The block, in the entity's text color (<c>#back;text:color</c>) or the style's.</returns>
-        public TextBlock Layout(string value, ElementStyle style, bool italic = false)
+        public TextBlock Layout(string value, ElementStyle style, bool italic = false, TextMode mode = TextMode.Full)
         {
             var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic || italic);
-            return Text.Layout(value, font, Entity.TextColor ?? style.FontColor, 0, Location);
+            return Text.Layout(value, font, Entity.TextColor ?? style.FontColor, 0, Location, mode);
         }
 
         /// <summary>
@@ -232,7 +232,7 @@ internal static partial class ClassRenderer
         /// <param name="role">The role.</param>
         /// <returns>The items.</returns>
         public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role) =>
-            block.Draw(x, y, align, role).Select(t => t with { Id = Id });
+            block.Draw(x, y, align, role, line: new SceneStroke(LineColor, 1)).Select(t => t with { Id = Id });
 
         /// <summary>
         ///     Creates a path item that carries the entity's id.

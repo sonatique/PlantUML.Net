@@ -174,9 +174,10 @@ internal sealed partial class ActivityLayout
     /// </summary>
     /// <param name="branch">The branch.</param>
     /// <param name="tile">The tile of the branch.</param>
+    /// <param name="mode">The markup that the label has.</param>
     /// <returns>The label, or null.</returns>
-    internal TextBlock? PositiveLabelOf(ActivityBranch branch, Tile tile) =>
-        tile.InLink.Label is { Length: > 0 } ? Label(tile.InLink) : Label(branch.LabelPositive);
+    internal TextBlock? PositiveLabelOf(ActivityBranch branch, Tile tile, TextMode mode = TextMode.NoUnderscores) =>
+        tile.InLink.Label is { Length: > 0 } ? Label(tile.InLink, mode) : Label(branch.LabelPositive, mode);
 
     /// <summary>
     ///     Gets the color of the arrow into a branch (PlantUML's <c>Branch.getInColor</c>).

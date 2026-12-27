@@ -410,18 +410,21 @@ internal sealed class TileCanvas
     /// <param name="top">The top of the block.</param>
     /// <param name="align">The alignment of its lines.</param>
     /// <param name="role">The role.</param>
-    public void Text(TextBlock block, double x, double top, TextAlign align, string role)
+    /// <param name="width">The width of the box that holds the text, or null for the width of the block.</param>
+    /// <param name="line">The outline of the box, or null for rules without a color.</param>
+    /// <param name="margin">The space between the left of the box and the left of the block.</param>
+    public void Text(TextBlock block, double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0) =>
+        Add(block.Draw(x, top, align, role, width, line ?? TextRule.Hidden, margin));
+
+    /// <summary>
+    ///     Records the items of a text block.
+    /// </summary>
+    /// <param name="items">The items.</param>
+    public void Add(IEnumerable<SceneItem> items)
     {
-        foreach (var line in block.Draw(x, top, align, role))
+        foreach (var item in items)
         {
-            Add(new ActivityShape(ActivityShapeKind.Text, role)
-            {
-                X = line.X,
-                Y = line.Baseline,
-                Width = line.Box.Width,
-                Height = line.Box.Height,
-                Text = line,
-            });
+            Add(ActivityShape.Of(item));
         }
     }
 }

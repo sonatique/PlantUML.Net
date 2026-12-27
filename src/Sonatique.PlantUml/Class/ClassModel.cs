@@ -132,7 +132,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var (fields, methods) = entity.IsObjectLike
             ? (entity.Body, (IReadOnlyList<string>)[])
             : ClassBody.Split(entity.Body);
-        var enhanced = entity.Body.Any(ClassBody.IsSeparator);
+        var enhanced = entity.Body.Any(ClassBody.StartsBlock);
         var result = ClassPortions.All;
         foreach (var rule in Rules.Where(r => Matches(r.Gender, entity)))
         {

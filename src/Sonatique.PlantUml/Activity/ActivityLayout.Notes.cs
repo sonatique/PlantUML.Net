@@ -90,7 +90,7 @@ internal sealed class NoteShape
         var stroke = ActivityLayout.StrokeOf(_style);
         canvas.Polygon("note", x, y, outline, fill, stroke);
         canvas.Polygon("note", x, y, [(width - CornerSize, 0), (width - CornerSize, CornerSize), (width, CornerSize), (width - CornerSize, 0)], fill, stroke);
-        canvas.Text(_text, x + MarginX1, y + MarginY, TextAlign.Left, "note-text");
+        canvas.Text(_text, x + MarginX1, y + MarginY, TextAlign.Left, "note-text", width, stroke, MarginX1);
     }
 }
 
@@ -337,7 +337,7 @@ internal sealed class GroupTile : DecoratedTile
         // PlantUML draws a title that leaves room as a special text, which the extent of the drawing does not see
         var special = geometry.Width - _title.Width >= 25;
         var before = canvas.Shapes.Count;
-        canvas.Text(_title, x + 3, y + 1, TextAlign.Left, "partition-text");
+        canvas.Text(_title, x + 3, y + 1, TextAlign.Left, "partition-text", line: stroke);
         if (special)
         {
             for (var i = before; i < canvas.Shapes.Count; i++)

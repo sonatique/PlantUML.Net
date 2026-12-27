@@ -41,7 +41,7 @@ internal static partial class SequenceRenderer
         var x2 = DrawEnd(message.XRight, y, 1, rightHead, rightCircle, color, theme.ArrowThickness, heads);
         items.AddRange(heads);
         items.Add(new ScenePath(SceneShapes.Line(x1, y, x2, y)) { Role = "message", Stroke = stroke });
-        DrawMessageText(message.Number, message.Label, message.TextX, message.TextTop, items);
+        DrawMessageText(message.Number, message.Label, message.TextX, message.TextTop, color, items);
     }
 
     /// <summary>
@@ -51,16 +51,20 @@ internal static partial class SequenceRenderer
     /// <param name="label">The label.</param>
     /// <param name="x">The x of the text.</param>
     /// <param name="top">The top of the text.</param>
+    /// <param name="color">The color of the arrow.</param>
     /// <param name="items">The scene items.</param>
-    private static void DrawMessageText(TextBlock? number, TextBlock label, double x, double top, List<SceneItem> items)
+    private static void DrawMessageText(TextBlock? number, TextBlock label, double x, double top, Rgba32 color, List<SceneItem> items)
     {
         if (number is not null)
         {
-            items.AddRange(number.Draw(x, top, TextAlign.Left, "message-number"));
+            // The number and the label have the same middle
+            var height = Math.Max(number.Height, label.Height);
+            items.AddRange(number.Draw(x, top + ((height - number.Height) / 2), TextAlign.Left, "message-number"));
             x += number.Width + 4;
+            top += (height - label.Height) / 2;
         }
 
-        items.AddRange(label.Draw(x, top, TextAlign.Left, "message-text"));
+        items.AddRange(label.Draw(x, top, TextAlign.Left, "message-text", label.Width + 14, new SceneStroke(color, 1), 7));
     }
 
     /// <summary>
@@ -160,7 +164,7 @@ internal static partial class SequenceRenderer
         var lineEnd = arrow.ToHead == ArrowHead.Filled ? self.LoopX + 1 : end;
         items.Add(new ScenePath(SceneShapes.Line(lineEnd, self.BottomY, right, self.BottomY)) { Role = "message", Stroke = stroke });
         items.AddRange(heads);
-        DrawMessageText(self.Number, self.Label, self.TextX, self.TextTop, items);
+        DrawMessageText(self.Number, self.Label, self.TextX, self.TextTop, color, items);
     }
 
     /// <summary>
@@ -204,6 +208,14 @@ internal static partial class SequenceRenderer
                 break;
         }
 
-        items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text"));
+        // A rule is as long as the note that the text needs, also in a wider note; in a sheet it starts at the left side
+        var (margin, width, lineWidth) = note.Note.Shape switch
+        {
+            NoteShape.Hexagon => (12, 24, 1),
+            NoteShape.Box => (4, 8, 1),
+            _ => (note.TextX - x, 21, style.LineWidth),
+        };
+        var rule = stroke is null ? TextRule.Hidden : stroke with { Width = lineWidth };
+        items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text", note.Text.Width + width, rule, margin));
     }
 }

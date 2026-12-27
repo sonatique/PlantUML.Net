@@ -20,13 +20,66 @@ internal enum TextAlign
 }
 
 /// <summary>
+///     Which markup a text has, as PlantUML's <c>CreoleMode</c>, and where its rules go.
+/// </summary>
+internal enum TextMode
+{
+    /// <summary>Marks inside the lines, headings, rules, lists, trees, and code: page texts, messages, actions.</summary>
+    Full,
+
+    /// <summary>As <see cref="Full"/>, without lists, and two underscores are text: members and labels of links.</summary>
+    NoUnderscores,
+
+    /// <summary>Marks inside the lines only: the lines of a tree.</summary>
+    Line,
+
+    /// <summary>
+    ///     As <see cref="Full"/>, and a line that starts and ends with <c>--</c>, <c>==</c>, <c>..</c> or <c>__</c> divides
+    ///     the text into sections, each with a rule across the shape: notes and the elements of a description diagram.
+    /// </summary>
+    Body,
+}
+
+/// <summary>
 ///     One laid-out line of text: its runs, its width, its height, and the descent below its baseline.
 /// </summary>
-/// <param name="Runs">The runs in order; empty for an empty line.</param>
-/// <param name="Width">The width (the sum of the run advances).</param>
+/// <param name="Runs">The runs in order; empty for an empty line. A run without text is a gap.</param>
+/// <param name="Width">The width (the indent and the sum of the run advances).</param>
 /// <param name="Height">The line height (the largest of its fonts).</param>
 /// <param name="Descent">The descent below the baseline (the largest of its fonts).</param>
-internal sealed record TextLine(IReadOnlyList<SceneTextRun> Runs, double Width, double Height, double Descent);
+internal sealed record TextLine(IReadOnlyList<SceneTextRun> Runs, double Width, double Height, double Descent)
+{
+    /// <summary>
+    ///     Gets the space before the runs, which holds the mark of a list item or the branches of a tree.
+    /// </summary>
+    public double Indent { get; init; }
+
+    /// <summary>
+    ///     Gets the space above the line.
+    /// </summary>
+    public double Above { get; init; }
+
+    /// <summary>
+    ///     Gets the space below the line.
+    /// </summary>
+    public double Below { get; init; }
+
+    /// <summary>
+    ///     Gets the mark of a list item or the branches of a tree, placed relative to the top left corner of the line.
+    /// </summary>
+    public IReadOnlyList<SceneItem> Marks { get; init; } = [];
+
+    /// <summary>
+    ///     Gets the rule at half the height of the line, or null.
+    /// </summary>
+    public TextRule? Rule { get; init; }
+
+    /// <summary>
+    ///     Gets the width of the section that holds the line and the width of the text in it, or null when the line is
+    ///     aligned in the whole block.
+    /// </summary>
+    public (double Outer, double Inner)? Section { get; init; }
+}
 
 /// <summary>
 ///     A laid-out text: lines stacked from the top, with the size of the whole block.
@@ -40,14 +93,21 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     public static TextBlock Empty { get; } = new([]);
 
     /// <summary>
+    ///     Gets the alignment that the text itself asks for with <c>\l</c> or <c>\r</c>, or null. It wins over the one of
+    ///     <see cref="Draw(double, double, TextAlign, string, double?, SceneStroke?, double)"/>; the texts that PlantUML
+    ///     sets without it are laid out with it removed.
+    /// </summary>
+    public TextAlign? Natural { get; init; }
+
+    /// <summary>
     ///     Gets the width of the block: its widest line.
     /// </summary>
-    public double Width => Lines.Count == 0 ? 0 : Lines.Max(l => l.Width);
+    public double Width => Lines.Count == 0 ? 0 : Lines.Max(l => l.Section?.Outer ?? l.Width);
 
     /// <summary>
     ///     Gets the height of the block: the sum of its line heights.
     /// </summary>
-    public double Height => Lines.Sum(l => l.Height);
+    public double Height => Lines.Sum(l => l.Above + l.Height + l.Below);
 
     /// <summary>
     ///     Gets the text of the block, its lines joined with line feeds.
@@ -55,39 +115,81 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     public string Text => string.Join('\n', Lines.Select(l => string.Concat(l.Runs.Select(r => r.Text))));
 
     /// <summary>
-    ///     Draws the block with its top left corner at a point.
+    ///     Draws the block with its top left corner at a point; its rules go across a box.
+    /// </summary>
+    /// <param name="x">The left of the block.</param>
+    /// <param name="top">The top of the block.</param>
+    /// <param name="align">The alignment of the lines.</param>
+    /// <param name="role">The role of the items.</param>
+    /// <param name="width">The width of the box that holds the text, or null for the width of the block.</param>
+    /// <param name="line">The outline of the box, which gives the rules their color; null for the color of the text.</param>
+    /// <param name="margin">The space between the left of the box and the left of the block.</param>
+    /// <returns>One text item per non-empty line, and the shapes of rules, lists, and trees.</returns>
+    public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0)
+    {
+        var (left, right) = (x - margin, x - margin + (width ?? Width));
+        return Draw(x, top, align, role, line, (rule, y) => rule.Draw(left, right, y, line, role));
+    }
+
+    /// <summary>
+    ///     Draws the block with its top left corner at a point; a function draws its rules, for a shape without straight
+    ///     sides.
     /// </summary>
     /// <remarks>
     ///     A line's baseline is its top plus its height minus its descent, as PlantUML places text; the lines are aligned
-    ///     in the width of the block.
+    ///     in the width of the block, or of their section.
     /// </remarks>
     /// <param name="x">The left of the block.</param>
     /// <param name="top">The top of the block.</param>
     /// <param name="align">The alignment of the lines.</param>
     /// <param name="role">The role of the items.</param>
-    /// <returns>One text item per non-empty line.</returns>
-    public IEnumerable<SceneText> Draw(double x, double top, TextAlign align, string role)
+    /// <param name="line">The outline of the box, which gives the branches of a tree their width, or null for 1.</param>
+    /// <param name="drawRule">Draws a rule at a y.</param>
+    /// <returns>The items, as of the other method.</returns>
+    public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, SceneStroke? line, Func<TextRule, double, IEnumerable<SceneItem>> drawRule)
     {
         var width = Width;
         var y = top;
-        foreach (var line in Lines)
+        foreach (var textLine in Lines)
         {
-            if (line.Runs.Count > 0)
+            y += textLine.Above;
+            foreach (var item in textLine.Rule is { } rule ? drawRule(rule, y + (textLine.Height / 2)) : [])
             {
-                var lineX = align switch
-                {
-                    TextAlign.Center => x + ((width - line.Width) / 2),
-                    TextAlign.Right => x + width - line.Width,
-                    _ => x,
-                };
-                var baseline = y + line.Height - line.Descent;
-                yield return new SceneText(lineX, baseline, line.Runs, new SceneRect(lineX, y, line.Width, line.Height))
+                yield return item;
+            }
+
+            var (outer, inner) = textLine.Section ?? (width, width);
+            var lineX = (Natural ?? align) switch
+            {
+                TextAlign.Center => x + ((width - outer) / 2) + ((inner - textLine.Width) / 2),
+                TextAlign.Right => x + (width - outer) + inner - textLine.Width,
+                _ => x,
+            };
+            foreach (var mark in textLine.Marks)
+            {
+                var item = ScenePage.Translate(mark, lineX, y) with { Role = role };
+                yield return item is ScenePath { Stroke: { } stroke } path ? path with { Stroke = stroke with { Width = line?.Width ?? 1 } } : item;
+            }
+
+            // As in PlantUML, a text starts after the blanks at its start
+            var (runs, start) = (textLine.Runs, lineX + textLine.Indent);
+            while (runs.Count > 0 && (runs[0].Text.Length == 0 || runs[0].Text[0] == ' '))
+            {
+                var text = runs[0].Text.TrimStart(' ');
+                var rest = text.Length == 0 ? 0 : TextLayout.WidthOf(text, runs[0].Font);
+                start += runs[0].Width - rest;
+                runs = text.Length == 0 ? [.. runs.Skip(1)] : [runs[0] with { Text = text, Width = rest }, .. runs.Skip(1)];
+            }
+
+            if (runs.Count > 0)
+            {
+                yield return new SceneText(start, y + textLine.Height - textLine.Descent, runs, new SceneRect(start, y, runs.Sum(r => r.Width), textLine.Height))
                 {
                     Role = role,
                 };
             }
 
-            y += line.Height;
+            y += textLine.Height + textLine.Below;
         }
     }
 }
@@ -119,6 +221,9 @@ internal sealed partial class TextLayout
 
     /// <summary>The smallest descent of Java's logical fonts on Windows, as a fraction of the size.</summary>
     internal const double LogicalMinDescent = 450.0 / 2048.0;
+
+    /// <summary>The family of code and of text between doubled quotes.</summary>
+    private const string MonospacedFamily = "Monospaced";
 
     /// <summary>
     ///     Gets the font that measures a PlantUML font family.
@@ -156,7 +261,10 @@ internal sealed partial class TextLayout
     /// <param name="text">The text.</param>
     /// <param name="font">The font.</param>
     /// <returns>The width in scene units.</returns>
-    public double Width(string text, SceneFont font)
+    public double Width(string text, SceneFont font) => WidthOf(text, font);
+
+    /// <inheritdoc cref="Width"/>
+    internal static double WidthOf(string text, SceneFont font)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
@@ -164,17 +272,24 @@ internal sealed partial class TextLayout
     }
 
     /// <summary>
-    ///     Lays out a text as PlantUML displays it: <c>\n</c> breaks a line, creole markup changes the style of a part,
-    ///     and lines longer than a width are wrapped at spaces.
+    ///     Lays out a text as PlantUML displays it: <c>\n</c> breaks a line, creole markup changes the style of a part or
+    ///     makes a line a heading, a rule, or an item, and lines longer than a width are wrapped at spaces.
     /// </summary>
     /// <param name="display">The text as written in the diagram (real line feeds also break lines).</param>
     /// <param name="font">The base font.</param>
     /// <param name="color">The base color.</param>
     /// <param name="wrapWidth">The width at which lines are wrapped, or zero for no wrapping.</param>
     /// <param name="location">The location of the construct, for the exception.</param>
+    /// <param name="mode">The markup that the text has.</param>
     /// <returns>The block; empty for an empty text.</returns>
     /// <exception cref="PlantUmlException">Thrown when the text uses creole markup outside the supported subset.</exception>
-    public TextBlock Layout(string display, SceneFont font, Rgba32 color, double wrapWidth = 0, PlantUmlLocation location = default)
+    public TextBlock Layout(
+        string display,
+        SceneFont font,
+        Rgba32 color,
+        double wrapWidth = 0,
+        PlantUmlLocation location = default,
+        TextMode mode = TextMode.Full)
     {
         ArgumentNullException.ThrowIfNull(display);
         ArgumentNullException.ThrowIfNull(font);
@@ -183,29 +298,18 @@ internal sealed partial class TextLayout
             return TextBlock.Empty;
         }
 
-        // Each source line is parsed into styled pieces, wrapped, and measured
-        var parser = new CreoleParser(font, color);
-        var lines = new List<TextLine>();
-        var sources = SplitLines(display);
-        var last = sources.FindLastIndex(source => !string.IsNullOrWhiteSpace(source));
-        foreach (var pieces in sources.Select((source, i) => parser.Parse(source, i >= last)))
-        {
-            foreach (var wrapped in Wrap(pieces, wrapWidth))
-            {
-                lines.Add(Measure(wrapped, font));
-            }
-        }
-
-        if (parser.Unsupported is { } markup)
+        var reader = new BlockReader(this, font, color, wrapWidth, mode);
+        var block = new TextBlock(reader.Read(SplitLines(display, out var natural))) { Natural = mode == TextMode.Body ? null : natural };
+        if (reader.Unsupported is { } markup)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.MarkupUnsupported,
                 $"the creole markup '{markup}' is not supported",
                 location,
-                "use **bold**, //italic//, \"\"mono\"\", __underline__, --strike--, <color>, <size> and <font>");
+                "use **bold**, //italic//, \"\"mono\"\", __underline__, --strike--, <color>, <size> and <font>, and lines with headings, lists, rules and trees");
         }
 
-        return new TextBlock(lines);
+        return block;
     }
 
     /// <summary>
@@ -213,9 +317,11 @@ internal sealed partial class TextLayout
     ///     escaped) and at real line feeds.
     /// </summary>
     /// <param name="display">The display text.</param>
+    /// <param name="natural">Receives the alignment that the last <c>\l</c> or <c>\r</c> asks for, or null.</param>
     /// <returns>The lines, with escaped backslashes undone.</returns>
-    internal static List<string> SplitLines(string display)
+    internal static List<string> SplitLines(string display, out TextAlign? natural)
     {
+        natural = null;
         var lines = new List<string>();
         var current = new StringBuilder();
         var i = 0;
@@ -225,16 +331,17 @@ internal sealed partial class TextLayout
             var next = i + 1 < display.Length ? display[i + 1] : '\0';
             if (c == '\\' && next is 'n' or 'r' or 'l')
             {
-                // \n breaks the line; PlantUML's \r and \l also break it (right and left aligned lines are drawn as one)
+                // PlantUML's \r and \l also break the line, and set all the lines to the right or to the left
+                natural = next switch { 'r' => TextAlign.Right, 'l' => TextAlign.Left, _ => natural };
                 lines.Add(current.ToString());
                 current.Clear();
                 i += 2;
                 continue;
             }
 
-            if (c == '\\' && next is '\\' or 't')
+            if (c == '\\' && next == '\\')
             {
-                current.Append(next == 't' ? '\t' : '\\');
+                current.Append(c);
                 i += 2;
                 continue;
             }
@@ -278,14 +385,29 @@ internal sealed partial class TextLayout
             var (pieceHeight, pieceDescent) = LineMetrics(piece.Font);
             height = Math.Max(height, pieceHeight);
             descent = Math.Max(descent, pieceDescent);
-            if (piece.Text.Length == 0)
+
+            // A tab goes to the next multiple of eight blanks from the start of its piece
+            var parts = piece.Text.Split('\t');
+            double x = 0;
+            for (var i = 0; i < parts.Length; i++)
             {
-                continue;
+                if (i > 0)
+                {
+                    var tab = Width("        ", piece.Font);
+                    var gap = tab - (x % tab);
+                    runs.Add(new SceneTextRun(string.Empty, piece.Font, piece.Color, gap));
+                    x += gap;
+                }
+
+                if (parts[i].Length > 0)
+                {
+                    var runWidth = Width(parts[i], piece.Font);
+                    runs.Add(new SceneTextRun(parts[i], piece.Font, piece.Color, runWidth) { Underline = piece.Underline, Strike = piece.Strike });
+                    x += runWidth;
+                }
             }
 
-            var runWidth = Width(piece.Text, piece.Font);
-            runs.Add(new SceneTextRun(piece.Text, piece.Font, piece.Color, runWidth) { Underline = piece.Underline, Strike = piece.Strike });
-            width += runWidth;
+            width += x;
         }
 
         return new TextLine(runs, width, height, descent);
@@ -297,8 +419,9 @@ internal sealed partial class TextLayout
     /// </summary>
     /// <param name="pieces">The pieces of the line.</param>
     /// <param name="wrapWidth">The width, or zero for no wrapping.</param>
+    /// <param name="indent">The part of the width that the mark of a list item takes.</param>
     /// <returns>The wrapped lines.</returns>
-    private List<List<CreolePiece>> Wrap(List<CreolePiece> pieces, double wrapWidth)
+    private List<List<CreolePiece>> Wrap(List<CreolePiece> pieces, double wrapWidth, double indent)
     {
         if (!(wrapWidth > 0))
         {
@@ -329,7 +452,14 @@ internal sealed partial class TextLayout
         words.Add(word);
         var lines = new List<List<CreolePiece>>();
         var line = new List<CreolePiece>();
-        double lineWidth = 0;
+        var lineWidth = indent;
+
+        // The blanks at the start stay before the first word
+        if (words[0].Count == 0 && words.Find(w => w.Count > 0) is { } first)
+        {
+            first.Insert(0, first[0] with { Text = new string(' ', words.IndexOf(first)) });
+        }
+
         foreach (var w in words.Where(w => w.Count > 0))
         {
             var wordWidth = w.Sum(p => Width(p.Text, p.Font));
@@ -338,7 +468,7 @@ internal sealed partial class TextLayout
             {
                 lines.Add(line);
                 line = [];
-                lineWidth = 0;
+                lineWidth = indent;
                 space = 0;
             }
 

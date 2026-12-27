@@ -454,17 +454,17 @@ internal sealed class IfLongHorizontalTile : Tile
         foreach (var (branch, tile) in thens)
         {
             var test = branch.Test.Length == 0 ? TextBlock.Empty : layout.Text(branch.Test, SkinElement.ActivityDiamond, block.Location);
-            var inLabel = layout.Label(branch.InLabel);
+            var inLabel = layout.Label(branch.InLabel, TextMode.Full);
             inLabelSizes.Add(inLabel?.Width ?? 0);
             hexagons.Add(new HexagonTile(layout, test, branch.Color ?? fill, block.Lane)
             {
                 West = inLabel,
-                North = layout.PositiveLabelOf(branch, tile),
+                North = layout.PositiveLabelOf(branch, tile, TextMode.Full),
                 ElseIfGeometry = true,
             });
         }
 
-        hexagons[^1].East = layout.PositiveLabelOf(other.Branch, other.Tile);
+        hexagons[^1].East = layout.PositiveLabelOf(other.Branch, other.Tile, TextMode.Full);
 
         // The hexagons are aligned on their out points, with 20 pixels below them
         var maxOutY = hexagons.Max(h => h.Geometry.OutY);

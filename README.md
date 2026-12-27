@@ -58,9 +58,8 @@ counted from 1. Both are 0 when the reason has no place.
 A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, shadows, a `skinparam`
 that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is drawn.
 
-Some marks are read in another way than by PlantUML. Two examples. In class names, class members and labels of links
-between classes, a pair of `__` underlines the text between them, where PlantUML keeps it as written: `__init__(self)`
-is drawn as an underlined `init` and `(self)`. In a message, a note or a name, `<<text>>` does not become `«text»`.
+Some marks are read in another way than by PlantUML. One example: in a message, a note or a name, `<<text>>` does not
+become `«text»`.
 
 ## No files, no network
 

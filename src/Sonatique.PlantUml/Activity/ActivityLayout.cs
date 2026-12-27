@@ -163,30 +163,36 @@ internal sealed partial class ActivityLayout
     /// <param name="text">The text.</param>
     /// <param name="element">The element whose style is used.</param>
     /// <param name="location">The location for the exception.</param>
+    /// <param name="mode">The markup that the text has.</param>
     /// <returns>The block.</returns>
-    public TextBlock Text(string text, SkinElement element, PlantUmlLocation location)
+    public TextBlock Text(string text, SkinElement element, PlantUmlLocation location, TextMode mode = TextMode.Full)
     {
         Tick(1 + (text.Length / 64));
         var style = Theme[element];
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        return Context.Text.Layout(text, font, style.FontColor, 0, location);
+        var block = Context.Text.Layout(text, font, style.FontColor, 0, location, mode);
+
+        // \l and \r align the lines of labels and titles only
+        return element is SkinElement.Activity or SkinElement.ActivityDiamond or SkinElement.Note ? block with { Natural = null } : block;
     }
 
     /// <summary>
     ///     Lays out the label of an arrow, or returns null when there is none.
     /// </summary>
     /// <param name="link">The arrow.</param>
+    /// <param name="mode">The markup that the label has.</param>
     /// <returns>The block, or null.</returns>
-    public TextBlock? Label(ActivityLink link) => link.Label is { Length: > 0 } label ? Text(label, SkinElement.ActivityArrow, link.Location) : null;
+    public TextBlock? Label(ActivityLink link, TextMode mode = TextMode.NoUnderscores) => ArrowText(link.Label, link.Location, mode);
 
     /// <summary>
     ///     Lays out a text of an arrow, or returns null when there is none.
     /// </summary>
     /// <param name="text">The text, or null.</param>
     /// <param name="location">The location.</param>
+    /// <param name="mode">The markup that the text has.</param>
     /// <returns>The block, or null.</returns>
-    public TextBlock? ArrowText(string? text, PlantUmlLocation location) =>
-        text is { Length: > 0 } ? Text(text, SkinElement.ActivityArrow, location) : null;
+    public TextBlock? ArrowText(string? text, PlantUmlLocation location, TextMode mode = TextMode.Full) =>
+        text is { Length: > 0 } ? Text(text, SkinElement.ActivityArrow, location, mode) : null;
 
     /// <summary>
     ///     Gets the color and style an arrow is drawn with: its own, or the theme's color.
@@ -324,17 +330,7 @@ internal sealed partial class ActivityLayout
         if (snake.Label is { Lines.Count: > 0 } label)
         {
             var (x, y) = snake.LabelPosition();
-            foreach (var line in label.Draw(x, y, TextAlign.Left, "arrow-text"))
-            {
-                shapes.Add(new ActivityShape(ActivityShapeKind.Text, "arrow-text")
-                {
-                    X = line.X,
-                    Y = line.Baseline,
-                    Width = line.Box.Width,
-                    Height = line.Box.Height,
-                    Text = line,
-                });
-            }
+            shapes.AddRange(label.Draw(x, y, TextAlign.Left, "arrow-text", line: TextRule.Hidden).Select(ActivityShape.Of));
         }
     }
 
@@ -455,6 +451,12 @@ internal sealed partial class ActivityLayout
             Tick();
             switch (shape.Kind)
             {
+                case var _ when shape.Center is { } center:
+                    var left = Fx(center.Left);
+                    var x = left + ((Fx(center.Left + center.Width) - left - center.BlockWidth) / 2) + center.LineOffset;
+                    (shape.X, shape.X2) = (x, shape.X2 + x - shape.X);
+                    (shape.Y, shape.Y2) = (Fy(shape.Y), Fy(shape.Y2));
+                    break;
                 case ActivityShapeKind.Rect or ActivityShapeKind.Empty:
                     var (right, bottom) = (shape.X + shape.Width, shape.Y + shape.Height);
                     shape.X = Fx(shape.X);
@@ -464,11 +466,6 @@ internal sealed partial class ActivityLayout
                     break;
                 case ActivityShapeKind.Line:
                     (shape.X, shape.Y, shape.X2, shape.Y2) = (Fx(shape.X), Fy(shape.Y), Fx(shape.X2), Fy(shape.Y2));
-                    break;
-                case ActivityShapeKind.Text when shape.Center is { } center:
-                    var left = Fx(center.Left);
-                    shape.X = left + ((Fx(center.Left + center.Width) - left - center.BlockWidth) / 2) + center.LineOffset;
-                    shape.Y = Fy(shape.Y);
                     break;
                 default:
                     shape.X = Fx(shape.X);

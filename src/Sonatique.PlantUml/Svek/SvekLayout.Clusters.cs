@@ -209,7 +209,7 @@ internal sealed partial class SvekLayout
     /// <returns>The unit.</returns>
     private Unit NoteUnit(SvekNote note)
     {
-        var text = Measure(note.Text, SkinElement.Note, note.Location);
+        var text = Measure(note.Text, SkinElement.Note, note.Location, TextMode.Body);
         var unit = new Unit(note, _ids[note]) { NoteText = text };
         (unit.Width, unit.Height) = (text.Width + NoteMarginLeft + NoteMarginRight, text.Height + (2 * NoteMarginY));
         return unit;

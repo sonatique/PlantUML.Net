@@ -65,7 +65,7 @@ public partial class PlantUmlReferenceShapeTests
 
         // Act
         var outlines = scene.Items.OfType<ScenePath>().Where(p => p.Role == "description").ToList();
-        var noteTexts = scene.Items.OfType<SceneText>().Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
+        var noteTexts = Texts(scene.Items).Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
 
         // Assert: the same elements and notes, each with PlantUML's shape (a hexagon with its outline, a label without)
         var hexagons = model.Elements.Where(e => e.Symbol == DescriptionSymbol.Hexagon && !e.IsContainer).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
@@ -111,7 +111,7 @@ public partial class PlantUmlReferenceShapeTests
             var id = QualifiedName(group);
             var (left, top) = OutlineCorner(group);
             var outline = Bounds(scene.Items.OfType<ScenePath>().First(i => i.Role == "cluster" && i.Id == id));
-            var drawn = scene.Items.OfType<SceneText>().Where(t => t.Role is "cluster-title" or "cluster-stereotype" && t.Id == id).ToList();
+            var drawn = Texts(scene.Items).Where(t => t.Role is "cluster-title" or "cluster-stereotype" && t.Id == id).ToList();
             foreach (var expected in group.Elements(Svg + "text"))
             {
                 var match = drawn.FirstOrDefault(t => TextOf(t) == expected.Value);
@@ -174,7 +174,8 @@ public partial class PlantUmlReferenceShapeTests
 
     /// <summary>
     ///     Compares one element of a description diagram with PlantUML's: the number of shapes of its outline, the size
-    ///     of its outline, its fill, outline color and width, and the offset of every text from the outline's corner.
+    ///     of its outline, its fill, outline color and width, and the offset of every text, of every rule in the text, and
+    ///     of the mark of every list item from the outline's corner.
     /// </summary>
     /// <remarks>
     ///     The outline is the element's ellipse when it has one (an interface's circle, a use case's ellipse, an actor's
@@ -185,7 +186,7 @@ public partial class PlantUmlReferenceShapeTests
     /// <param name="id">The element id.</param>
     private static void AssertDescriptionElement(XElement group, Scene scene, string id)
     {
-        var shape = group.Element(Svg + "ellipse") ?? FirstShape(group)!;
+        var shape = group.Elements(Svg + "ellipse").FirstOrDefault(e => !IsMark(e)) ?? FirstShape(group)!;
         var items = scene.Items.Where(i => i.Id == id).ToList();
         var outline = items.OfType<ScenePath>().Single(p => p.Role == "description");
         var (expected, actual) = (ShapeBounds(shape), Bounds(outline));
@@ -207,8 +208,20 @@ public partial class PlantUmlReferenceShapeTests
             Assert.Equal(double.Parse(StyleOf(shape, "stroke-width")!, CultureInfo.InvariantCulture), outline.Stroke.Width);
         }
 
+        // Every level line and every mark of a list at its offset from the outline
+        var paths = items.OfType<ScenePath>().Select(Bounds).ToList();
+        foreach (var line in group.Elements().Where(e => IsLevel(e) || IsMark(e)))
+        {
+            var (x, y, width) = line.Name.LocalName == "line"
+                ? (Math.Min(Number(line, "x1"), Number(line, "x2")), Number(line, "y1"), Math.Abs(Number(line, "x2") - Number(line, "x1")))
+                : (ShapeBounds(line).X, ShapeBounds(line).Y, ShapeBounds(line).Width);
+            var index = paths.FindIndex(p => Math.Abs(p.X - actual.X - x + expected.X) <= Tolerance && Math.Abs(p.Y - actual.Y - y + expected.Y) <= Tolerance && Math.Abs(p.Width - width) <= Tolerance);
+            Assert.True(index >= 0, $"{id}: no {line.Name.LocalName} at ({x - expected.X:0.###}, {y - expected.Y:0.###}) of {width:0.###}");
+            paths.RemoveAt(index);
+        }
+
         // Every text at its offset from the outline, matched by content in order
-        var texts = items.OfType<SceneText>().ToList();
+        var texts = Texts(items).ToList();
         foreach (var text in group.Elements(Svg + "text"))
         {
             var match = texts.FirstOrDefault(t => TextOf(t) == text.Value);
@@ -222,9 +235,24 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
+    ///     Decides whether a golden shape is a level line.
+    /// </summary>
+    /// <param name="shape">The shape.</param>
+    /// <returns>True for a level line.</returns>
+    private static bool IsLevel(XElement shape) => shape.Name.LocalName == "line" && (string)shape.Attribute("y1")! == (string)shape.Attribute("y2")!;
+
+    /// <summary>
+    ///     Decides whether a golden shape is the mark of a list item: a circle or a square of a few pixels.
+    /// </summary>
+    /// <param name="shape">The shape.</param>
+    /// <returns>True for a mark.</returns>
+    private static bool IsMark(XElement shape) =>
+        shape.Name.LocalName is "rect" or "ellipse" && ShapeBounds(shape) is { Width: > 0 and <= 5, Height: > 0 and <= 5 };
+
+    /// <summary>
     ///     Compares an element that PlantUML draws without a shape (a label, and a hexagon, whose outline Smetana leaves
     ///     out) with ours: the same texts, each at the same offset from the first one; a hexagon has its outline
-    ///     and nothing else, a label nothing but its texts.
+    ///     and nothing else, a label nothing but its texts and the rules between them.
     /// </summary>
     /// <param name="group">The golden group of the element.</param>
     /// <param name="scene">The scene.</param>
@@ -233,8 +261,8 @@ public partial class PlantUmlReferenceShapeTests
     private static void AssertShapelessElement(XElement group, Scene scene, string id, bool hexagon)
     {
         var items = scene.Items.Where(i => i.Id == id).ToList();
-        Assert.Equal(hexagon ? 1 : 0, items.Count(i => i is ScenePath));
-        var texts = items.OfType<SceneText>().ToList();
+        Assert.Equal((hexagon ? 1 : 0) + group.Elements(Svg + "line").Count(), items.Count(i => i is ScenePath));
+        var texts = Texts(items).ToList();
         var expected = group.Elements(Svg + "text").ToList();
         Assert.Equal(expected.Count, texts.Count);
         var first = texts.Single(t => TextOf(t) == expected[0].Value);

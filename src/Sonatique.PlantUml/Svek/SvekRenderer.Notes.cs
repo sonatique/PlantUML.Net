@@ -90,7 +90,10 @@ internal static partial class SvekRenderer
                 Stroke = stroke,
             },
         };
-        items.AddRange(note.Text.Draw(x + SvekLayout.NoteMarginLeft, y + SvekLayout.NoteMarginY, TextAlign.Left, "note-text")
+
+        // A rule is as long as the note that the text needs, also in a wider note
+        var ruleWidth = note.Text.Width + SvekLayout.NoteMarginLeft + SvekLayout.NoteMarginRight;
+        items.AddRange(note.Text.Draw(x + SvekLayout.NoteMarginLeft, y + SvekLayout.NoteMarginY, TextAlign.Left, "note-text", ruleWidth, stroke, SvekLayout.NoteMarginLeft)
             .Select(t => t with { Id = note.Note.Id }));
         return items;
     }

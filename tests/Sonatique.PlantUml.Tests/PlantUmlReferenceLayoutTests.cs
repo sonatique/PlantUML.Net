@@ -93,7 +93,8 @@ public class PlantUmlReferenceLayoutTests
         // Assert
         Assert.Equal("activity", document.DiagramType);
         AssertSize(golden, scene.ViewBox);
-        AssertTextLines(golden, scene);
+        AssertTexts(golden, scene);
+        AssertLinesAndMarks(golden, scene);
         AssertActivityShapes(golden, scene);
     }
 
@@ -140,6 +141,7 @@ public class PlantUmlReferenceLayoutTests
         AssertParticipants(golden, scene);
         AssertLifelines(golden, scene);
         AssertMessageLines(golden, scene);
+        AssertLinesAndMarks(golden, scene);
     }
 
     /// <summary>
@@ -157,22 +159,61 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks the anchor of every text, matched by content in document order.
+    ///     Checks the anchor and the font of every text, matched by content in document order.
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
     private static void AssertTexts(XDocument golden, Scene scene)
     {
-        var ours = scene.Items.OfType<SceneText>().ToList();
-        foreach (var text in golden.Descendants(Svg + "text"))
+        var ours = PlantUmlReferenceShapeTests.Texts(scene.Items).ToList();
+        foreach (var text in golden.Descendants(Svg + "text").Where(t => t.Value.Trim().Length > 0))
         {
-            var content = text.Value.Trim();
-            var match = ours.FirstOrDefault(t => t.Text.Trim() == content);
+            var content = text.Value.Trim().Replace('\u00A0', ' ');
+            var match = ours.FirstOrDefault(t => t.Text == content);
             Assert.True(match is not null, $"no text '{content}'");
             ours.Remove(match);
             AssertNear(Number(text.Attribute("x")!.Value), match.X, $"x of '{content}'");
             AssertNear(Number(text.Attribute("y")!.Value), match.Baseline, $"baseline of '{content}'");
+            var font = match.Runs[0].Font;
+            Assert.Equal(
+                (content, Number(text.Attribute("font-size")!.Value), text.Attribute("font-weight")?.Value == "700", text.Attribute("font-style")?.Value == "italic"),
+                (content, font.Size, font.Bold, font.Italic));
         }
+
+        // PlantUML draws the letter of a connector as a shape
+        Assert.DoesNotContain(ours, t => t.Role != "connector-text");
+    }
+
+    /// <summary>
+    ///     Checks that every level line has its line, and that the marks of lists and trees (boxes and circles of a few
+    ///     pixels) are the same. The two lines of a divider are the edges of a box in our picture.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">The scene.</param>
+    private static void AssertLinesAndMarks(XDocument golden, Scene scene)
+    {
+        static bool IsMark(SceneRect box) => box.Width is > 0 and <= 5 && box.Height is > 0 and <= 5;
+        static double Of(XElement element, string name) => Number(element.Attribute(name)!.Value);
+        var ours = scene.Items.OfType<ScenePath>()
+            .Where(p => p.Segments.Count > 0)
+            .Select(p => (p.Role, Box: Scene.BoundsOf([p])!.Value))
+            .SelectMany(p => p.Role == "divider" ? new[] { p.Box with { Height = 0 }, p.Box with { Y = p.Box.Bottom, Height = 0 } } : [p.Box])
+            .ToList();
+        var lines = golden.Descendants(Svg + "line")
+            .Select(l => new SceneRect(Math.Min(Of(l, "x1"), Of(l, "x2")), Math.Min(Of(l, "y1"), Of(l, "y2")), Math.Abs(Of(l, "x2") - Of(l, "x1")), Math.Abs(Of(l, "y2") - Of(l, "y1"))))
+            .Where(l => l.Height == 0);
+        var marks = golden.Descendants(Svg + "rect").Select(r => new SceneRect(Of(r, "x"), Of(r, "y"), Of(r, "width"), Of(r, "height")))
+            .Concat(golden.Descendants(Svg + "ellipse").Select(e => new SceneRect(Of(e, "cx") - Of(e, "rx"), Of(e, "cy") - Of(e, "ry"), 2 * Of(e, "rx"), 2 * Of(e, "ry"))))
+            .Where(IsMark)
+            .ToList();
+        foreach (var box in lines.Concat(marks))
+        {
+            var index = ours.FindIndex(b => Math.Abs(b.X - box.X) <= Tolerance && Math.Abs(b.Y - box.Y) <= Tolerance && Math.Abs(b.Right - box.Right) <= Tolerance && Math.Abs(b.Bottom - box.Bottom) <= Tolerance);
+            Assert.True(index >= 0, string.Create(CultureInfo.InvariantCulture, $"no line or mark at ({box.X}, {box.Y}) of {box.Width} x {box.Height}"));
+            ours.RemoveAt(index);
+        }
+
+        Assert.DoesNotContain(ours, IsMark);
     }
 
     /// <summary>
@@ -242,43 +283,6 @@ public class PlantUmlReferenceLayoutTests
             Assert.True(
                 ours.Exists(b => Math.Abs(b.X - left) <= Tolerance && Math.Abs(b.Right - right) <= Tolerance && Math.Abs(b.Y - top) <= Tolerance && Math.Abs(b.Bottom - bottom) <= Tolerance),
                 string.Create(CultureInfo.InvariantCulture, $"no message line from ({line.X1}, {line.Y1}) to ({line.X2}, {line.Y2})"));
-        }
-    }
-
-    /// <summary>
-    ///     Checks the anchor of every line of text, matched by content in document order; PlantUML writes each run of
-    ///     a formatted line as its own text, so the runs of a line (same baseline, a word space apart) are joined.
-    /// </summary>
-    /// <param name="golden">The golden.</param>
-    /// <param name="scene">The scene.</param>
-    private static void AssertTextLines(XDocument golden, Scene scene)
-    {
-        static string Normalize(string text) => string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        var lines = new List<(string Text, double X, double Y, double Right)>();
-        foreach (var text in golden.Descendants(Svg + "text"))
-        {
-            var (x, y) = (Number(text.Attribute("x")!.Value), Number(text.Attribute("y")!.Value));
-            var length = text.Attribute("textLength") is { } attribute ? Number(attribute.Value) : 0;
-            if (lines.Count > 0 && Math.Abs(lines[^1].Y - y) < 1e-6 && x - lines[^1].Right is >= 0 and < 6)
-            {
-                var last = lines[^1];
-                lines[^1] = (last.Text + " " + text.Value.Trim(), last.X, y, x + length);
-            }
-            else
-            {
-                lines.Add((text.Value.Trim(), x, y, x + length));
-            }
-        }
-
-        var ours = scene.Items.OfType<SceneText>().ToList();
-        foreach (var line in lines)
-        {
-            var content = Normalize(line.Text);
-            var match = ours.FirstOrDefault(t => Normalize(t.Text) == content);
-            Assert.True(match is not null, $"no text '{content}'");
-            ours.Remove(match);
-            AssertNear(line.X, match.X, $"x of '{content}'");
-            AssertNear(line.Y, match.Baseline, $"baseline of '{content}'");
         }
     }
 

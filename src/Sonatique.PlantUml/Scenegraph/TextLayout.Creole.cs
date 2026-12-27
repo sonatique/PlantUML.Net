@@ -25,18 +25,20 @@ internal sealed record CreolePiece(string Text, SceneFont Font, Rgba32 Color, bo
 internal sealed partial class TextLayout
 {
     /// <summary>
-    ///     Parses the creole markup of one line into styled pieces, keeping the style of an open tag from one line to the
-    ///     next. A pair such as <c>**</c> is markup only when its closing pair follows in the line, and text otherwise.
-    ///     As in PlantUML, the slashes of an address are such a pair too: with two addresses in a line, the text between
-    ///     them is italic. Only a link in double brackets keeps the slashes of its address.
+    ///     Parses the creole markup of one line into styled pieces. A pair such as <c>**</c> is markup only when its
+    ///     closing pair follows in the line, and text otherwise. As in PlantUML, the slashes of an address are such a pair
+    ///     too: with two addresses in a line, the text between them is italic. Only a link in double brackets keeps the
+    ///     slashes of its address. A tag without its closing tag goes on to the end of the line, and a closing tag without
+    ///     its tag is text.
     /// </summary>
     /// <remarks>
-    ///     Markup outside the subset (images, sprites, icons, tables, lists, headings, rules, and the background tag) is
-    ///     remembered in <see cref="Unsupported"/>, which ends the layout. The parser is used by one layout on one thread.
+    ///     Markup outside the subset (images, sprites, icons, and the background tag) is remembered in
+    ///     <see cref="Unsupported"/>, which ends the layout. The parser is used by one layout on one thread.
     /// </remarks>
     /// <param name="font">The base font.</param>
     /// <param name="color">The base color.</param>
-    private sealed class CreoleParser(SceneFont font, Rgba32 color)
+    /// <param name="underscores">Whether two underscores are a pair that underlines.</param>
+    private sealed class CreoleParser(SceneFont font, Rgba32 color, bool underscores)
     {
         /// <summary>The longest tag that is read, in characters.</summary>
         private const int MaxTagLength = 64;
@@ -50,32 +52,15 @@ internal sealed partial class TextLayout
         /// <summary>The text of the piece being built.</summary>
         private readonly StringBuilder _text = new();
 
-        /// <summary>The colors opened by color tags, innermost last.</summary>
-        private readonly Stack<Rgba32> _colors = new();
+        /// <summary>
+        ///     The parts of the line around the one that is read, innermost last: where the outer part ends, where reading
+        ///     goes on in it, and its style (null after a link, which has no style of its own). A list instead of
+        ///     recursion, because tags may be nested as deep as the line is long.
+        /// </summary>
+        private readonly Stack<(int End, int Next, CreolePiece? Style)> _outer = new();
 
-        /// <summary>The sizes opened by size tags, innermost last.</summary>
-        private readonly Stack<double> _sizes = new();
-
-        /// <summary>The families opened by font tags, innermost last.</summary>
-        private readonly Stack<string> _families = new();
-
-        /// <summary>Whether bold markup is open.</summary>
-        private bool _bold;
-
-        /// <summary>Whether italic markup is open.</summary>
-        private bool _italic;
-
-        /// <summary>Whether monospace markup is open.</summary>
-        private bool _mono;
-
-        /// <summary>Whether underline markup is open.</summary>
-        private bool _underline;
-
-        /// <summary>Whether strike markup is open.</summary>
-        private bool _strike;
-
-        /// <summary>Whether no text follows the line being parsed.</summary>
-        private bool _isLast;
+        /// <summary>The style of the text that is read, as a piece without its text.</summary>
+        private CreolePiece _style = new(string.Empty, font, color, false, false);
 
         /// <summary>
         ///     Gets the first markup outside the subset that was met, or null.
@@ -83,34 +68,55 @@ internal sealed partial class TextLayout
         public string? Unsupported { get; private set; }
 
         /// <summary>
+        ///     Remembers markup outside the subset.
+        /// </summary>
+        /// <param name="markup">The markup.</param>
+        public void Refuse(string markup) => Unsupported ??= DiagramDetector.Shorten(markup);
+
+        /// <summary>
         ///     Parses one line.
         /// </summary>
         /// <param name="line">The line.</param>
-        /// <param name="isLast">Whether no text follows in a later line.</param>
+        /// <param name="lineFont">The font of the line, or null for the base font.</param>
         /// <returns>The pieces of the line.</returns>
-        public List<CreolePiece> Parse(string line, bool isLast)
+        public List<CreolePiece> Parse(string line, SceneFont? lineFont = null)
         {
             _pieces.Clear();
-            _isLast = isLast;
-            NoteLineMarkup(line);
-            Read(line, 0, line.Length);
+            _style = new CreolePiece(string.Empty, lineFont ?? font, color, false, false);
+            var (i, end) = (0, line.Length);
+            while (i < end || _outer.Count > 0)
+            {
+                if (i < end)
+                {
+                    i = Step(line, i, ref end);
+                    continue;
+                }
+
+                (end, i, var style) = _outer.Pop();
+                if (style is not null)
+                {
+                    Flush();
+                    _style = style;
+                }
+            }
+
             Flush();
             return [.. _pieces];
         }
 
         /// <summary>
-        ///     Reads a part of a line: the whole line, or the text between two pairs.
+        ///     Starts to read an inner part of the line in its own style.
         /// </summary>
-        /// <param name="line">The line.</param>
-        /// <param name="start">The start of the part.</param>
-        /// <param name="end">The position after the part.</param>
-        private void Read(string line, int start, int end)
+        /// <param name="style">The style of the part.</param>
+        /// <param name="next">The position after the part and its closing mark.</param>
+        /// <param name="close">The end of the part.</param>
+        /// <param name="end">The end of the part being read; receives the end of the inner one.</param>
+        private void Enter(CreolePiece style, int next, int close, ref int end)
         {
-            var i = start;
-            while (i < end)
-            {
-                i = Step(line, i, end);
-            }
+            Flush();
+            _outer.Push((end, next, _style));
+            _style = style;
+            end = close;
         }
 
         /// <summary>
@@ -118,9 +124,9 @@ internal sealed partial class TextLayout
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position.</param>
-        /// <param name="end">The position after the part being read.</param>
+        /// <param name="end">The position after the part being read; changes where an inner part starts.</param>
         /// <returns>The position after what was read.</returns>
-        private int Step(string line, int i, int end)
+        private int Step(string line, int i, ref int end)
         {
             var c = line[i];
             var next = i + 1 < end ? line[i + 1] : '\0';
@@ -135,24 +141,18 @@ internal sealed partial class TextLayout
             {
                 // The address is no markup, and no pair of the label closes after the link
                 _text.Append(line, i, label - i);
-                Read(line, label, last);
-                _text.Append("]]");
-                return last + 2;
+                _outer.Push((end, last, null));
+                end = last;
+                return label;
             }
 
-            if (c == next && c is '*' or '/' or '"' or '_' or '-' && ClosingPair(line, i, end) is var close and > 0)
+            if (c == next && (c is '*' or '/' or '"' or '-' || (c == '_' && underscores)) && ClosingPair(line, i, end) is var close and > 0)
             {
-                Flush();
-                ref var style = ref StyleOf(c);
-                var outer = style;
-                style = true;
-                Read(line, i + 2, close);
-                Flush();
-                style = outer;
-                return close + 2;
+                Enter(StyleOf(c), close + 2, close, ref end);
+                return i + 2;
             }
 
-            if (c == '<' && TryTag(line, i, end, out var after))
+            if (c == '<' && TryTag(line, i, ref end, out var after))
             {
                 return after;
             }
@@ -202,31 +202,22 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Gets the style that a doubled character stands for.
+        ///     Gets the style that a doubled character sets.
         /// </summary>
         /// <param name="c">The character.</param>
-        /// <returns>The field that tells whether the style is on.</returns>
-        private ref bool StyleOf(char c)
+        /// <returns>The current style with that style on.</returns>
+        private CreolePiece StyleOf(char c) => c switch
         {
-            switch (c)
-            {
-                case '*':
-                    return ref _bold;
-                case '/':
-                    return ref _italic;
-                case '"':
-                    return ref _mono;
-                case '_':
-                    return ref _underline;
-                default:
-                    return ref _strike;
-            }
-        }
+            '*' => _style with { Font = _style.Font with { Bold = true } },
+            '/' => _style with { Font = _style.Font with { Italic = true } },
+            '"' => _style with { Font = _style.Font with { Family = MonospacedFamily } },
+            '_' => _style with { Underline = true },
+            _ => _style with { Strike = true },
+        };
 
         /// <summary>
         ///     Finds the pair that closes a pair of markup characters. As in PlantUML, only two pairs of quotes may have
-        ///     nothing between them. An escaped character closes nothing, and two dashes before a space or a dash are
-        ///     text.
+        ///     nothing between them. An escaped character closes nothing.
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position of the pair.</param>
@@ -236,11 +227,6 @@ internal sealed partial class TextLayout
         {
             var c = line[i];
             var start = i + 2;
-            if (c == '-' && start < end && line[start] is ' ' or '-')
-            {
-                return -1;
-            }
-
             for (var j = start; j + 1 < end; j++)
             {
                 if (IsEscape(line, j, end))
@@ -261,10 +247,10 @@ internal sealed partial class TextLayout
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position of the opening bracket.</param>
-        /// <param name="end">The position after the part being read.</param>
+        /// <param name="end">The position after the part being read; changes where the part of a tag starts.</param>
         /// <param name="after">Receives the position after the tag.</param>
         /// <returns>True when a tag was read.</returns>
-        private bool TryTag(string line, int i, int end, out int after)
+        private bool TryTag(string line, int i, ref int end, out int after)
         {
             after = i;
             var close = line.IndexOf('>', i + 1, end - i - 1);
@@ -278,7 +264,7 @@ internal sealed partial class TextLayout
                 // An image may hold a long path, or the picture itself
                 if (line.AsSpan(i + 1).StartsWith("img", StringComparison.OrdinalIgnoreCase))
                 {
-                    Unsupported ??= DiagramDetector.Shorten(line[i..]);
+                    Refuse(line[i..]);
                 }
 
                 return false;
@@ -288,10 +274,21 @@ internal sealed partial class TextLayout
             var lower = tag.ToLowerInvariant();
 
             // As in PlantUML, a style with nothing after it is text: the type parameter in List<S>
-            var isText = _isLast && close + 1 == end && lower is "b" or "i" or "u" or "s" or "strike" or "del";
-            if (!isText && TryStyleTag(lower, tag))
+            if (StyleTag(lower, tag) is var (style, needsText, closers) && !(needsText && close + 1 == end))
             {
+                // The part goes to the first closing tag, or to the end of the line
+                var part = line.AsSpan(close + 1, end - close - 1);
+                var (length, closer) = (part.Length, 0);
+                foreach (var text in closers)
+                {
+                    if (part[..length].IndexOf(text, StringComparison.OrdinalIgnoreCase) is var at && at >= (needsText ? 1 : 0))
+                    {
+                        (length, closer) = (at, text.Length);
+                    }
+                }
+
                 after = close + 1;
+                Enter(style, after + length + closer, after + length, ref end);
                 return true;
             }
 
@@ -309,76 +306,37 @@ internal sealed partial class TextLayout
             if (lower.StartsWith("img", StringComparison.Ordinal) || lower.StartsWith('$') || lower.StartsWith('&') ||
                 lower.StartsWith("back", StringComparison.Ordinal) || lower.StartsWith("/back", StringComparison.Ordinal))
             {
-                Unsupported ??= "<" + tag + ">";
+                Refuse("<" + tag + ">");
             }
 
             return false;
         }
 
         /// <summary>
-        ///     Applies a style tag.
+        ///     Reads a style tag.
         /// </summary>
         /// <param name="lower">The tag in lowercase.</param>
         /// <param name="tag">The tag as written.</param>
-        /// <returns>True when the tag is a style tag of the subset.</returns>
-        private bool TryStyleTag(string lower, string tag)
+        /// <returns>The style of the text after the tag, whether it needs a text, and the tags that close it; null when
+        ///     it is no style tag.</returns>
+        private (CreolePiece Style, bool NeedsText, string[] Closers)? StyleTag(string lower, string tag)
         {
-            switch (lower)
-            {
-                case "b" or "/b":
-                    Flush();
-                    _bold = lower == "b";
-                    return true;
-                case "i" or "/i":
-                    Flush();
-                    _italic = lower == "i";
-                    return true;
-                case "u" or "/u":
-                    Flush();
-                    _underline = lower == "u";
-                    return true;
-                case "s" or "/s" or "strike" or "/strike" or "del" or "/del":
-                    Flush();
-                    _strike = !lower.StartsWith('/');
-                    return true;
-                case "/color":
-                    Flush();
-                    _colors.TryPop(out _);
-                    return true;
-                case "/size":
-                    Flush();
-                    _sizes.TryPop(out _);
-                    return true;
-                case "/font":
-                    Flush();
-                    _families.TryPop(out _);
-                    return true;
-            }
-
             var argument = ArgumentOf(tag);
-            if (lower.StartsWith("color", StringComparison.Ordinal) && SkinParams.TryParseColor(argument, out var c))
+            return lower switch
             {
-                Flush();
-                _colors.Push(c);
-                return true;
-            }
-
-            if (lower.StartsWith("size", StringComparison.Ordinal) &&
-                double.TryParse(argument, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and <= MaxSize)
-            {
-                Flush();
-                _sizes.Push(size);
-                return true;
-            }
-
-            if (lower.StartsWith("font", StringComparison.Ordinal) && argument.Length > 0)
-            {
-                Flush();
-                _families.Push(argument);
-                return true;
-            }
-
-            return false;
+                "b" => (StyleOf('*'), true, ["</b>"]),
+                "i" => (StyleOf('/'), true, ["</i>"]),
+                "u" => (StyleOf('_'), true, ["</u>"]),
+                "s" or "strike" or "del" => (StyleOf('-'), true, ["</s>", "</strike>", "</del>"]),
+                _ when lower.StartsWith("color", StringComparison.Ordinal) && SkinParams.TryParseColor(argument, out var c) =>
+                    (_style with { Color = c }, false, ["</color>"]),
+                _ when lower.StartsWith("size", StringComparison.Ordinal) &&
+                    double.TryParse(argument, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and <= MaxSize =>
+                    (_style with { Font = _style.Font with { Size = size } }, false, ["</size>"]),
+                _ when lower.StartsWith("font", StringComparison.Ordinal) && argument.Length > 0 =>
+                    (_style with { Font = _style.Font with { Family = argument } }, false, ["</font>"]),
+                _ => null,
+            };
         }
 
         /// <summary>
@@ -393,45 +351,15 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Remembers the line-level markup that is not drawn: tables, lists, headings, and rules.
-        /// </summary>
-        /// <param name="line">The line.</param>
-        private void NoteLineMarkup(string line)
-        {
-            var trimmed = line.Trim();
-            var isTable = trimmed.Length > 1 && trimmed[0] == '|' && trimmed[^1] == '|';
-
-            // Two stars that a closing pair follows are bold text, also with a space after them
-            var isList = trimmed.StartsWith("* ", StringComparison.Ordinal) || trimmed.StartsWith("# ", StringComparison.Ordinal) ||
-                (trimmed.StartsWith("**", StringComparison.Ordinal) && trimmed.TrimStart('*').StartsWith(' ') && ClosingPair(trimmed, 0, trimmed.Length) < 0);
-            var isHeading = trimmed.StartsWith("= ", StringComparison.Ordinal) || trimmed.StartsWith("== ", StringComparison.Ordinal);
-            var isRule = trimmed.Length >= 4 && (trimmed.All(c => c == '-') || trimmed.All(c => c == '=') || trimmed.All(c => c == '_'));
-            if (isTable || isList || isHeading || isRule)
-            {
-                Unsupported ??= trimmed.Length <= 20 ? trimmed : trimmed[..(char.IsHighSurrogate(trimmed[19]) ? 19 : 20)];
-            }
-        }
-
-        /// <summary>
-        ///     Ends the piece being built with the current style.
+        ///     Ends the piece being built with the current style. A <c>\t</c> is a tab here and not in a line of code.
         /// </summary>
         private void Flush()
         {
-            if (_text.Length == 0)
+            if (_text.Length > 0)
             {
-                return;
+                _pieces.Add(_style with { Text = _text.Replace("\\t", "\t").ToString() });
+                _text.Clear();
             }
-
-            var family = _families.Count > 0 ? _families.Peek() : font.Family;
-            if (_mono)
-            {
-                family = "Monospaced";
-            }
-
-            var size = _sizes.Count > 0 ? _sizes.Peek() : font.Size;
-            var pieceFont = new SceneFont(family, size, font.Bold || _bold, font.Italic || _italic);
-            _pieces.Add(new CreolePiece(_text.ToString(), pieceFont, _colors.Count > 0 ? _colors.Peek() : color, _underline, _strike));
-            _text.Clear();
         }
     }
 }

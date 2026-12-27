@@ -13,7 +13,7 @@ internal static partial class ClassRenderer
 {
     /// <summary>
     ///     Builds the compartments of a class box: the fields and the methods, or the blocks between the separators of
-    ///     a body that has separators.
+    ///     a body that has separators or trees.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
@@ -21,7 +21,7 @@ internal static partial class ClassRenderer
     private static List<Compartment> ClassCompartments(Painter painter, ClassPortions portions)
     {
         var body = painter.Entity.Body;
-        if (body.Any(ClassBody.IsSeparator))
+        if (body.Any(ClassBody.StartsBlock))
         {
             return portions.Fields || portions.Methods ? Blocks(painter, body, methodsByLine: true) : [];
         }
@@ -42,7 +42,8 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
-    ///     Splits a body into the blocks between its separators (<c>BodyEnhanced1</c>, first block below a plain line).
+    ///     Splits a body into the blocks between its separators and its trees (<c>BodyEnhanced1</c>, first block below a
+    ///     plain line); a tree is a block without line or margins, and the block after it has no line.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="body">The body lines.</param>
@@ -54,8 +55,22 @@ internal static partial class ClassRenderer
         var separator = '_';
         string? title = null;
         var lines = new List<(string, bool)>();
-        foreach (var line in body)
+        for (var i = 0; i < body.Count; i++)
         {
+            var line = body[i];
+            if (ClassBody.IsTree(line))
+            {
+                result.Add(MeasureCompartment(painter, separator, title, lines));
+                (separator, title, lines) = (' ', null, []);
+                var tree = body.Skip(i).TakeWhile(ClassBody.IsTree).ToList();
+                var indent = line[..line.IndexOf('|')];
+                var text = tree.Select(l => l.StartsWith(indent, StringComparison.Ordinal) ? l[indent.Length..] : l);
+                var block = painter.Layout(string.Join('\n', text), painter.MemberStyle);
+                result.Add(new Compartment(separator, null, [new MemberRow(MemberVisibility.None, false, block)], 0, 0) { MarginX = 0 });
+                i += tree.Count - 1;
+                continue;
+            }
+
             if (ClassBody.IsSeparator(line))
             {
                 result.Add(MeasureCompartment(painter, separator, title, lines));
@@ -75,7 +90,7 @@ internal static partial class ClassRenderer
     ///     visibility and the icons are drawn) and its optional title.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
-    /// <param name="separator">The kind of its line: <c>\0</c> or <c>_</c> plain, <c>-</c>, <c>.</c>, or <c>=</c>.</param>
+    /// <param name="separator">The kind of its line: <c>\0</c> or <c>_</c> plain, <c>-</c>, <c>.</c>, <c>=</c>, or a blank for no line.</param>
     /// <param name="title">The title written in the separator, or null.</param>
     /// <param name="lines">The member lines with whether each one is a method.</param>
     /// <returns>The compartment.</returns>
@@ -87,7 +102,7 @@ internal static partial class ClassRenderer
         {
             var member = ClassMember.Parse(line);
             var shown = iconSize == 0 ? ClassMember.CharacterOf(member.Visibility) + member.Text : member.Text;
-            var text = painter.Layout(shown, painter.MemberStyle, member.IsAbstract);
+            var text = painter.Layout(shown, painter.MemberStyle, member.IsAbstract, TextMode.NoUnderscores);
             rows.Add(new MemberRow(member.Visibility, isMethod, member.IsStatic ? Underlined(text) : text));
         }
 
@@ -118,7 +133,11 @@ internal static partial class ClassRenderer
         };
         var (start, end) = (x + 1, x + width - 1);
         var spans = new List<(double From, double To)>();
-        if (compartment.Title is { } title)
+        if (compartment.Separator == ' ')
+        {
+            // The members after a tree have no line above them
+        }
+        else if (compartment.Title is { } title)
         {
             var half = (end - start - title.Width) / 2;
             spans.Add((start, start + half));
@@ -146,8 +165,8 @@ internal static partial class ClassRenderer
         }
 
         // The members, below the line's margin (half the title below it when there is a title)
-        var y = top + (compartment.Title is null ? MarginY : titleHeight);
-        var areaX = x + MarginX;
+        var y = top + (compartment.Title is null ? compartment.MarginY : titleHeight);
+        var areaX = x + compartment.MarginX;
         foreach (var row in compartment.Rows)
         {
             var height = compartment.RowHeight(row);
@@ -208,7 +227,7 @@ internal static partial class ClassRenderer
     /// <param name="block">The block.</param>
     /// <returns>The underlined block.</returns>
     private static TextBlock Underlined(TextBlock block) =>
-        new(block.Lines.Select(l => l with { Runs = l.Runs.Select(r => r with { Underline = true }).ToList() }).ToList());
+        block with { Lines = block.Lines.Select(l => l with { Runs = l.Runs.Select(r => r with { Underline = true }).ToList() }).ToList() };
 
     /// <summary>
     ///     One member row of a compartment.
@@ -228,6 +247,12 @@ internal static partial class ClassRenderer
     /// <param name="IconSize">The icon size, or zero without icons.</param>
     private sealed record Compartment(char Separator, TextBlock? Title, IReadOnlyList<MemberRow> Rows, double IconColumn, double IconSize)
     {
+        /// <summary>Gets the space at the left and the right of the members.</summary>
+        public double MarginX { get; init; } = ClassRenderer.MarginX;
+
+        /// <summary>Gets the space above and below the members, which only a line needs.</summary>
+        public double MarginY => Separator == ' ' ? 0 : ClassRenderer.MarginY;
+
         /// <summary>Gets the width of the members.</summary>
         public double AreaWidth => (Rows.Count == 0 ? 0 : Rows.Max(r => r.Text.Width)) + IconColumn;
 

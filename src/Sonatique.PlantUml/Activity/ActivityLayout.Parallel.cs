@@ -28,7 +28,7 @@ internal sealed partial class ActivityLayout
         var bar = new BarTile(this, fork.LaneOut) { Width = step1.Geometry.Width };
         if (fork.Label is { Length: > 0 } label)
         {
-            bar.Label = Text(label, SkinElement.ActivityArrow, fork.Location);
+            bar.Label = ArrowText(label, fork.Location, TextMode.NoUnderscores);
         }
 
         var result = new AssemblyTile(this, step1, bar);

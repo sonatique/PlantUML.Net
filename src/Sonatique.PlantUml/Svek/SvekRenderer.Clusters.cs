@@ -184,7 +184,7 @@ internal sealed class SvekClusterImage : ISvekClusterImage
 
         if (_title is not null)
         {
-            items.AddRange(_title.Draw(x + title.X, y + title.Y, TextAlign.Left, "cluster-title").Select(t => t with { Id = _id }));
+            items.AddRange(_title.Draw(x + title.X, y + title.Y, TextAlign.Center, "cluster-title", line: _stroke).Select(t => t with { Id = _id }));
         }
 
         return items;

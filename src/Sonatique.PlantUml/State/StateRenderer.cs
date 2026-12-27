@@ -49,7 +49,7 @@ internal sealed class StateCompositeImage : ISvekClusterImage
     private readonly TextBlock _name;
 
     /// <summary>The laid-out descriptions.</summary>
-    private readonly StateDescription _description;
+    private readonly TextBlock _description;
 
     /// <summary>The fill of the header (and of the whole outline when the state has its own color), or null.</summary>
     private readonly Rgba32? _headerFill;
@@ -70,7 +70,7 @@ internal sealed class StateCompositeImage : ISvekClusterImage
     /// <param name="name">The laid-out name.</param>
     /// <param name="description">The laid-out descriptions.</param>
     /// <param name="style">The style of states.</param>
-    public StateCompositeImage(StateElement element, TextBlock name, StateDescription description, ElementStyle style)
+    public StateCompositeImage(StateElement element, TextBlock name, TextBlock description, ElementStyle style)
     {
         (_element, _name, _description) = (element, name, description);
         _headerFill = element.Fill ?? style.Fill;
@@ -110,68 +110,10 @@ internal sealed class StateCompositeImage : ISvekClusterImage
         }
 
         // The name centered 5 below the top, the descriptions 5 from the left below the name band
-        items.AddRange(_name.Draw(x + ((w - _name.Width) / 2), y + StateRenderer.Margin, TextAlign.Center, "cluster-title")
+        items.AddRange(_name.Draw(x + ((w - _name.Width) / 2), y + StateRenderer.Margin, TextAlign.Center, "cluster-title", line: TextRule.Hidden)
             .Select(t => t with { Id = _element.Id }));
-        items.AddRange(_description.Draw(x + StateRenderer.Margin, y + _nameHeight + (StateRenderer.Margin / 2), _element.Id, _stroke?.Color));
+        items.AddRange(StateRenderer.DrawDescription(_description, x + StateRenderer.Margin, y + _nameHeight + (StateRenderer.Margin / 2), _element.Id, TextRule.Hidden));
         return items;
-    }
-}
-
-/// <summary>
-///     The laid-out description lines of a state: blocks of text separated by horizontal rules (a line of four or more
-///     dashes, PlantUML's creole rule).
-/// </summary>
-/// <param name="Parts">The parts in order: a block of text, or null for a rule.</param>
-internal sealed record StateDescription(IReadOnlyList<TextBlock?> Parts)
-{
-    /// <summary>The height of a rule: the line is in its middle.</summary>
-    public const double RuleHeight = 10;
-
-    /// <summary>Gets the empty description.</summary>
-    public static StateDescription Empty { get; } = new([]);
-
-    /// <summary>Gets the width: the widest block.</summary>
-    public double Width => Parts.OfType<TextBlock>().Select(b => b.Width).DefaultIfEmpty(0).Max();
-
-    /// <summary>Gets the height: the blocks and the rules.</summary>
-    public double Height => Parts.Sum(p => p?.Height ?? RuleHeight);
-
-    /// <summary>
-    ///     Draws the description with its top-left corner at a point.
-    /// </summary>
-    /// <param name="x">The left.</param>
-    /// <param name="y">The top.</param>
-    /// <param name="id">The id the items carry.</param>
-    /// <param name="rule">The color of the rules, or null for none.</param>
-    /// <returns>The items.</returns>
-    public IEnumerable<SceneItem> Draw(double x, double y, string id, Rgba32? rule)
-    {
-        var width = Width;
-        foreach (var part in Parts)
-        {
-            if (part is null)
-            {
-                if (rule is { } color)
-                {
-                    yield return new ScenePath(SceneShapes.Line(x, y + (RuleHeight / 2), x + width, y + (RuleHeight / 2)))
-                    {
-                        Role = "state-rule",
-                        Id = id,
-                        Stroke = new SceneStroke(color, 1),
-                    };
-                }
-
-                y += RuleHeight;
-                continue;
-            }
-
-            foreach (var text in part.Draw(x, y, TextAlign.Left, "state-description"))
-            {
-                yield return text with { Id = id };
-            }
-
-            y += part.Height;
-        }
     }
 }
 
@@ -290,62 +232,27 @@ internal static class StateRenderer
     }
 
     /// <summary>
-    ///     Lays out the descriptions of an element, split at its rules.
+    ///     Lays out the descriptions of an element.
     /// </summary>
     /// <param name="element">The element.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout.</param>
-    /// <returns>The description.</returns>
-    public static StateDescription Describe(StateElement element, SkinTheme theme, TextLayout text)
-    {
-        ArgumentNullException.ThrowIfNull(element);
-        ArgumentNullException.ThrowIfNull(theme);
-        ArgumentNullException.ThrowIfNull(text);
-        if (element.Descriptions.Count == 0)
-        {
-            return StateDescription.Empty;
-        }
-
-        var style = theme[SkinElement.StateAttribute];
-        var parts = new List<TextBlock?>();
-        var pending = new List<string>();
-        void Flush()
-        {
-            if (pending.Count > 0)
-            {
-                parts.Add(Layout(text, string.Join('\n', pending), style, element.Location));
-                pending.Clear();
-            }
-        }
-
-        foreach (var line in element.Descriptions)
-        {
-            if (IsRule(line))
-            {
-                Flush();
-                parts.Add(null);
-            }
-            else
-            {
-                pending.Add(line);
-            }
-        }
-
-        Flush();
-        return new StateDescription(parts);
-    }
+    /// <returns>The descriptions, one line or more for each.</returns>
+    private static TextBlock Describe(StateElement element, SkinTheme theme, TextLayout text) =>
+        Layout(text, string.Join('\n', element.Descriptions), theme[SkinElement.StateAttribute], element.Location) with { Natural = null };
 
     /// <summary>
-    ///     Decides whether a description line is a horizontal rule (four or more dashes and nothing else).
+    ///     Draws the descriptions of a state.
     /// </summary>
-    /// <param name="line">The line.</param>
-    /// <returns>True when it is.</returns>
-    public static bool IsRule(string line)
-    {
-        ArgumentNullException.ThrowIfNull(line);
-        var trimmed = line.Trim();
-        return trimmed.Length >= 4 && trimmed.All(c => c == '-');
-    }
+    /// <param name="description">The descriptions, laid out.</param>
+    /// <param name="x">The left.</param>
+    /// <param name="y">The top.</param>
+    /// <param name="id">The id the items carry.</param>
+    /// <param name="line">The outline of the state, which gives the rules their color.</param>
+    /// <returns>The items.</returns>
+    internal static IEnumerable<SceneItem> DrawDescription(TextBlock description, double x, double y, string id, SceneStroke? line) =>
+        description.Draw(x, y, TextAlign.Left, "state-description", line: line)
+            .Select(item => item with { Id = id, Role = item is ScenePath ? "state-rule" : item.Role });
 
     /// <summary>
     ///     Builds the outline of a band with rounded top corners and a square bottom.
@@ -394,7 +301,7 @@ internal static class StateRenderer
         var radius = style.RoundCorner / 2;
         ScenePath Path(IReadOnlyList<SceneSegment> segments, string role, Rgba32? pathFill) =>
             new(segments) { Role = role, Id = element.Id, Fill = pathFill, Stroke = stroke };
-        IEnumerable<SceneItem> Texts(IEnumerable<SceneText> texts) => texts.Select(t => t with { Id = element.Id });
+        IEnumerable<SceneItem> Name(double x, double y) => name.Draw(x, y, TextAlign.Left, "state-name", line: stroke).Select(t => t with { Id = element.Id });
 
         if (hideEmptyDescription && element.Descriptions.Count == 0)
         {
@@ -402,7 +309,7 @@ internal static class StateRenderer
             return new StateImage(ew, eh, ClipShape.Rectangle, (x, y) =>
             {
                 var items = new List<SceneItem> { Path(SceneShapes.Rect(x, y, ew, eh, radius), "state", fill) };
-                items.AddRange(Texts(name.Draw(x + ((ew - name.Width) / 2), y + ((eh - name.Height) / 2), TextAlign.Center, "state-name")));
+                items.AddRange(Name(x + ((ew - name.Width) / 2), y + ((eh - name.Height) / 2)));
                 return items;
             });
         }
@@ -417,8 +324,8 @@ internal static class StateRenderer
                 Path(SceneShapes.Rect(x, y, width, height, radius), "state", fill),
                 Path(SceneShapes.Line(x, y + lineY, x + width, y + lineY), "state-separator", null),
             };
-            items.AddRange(Texts(name.Draw(x + ((width - name.Width) / 2), y + Margin, TextAlign.Center, "state-name")));
-            items.AddRange(description.Draw(x + Margin, y + lineY + Margin, element.Id, line));
+            items.AddRange(Name(x + ((width - name.Width) / 2), y + Margin));
+            items.AddRange(DrawDescription(description, x + Margin, y + lineY + Margin, element.Id, stroke));
             return items;
         });
     }

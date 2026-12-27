@@ -34,8 +34,9 @@ internal sealed class BoxTile(ActivityLayout layout, string text, Rgba32? fill, 
     {
         var style = Layout.Theme[SkinElement.Activity];
         var geometry = Geometry;
-        canvas.Rect("activity", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, fill ?? style.Fill, ActivityLayout.StrokeOf(style));
-        canvas.Text(Block, x + style.Padding, y + style.Padding, TextAlign.Left, "activity-text");
+        var stroke = ActivityLayout.StrokeOf(style);
+        canvas.Rect("activity", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, fill ?? style.Fill, stroke);
+        canvas.Text(Block, x + style.Padding, y + style.Padding, TextAlign.Left, "activity-text", geometry.Width, stroke, style.Padding);
     }
 
     /// <inheritdoc/>
@@ -300,6 +301,11 @@ internal sealed class HexagonTile(ActivityLayout layout, TextBlock label, Rgba32
     /// </summary>
     public bool ElseIfGeometry { get; init; }
 
+    /// <summary>
+    ///     Gets a value indicating whether a rule in the test goes to the outline: only in an if without elseif.
+    /// </summary>
+    public bool RulesReachOutline { get; init; }
+
     /// <inheritdoc/>
     public override ActivityLane? LaneIn => lane;
 
@@ -340,6 +346,7 @@ internal sealed class HexagonTile(ActivityLayout layout, TextBlock label, Rgba32
     {
         const double half = ActivityLayout.HexagonHalfSize;
         var style = Layout.Theme[SkinElement.ActivityDiamond];
+        var stroke = ActivityLayout.StrokeOf(style);
         var (width, height) = Alone;
         canvas.Polygon(
             "diamond",
@@ -347,26 +354,34 @@ internal sealed class HexagonTile(ActivityLayout layout, TextBlock label, Rgba32
             y,
             [(half, 0), (width - half, 0), (width, height / 2), (width - half, height), (half, height), (0, height / 2), (half, 0)],
             fill ?? style.Fill,
-            ActivityLayout.StrokeOf(style));
+            stroke);
         if (North is { } north)
         {
-            canvas.Text(north, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text");
+            canvas.Text(north, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", line: stroke);
         }
 
         if (South is { } south)
         {
-            canvas.Text(south, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text");
+            canvas.Text(south, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", line: stroke);
         }
 
-        canvas.Text(label, x + ((width - label.Width) / 2), y + ((height - label.Height) / 2), TextAlign.Left, "diamond-text");
+        var (left, top) = (x + ((width - label.Width) / 2), y + ((height - label.Height) / 2));
+        (double Left, double Right) Sides(double lineY)
+        {
+            // As far from the text as the outline of a hexagon that is as high as the text
+            var reach = RulesReachOutline ? half * (1 - Math.Abs(1 - (2 * (lineY - top) / label.Height))) : 0;
+            return (left - reach, left + label.Width + reach);
+        }
+
+        canvas.Add(label.Draw(left, top, TextAlign.Left, "diamond-text", stroke, (rule, ruleY) => rule.Draw(Sides, ruleY, stroke, "diamond-text")));
         if (West is { } west)
         {
-            canvas.Text(west, x - west.Width, y - west.Height + (height / 2), TextAlign.Left, "arrow-text");
+            canvas.Text(west, x - west.Width, y - west.Height + (height / 2), TextAlign.Left, "arrow-text", line: stroke);
         }
 
         if (East is { } east)
         {
-            canvas.Text(east, x + width, y - east.Height + (height / 2), TextAlign.Left, "arrow-text");
+            canvas.Text(east, x + width, y - east.Height + (height / 2), TextAlign.Left, "arrow-text", line: stroke);
         }
     }
 

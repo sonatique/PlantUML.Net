@@ -241,6 +241,20 @@ internal static class ClassBody
     }
 
     /// <summary>
+    ///     Decides whether a body line is a line of a tree.
+    /// </summary>
+    /// <param name="line">The line, with or without the blanks at its start.</param>
+    /// <returns>True when it is.</returns>
+    public static bool IsTree(string line) => line.AsSpan().TrimStart(" \t").StartsWith("|_", StringComparison.Ordinal);
+
+    /// <summary>
+    ///     Decides whether a body line divides the body into blocks, so that it is not split into fields and methods.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>True for a separator and for a line of a tree.</returns>
+    public static bool StartsBlock(string line) => IsSeparator(line) || IsTree(line);
+
+    /// <summary>
     ///     Gets the title of a separator (the text between its marks), or null when it has none.
     /// </summary>
     /// <param name="line">The separator line.</param>

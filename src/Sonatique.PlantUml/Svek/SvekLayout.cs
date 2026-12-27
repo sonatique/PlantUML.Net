@@ -385,9 +385,9 @@ internal sealed partial class SvekLayout
         double vertical = 0;
         foreach (var link in _diagram.Links)
         {
-            var sizes = new[] { link.Label, link.TailLabel, link.HeadLabel }
-                .Where(s => s is not null)
-                .Select(s => Measure(s!, SkinElement.SvekArrow, link.Location))
+            var sizes = new (string? Text, TextMode Mode)[] { (link.Label, TextMode.NoUnderscores), (link.TailLabel, TextMode.Full), (link.HeadLabel, TextMode.Full) }
+                .Where(s => s.Text is not null)
+                .Select(s => Measure(s.Text!, SkinElement.SvekArrow, link.Location, s.Mode))
                 .ToList();
             var decor = SvekGeometry.Margin(link.TailDecor) + SvekGeometry.Margin(link.HeadDecor);
             if (ReferenceEquals(link.From, link.To))
@@ -420,12 +420,13 @@ internal sealed partial class SvekLayout
     /// <param name="text">The text.</param>
     /// <param name="element">The element whose style is used.</param>
     /// <param name="location">The location for the exception.</param>
+    /// <param name="mode">The markup that the text has.</param>
     /// <returns>The laid-out text.</returns>
-    private TextBlock Measure(string text, SkinElement element, PlantUmlLocation location)
+    private TextBlock Measure(string text, SkinElement element, PlantUmlLocation location, TextMode mode)
     {
         var style = _diagram.Theme[element];
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        return _context.Text.Layout(text, font, style.FontColor, 0, location);
+        return _context.Text.Layout(text, font, style.FontColor, 0, location, mode);
     }
 
     /// <summary>

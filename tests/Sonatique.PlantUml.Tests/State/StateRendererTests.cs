@@ -64,7 +64,7 @@ public class StateRendererTests
         Assert.Equal(["the element is on", "keeps 21 degrees"], lines.Select(TextOf));
         Assert.Equal((5.0, 47.143), (lines[0].X, Math.Round(lines[0].Baseline, 3)));
         Assert.Single(ruledItems, i => i.Role == "state-rule");
-        Assert.Equal(Math.Round(image.Height + StateDescription.RuleHeight, 3), Math.Round(ruled.Height, 3));
+        Assert.Equal(Math.Round(image.Height + 10, 3), Math.Round(ruled.Height, 3));
     }
 
     /// <summary>
@@ -232,20 +232,15 @@ public class StateRendererTests
     }
 
     /// <summary>
-    ///     Validates the helpers: a rule is four or more dashes, and the header band has a rounded top and a square
-    ///     bottom.
+    ///     Validates that the header band has a rounded top and a square bottom.
     /// </summary>
     [Fact]
-    public void PlantUmlStateRenderer_Helpers_RuleAndRoundedTop()
+    public void PlantUmlStateRenderer_RoundedTop_HasASquareBottom()
     {
         // Act
         var band = StateRenderer.RoundedTop(0, 0, 100, 30, 12.5);
 
         // Assert
-        Assert.True(StateRenderer.IsRule("----"));
-        Assert.True(StateRenderer.IsRule("  ------ "));
-        Assert.False(StateRenderer.IsRule("---"));
-        Assert.False(StateRenderer.IsRule("--x--"));
         Assert.Equal(2, band.Count(s => s.Kind == SceneSegmentKind.CubicTo));
         Assert.Equal(new SceneRect(0, 0, 100, 30), Scene.BoundsOf([new ScenePath(band) { Role = "band" }])!.Value);
     }

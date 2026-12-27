@@ -261,7 +261,7 @@ internal static partial class DescriptionRenderer
         {
             items.Add(p.Path(SceneShapes.Rect(x, y, w, h, p.Radius), "description"));
             ComponentIcon(items, x + w, y, (segments, role) => p.Path(segments, role));
-            p.DrawTexts(items, x + 15, y + 20);
+            p.DrawTexts(items, x + 15, y + 20, x, w);
         });
     }
 
@@ -308,7 +308,9 @@ internal static partial class DescriptionRenderer
                 items.AddRange(p.DrawText(stereo, x + ((w - stereo.Width) / 2), y + margin - InterfaceSpace - stereoHeight, TextAlign.Center, "description-stereotype"));
             }
 
-            items.AddRange(p.DrawText(name, x + ((w - name.Width) / 2), y + margin + InterfaceBox + InterfaceSpace, TextAlign.Left, "description-name"));
+            var left = x + ((w - name.Width) / 2);
+            items.AddRange(p.DrawText(name, left, y + margin + InterfaceBox + InterfaceSpace, TextAlign.Left, "description-name", (rule, ruleY) =>
+                rule.Draw(left, left + name.Width, ruleY, TextRule.Hidden, "description-name")));
             return items;
         });
     }
@@ -324,7 +326,7 @@ internal static partial class DescriptionRenderer
         return Painter.Box(w, h, (x, y, items) =>
         {
             items.Add(p.Path(SceneShapes.Rect(x, y, w, h, p.Radius), "description"));
-            p.DrawTexts(items, x + 10, y + 10);
+            p.DrawTexts(items, x + 10, y + 10, x, w);
         });
     }
 
@@ -357,8 +359,8 @@ internal static partial class DescriptionRenderer
             _stroke = Style.LineWidth > 0 ? new SceneStroke(line, Style.LineWidth) : null;
             Radius = Style.RoundCorner / 2;
             var color = element.TextColor ?? Style.FontColor;
-            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), color, 0, element.Location);
-            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), color, 0, element.Location);
+            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), color, 0, element.Location, TextMode.Body);
+            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), color, 0, element.Location, TextMode.Body);
             Stereotypes = element.Stereotypes.Count == 0
                 ? null
                 : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), color, 0, element.Location);
@@ -438,9 +440,11 @@ internal static partial class DescriptionRenderer
         /// <param name="y">The top.</param>
         /// <param name="align">The alignment of its lines.</param>
         /// <param name="role">The role.</param>
+        /// <param name="drawRule">Draws a rule at a y, or null for one as wide as the text.</param>
         /// <returns>The items.</returns>
-        public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role) =>
-            block.Draw(x, y, align, role).Select(t => t with { Id = _element.Id });
+        public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role, Func<TextRule, double, IEnumerable<SceneItem>>? drawRule = null) =>
+            block.Draw(x, y, align, role, _stroke, drawRule ?? ((rule, ruleY) => rule.Draw(x, x + block.Width, ruleY, _stroke, role)))
+                .Select(t => t with { Id = _element.Id });
 
         /// <summary>
         ///     Draws the stereotypes and the label with the top-left corner of their block at a point: the stereotypes
@@ -449,7 +453,19 @@ internal static partial class DescriptionRenderer
         /// <param name="items">The items.</param>
         /// <param name="x">The left of the texts.</param>
         /// <param name="y">The top of the texts.</param>
-        public void DrawTexts(List<SceneItem> items, double x, double y)
+        /// <param name="left">The left of the shape, where a rule starts.</param>
+        /// <param name="shapeWidth">The width of the shape.</param>
+        public void DrawTexts(List<SceneItem> items, double x, double y, double left, double shapeWidth) =>
+            DrawTexts(items, x, y, (rule, ruleY) => rule.Draw(left, left + shapeWidth, ruleY, _stroke, "description-name"));
+
+        /// <summary>
+        ///     Draws the stereotypes and the label in a shape without straight sides.
+        /// </summary>
+        /// <param name="items">The items.</param>
+        /// <param name="x">The left of the texts.</param>
+        /// <param name="y">The top of the texts.</param>
+        /// <param name="drawRule">Draws a rule at a y.</param>
+        public void DrawTexts(List<SceneItem> items, double x, double y, Func<TextRule, double, IEnumerable<SceneItem>> drawRule)
         {
             var width = TextWidth;
             if (Stereotypes is not null)
@@ -459,7 +475,7 @@ internal static partial class DescriptionRenderer
             }
 
             var label = Label ?? Name;
-            items.AddRange(DrawText(label, x + ((width - label.Width) / 2), y, TextAlign.Left, "description-name"));
+            items.AddRange(DrawText(label, x + ((width - label.Width) / 2), y, TextAlign.Left, "description-name", drawRule));
         }
     }
 }

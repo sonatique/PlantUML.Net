@@ -7,7 +7,7 @@ namespace Sonatique.PlantUml.Tests.Scenegraph;
 ///     Unit tests for the <c>TextLayout</c> unit: the metrics of the Liberation fonts as PlantUML measures them, the line
 ///     breaks, the creole subset, wrapping and the markup that is refused.
 /// </summary>
-public class TextLayoutTests
+public partial class TextLayoutTests
 {
     /// <summary>The default participant font of PlantUML.</summary>
     private static readonly SceneFont Font14 = new("SansSerif", 14, false, false);
@@ -141,6 +141,9 @@ public class TextLayoutTests
     [InlineData("**a ~** b", "[**a ** b]")]
     [InlineData("**a ~** b** c", "*[a ** b][ c]")]
     [InlineData("**a\\nb** c", "[**a]|[b** c]")]
+    [InlineData("a -- b -- c", "[a ]-[ b ][ c]")]
+    [InlineData("a --- b --- c", "[a ]-[- b ][- c]")]
+    [InlineData("a ---- b", "[a ---- b]")]
     [InlineData("a // b", "[a // b]")]
     [InlineData("a//b//c", "[a]/[b][c]")]
     [InlineData("// x //", "/[ x ]")]
@@ -198,18 +201,21 @@ public class TextLayoutTests
     [InlineData("a <b>b", "[a ]*[b]")]
     [InlineData("a<b> ", "[a]*[ ]")]
     [InlineData("<b>a</b>", "*[a]")]
-    [InlineData("a</b>", "[a]")]
+    [InlineData("a</b>", "[a</b>]")]
     [InlineData("a<color:red>", "[a]")]
     [InlineData("a<size:20>", "[a]")]
     [InlineData("a<font:Serif>", "[a]")]
-    [InlineData("a<b>\\nb", "[a]|*[b]")]
-    [InlineData("<b>\\na\\n</b>b", "|*[a]|[b]")]
+    [InlineData("a<b>\\nb", "[a<b>]|[b]")]
+    [InlineData("<b>\\na\\n</b>b", "[<b>]|[a]|[</b>b]")]
+    [InlineData("a <b>b\\nc</b> d", "[a ]*[b]|[c</b> d]")]
+    [InlineData("<b></b>x</b>y", "*[</b>x</b>y]")]
+    [InlineData("<s>a</del>b", "-[a][b]")]
     public void PlantUmlTextLayout_Layout_TagWithNothingAfterIt_IsText(string text, string expected) => AssertRuns(text, expected);
 
     private static void AssertRuns(string text, string expected)
     {
         // Act
-        var block = CreateLayout().Layout(text, Font14, SkinColors.Black);
+        var block = CreateLayout().Layout(text, Font14, SkinColors.Black, mode: TextMode.Line);
 
         // Assert
         Assert.Equal(expected, string.Join('|', block.Lines.Select(l => string.Concat(l.Runs.Select(Styled)))));
@@ -217,24 +223,6 @@ public class TextLayoutTests
         static string Styled(SceneTextRun run) =>
             (run.Font.Bold ? "*" : "") + (run.Font.Italic ? "/" : "") + (run.Font.Family == "Monospaced" ? "m" : "") +
             (run.Underline ? "_" : "") + (run.Strike ? "-" : "") + "[" + run.Text + "]";
-    }
-
-    /// <summary>
-    ///     Validates that the items of a list are refused on every level: stars at the start that no closing pair follows.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    [Theory]
-    [InlineData("* a")]
-    [InlineData("* a **b**")]
-    [InlineData("** a")]
-    [InlineData("*** a")]
-    public void PlantUmlTextLayout_Layout_List_IsRefused(string text)
-    {
-        // Act
-        var ex = Assert.Throws<PlantUmlException>(() => CreateLayout().Layout("x\n" + text, Font14, SkinColors.Black));
-
-        // Assert
-        Assert.Equal($"the creole markup '{text}' is not supported", ex.Message);
     }
 
     /// <summary>
@@ -314,7 +302,7 @@ public class TextLayoutTests
         var block = layout.Layout("wide line\\nx", Font14, SkinColors.Black);
 
         // Act
-        var lines = block.Draw(10, 20, TextAlign.Center, "label").ToList();
+        var lines = block.Draw(10, 20, TextAlign.Center, "label").Cast<SceneText>().ToList();
 
         // Assert
         Assert.Equal(20 + 17.609 - 3.076, lines[0].Baseline, 0.001);

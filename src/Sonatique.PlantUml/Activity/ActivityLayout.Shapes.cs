@@ -152,6 +152,30 @@ internal sealed class ActivityShape
     public (double Left, double Width, double BlockWidth, double LineOffset)? Center { get; set; }
 
     /// <summary>
+    ///     Creates the shape of an item of a text: a line of text, a line of a rule or a tree, or the mark of a list.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The shape.</returns>
+    public static ActivityShape Of(SceneItem item)
+    {
+        if (item is SceneText text)
+        {
+            return new ActivityShape(ActivityShapeKind.Text, text.Role) { X = text.X, Y = text.Baseline, Width = text.Box.Width, Height = text.Box.Height, Text = text };
+        }
+
+        var path = (ScenePath)item;
+        if (path.Segments is [var start, { Kind: SceneSegmentKind.LineTo } end])
+        {
+            return new ActivityShape(ActivityShapeKind.Line, path.Role) { X = start.X, Y = start.Y, X2 = end.X, Y2 = end.Y, Stroke = path.Stroke };
+        }
+
+        // The segments are relative to the place, which the compression moves
+        var (x, y) = (path.Segments[0].X, path.Segments[0].Y);
+        var moved = (ScenePath)ScenePage.Translate(path, -x, -y);
+        return new ActivityShape(ActivityShapeKind.Path, path.Role) { X = x, Y = y, Segments = moved.Segments, Fill = path.Fill, Stroke = path.Stroke };
+    }
+
+    /// <summary>
     ///     Creates a copy of the shape moved by an offset.
     /// </summary>
     /// <param name="dx">The horizontal offset.</param>
