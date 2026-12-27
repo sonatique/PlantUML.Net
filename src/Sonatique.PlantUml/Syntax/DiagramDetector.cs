@@ -1411,14 +1411,15 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement is a sequence separator: a divider <c>== x ==</c>, a delay <c>...</c>, or a space
-    ///     <c>|||</c> / <c>||45||</c>.
+    ///     Decides whether a statement is a sequence separator: a divider <c>== x ==</c>, a delay <c>...</c> (also with the
+    ///     one character that has three dots, at both ends), or a space <c>|||</c> / <c>||45||</c>.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True for a separator.</returns>
     private static bool IsSequenceSeparator(string text) =>
         text.StartsWith("==", StringComparison.Ordinal) || text.StartsWith("...", StringComparison.Ordinal) ||
-        text.StartsWith("||", StringComparison.Ordinal);
+        text.StartsWith("||", StringComparison.Ordinal) ||
+        (text.StartsWith('\u2026') && (text.EndsWith('\u2026') || text.EndsWith("...", StringComparison.Ordinal)));
 
     /// <summary>
     ///     Decides whether a statement is a sequence message: a participant (or an end on the diagram border), an arrow

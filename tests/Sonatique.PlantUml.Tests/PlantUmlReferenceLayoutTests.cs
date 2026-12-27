@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Styling;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -12,8 +13,9 @@ namespace Sonatique.PlantUml.Tests;
 /// <remarks>
 ///     Positions agree within 1.5 pixels and sizes within 3 % (and at least 2 pixels): the diagram size, the anchor of
 ///     every text (matched by its content, in document order), the main frame and the legend box, the boxes of the
-///     participant heads and tails, the life lines, and the lines and heads of the messages of a sequence diagram; the
-///     action boxes, the circles, and the diamonds and hexagons of an activity diagram.
+///     participant heads and tails, the life lines with their dotted parts, the activation bars with their colors, the
+///     crosses, and the lines and heads of the messages of a sequence diagram; the action boxes, the circles, and the
+///     diamonds and hexagons of an activity diagram.
 /// </remarks>
 public class PlantUmlReferenceLayoutTests
 {
@@ -174,6 +176,7 @@ public class PlantUmlReferenceLayoutTests
         AssertPageShapes(golden, scene);
         AssertParticipants(golden, scene);
         AssertLifelines(golden, scene);
+        AssertBars(golden, scene);
         AssertMessageMarks(text, golden, scene);
         AssertLinesAndMarks(golden, scene);
         AssertNotes(golden, scene);
@@ -346,7 +349,7 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks the x and the ends of every life line.
+    ///     Checks every part of the life lines: its x, its ends, and whether it is dotted.
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
@@ -355,15 +358,68 @@ public class PlantUmlReferenceLayoutTests
         foreach (var group in Groups(golden, "participant-lifeline"))
         {
             var id = group.Attribute("data-qualified-name")!.Value;
-            var lines = group.Descendants(Svg + "line").ToList();
-            var ours = scene.Items.OfType<ScenePath>().Where(p => p.Role == "lifeline" && p.Id == id).Select(p => Scene.BoundsOf([p])!.Value).ToList();
-            Assert.NotEmpty(ours);
-            var top = lines.Min(l => Number(l.Attribute("y1")!.Value));
-            var bottom = lines.Max(l => Number(l.Attribute("y2")!.Value));
-            AssertNear(Number(lines[0].Attribute("x1")!.Value), ours[0].X, $"x of the life line of {id}");
-            AssertNear(top, ours.Min(b => b.Y), $"top of the life line of {id}");
-            AssertNear(bottom, ours.Max(b => b.Bottom), $"bottom of the life line of {id}");
+            var ours = scene.Items.OfType<ScenePath>().Where(p => p.Role == "lifeline" && p.Id == id)
+                .Select(p => (Box: Scene.BoundsOf([p])!.Value, Dotted: p.Stroke!.Dash is [1, 4]))
+                .ToList();
+            foreach (var line in group.Descendants(Svg + "line"))
+            {
+                var (x, top, bottom) = (Number(line.Attribute("x1")!.Value), Number(line.Attribute("y1")!.Value), Number(line.Attribute("y2")!.Value));
+                var dotted = line.Attribute("style")!.Value.Contains("dasharray:1,4", StringComparison.Ordinal);
+                var match = ours.FindIndex(o => o.Dotted == dotted && Math.Abs(o.Box.X - x) <= Tolerance && Math.Abs(o.Box.Y - top) <= Tolerance && Math.Abs(o.Box.Bottom - bottom) <= Tolerance);
+                Assert.True(match >= 0, string.Create(CultureInfo.InvariantCulture, $"no part of the life line of {id} from {top} to {bottom} at {x} (dotted: {dotted})"));
+                ours.RemoveAt(match);
+            }
+
+            Assert.Empty(ours);
         }
+    }
+
+    /// <summary>
+    ///     Checks the activation bars (place, fill, and the color of their lines, of which one that a delay cuts has only
+    ///     some) and the crosses at the ends of life lines: every one of PlantUML's is one of ours, and there are no others.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">The scene.</param>
+    private static void AssertBars(XDocument golden, Scene scene)
+    {
+        var ours = new List<(string Color, List<double> Place)>();
+        foreach (var path in scene.Items.OfType<ScenePath>().Where(p => p.Role is "activation" or "destroy"))
+        {
+            var line = Hex(path.Stroke!.Color);
+            if (path.Fill is { } fill)
+            {
+                var box = Scene.BoundsOf([path])!.Value;
+                ours.Add((Hex(fill) + "/" + line, [box.X, box.Y, box.Right, box.Bottom]));
+                continue;
+            }
+
+            foreach (var (from, to) in path.Segments.Zip(path.Segments.Skip(1)).Where(s => s.Second.Kind == SceneSegmentKind.LineTo))
+            {
+                ours.Add((line, Ends(from.X, from.Y, to.X, to.Y)));
+            }
+        }
+
+        // (a bar has a group with an empty title; a cross is two lines of its color outside every group)
+        var bars = golden.Descendants(Svg + "title").Where(t => string.IsNullOrWhiteSpace(t.Value)).SelectMany(t => t.ElementsAfterSelf());
+        var crosses = golden.Descendants(Svg + "line").Where(l => Style(l, "stroke") == "#A80036");
+        foreach (var mark in bars.Concat(crosses))
+        {
+            double At(string name) => Number(mark.Attribute(name)!.Value);
+            var (color, place) = mark.Name.LocalName == "rect"
+                ? (Long(mark.Attribute("fill")!.Value) + "/" + Style(mark, "stroke"), new List<double> { At("x"), At("y"), At("x") + At("width"), At("y") + At("height") })
+                : (Style(mark, "stroke"), Ends(At("x1"), At("y1"), At("x2"), At("y2")));
+            var match = ours.FindIndex(o => o.Color == color && o.Place.Zip(place).All(p => Math.Abs(p.First - p.Second) <= Tolerance));
+            Assert.True(match >= 0, $"no {mark.Name.LocalName} of a bar or a cross in {color} at {string.Join(' ', place.Select(p => p.ToString(CultureInfo.InvariantCulture)))}");
+            ours.RemoveAt(match);
+        }
+
+        Assert.Empty(ours.Select(o => o.Color + " " + string.Join(' ', o.Place)));
+
+        static string Hex(Rgba32 color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        static string Long(string color) => color.Length == 4 ? string.Concat("#", string.Concat(color.Skip(1).Select(c => new string(c, 2)))) : color;
+        static string Style(XElement element, string name) =>
+            Long(element.Attribute("style")!.Value.Split(';').First(s => s.StartsWith(name + ":", StringComparison.Ordinal))[(name.Length + 1)..]);
+        static List<double> Ends(double x1, double y1, double x2, double y2) => (x1, y1).CompareTo((x2, y2)) <= 0 ? [x1, y1, x2, y2] : [x2, y2, x1, y1];
     }
 
     /// <summary>

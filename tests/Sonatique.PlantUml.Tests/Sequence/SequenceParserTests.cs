@@ -153,6 +153,24 @@ public class SequenceParserTests
     }
 
     /// <summary>
+    ///     Validates the numbers with levels, <c>inc</c>, <c>resume</c> with a step and a format, and the number in a text.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_Autonumber_HasLevelsAndGoesIntoTexts()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse(
+            "A -> B : %autonumber%\nautonumber 1.1.1\nA -> B : is %autonumber%\nautonumber inc\nA -> B\nautonumber inc A\nA -> B\n" +
+            "note right : after %autonumber%\nautonumber 7 \"<b>#0.\"\nA -> B : %autonumber%\nautonumber stop\nautonumber resume 3 \"(0)\"\nA -> B\nA -> B");
+
+        // Assert
+        var messages = model.Events.OfType<SequenceMessage>().ToList();
+        Assert.Equal([null, "<b>1.1.1", "<b>1.2.1", "<b>2.1.1", "<b>7.", "(8)", "(11)"], messages.Select(m => m.Number));
+        Assert.Equal(["", "is 1.1.1", "", "", "7.", "", ""], messages.Select(m => m.Label));
+        Assert.Equal("after 2.1.1", model.Events.OfType<SequenceNote>().Single().Text);
+    }
+
+    /// <summary>
     ///     Validates autonumber: the default bold numbers, a start and a step, a format, stop and resume.
     /// </summary>
     [Fact]
@@ -333,7 +351,7 @@ public class SequenceParserTests
     public void PlantUmlSequenceParser_Separators_ReadDividersDelaysAndSpaces()
     {
         // Act
-        var model = SequenceTestHelpers.Parse("A -> B\n== Step ==\n...\n... later ...\n|||\n||45||");
+        var model = SequenceTestHelpers.Parse("A -> B\n== Step ==\n...\n... later ...\n|||\n||45||\n\u2026\n\u2026 5 min\u2026\n\u20267...");
         var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\n||x||"));
 
         // Assert
@@ -342,6 +360,7 @@ public class SequenceParserTests
         Assert.Equal(" later ", Assert.IsType<SequenceDelay>(model.Events[3]).Text);
         Assert.Equal(25, Assert.IsType<SequenceSpace>(model.Events[4]).Height);
         Assert.Equal(45, Assert.IsType<SequenceSpace>(model.Events[5]).Height);
+        Assert.Equal(["", " 5 min", "7"], model.Events.Skip(6).Cast<SequenceDelay>().Select(d => d.Text));
         Assert.Equal(3, ex.Line);
     }
 
@@ -431,7 +450,6 @@ public class SequenceParserTests
     [InlineData("hide unlinked", 3, "'hide unlinked' is not drawn")]
     [InlineData("skin debug", 3, "'skin debug' is not drawn")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
-    [InlineData("autonumber 1.1", 3, "'autonumber 1.1' is not drawn")]
     [InlineData("ref over A, B #red;line:blue\nthe text\nend ref", 3, "references (ref over) are not drawn")]
     [InlineData("& B -> A : together", 3, "parallel statements (&) are not drawn")]
     public void PlantUmlSequenceParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
@@ -662,6 +680,8 @@ public class SequenceParserTests
     [InlineData("A -> B\nparticipant X order", 3)]
     [InlineData("A -> B\nparticipant X #bogus", 3)]
     [InlineData("A -> B\nactivate", 3)]
+    [InlineData("A -> B\nautonumber inc", 3)]
+    [InlineData("autonumber 1.1\nautonumber inc C", 3)]
     [InlineData("participant A\nnote up of A : x", 3)]
     [InlineData("participant A\nnote left : x", 3)]
     [InlineData("participant A\nnote over A\ntext", 3)]
@@ -691,8 +711,10 @@ public class SequenceParserTests
         var label = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B : " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
         var depth = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("alt\nalt\nA -> B\nend\nend", new PlantUmlLimits { MaxNestingDepth = 1 }));
 
+        var number = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("autonumber 1.1.1\nA -> B : %autonumber%%autonumber%%", new PlantUmlLimits { MaxLabelLength = 10 }));
+
         // Assert
-        Assert.All([nodes, edges, receivers, borders, name, label, depth], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
+        Assert.All([nodes, edges, receivers, borders, name, label, depth, number], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
         Assert.Equal(3, nodes.Line);
         Assert.Equal(3, edges.Line);
         Assert.Equal((3, 3), (receivers.Line, borders.Line));

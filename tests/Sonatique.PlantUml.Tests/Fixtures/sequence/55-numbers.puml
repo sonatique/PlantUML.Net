@@ -1,0 +1,37 @@
+@startuml
+autonumber
+Web -> Shop : one
+Web -> Shop : two\nlines
+Web -> Shop
+Web -> Web : a loop\nwith two lines
+Web -> Web
+[-> Web
+note right : after %autonumber%
+autonumber 1.1.1
+Web -> Shop : a
+autonumber inc A
+Web -> Shop : b
+autonumber inc B
+Web -> Shop : c
+autonumber inc
+Web -> Shop : d, which is %autonumber%
+Shop -> Web ++ : ask
+return given back
+Shop -> Web ++ : ask
+return #red coloured
+autonumber stop
+Web -> Shop : none
+…
+autonumber resume
+Web -> Shop : on
+…5 minutes…
+autonumber resume 10 "<b>(000)"
+Web -> Shop : ten more
+autonumber 2;1-7 3
+Web -> Shop : other signs
+note over Web, Shop : %autonumber% was the last
+autonumber 7 2 "No ##"
+Web -> Shop
+Web -> Shop : %autonumber% again
+Shop --> Web : three\nlines\nbeside it
+@enduml

@@ -21,17 +21,8 @@ internal sealed partial class SequenceParser
     /// <summary>The number of arrows read so far.</summary>
     private int _arrowCount;
 
-    /// <summary>Whether messages are numbered.</summary>
-    private bool _numbering;
-
-    /// <summary>The next message number.</summary>
-    private long _nextNumber = 1;
-
-    /// <summary>The step between message numbers.</summary>
-    private long _numberStep = 1;
-
-    /// <summary>The number format, or null for a bold number.</summary>
-    private string? _numberFormat;
+    /// <summary>The numbers of the messages.</summary>
+    private readonly MessageNumber _number = new();
 
     /// <summary>
     ///     Reads a divider, a delay, or a space.
@@ -50,9 +41,10 @@ internal sealed partial class SequenceParser
             return true;
         }
 
-        if (text.StartsWith("...", StringComparison.Ordinal))
+        if (text.StartsWith("...", StringComparison.Ordinal) || text.StartsWith('\u2026'))
         {
-            var inner = text.Length >= 6 && text.EndsWith("...", StringComparison.Ordinal) ? text[3..^3] : text.Trim('.').Trim();
+            var (start, end) = (text[0] == '\u2026' ? 1 : 3, text[^1] == '\u2026' ? 1 : 3);
+            var inner = text.Length >= start + end && (end == 1 || text.EndsWith("...", StringComparison.Ordinal)) ? text[start..^end] : text.Trim('.', '\u2026').Trim();
             CheckLabel(inner, statement.Location);
             Add(new SequenceDelay(inner) { Location = statement.Location });
             return true;
@@ -183,13 +175,27 @@ internal sealed partial class SequenceParser
             };
         }
 
-        AddMessage(message with { Hidden = syntax.Hidden, Location = statement.Location }, syntax.Shorthands, activationFill);
+        message = message with { Number = _number.Next(), Hidden = syntax.Hidden, Location = statement.Location };
+        AddMessage(message is SequenceMessage ? message with { Label = WithNumber(label, statement.Location) } : message, syntax.Shorthands, activationFill);
     }
 
     /// <summary>
-    ///     Adds a message with its number and its activation shorthands.
+    ///     Writes the number of the last message into a text that asks for it (<c>%autonumber%</c>).
     /// </summary>
-    /// <param name="message">The message (without number).</param>
+    /// <param name="text">The text.</param>
+    /// <param name="location">The location.</param>
+    /// <returns>The text to draw.</returns>
+    private string WithNumber(string text, PlantUmlLocation location)
+    {
+        var numbered = text.Replace("%autonumber%", _number.Last, StringComparison.Ordinal);
+        CheckLabel(numbered, location);
+        return numbered;
+    }
+
+    /// <summary>
+    ///     Adds a message with its activation shorthands.
+    /// </summary>
+    /// <param name="message">The message.</param>
     /// <param name="shorthands">The shorthands (<c>++</c>, <c>--</c>, <c>**</c>, <c>!!</c>) in order.</param>
     /// <param name="activationFill">The fill of an activation, or null.</param>
     private void AddMessage(SequenceArrow message, IReadOnlyList<string> shorthands, Rgba32? activationFill)
@@ -202,12 +208,6 @@ internal sealed partial class SequenceParser
                 string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} messages"),
                 message.Location,
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
-        }
-
-        if (_numbering)
-        {
-            message = message with { Number = FormatNumber(_nextNumber) };
-            _nextNumber += _numberStep;
         }
 
         var index = Add(message);
@@ -338,7 +338,7 @@ internal sealed partial class SequenceParser
         SequenceArrow reply = source is SequenceBorderMessage border
             ? border with { FromBorder = !border.FromBorder, Short = false }
             : (SequenceMessage)source with { From = source.Ends.To, To = source.Ends.From, MoreReceivers = [] };
-        AddMessage(reply with { Label = label, Arrow = style, Number = null, Hidden = false, Location = statement.Location }, [], null);
+        AddMessage(reply with { Label = label, Arrow = style, Number = _number.Next(), Hidden = false, Location = statement.Location }, [], null);
         if (deactivate)
         {
             Attach(_lastMessage, new LifeChange(source.Ends.To, LifeAction.Deactivate, null));
@@ -347,82 +347,62 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads <c>autonumber [start] [step] ["format"]</c>, <c>autonumber stop</c>, and <c>autonumber resume</c>.
+    ///     Reads <c>autonumber [start] [step] ["format"]</c> (<c>start</c> may have levels: <c>1.1.1</c>),
+    ///     <c>autonumber stop</c>, <c>autonumber resume [step] ["format"]</c>, and <c>autonumber inc [level]</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     private void ReadAutonumber(SourceStatement statement)
     {
         var reader = new StatementReader(statement, "autonumber".Length);
+        var drawn = true;
         if (reader.TryReadWord("stop"))
         {
-            if (!reader.AtEnd)
+            _number.Stop();
+        }
+        else if (reader.TryReadWord("inc"))
+        {
+            char? level = reader.Rest is [var letter] && char.IsAsciiLetter(letter) && reader.TryReadChar(letter) ? letter : null;
+            if (reader.AtEnd && !_number.Increment(level))
             {
-                throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
+                throw Error("there is no such level of the numbers", statement.Location, "start numbers with levels first: 'autonumber 1.1'");
+            }
+        }
+        else if (reader.TryReadWord("resume"))
+        {
+            _number.Resume(reader.ReadInteger(), ReadFormat());
+        }
+        else
+        {
+            var start = reader.Rest.Split((char[]?)null, 2)[0];
+            var step = 1;
+            if (start.Length > 0 && char.IsAsciiDigit(start[0]))
+            {
+                reader.Skip(start.Length);
+                step = reader.ReadInteger() ?? 1;
+            }
+            else
+            {
+                start = "1";
             }
 
-            _numbering = false;
-            return;
+            drawn = _number.TryStart(start, step, ReadFormat());
         }
 
-        var resume = reader.TryReadWord("resume");
-        if (!resume)
-        {
-            _nextNumber = reader.ReadInteger() ?? 1;
-        }
-
-        _numberStep = reader.ReadInteger() ?? (resume ? _numberStep : 1);
-        if (reader.Rest.StartsWith('"') && reader.ReadName() is { } format)
-        {
-            CheckLabel(format.Text, statement.Location);
-            _numberFormat = format.Text;
-        }
-        else if (!resume)
-        {
-            _numberFormat = null;
-        }
-
-        if (!reader.AtEnd)
+        if (!drawn || !reader.AtEnd)
         {
             throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
         }
 
-        _numbering = true;
-    }
-
-    /// <summary>
-    ///     Formats a message number: bold by default, or with the zeros of a format padded (<c>"&lt;b&gt;[000]"</c>).
-    /// </summary>
-    /// <param name="number">The number.</param>
-    /// <returns>The display text.</returns>
-    private string FormatNumber(long number)
-    {
-        var digits = number.ToString(CultureInfo.InvariantCulture);
-        if (_numberFormat is null)
+        string? ReadFormat()
         {
-            return "<b>" + digits;
-        }
-
-        // The first run of 0 and # outside a markup tag is the number
-        var format = _numberFormat;
-        var inTag = false;
-        for (var i = 0; i < format.Length; i++)
-        {
-            var c = format[i];
-            inTag = c == '<' || (inTag && c != '>');
-            if (!inTag && c is '0' or '#')
+            if (!reader.IsAtQuote || reader.ReadName() is not { } format)
             {
-                var end = i;
-                while (end < format.Length && format[end] is '0' or '#')
-                {
-                    end++;
-                }
-
-                var zeros = format[i..end].Count(ch => ch == '0');
-                return string.Concat(format.AsSpan(0, i), digits.PadLeft(zeros, '0'), format.AsSpan(end));
+                return null;
             }
-        }
 
-        return format + digits;
+            CheckLabel(format.Text, statement.Location);
+            return format.Text;
+        }
     }
 
     /// <summary>
@@ -464,6 +444,7 @@ internal sealed partial class SequenceParser
         }
 
         CheckLabel(text, statement.Location);
+        text = WithNumber(text, statement.Location);
 
         // (PlantUML draws no line style at a note)
         Add(new SequenceNote(position, first, last, text, shape) { Colors = colors is null ? null : colors with { Pattern = null }, OnMessage = onMessage, Location = statement.Location });
@@ -900,6 +881,16 @@ internal sealed partial class SequenceParser
             }
 
             return false;
+        }
+
+        /// <summary>
+        ///     Skips characters.
+        /// </summary>
+        /// <param name="count">How many.</param>
+        public void Skip(int count)
+        {
+            SkipSpace();
+            _pos += count;
         }
 
         /// <summary>

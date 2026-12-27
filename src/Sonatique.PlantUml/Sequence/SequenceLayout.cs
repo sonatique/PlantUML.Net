@@ -700,7 +700,10 @@ internal sealed partial class SequenceLayout
 
         info.Number = message.Number is null ? null : Text(message.Number, style, message.Location);
         var numberWidth = info.Number is null ? 0 : info.Number.Width + 4;
-        info.TextWidth = numberWidth + info.Label.Width;
+
+        // (as in PlantUML, a number without a label has a space after it)
+        info.TextWidth = numberWidth + (info.Number is not null && message.Label.Length == 0 ? _context.Text.Width(" ", FontOf(style)) : info.Label.Width);
+
         // (a thick arrow keeps its label clear: the row grows by the clearance between the text and the line)
         info.TextHeight = Math.Max(info.Label.Height, info.Number?.Height ?? 0) + 2 + ArrowClearance;
         var (from, to) = message.Ends;

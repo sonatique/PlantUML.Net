@@ -64,7 +64,7 @@ internal static partial class SequenceRenderer
         new(arrow.Color ?? theme[SkinElement.Arrow].Line ?? SkinTheme.LineColor, theme.ArrowThickness) { Dash = arrow.Dotted ? [2, 2] : null };
 
     /// <summary>
-    ///     Draws the number and the label of a message.
+    ///     Draws the number and the label of a message; the smaller one is at half the height of the other one.
     /// </summary>
     /// <param name="number">The number, or null.</param>
     /// <param name="label">The label.</param>

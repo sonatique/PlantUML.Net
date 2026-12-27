@@ -213,6 +213,7 @@ public class DiagramDetectorTests
     [InlineData("A -> B\ntitle \"a\" -> \"b\"", "sequence")]
     [InlineData("loop \"a\" -- \"b\"\nA -> B\nend", "sequence")]
     [InlineData("A -> B\nreturn \"a\" --> \"b\"", "sequence")]
+    [InlineData("\u2026 5 min \u2026", "sequence")]
     [InlineData("Class x<- B : y", "sequence")]
     [InlineData("Object o<- B", "sequence")]
     [InlineData("Map x-> B ++ : x", "sequence")]
