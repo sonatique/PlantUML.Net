@@ -37,6 +37,9 @@ internal enum SvekNameKind
 
     /// <summary>A name after an empty pair of parentheses (<c>() HTTP</c>, <c>() "Long name"</c>), an interface.</summary>
     Interface,
+
+    /// <summary>A name between equals signs (<c>==Sync==</c>), a bar of a state diagram; only the end of a link has it.</summary>
+    Bar,
 }
 
 /// <summary>

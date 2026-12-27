@@ -115,14 +115,15 @@ internal sealed class StateModel : IPlantUmlDiagram
     }
 
     /// <summary>
-    ///     Gets the id of the cluster that stands for a region of a composite state with concurrent regions.
+    ///     Gets the id of the cluster that stands for a region of a composite state with concurrent regions, or of the
+    ///     diagram.
     /// </summary>
     /// <param name="region">The region.</param>
     /// <returns>The id (never the id of an element or a note: it holds a quote, which no name can hold).</returns>
     public static string RegionClusterId(StateRegion region)
     {
         ArgumentNullException.ThrowIfNull(region);
-        return region.Owner.Id + "\"region" + region.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return region.Owner?.Id + "\"region" + region.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -137,14 +138,23 @@ internal sealed class StateModel : IPlantUmlDiagram
         var regions = new Dictionary<StateRegion, SvekCluster>(ReferenceEqualityComparer.Instance);
         SvekCluster? ClusterOf(StateNode node) => node.Region is { } region ? regions[region] : null;
         static SvekHandle HandleOf(StateNode node) => new(node.KnownName, node.Tags, node is StateElement element ? element.Stereotypes : ((StateNote)node).Stereotypes);
+        static SvekCluster RegionCluster(StateRegion region, SvekCluster? parent) => new(RegionClusterId(region))
+        {
+            Parent = parent,
+            Handle = region.KnownName is { } name ? new SvekHandle(name, [], []) : null,
+            IsState = true,
+            IsRegion = true,
+            Autonomous = parent is null,
+            EmptiedImage = () => EmptiedRegionImage.Instance,
+        };
 
         // As in PlantUML, a composite state that a transition or the line of a note enters or leaves is one box with all
         // its regions
         static IEnumerable<StateElement> Around(StateNode node)
         {
-            for (var region = node.Region; region is not null; region = region.Owner.Region)
+            for (var owner = node.Region?.Owner; owner is not null; owner = owner.Region?.Owner)
             {
-                yield return region.Owner;
+                yield return owner;
             }
         }
 
@@ -157,8 +167,15 @@ internal sealed class StateModel : IPlantUmlDiagram
         bool IsAlone(StateElement composite) => !composite.IsFrame && !crossed.Contains(composite);
         bool LooksLikeAFrame(StateElement composite) => composite.IsFrame || (composite.WasFrame && !IsAlone(composite));
 
-        // The composite states, parents first, with a cluster per region when the regions are concurrent
+        // The regions at the top of the diagram, each laid out on its own; then the composite states, parents first, with a
+        // cluster per region when the regions are concurrent
         var clusters = new List<SvekCluster>();
+        foreach (var region in Elements.Concat<StateNode>(Notes).Select(n => n.Region).OfType<StateRegion>().Where(r => r.Owner is null).Distinct())
+        {
+            regions[region] = RegionCluster(region, parent: null);
+            clusters.Add(regions[region]);
+        }
+
         foreach (var composite in Elements.Where(e => e.IsCluster).OrderBy(e => e.Depth))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -187,16 +204,8 @@ internal sealed class StateModel : IPlantUmlDiagram
                     continue;
                 }
 
-                var regionCluster = new SvekCluster(RegionClusterId(region))
-                {
-                    Parent = cluster,
-                    Handle = region.KnownName is { } name ? new SvekHandle(name, [], []) : null,
-                    IsState = true,
-                    IsRegion = true,
-                    EmptiedImage = () => EmptiedRegionImage.Instance,
-                };
-                regions[region] = regionCluster;
-                clusters.Add(regionCluster);
+                regions[region] = RegionCluster(region, cluster);
+                clusters.Add(regions[region]);
             }
         }
 

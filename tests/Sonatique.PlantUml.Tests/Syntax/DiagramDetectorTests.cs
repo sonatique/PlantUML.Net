@@ -414,6 +414,17 @@ public class DiagramDetectorTests
     [InlineData("frame F <<s>> #pink {\ntogether {\nnode x.y #khaki\n}\n}\nframe F2 {\n}\nx.y --> F2", "deployment")]
     [InlineData("class x.y\nx.y --> G", "class")]
     [InlineData("Node o-- B\nclass B", "class")]
+    [InlineData("A --> ==b==\n==b== -[#red]-> \"C d\"\nnote left : x\ntitle T", "activity-legacy")]
+    [InlineData("a -> b : x\n==c== --> a", "activity-legacy")]
+    [InlineData("A --> ==b==\nnote right of A : x", "state")]
+    [InlineData("A --> ==b== : x", "state")]
+    [InlineData("==b== <-- A", "state")]
+    [InlineData("[*] --> ==b==\n==b== --> ==c==", "state")]
+    [InlineData("a -> b\n==c==\nb --> a : ==d==\n==e== --> ==f==", "sequence")]
+    [InlineData("a -> b\n|||\n||45||\nb -> a", "sequence")]
+    [InlineData("a --> b\n||\nc --> d", "state")]
+    [InlineData("a --> b\n----\nc --> d", "state")]
+    [InlineData("class a {\n==b==\n--c--\n}\na ==> d", "class")]
     public void PlantUmlDiagramDetector_Detect_MarksInsideTexts_DoNotDecide(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 

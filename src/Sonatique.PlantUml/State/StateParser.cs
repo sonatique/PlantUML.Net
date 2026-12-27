@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -18,10 +19,12 @@ namespace Sonatique.PlantUml.State;
 ///         descriptions (<c>X : text</c>), transitions (<c>A --&gt; B : label</c>, with lengths, direction hints, and
 ///         styles in brackets), the start and end pseudo-states <c>[*]</c> of the current composite state, the history
 ///         pseudo-states <c>[H]</c>, <c>[H*]</c>, <c>X[H]</c>, and <c>X[H*]</c>, the stereotypes that make a state a
-///         choice, a fork, a join, a junction, an end, or a history, composite states (<c>state X {</c> ...
-///         <c>}</c>) with concurrent regions (<c>--</c> and <c>||</c>), frames (<c>frame F {</c>), notes, <c>hide empty
-///         description</c>, <c>hide</c>, <c>show</c>, <c>remove</c> and <c>restore</c>, and the tags they find states
-///         by, page texts, the direction, <c>scale</c>, and <c>skinparam</c>.
+///         choice, a fork, a join, a junction, an end, or a history, those of the points and pins on the border of a
+///         composite state and of a received signal, bars as the end of a transition (<c>==Sync==</c>), composite states
+///         (<c>state X {</c> ... <c>}</c>), concurrent regions (<c>--</c> and <c>||</c>) in them and at the top, frames
+///         (<c>frame F {</c>), notes, <c>hide empty description</c>, <c>hide</c>, <c>show</c>, <c>remove</c> and
+///         <c>restore</c>, and the tags they find states by, page texts, the direction, <c>scale</c>, and
+///         <c>skinparam</c>.
 ///     </para>
 ///     <para>
 ///         Names are resolved as PlantUML resolves them (see <see cref="NameTree{T}.Find"/>): a name that only one
@@ -31,8 +34,8 @@ namespace Sonatique.PlantUml.State;
 ///         around it. As in PlantUML, which reads the text three times, the names of the transitions are looked up
 ///         after all declarations, and the names of the states with a note after that. A transition between two
 ///         concurrent regions is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses it.
-///         A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a cross or a circle
-///         at an end of a transition, ...) is refused as
+///         A statement PlantUML accepts but this version does not draw (a cross or a circle at an end of a transition, a
+///         text that its symbol does not show, ...) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
 ///         transitions, the label lengths, and the nesting of composite states are bounded by
 ///         <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
@@ -78,6 +81,12 @@ internal sealed partial class StateParser
 
     /// <summary>The transitions in order.</summary>
     private readonly List<StateTransition> _transitions = [];
+
+    /// <summary>The place of the current region at the top of the diagram.</summary>
+    private NamePlace<StateNode> _top;
+
+    /// <summary>The regions at the top of the diagram after a separator, each with its <see cref="_position"/>.</summary>
+    private readonly List<(NamePlace<StateNode> Place, StateRegion Region, PlantUmlLocation Location, int Position)> _topRegions = [];
 
     /// <summary>The composite states whose blocks are open, innermost last, each with the place of its current region.</summary>
     private readonly List<(StateElement Composite, NamePlace<StateNode> Place, PlantUmlLocation Location)> _open = [];
@@ -125,17 +134,18 @@ internal sealed partial class StateParser
         _statements = statements;
         _limits = limits;
         _names = new NameTree<StateNode>(NameSeparator.Dot, limits);
+        _top = _names.Root;
         _common = new CommonStatements(limits);
     }
 
     /// <summary>
-    ///     Gets the place of the region that receives the elements being read (the last region of the innermost open
-    ///     composite state), or the top of the diagram.
+    ///     Gets the place of the region that receives the elements being read: the last region of the innermost open
+    ///     composite state, or of the diagram.
     /// </summary>
-    private NamePlace<StateNode> CurrentPlace => _open.Count == 0 ? _names.Root : _open[^1].Place;
+    private NamePlace<StateNode> CurrentPlace => _open.Count == 0 ? _top : _open[^1].Place;
 
     /// <summary>
-    ///     Gets the region that receives the elements being read, or null at the top of the diagram.
+    ///     Gets the region that receives the elements being read, or null for the first one of the diagram.
     /// </summary>
     private StateRegion? CurrentRegion => _concurrentRegions.GetValueOrDefault(CurrentPlace) ?? (CurrentPlace.Data as StateElement)?.Regions[0];
 
@@ -189,6 +199,7 @@ internal sealed partial class StateParser
         foreach (var reading in new[] { _readAfterDeclarations, _readAfterTransitions })
         {
             _lastNode = null;
+            _top = _names.Root;
             foreach (var (position, read) in reading)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -231,6 +242,8 @@ internal sealed partial class StateParser
     private StateModel Build(PlantUmlLocation keywordLocation)
     {
         CheckConcurrentTransitions();
+        FillEmptyRegions();
+        SetSymbols();
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
         var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
@@ -248,6 +261,50 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
+    ///     Gives each region at the top of the diagram without elements a composite state without a name and members, as
+    ///     PlantUML draws it.
+    /// </summary>
+    private void FillEmptyRegions()
+    {
+        var filled = _elements.Concat<StateNode>(_notes).Select(n => n.Region).ToHashSet();
+        foreach (var (place, region, location, position) in _topRegions.Where(r => !filled.Contains(r.Region)))
+        {
+            CountNode(location);
+            var empty = new StateElement(place.Id, " ", StateKind.State, location) { Region = region };
+            empty.Regions.Add(new StateRegion(empty, 0));
+            _elements.Add(empty);
+            _firstUses[empty] = position;
+        }
+    }
+
+    /// <summary>
+    ///     Makes each state with the stereotype of a point, a pin or a signal that symbol: the last declaration without a
+    ///     block gives the stereotype, and a composite state stays one. Then refuses a text that a symbol does not show,
+    ///     which PlantUML leaves out.
+    /// </summary>
+    /// <exception cref="PlantUmlException">Thrown when a symbol has a text that is not drawn.</exception>
+    private void SetSymbols()
+    {
+        foreach (var element in _elements)
+        {
+            if (element is { Kind: StateKind.State, IsComposite: false, Stereotypes: [var stereotype] })
+            {
+                element.Kind = SymbolOf(stereotype) ?? StateKind.State;
+                if (BorderStereotypes.ContainsKey(stereotype))
+                {
+                    throw Unsupported($"the <<{stereotype}>> symbol is not drawn", element.Location);
+                }
+            }
+
+            if (element.Kind != StateKind.State && ((element.ShowsName ? null : element.DisplayLocation) ?? element.DescriptionLocation) is { } lost)
+            {
+                var symbol = element.Kind == StateKind.ForkJoin ? "fork or join" : Regex.Replace(element.Kind.ToString(), "(?<!^)(?=[A-Z])", " ").ToLowerInvariant();
+                throw Unsupported($"the text of the {symbol} '{Shorten(element.Id)}' is not drawn; this symbol shows {(element.ShowsName ? "only its name" : "no text")}", lost);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>) and a note on a state of
     ///     another region. A transition may leave the first region of a composite state, which is then drawn as one box
     ///     (see <see cref="StateModel.Lower"/>).
@@ -257,7 +314,7 @@ internal sealed partial class StateParser
     {
         static StateRegion? ConcurrentRegionOf(StateNode node)
         {
-            for (var region = node.Region; region is not null; region = region.Owner.Region)
+            for (var region = node.Region; region is not null; region = region.Owner?.Region)
             {
                 if (region.IsConcurrent)
                 {
@@ -496,21 +553,16 @@ internal sealed partial class StateParser
 
     /// <summary>
     ///     Makes a state a composite state (gives it its first region), bounded by
-    ///     <see cref="PlantUmlLimits.MaxNestingDepth"/>.
+    ///     <see cref="PlantUmlLimits.MaxNestingDepth"/>. As in PlantUML, a pseudo-state becomes a state then.
     /// </summary>
     /// <param name="element">The state.</param>
     /// <param name="location">The location of the statement.</param>
-    /// <exception cref="PlantUmlException">Thrown when the element is a pseudo-state or the composite states nest too deeply.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the composite states nest too deeply.</exception>
     private void EnsureComposite(StateElement element, PlantUmlLocation location)
     {
         if (element.IsComposite)
         {
             return;
-        }
-
-        if (element.Kind != StateKind.State)
-        {
-            throw Error($"'{NameOf(element)}' is a pseudo-state; it cannot hold states", location, "give the composite state another name");
         }
 
         if (element.Depth + 1 > _limits.MaxNestingDepth)
@@ -522,6 +574,7 @@ internal sealed partial class StateParser
                 "nest fewer composite states, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }
 
+        element.Kind = StateKind.State;
         element.Regions.Add(new StateRegion(element, 0));
     }
 

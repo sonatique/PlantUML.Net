@@ -56,6 +56,7 @@ public class PlantUmlDiagramTests
     [InlineData("class", "30-names")]
     [InlineData("class", "31-separators")]
     [InlineData("state", "30-dotted-names")]
+    [InlineData("state", "35-bars-and-regions")]
     [InlineData("component", "30-separator")]
     [InlineData("class", "35-hide")]
     [InlineData("class", "36-remove")]
@@ -83,7 +84,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(234, sources.Length);
+        Assert.Equal(235, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -184,6 +185,9 @@ public class PlantUmlDiagramTests
             "start\nswitch (a)\n" + Repeated(200, "case (c{0})\n:x{0};") + "endswitch\n",
             Nested("package p{0} {{", "class A", "}"),
             Nested("state s{0} {{", "state X", "}"),
+            "state X\n--\n" + Nested("state s{0} {{\n--", "state X", "}"),
+            Repeated(1900, "--\nstate N{0}"),
+            "[*] --> ==b0==\n" + Repeated(499, "==b{0}== --> ==b{1}=="),
             Nested("node n{0} {{", "[A]", "}"),
             "json J {\n[" + new string('[', 30) + new string(']', 31) + "\n}\n",
             "json J " + new string('[', 40_000) + "\n",
@@ -291,6 +295,8 @@ public class PlantUmlDiagramTests
     [InlineData("actor A\nA --> (u)\nset: y", 4, "'set: y' is not a statement of a sequence diagram")]
     [InlineData("actor A\nA --> (u)\nfootbox: y", 4, "'footbox: y' is not a statement of a sequence diagram")]
     [InlineData("class A\nmainframe.b;", 3, "'mainframe.b;' is not a class diagram statement")]
+    [InlineData("class A\nA --> ==b==", 3, "'A --> ==b==' is not a class diagram statement")]
+    [InlineData("component A\n==b== --> A", 3, "'==b== --> A' is not a component diagram statement")]
     [InlineData("class A\nrotate.b;", 3, "'rotate.b;' is not a class diagram statement")]
     [InlineData("class A\nleft.b;", 3, "'left.b;' is not a class diagram statement")]
     [InlineData("start\n:a;\nskinparam : x", 4, "'skinparam : x' is not a statement of an activity diagram")]
@@ -347,7 +353,8 @@ public class PlantUmlDiagramTests
     [InlineData("state c {\nstate LONG\n--\nstate B\nLONG --> B\n}")]
     [InlineData("state c {\nnote \"LONG\" as N\n--\nstate B\nN --> B\n}")]
     [InlineData("state A\nnote \"x\" as LONG\nstate LONG")]
-    [InlineData("state LONG <<choice>>\nstate LONG {\n}")]
+    [InlineData("state LONG <<entryPoint>>")]
+    [InlineData("state LONG <<sdlreceive>>\nLONG : text")]
     [InlineData("state LONG <<choice>>\nLONG : text")]
     [InlineData("state LONG foo")]
     [InlineData("state A #LONG")]
@@ -889,6 +896,9 @@ public class PlantUmlDiagramTests
         "class A\nnote left of A " + string.Concat(Enumerable.Repeat("<<", 24_000)),
         "class A\nnote left of A " + string.Concat(Enumerable.Repeat("#a;", 16_000)),
         "class A\nnote left of A " + string.Concat(Enumerable.Repeat("$a ", 16_000)) + "x",
+        "A --> ==b==\na" + new string('.', 48_000),
+        "A --> ==b==\nnote " + string.Concat(Enumerable.Repeat("left ", 9_000)) + "of A",
+        "state A\n" + new string('=', 24_000) + "b" + new string('=', 24_000) + "x --> A",
     ];
 
     [Theory]

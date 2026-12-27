@@ -167,7 +167,6 @@ public class StateParserTests
     /// <param name="statement">The statement.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("state P <<inputPin>>", "the <<inputPin>> symbol is not drawn")]
     [InlineData("state P [[http://a.example]] #zz", "'zz' is not a color")]
     [InlineData("Order x--> Paid", "the cross at the start of a transition is not drawn")]
     [InlineData("note right of Nobody : memo", "the note is on 'Nobody', but nothing has this name")]
@@ -298,6 +297,9 @@ public class StateParserTests
     [InlineData("junction", "Junction")]
     [InlineData("history", "History")]
     [InlineData("history*", "DeepHistory")]
+    [InlineData("sdlreceive", "ReceivedSignal")]
+    [InlineData("SdlReceive", "State")]
+    [InlineData("sdlreceive>> <<x", "State")]
     [InlineData("Custom", "State")]
     public void PlantUmlStateParser_Parse_Stereotypes_ChooseTheKind(string stereotype, string kind)
     {
@@ -651,24 +653,26 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a cross at the start of a transition, a
-    ///     concurrent separator outside a composite state, a <c>json</c> block, a <c>remove</c> with a regular expression,
-    ///     a description of a pseudo-state and of a frame (which PlantUML leaves out), and the symbols without a drawing.
+    ///     <c>json</c> block, a <c>remove</c> with a regular expression, and what PlantUML leaves out: a description of a
+    ///     frame, and every text of a symbol that shows none, in a declaration, before it, after it, or in a name.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("A x--> B", 3, "the cross at the start of a transition is not drawn")]
-    [InlineData("--", 3, "a concurrent separator outside a composite state is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a state diagram")]
-    [InlineData("state J <<join>>\nJ : text", 4, "the description of the pseudo-state 'J' is not drawn")]
+    [InlineData("state J <<join>>\nJ : text", 4, "the text of the fork or join 'J' is not drawn; this symbol shows no text")]
+    [InlineData("state C <<choice>> : text\nC : more", 3, "the text of the choice 'C' is not drawn; this symbol shows no text")]
+    [InlineData("state \"text\" as C <<choice>>", 3, "the text of the choice 'C' is not drawn; this symbol shows no text")]
+    [InlineData("state C as \"text\" <<end>>", 3, "the text of the end 'C' is not drawn; this symbol shows no text")]
+    [InlineData("state C <<junction>>\nstate \"text\" as C", 4, "the text of the junction 'C' is not drawn; this symbol shows no text")]
+    [InlineData("state \"some text\" <<history*>>", 3, "the text of the deep history 'some text' is not drawn; this symbol shows no text")]
+    [InlineData("state S {\nstate C <<start>>\nC : text\n}", 5, "the text of the start 'S.C' is not drawn; this symbol shows no text")]
+    [InlineData("state R <<sdlreceive>>\nR : text", 4, "the text of the received signal 'R' is not drawn; this symbol shows only its name")]
+    [InlineData("R : text\nstate R <<sdlreceive>>", 3, "the text of the received signal 'R' is not drawn; this symbol shows only its name")]
     [InlineData("frame F {\nstate X\n}\nF : text", 6, "the description of the frame 'F' is not drawn")]
     [InlineData("F : text\nframe F {\nstate X\n}", 4, "the description of the frame 'F' is not drawn")]
-    [InlineData("state P <<entryPoint>>", 3, "the <<entryPoint>> symbol is not drawn")]
-    [InlineData("state P <<exitPoint>>", 3, "the <<exitPoint>> symbol is not drawn")]
-    [InlineData("state P <<inputPin>>", 3, "the <<inputPin>> symbol is not drawn")]
-    [InlineData("state P <<expansionOutput>>", 3, "the <<expansionOutput>> symbol is not drawn")]
-    [InlineData("state P <<sdlreceive>>", 3, "the <<sdlreceive>> symbol is not drawn")]
     public void PlantUmlStateParser_Parse_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
@@ -680,10 +684,10 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates the located syntax errors: an arrow that is not a transition, an unclosed composite state, a
-    ///     closing brace without a composite state, a transition between concurrent regions, a pseudo-state made
-    ///     composite, a statement of another diagram, a bad color, a state without a name, a state named like a
-    ///     floating note, a floating note named like a state, a frame that is not closed, one with something else before
-    ///     its brace, and one with the name of a pseudo-state or a note.
+    ///     closing brace without a composite state, a transition between concurrent regions, also those at the top of the
+    ///     diagram, a state of another one, a statement of another diagram, a bad color, a state without a name, a state
+    ///     named like a floating note, a floating note named like a state, a frame that is not closed, one with something
+    ///     else before its brace, one with the name of a note, and a point that is in no composite state.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="line">The line of the error.</param>
@@ -694,7 +698,13 @@ public class StateParserTests
     [InlineData("A --> B\n}", 3)]
     [InlineData("state A {\nstate B\n--\nstate C\n}\nB --> C", 7)]
     [InlineData("state A {\nstate B\n--\nstate C\n}\nC --> D", 7)]
-    [InlineData("state J <<join>>\nstate J {\n}", 3)]
+    [InlineData("state A\n--\nstate B\nB --> A", 5)]
+    [InlineData("[*] --> ==b==\n--\n==b== --> C", 4)]
+    [InlineData("state A\n--\nstate A", 4)]
+    [InlineData("state A\n--\nstate B\n}", 5)]
+    [InlineData("state A\n--\nstate B\n--\nnote right of B : x", 6)]
+    [InlineData("state P <<entryPoint>>", 2)]
+    [InlineData("state A\nstate P <<EXPANSIONOUTPUT>>", 3)]
     [InlineData("A --> B\nclass C", 3)]
     [InlineData("state A #notacolor", 2)]
     [InlineData("state \nA --> B", 2)]
@@ -713,7 +723,6 @@ public class StateParserTests
     [InlineData("A --> B\nframe F {\nstate C", 3)]
     [InlineData("A --> B\nframe F $tag {\n}", 3)]
     [InlineData("A --> B\nframe begin", 3)]
-    [InlineData("state J <<join>>\nframe J {\n}", 3)]
     [InlineData("note \"x\" as N\nframe N {\n}", 3)]
     [InlineData("state A\ntogether {\nstate B\n}", 3)]
     public void PlantUmlStateParser_Parse_Errors_AreLocated(string body, int line)
@@ -725,6 +734,66 @@ public class StateParserTests
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
         Assert.Equal(line, ex.Line);
         Assert.False(string.IsNullOrEmpty(ex.Hint));
+    }
+
+    /// <summary>
+    ///     Validates the bars between two or more equals signs: a bar for each name, which a transition also finds by the
+    ///     plain name; a name in use is not made a bar.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_Bars_AreMadeByTransitions()
+    {
+        // Act
+        var model = Parse("[*] --> ==b==\n===b=== --> A : go\nb --> C\n==A== --> ==\u00C9t\u00E9_1==\nstate X {\n[*] -> ==in==\n}");
+
+        // Assert
+        Assert.Equal(["b", "\u00C9t\u00E9_1", "X.in"], model.Elements.Where(e => e.Kind == StateKind.ForkJoin).Select(e => e.Id));
+        Assert.Equal([(".start.", "b"), ("b", "A"), ("b", "C"), ("A", "\u00C9t\u00E9_1"), ("X..start.X", "X.in")], model.Transitions.Select(t => (t.From.Id, t.To.Id)));
+        Assert.Equal(StateKind.State, ElementOf(model, "A").Kind);
+    }
+
+    /// <summary>
+    ///     Validates the regions at the top of the diagram: each has its own start, a state is in the region it is written
+    ///     in, also after a composite state with regions, and one without states has an empty one.
+    /// </summary>
+    /// <param name="separator">The separator.</param>
+    [Theory]
+    [InlineData("--")]
+    [InlineData("||")]
+    [InlineData("----")]
+    public void PlantUmlStateParser_Parse_RegionsAtTheTop_HoldTheirStates(string separator)
+    {
+        // Act
+        var model = Parse($"[*] --> A\n{separator}\n[*] --> B\nstate C {{\nstate D\n--\nstate E\n}}\nstate F\n{separator}\n{separator}\nnote \"n\" as N");
+
+        // Assert
+        Assert.Equal([null, null, 1, 1, 1, 0, 1, 1, 2], model.Elements.Select(e => e.Region?.Index));
+        Assert.Equal([".start.", "A", "CONC1..start.CONC1", "CONC1.B", "CONC1.C", "CONC1.C.D", "CONC1.C.CONC2.E", "CONC1.F", "CONC3"], model.Elements.Select(e => e.Id));
+        Assert.Equal((3, null), (model.Notes[0].Region!.Index, model.Notes[0].Region!.Owner));
+        Assert.Equal((0, true, false), (ElementOf(model, "CONC1.B").Depth, ElementOf(model, "CONC3").IsComposite, ElementOf(model, "CONC3").IsCluster));
+        Assert.Contains(model.Layout(Context()).Items, i => i.Id == "CONC3" && i.Role == "state-separator");
+    }
+
+    /// <summary>
+    ///     Validates that a pseudo-state or a symbol becomes a state when a later block, a history or a frame opens it,
+    ///     as in PlantUML, and shows its text then.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    [Theory]
+    [InlineData("state A <<choice>>\nstate A {\nstate B\n}")]
+    [InlineData("state \"text\" as A <<fork>>\nA : more\nstate A {\nstate B\n}")]
+    [InlineData("state A <<sdlreceive>> : text\nC --> A[H]")]
+    [InlineData("state A <<join>>\nframe A {\nstate B\n}")]
+    [InlineData("A --> C\nstate X {\nstate A {\nstate B\n}\n}")]
+    [InlineData("state A <<choice>> {\nstate B\n}")]
+    public void PlantUmlStateParser_Parse_LaterBlock_MakesACompositeState(string body)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal((StateKind.State, true), model.Elements.Where(e => e.Id is "A" or "X.A").Select(e => (e.Kind, e.IsCluster)).Single());
+        Assert.NotEmpty(model.Layout(Context()).Items);
     }
 
     /// <summary>

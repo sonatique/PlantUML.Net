@@ -1,0 +1,25 @@
+@startuml
+' Bars between equals signs, regions at the top of the diagram, and a received signal
+[*] --> ==split==
+==split== --> Heating : on
+==split== --> Fan
+Heating --> ==joined==
+Fan --> ===joined===
+==joined== -> Done
+note right of joined : waits for both
+state "Door\nopened" as door <<sdlreceive>>
+door --> split
+--
+[*] --> Listening
+Listening --> Ringing : call
+state Ringing {
+[*] --> Loud
+Loud -left-> ==quiet==
+}
+state call <<sdlreceive>> #pink
+||
+state Broken : no power
+frame Panel <<screen>> {
+state Lamp
+}
+@enduml

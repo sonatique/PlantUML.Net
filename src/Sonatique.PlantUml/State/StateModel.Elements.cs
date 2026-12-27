@@ -32,6 +32,27 @@ internal enum StateKind
 
     /// <summary>The deep history (<c>[H*]</c>, <c>X[H*]</c>, <c>&lt;&lt;history*&gt;&gt;</c>): a circle with H*.</summary>
     DeepHistory,
+
+    /// <summary>An entry point (<c>&lt;&lt;entryPoint&gt;&gt;</c>) on the border of a composite state: a circle.</summary>
+    EntryPoint,
+
+    /// <summary>An exit point (<c>&lt;&lt;exitPoint&gt;&gt;</c>) on the border: a circle with a cross.</summary>
+    ExitPoint,
+
+    /// <summary>An input pin (<c>&lt;&lt;inputPin&gt;&gt;</c>) on the border: a small square.</summary>
+    InputPin,
+
+    /// <summary>An output pin (<c>&lt;&lt;outputPin&gt;&gt;</c>) on the border: a small square.</summary>
+    OutputPin,
+
+    /// <summary>An expansion input (<c>&lt;&lt;expansionInput&gt;&gt;</c>) on the border: four squares in a row.</summary>
+    ExpansionInput,
+
+    /// <summary>An expansion output (<c>&lt;&lt;expansionOutput&gt;&gt;</c>) on the border: four squares in a row.</summary>
+    ExpansionOutput,
+
+    /// <summary>A received signal (<c>&lt;&lt;sdlreceive&gt;&gt;</c>): a rounded box with a folded corner.</summary>
+    ReceivedSignal,
 }
 
 /// <summary>
@@ -52,8 +73,8 @@ internal abstract class StateNode(string id, PlantUmlLocation location)
     public PlantUmlLocation Location { get; } = location;
 
     /// <summary>
-    ///     Gets or sets the region of a composite state the node is in, or null at the top of the diagram; for a note at a
-    ///     state or on a transition, the region it is written in.
+    ///     Gets or sets the region the node is in, or null for the first one of the diagram; for a note at a state or on a
+    ///     transition, the region it is written in.
     /// </summary>
     public StateRegion? Region
     {
@@ -61,9 +82,9 @@ internal abstract class StateNode(string id, PlantUmlLocation location)
         set
         {
             field = value;
-            if (value is not null)
+            if (value?.Owner is { } owner)
             {
-                value.Owner.HasMembers = true;
+                owner.HasMembers = true;
             }
         }
     }
@@ -99,9 +120,24 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public StateKind Kind { get; set; } = kind;
 
     /// <summary>
+    ///     Gets or sets where the text gives it another shown name than its own, or null.
+    /// </summary>
+    public PlantUmlLocation? DisplayLocation { get; set; }
+
+    /// <summary>
+    ///     Gets a value indicating whether its kind shows its name.
+    /// </summary>
+    public bool ShowsName => Kind is StateKind.State or >= StateKind.EntryPoint;
+
+    /// <summary>
     ///     Gets the description lines (<c>state X : text</c>, <c>X : text</c>), in order.
     /// </summary>
     public List<string> Descriptions { get; } = [];
+
+    /// <summary>
+    ///     Gets or sets where its first description line is written, or null.
+    /// </summary>
+    public PlantUmlLocation? DescriptionLocation { get; set; }
 
     /// <summary>
     ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
@@ -166,7 +202,7 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
         get
         {
             var depth = 0;
-            for (var region = Region; region is not null; region = region.Owner.Region)
+            for (var owner = Region?.Owner; owner is not null; owner = owner.Region?.Owner)
             {
                 depth++;
             }
@@ -177,19 +213,20 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
 }
 
 /// <summary>
-///     A region of a composite state: the part before the first concurrent separator, or after one.
+///     A region of a composite state: the part before the first concurrent separator, or after one; or a part of the
+///     diagram after a separator at its top.
 /// </summary>
-/// <param name="owner">The composite state.</param>
-/// <param name="index">The index of the region in the composite (0 for the first).</param>
-internal sealed class StateRegion(StateElement owner, int index)
+/// <param name="owner">The composite state, or null for a region at the top of the diagram.</param>
+/// <param name="index">The index of the region in the composite or the diagram (0 for the first).</param>
+internal sealed class StateRegion(StateElement? owner, int index)
 {
     /// <summary>
-    ///     Gets the composite state.
+    ///     Gets the composite state, or null for a region at the top of the diagram.
     /// </summary>
-    public StateElement Owner { get; } = owner;
+    public StateElement? Owner { get; } = owner;
 
     /// <summary>
-    ///     Gets the index of the region in its composite.
+    ///     Gets the index of the region in its composite or the diagram.
     /// </summary>
     public int Index { get; } = index;
 

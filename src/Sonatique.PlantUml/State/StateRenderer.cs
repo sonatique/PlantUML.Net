@@ -165,8 +165,8 @@ internal sealed class EmptiedRegionImage : ISvekClusterImage
 ///     <para>
 ///         Every item carries the element's id and one of the roles <c>state</c>, <c>state-separator</c>,
 ///         <c>state-name</c>, <c>state-description</c>, <c>state-rule</c>, <c>state-start</c>, <c>state-end</c>,
-///         <c>state-junction</c>, <c>state-choice</c>, <c>state-bar</c>, <c>state-history</c>, and
-///         <c>state-history-text</c>; a composite state draws <c>cluster</c>, <c>cluster-title</c>,
+///         <c>state-junction</c>, <c>state-choice</c>, <c>state-bar</c>, <c>state-history</c>,
+///         <c>state-history-text</c>, and <c>state-fold</c>; a composite state draws <c>cluster</c>, <c>cluster-title</c>,
 ///         <c>state-description</c>, and <c>state-rule</c> items. The class is stateless and safe for concurrent use.
 ///     </para>
 /// </remarks>
@@ -234,6 +234,9 @@ internal static class StateRenderer
             StateKind.Choice => ChoiceImage(element, theme[SkinElement.StatePseudo]),
             StateKind.ForkJoin => BarImage(element, theme[SkinElement.ActivityBar], rankDir),
             StateKind.History or StateKind.DeepHistory => HistoryImage(element, StyleOf(element, theme[SkinElement.StatePseudo]), text),
+
+            // (as in PlantUML, 'hide empty description' makes a received signal a plain state)
+            StateKind.ReceivedSignal when !hideEmptyDescription => SignalImage(element, theme[SkinElement.State], text),
             _ => BoxImage(element, hideEmptyDescription, theme, text),
         };
     }
@@ -479,6 +482,35 @@ internal static class StateRenderer
         return new StateImage(w, h, ClipShape.Rectangle, (x, y) =>
         [
             new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "state-bar", Id = element.Id, Fill = style.Fill },
+        ]);
+    }
+
+    /// <summary>
+    ///     Builds the image of a received signal: a rounded box with a folded corner at the top left (PlantUML's
+    ///     <c>EntityImageState2</c>, a small <c>USymbolFrame</c>).
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="style">The style of the states; as in PlantUML, the element's own colors are not drawn.</param>
+    /// <param name="text">The text layout.</param>
+    /// <returns>The image.</returns>
+    private static StateImage SignalImage(StateElement element, ElementStyle style, TextLayout text)
+    {
+        // The margins of the frame and, at the sides, 6 more of its text; the fold is a third of the width, 12 high, and
+        // its corner is cut by 7
+        const double Left = 21, Right = 31, Top = 20, Bottom = 10, FoldHeight = 12, FoldCut = 7;
+        var name = Layout(text, element.Display, style, element.Location);
+        var (width, height) = (name.Width + Left + Right, name.Height + Top + Bottom);
+        return new StateImage(width, height, ClipShape.Rectangle, (x, y) =>
+        [
+            new ScenePath(SceneShapes.Rect(x, y, width, height, style.RoundCorner / 2)) { Role = "state", Id = element.Id, Fill = style.Fill, Stroke = style.Stroke },
+            new ScenePath(
+            [
+                SceneSegment.Move(x + (width / 3), y),
+                SceneSegment.Line(x + (width / 3), y + FoldHeight - FoldCut),
+                SceneSegment.Line(x + (width / 3) - FoldCut, y + FoldHeight),
+                SceneSegment.Line(x, y + FoldHeight),
+            ]) { Role = "state-fold", Id = element.Id, Stroke = style.Stroke },
+            .. name.Draw(x + Left, y + Top, TextAlign.Center, "state-name", line: style.Stroke, fill: style.Fill).Select(t => t with { Id = element.Id }),
         ]);
     }
 

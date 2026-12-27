@@ -156,6 +156,11 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
 
     /// <summary>Gets the weight written before the first end (<c>@2</c>), or null.</summary>
     public double? Weight { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether an end is a bar <c>==name==</c>, which only a state diagram has.
+    /// </summary>
+    public bool HasBar => From.Kind == SvekNameKind.Bar || To.Kind == SvekNameKind.Bar;
 }
 
 /// <summary>
@@ -294,7 +299,7 @@ internal static partial class SvekSyntax
             }
         }
 
-        foreach (var from in NameEndsCore(text, i, MaxLinkEndParts, description))
+        foreach (var from in LinkEnds(text, i, description))
         {
             if (TryReadLinkAfterFirstEnd(statement, from, description, out var found))
             {
@@ -305,6 +310,33 @@ internal static partial class SvekSyntax
 
         link = null!;
         return false;
+    }
+
+    /// <summary>
+    ///     Gets the candidates of a link end: a bar <c>==name==</c>, with two equals signs or more on each side, or a name.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="start">The index.</param>
+    /// <param name="description">Whether the names are those of a description diagram.</param>
+    /// <returns>The candidates, longest first.</returns>
+    private static IEnumerable<SvekNameCandidate> LinkEnds(string text, int start, bool description)
+    {
+        static int EndOfRun(string text, int at, Func<char, bool> belongs)
+        {
+            while (at < text.Length && belongs(text[at]))
+            {
+                at++;
+            }
+
+            return at;
+        }
+
+        var name = EndOfRun(text, start, c => c == '=');
+        var close = EndOfRun(text, name, c => char.IsLetterOrDigit(c) || c is '_' or '.' or ':');
+        var end = EndOfRun(text, close, c => c == '=');
+        return name - start >= 2 && close > name && end - close >= 2
+            ? [new SvekNameCandidate(text, name, close, SvekNameKind.Bar, false, end)]
+            : NameEndsCore(text, start, MaxLinkEndParts, description);
     }
 
     /// <summary>The style in the brackets of an arrow (PlantUML's <c>CommandLinkElement.LINE_STYLE</c>).</summary>
@@ -577,7 +609,7 @@ internal static partial class SvekSyntax
         {
             foreach (var (headLabel, headRole, headQualifier, end) in HeadCandidates(text, arrowEnd, description))
             {
-                foreach (var to in NameEndsCore(text, end, MaxLinkEndParts, description))
+                foreach (var to in LinkEnds(text, end, description))
                 {
                     if ((to.Name.Kind == SvekNameKind.Colon && !description) || !TryReadLinkTail(text, to.End, out var tail))
                     {

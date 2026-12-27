@@ -24,10 +24,15 @@ internal sealed partial class StateParser
         ["history*"] = StateKind.DeepHistory,
     };
 
-    /// <summary>The stereotypes that PlantUML draws on the border of a composite state or as SDL symbols; read, not drawn.</summary>
-    private static readonly HashSet<string> BorderStereotypes = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>The stereotypes of what stands on the border of a composite state (PlantUML's <c>EntityPosition</c>).</summary>
+    private static readonly Dictionary<string, StateKind> BorderStereotypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "entryPoint", "exitPoint", "inputPin", "outputPin", "expansionInput", "expansionOutput", "sdlreceive",
+        ["entryPoint"] = StateKind.EntryPoint,
+        ["exitPoint"] = StateKind.ExitPoint,
+        ["inputPin"] = StateKind.InputPin,
+        ["outputPin"] = StateKind.OutputPin,
+        ["expansionInput"] = StateKind.ExpansionInput,
+        ["expansionOutput"] = StateKind.ExpansionOutput,
     };
 
     /// <summary>
@@ -191,18 +196,14 @@ internal sealed partial class StateParser
 
     /// <summary>
     ///     Reads a concurrent separator: a new region of the innermost composite state (stacked after <c>--</c>, side by
-    ///     side after <c>||</c>, as the first separator of the composite state says).
+    ///     side after <c>||</c>, as the first separator of the composite state says), or of the diagram, whose regions lie
+    ///     beside each other.
     /// </summary>
     /// <param name="statement">The statement.</param>
     private void ReadConcurrentSeparator(SourceStatement statement)
     {
-        if (_open.Count == 0)
-        {
-            throw Unsupported("a concurrent separator outside a composite state is not drawn", statement.Location);
-        }
-
-        var (composite, place, location) = _open[^1];
-        if (composite.Concurrency == ClusterConcurrency.None)
+        var (composite, place) = _open.Count == 0 ? (null, _top) : (_open[^1].Composite, _open[^1].Place);
+        if (composite is { Concurrency: ClusterConcurrency.None })
         {
             composite.Concurrency = statement.Text[0] == '-' ? ClusterConcurrency.Stacked : ClusterConcurrency.SideBySide;
         }
@@ -211,13 +212,29 @@ internal sealed partial class StateParser
         // (no name has a line feed)
         var name = "CONC" + _concurrentCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         place = _names.Child(_concurrentRegions.ContainsKey(place) ? place.Parent! : place, name + "\n", name);
-        var region = new StateRegion(composite, composite.Regions.Count) { KnownName = place.KnownName };
-        composite.Regions.Add(region);
+        var region = new StateRegion(composite, composite?.Regions.Count ?? _topRegions.Count + 1) { KnownName = place.KnownName };
+        composite?.Regions.Add(region);
         _concurrentRegions.Add(place, region);
-        _open[^1] = (composite, place, location);
+        if (composite is null)
+        {
+            _topRegions.Add((place, region, statement.Location, _position));
+        }
+
+        void Enter()
+        {
+            if (_open.Count == 0)
+            {
+                _top = place;
+            }
+            else
+            {
+                _open[^1] = _open[^1] with { Place = place };
+            }
+        }
 
         // (as in PlantUML, which finds a region by its number, it stays this one, also when the block is another state's)
-        ReadAgain(() => _open[^1] = _open[^1] with { Place = place });
+        Enter();
+        ReadAgain(Enter);
     }
 
     /// <summary>
@@ -238,7 +255,8 @@ internal sealed partial class StateParser
         var isNew = place.Data is null;
         var element = StateAt(place, statement.Location, declares: true);
 
-        // Stereotypes: a pseudo-state kind, a border symbol (not drawn), colors, or a label (not drawn by PlantUML either)
+        // Stereotypes: a pseudo-state kind, which only a new state takes, a symbol, colors, or a label (not drawn by
+        // PlantUML either)
         var tags = new List<string>();
         var tagged = SvekSyntax.ReadTags(text, ref i, tags, needsText: false);
         var start = i;
@@ -261,10 +279,11 @@ internal sealed partial class StateParser
         if (opens || isNew || !_isReadAgain)
         {
             element.Display = display ?? (opens ? element.Display : place.Name);
-            if (stereotypes.Count > 0)
-            {
-                ApplyStereotype(element, stereotypes[0], statement, isNew);
-            }
+            element.Kind = isNew && stereotypes.Count > 0 && PseudoStereotypes.TryGetValue(stereotypes[0], out var kind) ? kind : element.Kind;
+
+            // (a name in quotes that no transition can write is a text)
+            var isText = display is null ? name.Any(c => !char.IsLetterOrDigit(c) && c is not ('_' or '.' or ':')) : display != place.Name;
+            element.DisplayLocation = isText ? statement.Location : null;
         }
 
         if (opens || !_isReadAgain)
@@ -284,6 +303,11 @@ internal sealed partial class StateParser
         }
 
         DeclareWithParents(place, element, statement);
+        if (!_isReadAgain && element.Region is null && stereotypes is [var symbol] && BorderStereotypes.ContainsKey(symbol))
+        {
+            throw Error($"<<{symbol}>> stands on the border of a composite state, and '{Shorten(place.Name)}' is in none", statement.Location, "declare it between 'state Name {' and '}'");
+        }
+
         _lastNode = element;
         if (rest.Length == 0 || _isReadAgain)
         {
@@ -439,27 +463,13 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Applies the first stereotype of a declaration: a pseudo-state kind, which only a new state takes; a border
-    ///     symbol is refused.
+    ///     Gets the symbol that the only stereotype of a state chooses. As in PlantUML, that of a received signal counts
+    ///     only as written here.
     /// </summary>
-    /// <param name="element">The element.</param>
     /// <param name="stereotype">The stereotype.</param>
-    /// <param name="statement">The statement.</param>
-    /// <param name="isNew">Whether the declaration makes the element.</param>
-    /// <exception cref="PlantUmlException">Thrown when the stereotype is a symbol that is not drawn.</exception>
-    private static void ApplyStereotype(StateElement element, string stereotype, SourceStatement statement, bool isNew)
-    {
-        if (PseudoStereotypes.TryGetValue(stereotype, out var kind))
-        {
-            element.Kind = isNew ? kind : element.Kind;
-            return;
-        }
-
-        if (BorderStereotypes.Contains(stereotype))
-        {
-            throw Unsupported($"the <<{stereotype}>> symbol is not drawn", statement.Location);
-        }
-    }
+    /// <returns>The kind, or null when the stereotype chooses none.</returns>
+    private static StateKind? SymbolOf(string stereotype) =>
+        stereotype == "sdlreceive" ? StateKind.ReceivedSignal : BorderStereotypes.TryGetValue(stereotype, out var kind) ? kind : null;
 
     /// <summary>
     ///     Adds a description line to a state.
@@ -475,11 +485,7 @@ internal sealed partial class StateParser
             throw Unsupported($"the description of the {Called(element)} is not drawn", location);
         }
 
-        if (element.Kind != StateKind.State)
-        {
-            throw Unsupported($"the description of the pseudo-state '{NameOf(element)}' is not drawn", location);
-        }
-
+        element.DescriptionLocation ??= location;
         element.Descriptions.Add(line);
     }
 
@@ -652,6 +658,11 @@ internal sealed partial class StateParser
                     return Pseudo(kind, place, location);
                 }
 
+            case SvekNameKind.Bar:
+                var bar = PlaceOf(current, name.Text, reuse: true, location);
+                var data = bar.Data ?? Create(bar, bar.Name, StateKind.ForkJoin, location, declares: true);
+                Use(data);
+                return data;
             case SvekNameKind.Plain or SvekNameKind.Quoted:
                 var end = PlaceOfUse(current, name.Text, location);
                 return end.Data as StateNote ?? (StateNode)StateAt(end, location, declares: false);

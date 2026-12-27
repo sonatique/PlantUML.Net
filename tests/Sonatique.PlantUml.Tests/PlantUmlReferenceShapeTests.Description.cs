@@ -331,8 +331,8 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Gets the box of a golden shape: a rectangle's, an ellipse's, or the box of the end points of a polygon or a
-    ///     path.
+    ///     Gets the box of a golden shape: a rectangle's, an ellipse's, or the box of the end points of a line, a polygon,
+    ///     or a path.
     /// </summary>
     /// <param name="shape">The shape.</param>
     /// <returns>The box.</returns>
@@ -345,6 +345,9 @@ public partial class PlantUmlReferenceShapeTests
             case "ellipse":
                 var (rx, ry) = (Number(shape, "rx"), Number(shape, "ry"));
                 return new SceneRect(Number(shape, "cx") - rx, Number(shape, "cy") - ry, 2 * rx, 2 * ry);
+            case "line":
+                var (x1, y1, x2, y2) = (Number(shape, "x1"), Number(shape, "y1"), Number(shape, "x2"), Number(shape, "y2"));
+                return new SceneRect(Math.Min(x1, x2), Math.Min(y1, y2), Math.Abs(x2 - x1), Math.Abs(y2 - y1));
             default:
                 var points = shape.Name.LocalName == "polygon" ? Points((string)shape.Attribute("points")!) : PathPoints((string)shape.Attribute("d")!);
                 var (left, top) = (points.Min(p => p.X), points.Min(p => p.Y));

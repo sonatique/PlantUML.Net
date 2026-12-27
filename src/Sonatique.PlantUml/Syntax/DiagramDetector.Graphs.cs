@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.State;
 using Sonatique.PlantUml.Svek;
@@ -123,7 +124,7 @@ internal static partial class DiagramDetector
         }
 
         // The state diagram
-        if (outer.All(AcceptsState) && outer.Any(s => Classify(s.Text) != StatementFamily.Common))
+        if (outer.All(AcceptsState) && outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null)
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
             yield return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
@@ -204,6 +205,27 @@ internal static partial class DiagramDetector
             || right.StartsWith("(*)", StringComparison.Ordinal));
 
     /// <summary>
+    ///     Finds the bar <c>==b==</c> of a diagram that PlantUML reads as a legacy activity diagram, which it tries before
+    ///     the state diagram: every statement is a link of its form, without a label after a colon, or a common one.
+    /// </summary>
+    /// <param name="outer">The statements outside multi-line text blocks.</param>
+    /// <returns>The first statement with a bar, or null when there is none or the diagram is no such one.</returns>
+    private static SourceStatement? LegacyBar(IEnumerable<SourceStatement> outer)
+    {
+        var bar = outer.FirstOrDefault(s => s.Text.Contains("==", StringComparison.Ordinal) && SvekSyntax.TryReadLink(s, out var link) && link.HasBar);
+        return bar is not null && outer.All(s => LegacyStatement().IsMatch(s.Text) || (FormOfNote(s.Text) is null && Classify(s.Text) == StatementFamily.Common))
+            ? bar
+            : null;
+    }
+
+    /// <summary>A note beside the last element, or a link of a legacy activity diagram (without a name or an arrow twice, so in linear time).</summary>
+    [GeneratedRegex(
+        @"\A(?:note\s+(?:(?:left|right|top|bottom|on|link)\s*)+(?!\s*of\b).*"
+        + @"|(?:(?>[\p{L}\p{N}][\p{L}\p{N}_]*)(?:(?=\.)|(?>[\p{L}\p{N}_.]*))|==+[\p{L}\p{N}_.]+==+|""[^""]+"")\s*[-.][^>\s]*>\s*(?:\[[^\]]+\]\s*)?(?:\w.*|==+[\p{L}\p{N}_.]+==+|""[^""]+""))\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LegacyStatement();
+
+    /// <summary>
     ///     Finds the statements whose keyword takes the rest of the line as its text (<c>loop</c>, <c>title</c>, ...), so
     ///     that a link after it is no link (<c>loop "a" -- "b"</c>). <c>return</c> does so after a message only, and
     ///     <c>else</c>, <c>also</c> and <c>end</c> after the start of a group only; elsewhere, and in a message
@@ -244,9 +266,11 @@ internal static partial class DiagramDetector
     {
         ArgumentNullException.ThrowIfNull(statement);
 
-        // ('?o-> A' reads as a link with the end '?o', and 'participant x.y' as one with a cross)
+        // ('?o-> A' reads as a link with the end '?o', and 'participant x.y' as one with a cross; '==a== --> ==b==' is a
+        // divider in a sequence diagram)
         return !SequenceMessageSyntax.IsMessage(statement.Text)
             && !DeclaresParticipant(statement.Text)
+            && !(statement.Text.StartsWith("==", StringComparison.Ordinal) && statement.Text.EndsWith("==", StringComparison.Ordinal))
             && (SvekSyntax.TryReadLink(statement, out _) || (SvekSyntax.TryReadLink(statement, out var link, description: true) && link.Arrow.Waved));
     }
 
@@ -585,7 +609,7 @@ internal static partial class DiagramDetector
 
         if (SvekSyntax.TryReadLink(statement, out var link, description: true))
         {
-            return !IsLegacyLink(text) && link.From.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory)
+            return !IsLegacyLink(text) && !link.HasBar && link.From.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory)
                 && link.To.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory);
         }
 
@@ -630,7 +654,7 @@ internal static partial class DiagramDetector
     private static bool AcceptsState(SourceStatement statement)
     {
         var text = statement.Text;
-        if (Classify(text) == StatementFamily.Common || text == "}" || text is "--" or "||" || SvekSyntax.TryReadDirection(text, out _)
+        if (Classify(text) == StatementFamily.Common || text == "}" || StateParser.IsConcurrentSeparator(text) || SvekSyntax.TryReadDirection(text, out _)
             || DeclarationWord(text).Equals("state", StringComparison.OrdinalIgnoreCase) || StateParser.OpensFrame(text)
             || FirstWord(text).Equals("set", StringComparison.OrdinalIgnoreCase) || SvekSyntax.IsUrl(text, out _) || SvekVisibility.IsStatement(text))
         {

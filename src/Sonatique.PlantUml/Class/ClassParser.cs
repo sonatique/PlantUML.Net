@@ -338,7 +338,7 @@ internal sealed partial class ClassParser
         }
 
         SvekLinkStatement? link = null;
-        var isLink = !hasStereotypes && !SvekSyntax.IsTextOfDottedName(text, spaces: true) && !SvekSyntax.IsDottedCircle(text) && SvekSyntax.TryReadLink(statement, out link);
+        var isLink = !hasStereotypes && !SvekSyntax.IsTextOfDottedName(text, spaces: true) && !SvekSyntax.IsDottedCircle(text) && SvekSyntax.TryReadLink(statement, out link) && !link.HasBar;
         if ((!isLink || SvekSyntax.IsDeclarationOfName(text)) && ReadKeywordStatement(index, SvekSyntax.FirstWord(text)) is { } last)
         {
             return last;

@@ -265,11 +265,25 @@ public partial class PlantUmlReferenceShapeTests
 
         // Assert: PlantUML's elements are drawn, and the others are those PlantUML draws without a group
         Assert.All(grouped, id => Assert.Contains(model.Elements, e => e.Id == id));
-        Assert.All(
-            model.Elements.Where(e => !grouped.Contains(e.Id)),
-            e => Assert.True(
-                (HidesOrRemoves(model.Visibility) && !scene.Items.Any(i => i.Id == e.Id)) || e.Kind is StateKind.History or StateKind.DeepHistory or StateKind.ForkJoin || (model.HideEmptyDescription && e.Kind == StateKind.State && e.Descriptions.Count == 0 && !e.IsComposite),
-                $"{e.Id} has no group in PlantUML's picture"));
+        foreach (var element in model.Elements.Where(e => !grouped.Contains(e.Id)))
+        {
+            if (HidesOrRemoves(model.Visibility) && !scene.Items.Any(i => i.Id == element.Id))
+            {
+                continue;
+            }
+
+            if (element.Kind >= StateKind.EntryPoint)
+            {
+                AssertUngroupedState(golden, scene, element);
+                continue;
+            }
+
+            Assert.True(
+                element.Kind is StateKind.History or StateKind.DeepHistory or StateKind.ForkJoin || (model.HideEmptyDescription && element.Kind == StateKind.State && element.Descriptions.Count == 0 && !element.IsComposite),
+                $"{element.Id} has no group in PlantUML's picture");
+        }
+
+        Assert.Equal(golden.Descendants(Svg + "rect").Count(IsBar), model.Elements.Count(e => e.Kind == StateKind.ForkJoin));
         foreach (var group in groups.Where(g => !IsNote(g)))
         {
             var id = QualifiedName(group);
@@ -430,6 +444,58 @@ public partial class PlantUmlReferenceShapeTests
         }
 
         Assert.Empty(texts);
+    }
+
+    /// <summary>
+    ///     Decides whether a golden rectangle is the bar of a fork or a join, which has no group.
+    /// </summary>
+    /// <param name="rect">The rectangle.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsBar(XElement rect) => (Number(rect, "width"), Number(rect, "height")) is (80, 8) or (8, 80);
+
+    /// <summary>
+    ///     Compares a point, a pin, an expansion, or a received signal, which PlantUML draws without a group, with
+    ///     PlantUML's: every shape with its size, place and colors, and every line of the name with its place.
+    /// </summary>
+    /// <remarks>
+    ///     The shapes of a received signal stand before its name, those of the others after it.
+    /// </remarks>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="element">The element.</param>
+    private static void AssertUngroupedState(XDocument golden, Scene scene, StateElement element)
+    {
+        var items = scene.Items.Where(i => i.Id == element.Id).ToList();
+        var (drawn, texts) = (items.OfType<ScenePath>().ToList(), Texts(items).ToList());
+        var signal = element.Kind == StateKind.ReceivedSignal;
+        var first = golden.Descendants(Svg + "text").Single(t => t.Value == TextOf(texts[0]) && (string?)t.Parent!.Attribute("class") != "link"
+            && (signal ? t.PreviousNode : t.ElementsAfterSelf().SkipWhile(e => e.Name == Svg + "text").FirstOrDefault()) is XElement { Name.LocalName: "rect" or "ellipse" or "path" } shape
+            && StyleOf(shape, "stroke") is not null);
+        var expected = first.ElementsAfterSelf().Prepend(first).TakeWhile(e => e.Name == Svg + "text").ToList();
+        var shapes = signal
+            ? first.ElementsBeforeSelf().TakeLast(2).ToList()
+            : expected[^1].ElementsAfterSelf().Take(1).Concat(expected[^1].ElementsAfterSelf().Skip(1).TakeWhile(e => e.Name == Svg + "line")).ToList();
+        var (corner, ours) = (ShapeBounds(shapes[0]), Bounds(drawn[0]));
+
+        Assert.Equal(shapes.Count, drawn.Count);
+        foreach (var (shape, path) in shapes.Zip(drawn))
+        {
+            var (box, actual) = (ShapeBounds(shape), Bounds(path));
+            AssertClose(box.X - corner.X, actual.X - ours.X, $"{element.Id} shape x");
+            AssertClose(box.Y - corner.Y, actual.Y - ours.Y, $"{element.Id} shape y");
+            AssertClose(box.Width, actual.Width, $"{element.Id} shape width");
+            AssertClose(box.Height, actual.Height, $"{element.Id} shape height");
+            Assert.Equal(shape.Attribute("fill") is not { Value: not "none" } fill ? null : Color(fill.Value), path.Fill);
+            Assert.Equal(Color(StyleOf(shape, "stroke")!), path.Stroke!.Color);
+            Assert.Equal(double.Parse(StyleOf(shape, "stroke-width")!, CultureInfo.InvariantCulture), path.Stroke.Width);
+        }
+
+        Assert.Equal(expected.Select(t => t.Value), texts.Select(TextOf));
+        foreach (var (text, match) in expected.Zip(texts))
+        {
+            AssertClose(Number(text, "x") - corner.X, match.X - ours.X, $"{element.Id} '{text.Value}' x");
+            AssertClose(Number(text, "y") - corner.Y, match.Baseline - ours.Y, $"{element.Id} '{text.Value}' y");
+        }
     }
 
     /// <summary>

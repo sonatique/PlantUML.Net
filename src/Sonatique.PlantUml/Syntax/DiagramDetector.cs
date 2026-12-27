@@ -336,7 +336,7 @@ internal static partial class DiagramDetector
         }
 
         // The legacy activity diagram: no type above accepts its links, but an action may hold one as text
-        if (outer.FirstOrDefault(s => IsLegacyLink(s.Text)) is { } legacy)
+        if ((LegacyBar(outer) ?? outer.FirstOrDefault(s => IsLegacyLink(s.Text))) is { } legacy)
         {
             return new DetectedDiagram("activity-legacy", FirstWord(legacy.Text), legacy.Location);
         }
@@ -1219,7 +1219,8 @@ internal static partial class DiagramDetector
             return IsSequenceArrow(text);
         }
 
-        return Classify(text) is StatementFamily.Common or StatementFamily.Sequence && !IsActivityOnly(text);
+        // ('||' is a separator of a state diagram; a space has a third bar)
+        return text != "||" && Classify(text) is StatementFamily.Common or StatementFamily.Sequence && !IsActivityOnly(text);
     }
 
     /// <summary>

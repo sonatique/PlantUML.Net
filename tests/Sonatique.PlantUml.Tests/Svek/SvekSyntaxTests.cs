@@ -198,6 +198,8 @@ public class SvekSyntaxTests
     [InlineData("[Web] --> [Db] : sql", "Bracketed", "Web", "Bracketed", "Db")]
     [InlineData("() HTTP - [Web]", "Interface", "HTTP", "Bracketed", "Web")]
     [InlineData("[Web] --> () \"Message Queue\"", "Bracketed", "Web", "Interface", "Message Queue")]
+    [InlineData("==b== --> ===c.d===", "Bar", "b", "Bar", "c.d")]
+    [InlineData("A <-- ==b== : ==x==", "Plain", "A", "Bar", "b")]
     public void PlantUmlSvekSyntax_TryReadLink_ShorthandEnds_AreRead(string text, string fromKind, string from, string toKind, string to)
     {
         // Act
