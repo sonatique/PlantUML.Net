@@ -43,6 +43,27 @@ internal static partial class SvekRenderer
     public const double MarginBottom = 16;
 
     /// <summary>
+    ///     Lays a diagram out and draws it. PlantUML draws a small empty square when nothing is left in it.
+    /// </summary>
+    /// <param name="diagram">The diagram.</param>
+    /// <param name="context">The context of the call.</param>
+    /// <param name="page">The texts that will stand around it.</param>
+    /// <returns>The scene.</returns>
+    /// <exception cref="PlantUmlException">Thrown, located, when the layout needs more work than the limit allows or fails.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
+    public static Scene Render(SvekDiagram diagram, DiagramRenderContext context, PageTexts page)
+    {
+        ArgumentNullException.ThrowIfNull(diagram);
+        if (diagram.Entities.Count + diagram.Clusters.Count + diagram.Notes.Count > 0)
+        {
+            return Render(diagram, SvekLayout.Run(diagram, context));
+        }
+
+        var side = page == PageTexts.None ? 10 : 6;
+        return new Scene(new SceneRect(0, 0, side, side), []);
+    }
+
+    /// <summary>
     ///     Draws a placed diagram.
     /// </summary>
     /// <param name="diagram">The diagram.</param>
@@ -56,7 +77,7 @@ internal static partial class SvekRenderer
         var items = new List<SceneItem>();
 
         // Clusters first, parents before children (the order of the diagram)
-        foreach (var cluster in placement.Clusters)
+        foreach (var cluster in placement.Clusters.Where(c => !c.Cluster.IsHidden))
         {
             var box = Shift(cluster.Box, dx, dy);
             if (cluster.Cluster.Image is { } image)
@@ -72,17 +93,17 @@ internal static partial class SvekRenderer
             }));
         }
 
-        foreach (var entity in placement.Entities)
+        foreach (var entity in placement.Entities.Where(e => !e.Entity.IsHidden))
         {
             items.AddRange(entity.Entity.Image.Draw(entity.Box.X + dx, entity.Box.Y + dy));
         }
 
-        foreach (var note in placement.Notes)
+        foreach (var note in placement.Notes.Where(n => !n.Note.IsHidden))
         {
             items.AddRange(DrawNote(note, diagram.Theme, dx, dy));
         }
 
-        foreach (var link in placement.Links)
+        foreach (var link in placement.Links.Where(l => !l.Link.IsHidden))
         {
             items.AddRange(DrawLink(link, diagram.Theme, dx, dy));
         }

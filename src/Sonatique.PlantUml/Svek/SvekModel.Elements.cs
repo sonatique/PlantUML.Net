@@ -394,7 +394,25 @@ internal abstract class SvekNode
     ///     Gets the cluster that contains the node, or null at the top of the diagram.
     /// </summary>
     public SvekCluster? Parent { get; init; }
+
+    /// <summary>
+    ///     Gets what <c>hide</c> and <c>remove</c> find the node by, or null for a node that they never find.
+    /// </summary>
+    public SvekHandle? Handle { get; init; }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether the node keeps its place but is not drawn (<c>hide</c>).
+    /// </summary>
+    public bool IsHidden { get; set; }
 }
+
+/// <summary>
+///     What <c>hide</c>, <c>show</c>, <c>remove</c> and <c>restore</c> find a node by.
+/// </summary>
+/// <param name="Name">The whole name.</param>
+/// <param name="Tags">The tags, without their <c>$</c>.</param>
+/// <param name="Stereotypes">The labels of its stereotypes, without their brackets.</param>
+internal sealed record SvekHandle(string Name, IReadOnlyList<string> Tags, IReadOnlyList<string> Stereotypes);
 
 /// <summary>
 ///     An entity of a diagram: a class, a state, a use case, a component, ...
@@ -417,10 +435,22 @@ internal sealed class SvekEntity(string id, ISvekEntityImage image) : SvekNode(i
 internal sealed class SvekCluster(string id) : SvekNode(id)
 {
     /// <summary>
-    ///     Gets the drawing of the cluster, or null for a cluster that only groups its members (a region of a composite
-    ///     state: no outline, no header, no padding).
+    ///     Gets or sets the drawing of the cluster, or null for a cluster that only groups its members (a region of a
+    ///     composite state: no outline, no header, no padding).
     /// </summary>
-    public ISvekClusterImage? Image { get; init; }
+    public ISvekClusterImage? Image { get; set; }
+
+    /// <summary>
+    ///     Gets what builds the drawing of the cluster once <c>remove</c> took all its members, or null when it looks as
+    ///     before.
+    /// </summary>
+    public Func<ISvekClusterImage>? EmptiedImage { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the cluster is a composite state or one of its regions. PlantUML draws one that
+    ///     no link crosses first, as a picture of its own, and knows it as a simple state from then on.
+    /// </summary>
+    public bool IsState { get; init; }
 
     /// <summary>
     ///     Gets how the regions of the cluster are arranged; <see cref="ClusterConcurrency.None"/> by default. A cluster
@@ -456,6 +486,12 @@ internal sealed class SvekCluster(string id) : SvekNode(id)
 /// <param name="text">The text (creole markup and <c>\n</c> allowed).</param>
 internal sealed class SvekNote(string id, string text) : SvekNode(id)
 {
+    /// <summary>
+    ///     Gets or sets a value indicating whether the links of a floating note are drawn as links, also a single one:
+    ///     <c>remove</c> took the others.
+    /// </summary>
+    public bool KeepsLinks { get; set; }
+
     /// <summary>
     ///     Gets the text.
     /// </summary>
@@ -607,6 +643,16 @@ internal sealed class SvekLink(string id, SvekNode from, SvekNode to)
     ///     Gets the weight that pulls the ends together (<c>@weight</c>); 1 by default. Positive.
     /// </summary>
     public double Weight { get; init; } = 1;
+
+    /// <summary>
+    ///     Gets the labels of its stereotypes, which <c>remove</c> finds the link by.
+    /// </summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether nothing of the link is drawn, because one of its ends is hidden.
+    /// </summary>
+    public bool IsHidden { get; set; }
 
     /// <summary>
     ///     Gets the location of the statement; unknown by default.

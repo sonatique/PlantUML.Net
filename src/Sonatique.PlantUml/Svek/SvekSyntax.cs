@@ -411,8 +411,9 @@ internal static partial class SvekSyntax
     /// <param name="text">The text.</param>
     /// <param name="index">The index; advanced past the alias and the white space after it when one is read.</param>
     /// <param name="alias">Receives the alias.</param>
+    /// <param name="tagged">Whether tags may follow without a blank (<c>as N$x</c>).</param>
     /// <returns>True when an alias is read.</returns>
-    public static bool TryReadAlias(string text, ref int index, out string alias)
+    public static bool TryReadAlias(string text, ref int index, out string alias, bool tagged = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         var i = index;
@@ -428,6 +429,11 @@ internal static partial class SvekSyntax
         {
             alias = string.Empty;
             return false;
+        }
+
+        if (tagged)
+        {
+            EndAtTag(text, ref i, ref name);
         }
 
         alias = name.Text;
@@ -560,6 +566,60 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
+    ///     Ends a name at its first <c>$</c>, where the tags of a note, a state, or an element of a description diagram
+    ///     start (<c>state A$x</c>). In the name of a class the sign belongs to the name.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index after the name; moved back to the <c>$</c>.</param>
+    /// <param name="name">The name.</param>
+    public static void EndAtTag(string text, ref int index, ref SvekName name)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (name.Kind is SvekNameKind.Plain or SvekNameKind.Interface && !IsQuote(text[index - 1]) && name.Text.IndexOf('$', StringComparison.Ordinal) is > 0 and var at)
+        {
+            index -= name.Text.Length - at;
+            name = name with { Text = name.Text[..at] };
+        }
+    }
+
+    /// <summary>
+    ///     Reads the tags of an element (<c>$a $b</c>), which <c>hide</c> and <c>remove</c> find it by.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index; advanced past the tags and the white space after them.</param>
+    /// <param name="tags">The list that gets the tags, without their <c>$</c>.</param>
+    /// <returns>True when there is one.</returns>
+    public static bool ReadTags(string text, ref int index, ICollection<string> tags)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(tags);
+        var start = index;
+        while (index < text.Length && text[index] == '$')
+        {
+            var end = index + 1;
+            while (end < text.Length && !char.IsWhiteSpace(text[end]) && !IsQuote(text[end]) && text[end] is not ('{' or '}' or '<' or '>' or '$'))
+            {
+                end++;
+            }
+
+            if (end == index + 1)
+            {
+                break;
+            }
+
+            tags.Add(text[(index + 1)..end]);
+            index = end;
+            SkipSpaces(text, ref index);
+            if (index == end)
+            {
+                break;
+            }
+        }
+
+        return index > start;
+    }
+
+    /// <summary>
     ///     Reads a color written as <c>#name</c>, <c>#RGB</c>, or <c>#RRGGBB</c> at an index (PlantUML's simple color, up
     ///     to white space, a colon, or a bracket).
     /// </summary>
@@ -610,6 +670,20 @@ internal static partial class SvekSyntax
             _ => (false, SvekRankDir.TopToBottom),
         };
         return known;
+    }
+
+    /// <summary>
+    ///     Makes the error for a <c>hide</c> or <c>show</c> statement that PlantUML does not know either.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The exception.</returns>
+    public static PlantUmlException VisibilityError(SourceStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return Error(
+            $"'{DiagramDetector.Shorten(statement.Text)}' hides or shows nothing PlantUML knows",
+            statement.Location,
+            "write one name, one tag ($tag), a stereotype (<<name>>), '@unlinked', or a portion such as 'empty members' or 'stereotype'");
     }
 
     /// <summary>

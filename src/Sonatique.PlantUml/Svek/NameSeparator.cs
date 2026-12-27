@@ -83,6 +83,11 @@ internal sealed class NamePlace<T>(NamePlace<T>? parent, string name, string id)
     /// <summary>Gets the id, which no other place has.</summary>
     public string Id { get; } = id;
 
+    /// <summary>
+    ///     Gets or sets the whole name that <c>hide</c> and <c>remove</c> find. Without a separator it is the name alone.
+    /// </summary>
+    public string KnownName { get; set; } = name;
+
     /// <summary>Gets the number of places around it, the top of the diagram included.</summary>
     public int Depth { get; } = parent is null ? 0 : parent.Depth + 1;
 
@@ -114,6 +119,17 @@ internal sealed class NameTree<T>(NameSeparator separator, PlantUmlLimits limits
 
     /// <summary>Gets or sets the separator, which a statement may change in the middle of the text.</summary>
     public NameSeparator Separator { get; set; } = separator;
+
+    /// <summary>
+    ///     Gets what stands before a name in the whole names of a group.
+    /// </summary>
+    /// <param name="group">The place of the group.</param>
+    /// <returns>The whole name of the group and the separator; empty at the top, and without a separator.</returns>
+    public string PrefixIn(NamePlace<T> group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return group == Root || Separator.Text is null ? string.Empty : group.KnownName + Separator.Text;
+    }
 
     /// <summary>
     ///     Finds the place of a name, and makes it when it is new.
@@ -200,8 +216,9 @@ internal sealed class NameTree<T>(NameSeparator separator, PlantUmlLimits limits
     /// <param name="parent">The place of the group.</param>
     /// <param name="name">The name.</param>
     /// <param name="shown">The name in the id, when it is another one.</param>
+    /// <param name="found">The name that <c>hide</c> and <c>remove</c> find, when it is another one than in the id.</param>
     /// <returns>The place.</returns>
-    public NamePlace<T> Child(NamePlace<T> parent, string name, string? shown = null)
+    public NamePlace<T> Child(NamePlace<T> parent, string name, string? shown = null, string? found = null)
     {
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(name);
@@ -218,7 +235,9 @@ internal sealed class NameTree<T>(NameSeparator separator, PlantUmlLimits limits
             _ids.Add(id);
         }
 
-        place = new NamePlace<T>(parent, name, id);
+        // (mostly the id; one string for both keeps the names of a deep diagram small)
+        var whole = PrefixIn(parent) + (found ?? shown ?? name);
+        place = new NamePlace<T>(parent, name, id) { KnownName = whole == id ? id : whole };
         parent.Children.Add(name, place);
         _byName[name] = _byName.TryGetValue(name, out var known) ? (known.First, known.Count + 1) : (place, 1);
         return place;

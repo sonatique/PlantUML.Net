@@ -19,11 +19,12 @@ internal readonly record struct SvekFacts(int Nodes, int Edges, int Subgraphs);
 ///     <para>
 ///         A diagram subsystem builds one for every layout, after measuring its entities with the text
 ///         layout of the call, and hands it to <see cref="SvekLayout.Run(SvekDiagram, DiagramRenderContext)"/> and
-///         <see cref="SvekRenderer.Render"/>. The lists keep the order of the text, which the layout keeps (dagre's
-///         results depend on the order of the nodes and edges).
+///         <see cref="SvekRenderer.Render(SvekDiagram, SvekPlacement)"/>. The lists keep the order of the text, which the
+///         layout keeps (dagre's results depend on the order of the nodes and edges).
 ///     </para>
 ///     <para>
-///         The diagram is immutable once built; <see cref="Validate"/> checks that it is consistent before a layout.
+///         <see cref="SvekVisibility.Apply"/> may mark its nodes and links; after that the diagram is not changed.
+///         <see cref="Validate"/> checks that it is consistent before a layout.
 ///     </para>
 /// </remarks>
 internal sealed class SvekDiagram

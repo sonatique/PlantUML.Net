@@ -30,7 +30,16 @@ internal sealed partial class SvekLayout
                 && (note.Parent is null || Ancestors(entity).Contains(note.Parent, ReferenceEqualityComparer.Instance));
             if (note.Target is not null && !beside)
             {
-                tied[note] = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = note.Parent, Row = note.Row, Position = note.Position, Location = note.Location };
+                tied[note] = new SvekNote(note.Id, note.Text)
+                {
+                    Colors = note.Colors,
+                    Parent = note.Parent,
+                    Row = note.Row,
+                    Position = note.Position,
+                    Location = note.Location,
+                    IsHidden = note.IsHidden,
+                    KeepsLinks = note.KeepsLinks,
+                };
             }
         }
 
@@ -44,7 +53,13 @@ internal sealed partial class SvekLayout
         {
             // (a note on a row always has its pointer)
             var (from, to, length) = NoteEnds(diagram.RankDir, note.Position, tied[note], tied.GetValueOrDefault(note.Target!) ?? note.Target!);
-            links.Add(new SvekLink(IdOfTie(note), from, to) { Style = note.Row is null ? LinkStyle.Dashed : LinkStyle.Hidden, Length = length, Location = note.Location });
+            links.Add(new SvekLink(IdOfTie(note), from, to)
+            {
+                Style = note.Row is null ? LinkStyle.Dashed : LinkStyle.Hidden,
+                Length = length,
+                Location = note.Location,
+                IsHidden = from.IsHidden || to.IsHidden,
+            });
         }
 
         return new SvekDiagram
@@ -112,7 +127,8 @@ internal sealed partial class SvekLayout
             var other = ReferenceEquals(link.From, note) ? link.To : link.From;
 
             // (a note on a row keeps its pointer when another note is on it; its own link is the first)
-            if ((count == 1 || ((SvekNote)note).Row is not null) && !HasTexts(link)
+            var isAlone = count == 1 && !((SvekNote)note).KeepsLinks;
+            if ((isAlone || ((SvekNote)note).Row is not null) && !HasTexts(link)
                 && (other is SvekEntity or SvekNote { Row: not null } || (other is SvekCluster { TakesPointers: true } cluster && !crossed.Contains(cluster))))
             {
                 _pointerNotes[link] = (SvekNote)note;
