@@ -148,7 +148,8 @@ internal sealed record SvekPlacement(
 ///         PlantUML joins them for Graphviz: a note left or right of the entity (top or bottom in a left to right
 ///         diagram) shares its rank, <see cref="NoteGap"/> away, and the others are one rank before or after it, so
 ///         the routes of the links keep clear of the notes. The notes on one side of an entity are stacked when one of
-///         them points at a row of it. A floating note is a node of its own, and one with a single link to an entity
+///         them points at a row of it; else the last one is the nearest, and the pointers of the others pass above it
+    ///         (<see cref="PointPastNotes"/>). A floating note is a node of its own, and one with a single link to an entity
 ///         points at it instead of drawing the link; a note on a cluster or on another note is laid out as one
 ///         (<see cref="TieNotes"/>). A note on a link enlarges the label of the link.
 ///     </para>
@@ -194,6 +195,12 @@ internal sealed partial class SvekLayout
     /// <summary>The margin around the text of a link label (PlantUML's <c>marginLabel</c>).</summary>
     public const double LabelMargin = 1;
 
+    /// <summary>
+    ///     The work charged for every two notes on one entity, and for every two notes that have a link of their own to a
+    ///     frame or to a note: no limit of edges counts these links, and the layout needs time in the square of their number.
+    /// </summary>
+    private const long NotePairWork = 200;
+
     /// <summary>The space between a link and its label (dagre's <c>labeloffset</c>).</summary>
     public const double LabelOffset = 2;
 
@@ -238,6 +245,9 @@ internal sealed partial class SvekLayout
 
     /// <summary>The index of every link in the diagram.</summary>
     private readonly Dictionary<SvekLink, int> _linkIndex = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The index of every note in the diagram.</summary>
+    private readonly Dictionary<SvekNode, int> _noteIndex = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The clusters that are laid out on their own.</summary>
     private readonly HashSet<SvekCluster> _autonomous = new(ReferenceEqualityComparer.Instance);
@@ -336,6 +346,7 @@ internal sealed partial class SvekLayout
         for (var k = 0; k < _diagram.Notes.Count; k++)
         {
             _ids[_diagram.Notes[k]] = "n" + k.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _noteIndex[_diagram.Notes[k]] = k;
         }
 
         for (var k = 0; k < _diagram.Clusters.Count; k++)
@@ -350,6 +361,9 @@ internal sealed partial class SvekLayout
 
         _meter.Charge(_diagram.Entities.Count + _diagram.Notes.Count + _diagram.Clusters.Count + _diagram.Links.Count + 1);
 
+        var ties = _diagram.Links.LongCount(l => l.Id.StartsWith('~'));
+        _meter.Charge(NotePairWork * ties * (ties - 1) / 2);
+
         // Notes attached to entities and to links
         foreach (var note in _diagram.Notes)
         {
@@ -361,6 +375,7 @@ internal sealed partial class SvekLayout
                 }
 
                 list.Add(note);
+                _meter.Charge(NotePairWork * (list.Count - 1));
             }
             else if (note.Link is { } link && !_linkNotes.TryAdd(link, note))
             {

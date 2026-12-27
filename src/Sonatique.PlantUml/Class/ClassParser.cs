@@ -92,6 +92,9 @@ internal sealed partial class ClassParser
     /// <summary>The class declared last, or the entity or the note created last (the target of a note without <c>of</c>), or null.</summary>
     private ClassNode? _lastNode;
 
+    /// <summary>The nodes and their sides that have a note on a member.</summary>
+    private readonly HashSet<(ClassNode Target, NotePosition Side)> _besideMembers = [];
+
     /// <summary>The link between two elements read last (the target of <c>note on link</c>), or null.</summary>
     private ClassLink? _lastLink;
 
@@ -593,17 +596,16 @@ internal sealed partial class ClassParser
             throw Unsupported($"the circle '() {Shorten(name.Text)}' at the end of a link is not drawn", statement.Location);
         }
 
-        if (name.Kind == SvekNameKind.Plain && _names.Separator.Text != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0)
+        var isMember = name.Kind == SvekNameKind.Plain && _names.Separator.Text != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0;
+        if (isMember && !ofNote)
         {
-            throw ofNote
-                ? SvekSyntax.NoNoteOnMember(name.Text, statement.Location)
-                : Unsupported($"a link to the member '{Shorten(name.Text)}' is not supported", statement.Location);
+            throw Unsupported($"a link to the member '{Shorten(name.Text)}' is not supported", statement.Location);
         }
 
         var place = PlaceOf(name, reuse: true, statement);
         if (ofNote && place.Data is null)
         {
-            throw SvekSyntax.NothingToNote(name, statement.Location);
+            throw isMember ? SvekSyntax.NoNoteOnMember(name.Text, statement.Location) : SvekSyntax.NothingToNote(name, statement.Location);
         }
 
         return place.Data ?? Create(place, ClassKind.Class, statement.Location);

@@ -19,7 +19,7 @@ public class SvekNoteTests
 {
     /// <summary>
     ///     Validates what a note without <c>of</c> is on in a class diagram: the class declared last, or the element or
-    ///     note created last, also one that <c>extends</c> made.
+    ///     note created last, also one that <c>extends</c> made; of the notes on members of one side, only the first counts.
     /// </summary>
     /// <param name="body">The diagram body, whose last note is looked at.</param>
     /// <param name="target">The id of its target, or the text of the note it is on.</param>
@@ -31,6 +31,8 @@ public class SvekNoteTests
     [InlineData("class A\nnote \"free\" as N\nnote right : x", "free")]
     [InlineData("class A\npackage P {\n}\nnote right : x", "A")]
     [InlineData("class A\nnote right : x\npackage A {\nclass B\n}", "A")]
+    [InlineData("class A {\nm\nn\n}\nnote left of A::m\nfirst\nend note\nnote left of A::n\nsecond\nend note\nnote left : x", "first")]
+    [InlineData("class A {\nm\nn\n}\nnote left of A::m\nfirst\nend note\nnote right of A::n\nsecond\nend note\nnote left of A::n\nthird\nend note\nnote left : x", "second")]
     public void PlantUmlSvekNotes_WithoutOf_ClassDiagram_AreOnTheLastNode(string body, string target)
     {
         // Act
@@ -101,7 +103,10 @@ public class SvekNoteTests
     [InlineData("class Duck\nnote right of Goose::age\nt\nend note", 3, 1, "the note is on 'Goose', but nothing has this name")]
     [InlineData("package P {\nclass A\n}\nnote right of P::x\nt\nend note", 5, 1, "no member 'x' is drawn in 'P'")]
     [InlineData("class A\nnote \"n\" as N\nnote right of N::x\nt\nend note", 4, 1, "no member 'x' is drawn in 'N'")]
-    [InlineData("class A {\nx\n}\nnote right of A::x\nt\nend note\nnote left : u", 8, 1, "a note on a note beside a member is not drawn")]
+    [InlineData("class A\nnote right of A::B::x\nt\nend note", 3, 1, "no member 'B::x' is drawn in 'A'")]
+    [InlineData("class A::B {\nx\n}\nnote right of A::B::x\nt\nend note", 5, 1, "the note is on 'A', but nothing has this name")]
+    [InlineData("class A::B\nnote right of A::C : t", 3, 1, "this is not a note on the member 'A::C'")]
+    [InlineData("set separator ::\nclass A::B\nnote right of A::C : t", 4, 1, "the note is on 'A::C', but nothing has this name")]
     [InlineData("class A\nnote right of A ##[bold]red : t", 3, 17, "'note right of A ##[bold]red : t' is not a note")]
     [InlineData("class A\nnote right of A #red <<st>> : t", 3, 22, "'note right of A #red <<st>> : t' is not a note")]
     [InlineData("class A\nnote as M {\nt\n}", 3, 11, "'note as M {' is not a note")]
@@ -226,7 +231,15 @@ public class SvekNoteTests
     [InlineData("state", "state S {\nstate A\n}\nnote left of S : x", true)]
     [InlineData("state", "state S {\nstate A\n}\nstate B\nB --> A\nnote left of S : x", false)]
     [InlineData("state", "state S {\nstate A\n}\nnote right of A : y\nnote left of S : x", false)]
+    [InlineData("state", "state S {\nstate A\n}\nnote right of S : x\nnote left of A : y", false)]
+    [InlineData("state", "state S {\nstate A\nstate B\n}\nnote right of A : y\nnote left of B : z\nnote right of S : x", false)]
+    [InlineData("state", "state S {\nstate A\n--\nstate B\n}\nnote right of A : y\nnote left of A : z\nnote left of S : x", false)]
+    [InlineData("state", "state S {\nstate T {\nstate A\n}\n}\nnote right of A : y\nnote left of S : x", false)]
+    [InlineData("state", "state S {\nstate T {\nstate A\n}\n}\nnote right of T : y\nnote left of S : x", false)]
     [InlineData("state", "state S {\nstate A\nnote right of A : y\n}\nnote left of S : x", true)]
+    [InlineData("class", "class A {\nm\n}\nnote left of A::m\ny\nend note\nnote left : x", true)]
+    [InlineData("class", "class A {\nm\n}\nnote right of A::m\ny\nend note\nnote bottom : x", true)]
+    [InlineData("class", "class A {\nm\n}\nnote right of A::m\ny\nend note\nnote right : x\nnote top : z", false)]
     [InlineData("state", "state S {\nstate A\n--\nstate B\n}\nnote bottom of S : x", true)]
     [InlineData("state", "frame S {\nstate A\n}\nnote left of S : x", false)]
     public void PlantUmlSvekNotes_NotBesideAnElement_HaveALineOrAPointer(string type, string body, bool points)
@@ -237,7 +250,7 @@ public class SvekNoteTests
         // Assert
         var note = placement.Notes.Single(n => n.Note.Text == "x");
         Assert.Equal(points, note.PointerSide is not null);
-        var tie = placement.Links.Single(l => ReferenceEquals(l.Link.From, note.Note) || ReferenceEquals(l.Link.To, note.Note));
+        var tie = placement.Links.First(l => ReferenceEquals(l.Link.From, note.Note) || ReferenceEquals(l.Link.To, note.Note));
         Assert.Equal((!points, LinkStyle.Dashed), (tie.Drawn, tie.Link.Style));
         if (!points)
         {
@@ -286,6 +299,135 @@ public class SvekNoteTests
             Assert.Contains(link.Route.Zip(link.Route.Skip(1)), p => Overlap(label.Box, Between(p.First, p.Second)));
             Assert.False(Overlap(label.Box, note.Box));
             Assert.All(placement.Entities, e => Assert.False(Overlap(label.Box, e.Box)));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a floating note with one link points at an element and at a package without content, and keeps the
+    ///     link to a package or a frame with content, whether links cross it or not.
+    /// </summary>
+    /// <param name="type">The kind of diagram.</param>
+    /// <param name="body">The diagram body, whose <c>P</c> gets a link from a note.</param>
+    /// <param name="points">Whether the note has a pointer.</param>
+    [Theory]
+    [InlineData("class", "package P {\nclass A\n}", false)]
+    [InlineData("class", "class B\npackage P {\nclass A\n}\nB --> A", false)]
+    [InlineData("class", "namespace P {\nclass A\n}", false)]
+    [InlineData("class", "package P {\n}\nclass B", true)]
+    [InlineData("description", "node P {\n[A]\n}", false)]
+    [InlineData("description", "frame P {\n[A]\n}", false)]
+    [InlineData("description", "node P {\n}\n[B]", true)]
+    [InlineData("state", "frame P {\nstate A\n}", false)]
+    [InlineData("state", "state P {\nstate A\n}", true)]
+    public void PlantUmlSvekNotes_FloatingNote_PointsAtNoFrameWithContent(string type, string body, bool points)
+    {
+        // Act
+        var plain = Place(Lower(type, $"{body}\nnote \"x\" as N\nN --> P"));
+        var labeled = PlantUmlDiagram.ToSvg($"@startuml\n{body}\nnote \"x\" as N\nN --> P : ab\n@enduml");
+
+        // Assert
+        var note = plain.Notes.Single();
+        Assert.Equal(points, note.PointerSide is not null);
+        Assert.Equal(!points, plain.Links.Single(l => ReferenceEquals(l.Link.From, note.Note)).Drawn);
+        Assert.Contains(">ab</text>", labeled, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Validates that two colons can be a part of a name: a note is on the element that has the whole name, except
+    ///     when the element before the colons shows such a member.
+    /// </summary>
+    /// <param name="type">The kind of diagram.</param>
+    /// <param name="body">The diagram body, with one note.</param>
+    /// <param name="target">The id of the element the note is on.</param>
+    /// <param name="onRow">Whether the note is on a row of it.</param>
+    [Theory]
+    [InlineData("class", "class std::string {\n+size()\n}\nnote right of std::string : x", "std::string", false)]
+    [InlineData("class", "class std::string {\n+size()\n}\nnote bottom of std::string #red : x", "std::string", false)]
+    [InlineData("class", "class std::string {\n+size()\n}\nnote right of std::string\nx\nend note", "std::string", false)]
+    [InlineData("class", "set separator none\nclass std::string\nnote right of std::string : x", "std::string", false)]
+    [InlineData("class", "set separator none\nclass std::string\nnote top of std::string\nx\nend note", "std::string", false)]
+    [InlineData("class", "set separator ::\nclass std::string\nnote right of std::string : x", "std::string", false)]
+    [InlineData("class", "set separator ::\nclass std::string\nnote right of std::string\nx\nend note", "std::string", false)]
+    [InlineData("class", "class A {\nm\n}\nclass A::B\nnote right of A::B\nx\nend note", "A::B", false)]
+    [InlineData("class", "class A {\nm\n}\nclass A::m\nnote right of A::m\nx\nend note", "A", true)]
+    [InlineData("class", "class A {\nm\n}\nclass A::m\nnote right of A::m : x", "A::m", false)]
+    [InlineData("description", "component a::b\nnote right of a::b\nx\nend note", "a::b", false)]
+    [InlineData("state", "state a::b\nnote right of a::b\nx\nend note", "a::b", false)]
+    public void PlantUmlSvekNotes_NamesWithColons_AreFoundWhole(string type, string body, string target, bool onRow)
+    {
+        // Act
+        var note = Lower(type, body).Notes.Single();
+
+        // Assert
+        Assert.Equal((target, onRow, "x"), (((SvekEntity)note.Target!).Id, note.Row is not null, note.Text));
+    }
+
+    /// <summary>
+    ///     Validates that a note stands next to its element in the row, before the neighbors that links put there; that of
+    ///     several notes on one side the last one is the nearest, as in PlantUML; and that the pointer of a note covers
+    ///     neither an element nor the text of another note.
+    /// </summary>
+    /// <param name="type">The kind of diagram.</param>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="order">The row: the ids of the elements and the first words of the notes.</param>
+    [Theory]
+    [InlineData("class", "class A\nclass B\nB -> A\nnote left of A : x", "B x A")]
+    [InlineData("class", "class A\nnote left of A : x\nclass B\nB -> A", "B x A")]
+    [InlineData("class", "class A {\nm\n}\nclass B\nB -> A\nnote left of A::m\nx\nend note", "B x A")]
+    [InlineData("class", "class A\nclass B\nB -> A\nnote right of B : x\nnote left of A : y", "B x y A")]
+    [InlineData("class", "class A\nnote right of A : x\nnote right of A : y\nnote right of A : z", "A z y x")]
+    [InlineData("class", "class A\nnote left of A : x\nnote left of A : y\nnote left of A : z", "x y z A")]
+    [InlineData("class", "class A\nnote right of A : x\nnote right of A : y\\ny\\ny\\ny\\ny", "A y x")]
+    [InlineData("class", "class A\nnote right of A : x\\nx\\nx\\nx\\nx\nnote right of A : y", "A y x")]
+    [InlineData("class", "class A\nnote left of A : x\\nx\\nx\\nx\\nx\nnote left of A : y\\ny\\ny\\ny\\ny", "x y A")]
+    [InlineData("class", "class A\nclass B\nclass C\nB -> A\nA -> C\nnote left of A : x\nnote right of A : y\nnote left of A : z\nnote right of A : w", "B x z A w y C")]
+    [InlineData("class", "left to right direction\nclass A\nclass B\nB -> A\nnote top of A : x\nnote top of A : y\nnote bottom of A : z\nnote bottom of A : w", "B x y A w z")]
+    [InlineData("class", "left to right direction\nclass A\nnote bottom of A : x\nnote bottom of A : y is much wider than the other", "A y x")]
+    [InlineData("class", "class A\nnote \"x\" as N\nnote \"y\" as M\nA . N\nA . M", "A y x")]
+    [InlineData("class", "class A {\nm\n}\nnote left of A::m\nx\nend note\nnote left : y", "y x A")]
+    [InlineData("class", "class A {\nm\n}\nnote left of A::m\nx\nend note\nnote right : y", "x y A")]
+    [InlineData("class", "class A\nnote right of A : x\nnote right : y\nnote right of A : z", "A z x y")]
+    [InlineData("class", "class A\nnote left of A : x\nnote right : y\nnote left of A : z", "x y z A")]
+    [InlineData("state", "state A\nnote right of N : x\nnote \"n\" as N\nnote right of N : y", "A n y x")]
+    [InlineData("description", "() A\nnote right of A : x\nnote right of A : y", "A y x")]
+    [InlineData("state", "state A\nnote right of A : x\nnote right of A : y", "A y x")]
+    [InlineData("state", "state A {\nstate B\n}\nnote right of A : x\nnote right of A : y\nnote left of A : z\nnote left of A : w", "z w A y x")]
+    public void PlantUmlSvekNotes_InARow_AreNextToTheirElement(string type, string body, string order)
+    {
+        // Act
+        var placement = Place(Lower(type, body));
+
+        // Assert
+        var stacked = body.StartsWith("left", StringComparison.Ordinal);
+        var row = placement.Entities.Where(e => e.Entity.Parent is null).Select(e => (Name: e.Entity.Id, e.Box))
+            .Concat(placement.Clusters.Select(c => (Name: c.Cluster.Id, c.Box)))
+            .Concat(placement.Notes.Select(n => (Name: n.Note.Text[..1], n.Box)))
+            .OrderBy(n => stacked ? n.Box.Y : n.Box.X)
+            .ToList();
+        Assert.Equal(order, string.Join(' ', row.Select(n => n.Name)));
+        Assert.All(row.Zip(row.Skip(1)), p => Assert.False(Overlap(p.First.Box, p.Second.Box)));
+        for (var i = 0; i < placement.Notes.Count; i++)
+        {
+            // (a note with another one on it has a dashed line, and so has the one on it)
+            var note = placement.Notes[i];
+            if (note.PointerSide is null)
+            {
+                Assert.Matches("note right (:|of N)", body);
+                continue;
+            }
+
+            Assert.True(OnBorder(note.Box, note.PointerBase));
+            Assert.Equal(note.Note.Row?.Y + (note.Note.Row?.Height / 2), note.Note.Row is null ? null : note.PointerTip.Y - BoxOf(placement, "A").Y);
+            var pointer = Enumerable.Range(1, 199)
+                .Select(k => new SceneRect(note.PointerBase.X + ((note.PointerTip.X - note.PointerBase.X) * k / 200), note.PointerBase.Y + ((note.PointerTip.Y - note.PointerBase.Y) * k / 200), 0.01, 0.01))
+                .ToList();
+
+            // (a note that is drawn later covers the pointer; the pointer itself stays out of its own text)
+            Assert.All(placement.Notes.Take(i), n => Assert.DoesNotContain(pointer, p => Overlap(p, n.Box)));
+            Assert.DoesNotContain(pointer, p => Overlap(p, note.Box));
+            Assert.All(
+                row.Where(n => n.Name[0] is >= 'A' and <= 'Z' && !Overlap(n.Box, Between(note.PointerTip, note.PointerTip))),
+                n => Assert.True(note.Note.Row is not null || !pointer.Exists(p => Overlap(p, n.Box))));
         }
     }
 
@@ -368,6 +510,31 @@ public class SvekNoteTests
         Assert.Equal(400, scene.Items.OfType<SceneText>().Count(t => ClassTestHelpers.TextOf(t) == "t"));
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.ThrowsAny<OperationCanceledException>(() => PlantUmlDocument.Parse(text).LayoutScene(canceled.Token));
+    }
+
+    /// <summary>
+    ///     Validates that thousands of notes on one node, whose links count for no other limit, are refused before the layout
+    ///     spends seconds on them.
+    /// </summary>
+    /// <param name="head">What the notes are on.</param>
+    /// <param name="note">One note.</param>
+    [Theory]
+    [InlineData("package P {\nclass A\n}", "note right of P : t")]
+    [InlineData("package P {\nclass A\n}", "note bottom of P : t")]
+    [InlineData("class A", "note top of A : t")]
+    [InlineData("state S {\nstate A\n}", "note left of S : t")]
+    public void PlantUmlSvekNotes_ThousandsOnOneNode_AreRefusedEarly(string head, string note)
+    {
+        // Arrange
+        var document = PlantUmlDocument.Parse($"@startuml\n{head}\n{string.Join('\n', Enumerable.Repeat(note, 1_900))}\n@enduml");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => document.LayoutScene());
+
+        // Assert (memory in place of time, which depends on the machine: the layout itself needs hundreds of megabytes)
+        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
     }
 
     /// <summary>

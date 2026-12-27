@@ -549,6 +549,12 @@ internal sealed class ClassNote(string id, string text, PlantUmlLocation locatio
     public string? Member { get; set; }
 
     /// <summary>
+    ///     Gets or sets the node that has the target and the member as its whole name (<c>std::string</c>), or null. The
+    ///     note is on it when the target shows no such member.
+    /// </summary>
+    public ClassNode? Whole { get => (field as ClassEntity)?.OpenedAs ?? field; set; }
+
+    /// <summary>
     ///     Gets or sets the link the note is on, or null.
     /// </summary>
     public ClassLink? OnLink { get; set; }

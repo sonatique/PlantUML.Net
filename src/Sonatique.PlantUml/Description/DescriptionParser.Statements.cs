@@ -839,10 +839,10 @@ internal sealed partial class DescriptionParser
             return index;
         }
 
-        SvekSyntax.RefuseMember(read);
-        note.Target = read.Target is { } target
-            ? ResolveEnd(target, statement.Location, ofNote: true)
-            : _lastNode ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
+        var whole = _names.Get(CurrentPlace, read.WholeName);
+        SvekSyntax.RefuseMember(read, whole);
+        note.Target = whole ?? (read.Target is { } target ? ResolveEnd(target, statement.Location, ofNote: true) : _lastNode)
+            ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
         _lastNode = note;
         return index;
     }

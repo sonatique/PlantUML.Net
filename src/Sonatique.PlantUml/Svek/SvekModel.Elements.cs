@@ -285,6 +285,10 @@ internal interface ISvekEntityImage
 ///     The rows of an entity that a statement can name: the members of a class, the fields of an object, and the keys of
 ///     a map and of a JSON object. An <see cref="ISvekEntityImage"/> with such rows implements it.
 /// </summary>
+/// <remarks>
+///     The rule is PlantUML's for a note beside a member (<c>EntityImageTips</c>). The ends of links use another one: there
+///     a whole word counts more, the text as shown is compared, and the rows of a JSON object take no links.
+/// </remarks>
 internal interface ISvekRows
 {
     /// <summary>

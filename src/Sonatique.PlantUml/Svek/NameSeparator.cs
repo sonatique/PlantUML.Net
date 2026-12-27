@@ -135,9 +135,7 @@ internal sealed class NameTree<T>(NameSeparator separator, PlantUmlLimits limits
         var parts = Separator.Split(name, location);
         if (parts.Count == 1)
         {
-            return _byName.TryGetValue(name, out var known) && (Separator.Text is null || (reuse && known.Count == 1 && known.First != current))
-                ? known.First
-                : Child(current, name);
+            return Known(current, name, reuse) ?? Child(current, name);
         }
 
         if (parts.Count - 2 > limits.MaxNestingDepth)
@@ -152,6 +150,49 @@ internal sealed class NameTree<T>(NameSeparator separator, PlantUmlLimits limits
         var place = parts[0].Length == 0 || Root.Children.ContainsKey(parts[0]) ? Root : current;
         return parts.Where(p => p.Length > 0).Aggregate(place, (at, part) => Child(at, part));
     }
+
+    /// <summary>
+    ///     Gets what a use of a name finds (see <see cref="Find"/>), without making a place for the name.
+    /// </summary>
+    /// <param name="current">The place of the group being read.</param>
+    /// <param name="name">The name as written, without quotes, or null for none.</param>
+    /// <returns>What has the name, or null.</returns>
+    public T? Get(NamePlace<T> current, string? name)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (name is null)
+        {
+            return null;
+        }
+
+        var parts = Separator.Text is null ? [name] : name.Split(Separator.Text);
+        if (parts.Length == 1 && Known(current, name, reuse: true) is { } known)
+        {
+            return known.Data;
+        }
+
+        var fromTop = parts.Length > 1 && parts[0].Length == 0;
+        var place = fromTop || (parts.Length > 1 && Root.Children.ContainsKey(parts[0])) ? Root : current;
+        foreach (var part in parts.Skip(fromTop ? 1 : 0))
+        {
+            if (!place.Children.TryGetValue(part, out place!))
+            {
+                return null;
+            }
+        }
+
+        return place.Data;
+    }
+
+    /// <summary>
+    ///     Gets the place that a name of one part has elsewhere in the diagram.
+    /// </summary>
+    /// <param name="current">The place of the group being read.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="reuse">Whether the statement uses the name; false when it declares it.</param>
+    /// <returns>The place, or null when the name is one of the current group.</returns>
+    private NamePlace<T>? Known(NamePlace<T> current, string name, bool reuse) =>
+        _byName.TryGetValue(name, out var known) && (Separator.Text is null || (reuse && known.Count == 1 && known.First != current)) ? known.First : null;
 
     /// <summary>
     ///     Gets the place of a name in a group, and makes it when it is new. The name is not split.

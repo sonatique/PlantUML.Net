@@ -780,16 +780,19 @@ internal sealed partial class ClassParser
             return index;
         }
 
-        note.Member = read.Member;
-        note.Target = read.Target is { } target
-            ? ResolveEnd(target, statement, ofNote: true)
-            : _lastNode ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
-        if (note.Target is ClassNote { Member: not null })
+        // ('A::B' can also be the whole name of an element: it is a member when 'A' is an element that shows one)
+        note.Whole = _names.Get(CurrentPlace, read.WholeName);
+        var onWhole = note.Whole is not null && _names.Get(CurrentPlace, read.Target?.Text) is not ClassEntity;
+        note.Member = onWhole ? null : read.Member;
+        note.Target = (onWhole ? note.Whole : read.Target is { } target ? ResolveEnd(target, statement, ofNote: true) : _lastNode)
+            ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
+
+        // (PlantUML makes one node of the notes on the members of one side, when it reads the first)
+        if (note.Member is null || _besideMembers.Add((note.Target, note.Position)))
         {
-            throw Unsupported("a note on a note beside a member is not drawn", statement.Location);
+            _lastNode = note;
         }
 
-        _lastNode = note;
         return index;
     }
 

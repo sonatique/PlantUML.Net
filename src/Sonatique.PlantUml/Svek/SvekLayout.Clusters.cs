@@ -187,6 +187,7 @@ internal sealed partial class SvekLayout
                 {
                     _meter.Charge(1);
                     var noteUnit = stacks.GetValueOrDefault(note.Position) ?? NoteUnit(note);
+                    work.UnitsByNode[note] = noteUnit;
                     if (!ReferenceEquals(noteUnit.Node, note))
                     {
                         continue;
@@ -194,7 +195,6 @@ internal sealed partial class SvekLayout
 
                     noteUnit.Parent = parent;
                     work.Units.Add(noteUnit);
-                    work.UnitsByNode[note] = noteUnit;
                     work.AttachedNotes.Add((note, owner));
                 }
             }
@@ -458,7 +458,12 @@ internal sealed partial class SvekLayout
                     foreach (var (note, text, box) in unit.Notes)
                     {
                         var x = note.Position == NotePosition.Left ? main.X + (unit.Width - box.Width) : main.X;
-                        frame.Notes.Add(AttachedNote(note, text, box with { X = x, Y = main.Y + box.Y }, work.UnitsByNode[target].MainBox));
+                        var placed = AttachedNote(note, text, box with { X = x, Y = main.Y + box.Y }, work.UnitsByNode[target].MainBox);
+                        frame.Notes.Add(placed);
+                        if (note.Row is null && HasNotesBetween(unit, work.UnitsByNode[target]))
+                        {
+                            PointPastNotes(placed, OutlineOf(work, target)!.Value);
+                        }
                     }
 
                     break;
@@ -622,6 +627,9 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the row the unit is in, or null.</summary>
         public Row? Row { get; set; }
+
+        /// <summary>Gets or sets the index of the unit in its row.</summary>
+        public int RowIndex { get; set; }
 
         /// <summary>Gets or sets the left of the unit in its row.</summary>
         public double RowX { get; set; }

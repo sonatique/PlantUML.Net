@@ -256,12 +256,14 @@ internal sealed class ClassModel : IPlantUmlDiagram
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var target = note.Target is null ? null : nodes[note.Target];
+            var row = note.Member is null ? null : RowOf(note, target!);
+            target = row is null && note.Whole is { } whole ? nodes[whole] : target;
             var svek = new SvekNote(note.Id, note.Text)
             {
                 Colors = note.Colors,
                 Parent = ParentOf(note),
                 Target = target,
-                Row = note.Member is null ? null : RowOf(note, target!),
+                Row = row,
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,
                 Location = note.Location,
@@ -291,13 +293,18 @@ internal sealed class ClassModel : IPlantUmlDiagram
     /// </summary>
     /// <param name="note">The note, which names a member.</param>
     /// <param name="target">The lowered target of the note.</param>
-    /// <returns>The row.</returns>
+    /// <returns>The row, or null when the target has none but another node has the whole name.</returns>
     /// <exception cref="PlantUmlException">Thrown when the target has no such member, or does not show it.</exception>
-    private static SceneRect RowOf(ClassNote note, SvekNode target) =>
-        ((target as SvekEntity)?.Image as ISvekRows)?.RowOf(note.Member!) ?? throw SvekSyntax.Error(
-            $"no member '{DiagramDetector.Shorten(note.Member!)}' is drawn in '{DiagramDetector.Shorten(note.Target!.Id)}'",
-            note.Location,
-            "name a member that the element shows, or attach the note to the whole element");
+    private static SceneRect? RowOf(ClassNote note, SvekNode target)
+    {
+        var row = ((target as SvekEntity)?.Image as ISvekRows)?.RowOf(note.Member!);
+        return row is not null || note.Whole is not null
+            ? row
+            : throw SvekSyntax.Error(
+                $"no member '{DiagramDetector.Shorten(note.Member!)}' is drawn in '{DiagramDetector.Shorten(note.Target!.Id)}'",
+                note.Location,
+                "name a member that the element shows, or attach the note to the whole element");
+    }
 
     /// <summary>
     ///     Decides whether a rule applies to an entity.

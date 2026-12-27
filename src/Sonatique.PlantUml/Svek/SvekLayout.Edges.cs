@@ -77,7 +77,7 @@ internal sealed partial class SvekLayout
     {
         var (from, to, length) = NoteEnds(_diagram.RankDir, note.Position, note, owner);
         var minLen = length - 1;
-        var link = new SvekLink("~" + note.Id, from, to) { Style = LinkStyle.Hidden, Length = length };
+        var link = new SvekLink(IdOfTie(note), from, to) { Style = LinkStyle.Hidden, Length = length };
         var label = new DagreEdge { MinLen = minLen, Weight = 1, LabelPos = "c" };
         return new EdgeWork(link, label, false, from, to) { MinLen = minLen, Synthetic = true, Name = "s" + _ids[note][1..] };
     }
@@ -85,7 +85,8 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Groups the units that links of length 1 keep in one rank into rows, ordered as Graphviz orders the ends of such
     ///     a link (the first end of the edge left of the second, above it from left to right), because dagre's ranking
-    ///     raises every edge to a length of at least one rank.
+    ///     raises every edge to a length of at least one rank. The notes stand next to what they are on
+    ///     (<see cref="PutNotesBeside"/>).
     /// </summary>
     /// <remarks>
     ///     A row is one node of the graph, as wide as its units side by side with the space between neighbors (or the
@@ -127,6 +128,17 @@ internal sealed partial class SvekLayout
         _meter.Charge((2 * (work.Units.Count + flat.Count)) + 1);
         var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
 
+        // The notes with the unit they are on, and whether they stand before it
+        var beside = new Dictionary<Unit, (Unit Target, bool Before)>(ReferenceEqualityComparer.Instance);
+        foreach (var (left, right, edge) in flat)
+        {
+            if (NoteOf(edge) is { } note)
+            {
+                var before = ReferenceEquals(work.UnitsByNode[note], left);
+                beside[before ? left : right] = (before ? right : left, before);
+            }
+        }
+
         // The widest label slot between every two units joined by one-rank links, in either order
         var gaps = new Dictionary<(int, int), double>();
         foreach (var (left, right, edge) in flat)
@@ -137,7 +149,8 @@ internal sealed partial class SvekLayout
 
         foreach (var component in work.Units.GroupBy(u => Find(index[u])).Where(g => g.Count() > 1))
         {
-            var ordered = OrderRow(component.ToList(), flat, index);
+            var notes = component.Where(beside.ContainsKey).OrderBy(u => _noteIndex[u.Node]);
+            var ordered = PutNotesBeside(OrderRow(component.Where(u => !beside.ContainsKey(u)).ToList(), flat, index), notes, beside);
 
             // The units side by side (stacked in a left to right diagram), centered across the row
             var row = new Row("r" + work.Rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), ordered[0].Parent);
@@ -153,7 +166,7 @@ internal sealed partial class SvekLayout
 
                 (unit.RowX, unit.RowY) = leftToRight ? (0.0, offset) : (offset, 0.0);
                 offset += leftToRight ? unit.Height : unit.Width;
-                unit.Row = row;
+                (unit.Row, unit.RowIndex) = (row, k);
                 row.Members.Add(unit);
             }
 
@@ -172,6 +185,53 @@ internal sealed partial class SvekLayout
             edge.InRow = work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && work.UnitsByNode.TryGetValue(edge.RepTo, out var to)
                 && from.Row is not null && ReferenceEquals(from.Row, to.Row) && !ReferenceEquals(from, to);
         }
+    }
+
+    /// <summary>
+    ///     Gets the note that an edge ties to what it is on, or that points along the edge.
+    /// </summary>
+    /// <param name="edge">The edge.</param>
+    /// <returns>The note, or null for any other edge.</returns>
+    private SvekNote? NoteOf(EdgeWork edge)
+    {
+        var pointing = _pointerNotes.GetValueOrDefault(edge.Link);
+        return new[] { edge.RepFrom, edge.RepTo }.OfType<SvekNote>().FirstOrDefault(n => ReferenceEquals(n, pointing) || edge.Link.Id == IdOfTie(n));
+    }
+
+    /// <summary>
+    ///     Puts the notes of a row next to what they are on, whatever the links put there; of several notes on one side the
+    ///     last one is the nearest, as Graphviz places them for PlantUML.
+    /// </summary>
+    /// <param name="ordered">The other units of the row in their order.</param>
+    /// <param name="notes">The units of the notes, in the order of the diagram.</param>
+    /// <param name="beside">The unit that every note is on, and whether the note stands before it.</param>
+    /// <returns>All units in row order.</returns>
+    private static List<Unit> PutNotesBeside(List<Unit> ordered, IEnumerable<Unit> notes, Dictionary<Unit, (Unit Target, bool Before)> beside)
+    {
+        var row = new LinkedList<Unit>(ordered);
+        var places = new Dictionary<Unit, LinkedListNode<Unit>>(ReferenceEqualityComparer.Instance);
+        for (var place = row.First; place is not null; place = place.Next)
+        {
+            places[place.Value] = place;
+        }
+
+        foreach (var note in notes)
+        {
+            // (a note can be on another one, which can come later in a state diagram)
+            var waiting = new Stack<Unit>();
+            for (var unit = note; !places.ContainsKey(unit); unit = beside[unit].Target)
+            {
+                waiting.Push(unit);
+            }
+
+            foreach (var unit in waiting)
+            {
+                var (target, before) = beside[unit];
+                places[unit] = before ? row.AddBefore(places[target], unit) : row.AddAfter(places[target], unit);
+            }
+        }
+
+        return [.. row];
     }
 
     /// <summary>
@@ -531,12 +591,15 @@ internal sealed partial class SvekLayout
     /// <param name="a">The start of the segment.</param>
     /// <param name="b">The end of the segment.</param>
     /// <returns>The boxes.</returns>
-    private static List<SceneRect> Crossed(ScopeWork work, EdgeWork edge, SvekPoint a, SvekPoint b) =>
-        work.Units
-            .Where(u => !ReferenceEquals(u.Node, edge.RepFrom) && !ReferenceEquals(u.Node, edge.RepTo))
+    private static List<SceneRect> Crossed(ScopeWork work, EdgeWork edge, SvekPoint a, SvekPoint b)
+    {
+        var (from, to) = (work.UnitsByNode.GetValueOrDefault(edge.RepFrom), work.UnitsByNode.GetValueOrDefault(edge.RepTo));
+        return work.Units
+            .Where(u => !ReferenceEquals(u, from) && !ReferenceEquals(u, to))
             .Select(u => u.Box)
             .Where(r => SegmentHitsRect(a, b, r))
             .ToList();
+    }
 
     /// <summary>
     ///     Gets how far from the middle of a segment the control point of an arc must be, along a normal, for the arc to

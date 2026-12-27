@@ -680,13 +680,13 @@ internal sealed partial class StateParser
             return index;
         }
 
-        SvekSyntax.RefuseMember(read);
         _readAfterTransitions.Add((_position, () =>
         {
+            var whole = _names.Get(CurrentPlace, read.WholeName);
+            SvekSyntax.RefuseMember(read, whole);
             note.Region = CurrentRegion;
-            note.Target = read.Target is { } target
-                ? TargetOfNote(target, statement, CurrentPlace)
-                : _lastNode ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
+            note.Target = whole ?? (read.Target is { } target ? TargetOfNote(target, statement, CurrentPlace) : _lastNode)
+                ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
             _lastNode = note;
             AddNote(note);
         }));

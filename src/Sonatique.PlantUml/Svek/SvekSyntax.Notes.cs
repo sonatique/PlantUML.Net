@@ -29,6 +29,12 @@ internal sealed record SvekNoteStatement(string Text, PlantUmlLocation Location)
     public string? Member { get; init; }
 
     /// <summary>
+    ///     Gets the target and the member as one name, because an element can have two colons in its name; or null when the
+    ///     note names no member.
+    /// </summary>
+    public string? WholeName => Member is null ? null : $"{Target?.Text}::{Member}";
+
+    /// <summary>
     ///     Gets a value indicating whether the note is on the last link (<c>note on link</c>).
     /// </summary>
     public bool OnLink { get; init; }
@@ -274,11 +280,12 @@ internal static partial class SvekSyntax
     ///     Refuses a note on a member in a diagram whose elements have none.
     /// </summary>
     /// <param name="note">The note.</param>
+    /// <param name="whole">The node that has <see cref="SvekNoteStatement.WholeName"/>, or null.</param>
     /// <exception cref="PlantUmlException">Thrown when the note names a member.</exception>
-    public static void RefuseMember(SvekNoteStatement note)
+    public static void RefuseMember(SvekNoteStatement note, object? whole)
     {
         ArgumentNullException.ThrowIfNull(note);
-        if (note.Member is not null)
+        if (note.Member is not null && whole is null)
         {
             throw Error($"the elements of this diagram have no member '{Shorten(note.Member)}'", note.Location, "write 'note left of A', or draw a class diagram");
         }

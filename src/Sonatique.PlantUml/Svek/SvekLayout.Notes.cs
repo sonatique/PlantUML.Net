@@ -15,6 +15,9 @@ internal sealed partial class SvekLayout
     ///     cluster than their entity by floating notes with a link to their target, as PlantUML's
     ///     <c>CommandFactoryNoteOnEntity</c> makes them for every note. The other notes stay attached.
     /// </summary>
+    /// <remarks>
+    ///     A note beside its entity stays there when it is on a row, also when another note is on it.
+    /// </remarks>
     /// <param name="diagram">The diagram.</param>
     /// <returns>The diagram with the links, or the diagram itself when every note is beside its entity.</returns>
     private static SvekDiagram TieNotes(SvekDiagram diagram)
@@ -23,7 +26,7 @@ internal sealed partial class SvekLayout
         var tied = new Dictionary<SvekNode, SvekNote>(ReferenceEqualityComparer.Instance);
         foreach (var note in diagram.Notes)
         {
-            var beside = note.Target is SvekEntity entity && !targets.Contains(note)
+            var beside = note.Target is SvekEntity entity && (note.Row is not null || !targets.Contains(note))
                 && (note.Parent is null || Ancestors(entity).Contains(note.Parent, ReferenceEqualityComparer.Instance));
             if (note.Target is not null && !beside)
             {
@@ -41,7 +44,7 @@ internal sealed partial class SvekLayout
         {
             // (a note on a row always has its pointer)
             var (from, to, length) = NoteEnds(diagram.RankDir, note.Position, tied[note], tied.GetValueOrDefault(note.Target!) ?? note.Target!);
-            links.Add(new SvekLink("~" + note.Id, from, to) { Style = note.Row is null ? LinkStyle.Dashed : LinkStyle.Hidden, Length = length, Location = note.Location });
+            links.Add(new SvekLink(IdOfTie(note), from, to) { Style = note.Row is null ? LinkStyle.Dashed : LinkStyle.Hidden, Length = length, Location = note.Location });
         }
 
         return new SvekDiagram
@@ -78,9 +81,16 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Finds the floating notes that have exactly one link, to an entity or to a composite state that no link crosses:
-    ///     PlantUML draws them with a pointer to that node instead of the link. It loses the texts of the link then, so a
-    ///     link with a text stays a link here.
+    ///     Gets the id of the link between a note and what it is on, which no link of a diagram has.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <returns>The id.</returns>
+    private static string IdOfTie(SvekNote note) => "~" + note.Id;
+
+    /// <summary>
+    ///     Finds the floating notes that have exactly one link, to an entity, to a note on a row, or to a composite state
+    ///     that no link crosses: PlantUML draws them with a pointer to that node instead of the link. It loses the texts of
+    ///     the link then, so a link with a text stays a link here.
     /// </summary>
     private void FindPointerNotes()
     {
@@ -100,8 +110,10 @@ internal sealed partial class SvekLayout
         foreach (var (note, (link, count)) in links)
         {
             var other = ReferenceEquals(link.From, note) ? link.To : link.From;
-            if (count == 1 && !HasTexts(link)
-                && (other is SvekEntity || (other is SvekCluster { TakesPointers: true } cluster && !crossed.Contains(cluster))))
+
+            // (a note on a row keeps its pointer when another note is on it; its own link is the first)
+            if ((count == 1 || ((SvekNote)note).Row is not null) && !HasTexts(link)
+                && (other is SvekEntity or SvekNote { Row: not null } || (other is SvekCluster { TakesPointers: true } cluster && !crossed.Contains(cluster))))
             {
                 _pointerNotes[link] = (SvekNote)note;
             }
@@ -150,7 +162,8 @@ internal sealed partial class SvekLayout
                 continue;
             }
 
-            var isWhole = ReferenceEquals(edge.RepFrom, link.From) && ReferenceEquals(edge.RepTo, link.To);
+            // (beside a stack of notes, the line goes to the one it is on)
+            var isWhole = ReferenceEquals(edge.RepFrom, link.From) && ReferenceEquals(edge.RepTo, link.To) && !(edge.InRow && other is SvekNote { Row: not null });
             var straight = AttachedNote(note.Note, note.Text, note.Box, boxes[other]);
             if (!points)
             {
@@ -158,7 +171,12 @@ internal sealed partial class SvekLayout
                 continue;
             }
 
-            if (note.Note.Row is null && isWhole && placed.Route is { Count: 2 or 3 } route)
+            if (edge.InRow && note.Note.Row is null && HasNotesBetween(work.UnitsByNode[edge.RepFrom], work.UnitsByNode[edge.RepTo]))
+            {
+                PointPastNotes(note, isWhole ? OutlineOf(work, other)!.Value : (ClipShape.Rectangle, boxes[other]));
+                placed.Drawn = false;
+            }
+            else if (note.Note.Row is null && isWhole && placed.Route is { Count: 2 or 3 } route)
             {
                 note.Base = noteAtStart ? route[0] : route[^1];
                 note.Tip = noteAtStart ? route[^1] : route[0];
@@ -188,6 +206,43 @@ internal sealed partial class SvekLayout
             [new(note.Right, cy), new(frame.Right, cy)],
             [new(cx, note.Bottom), new(cx, frame.Bottom)],
         }.MinBy(line => Math.Abs(line[0].X - line[1].X) + Math.Abs(line[0].Y - line[1].Y))!;
+    }
+
+    /// <summary>
+    ///     Decides whether other notes stand between a note and what it is on in their row.
+    /// </summary>
+    /// <param name="note">The unit of the note.</param>
+    /// <param name="target">The unit it is on.</param>
+    /// <returns>True when they do.</returns>
+    private static bool HasNotesBetween(Unit note, Unit target) =>
+        note.Row is not null && ReferenceEquals(note.Row, target.Row) && Math.Abs(note.RowIndex - target.RowIndex) > 1;
+
+    /// <summary>
+    ///     Gives a note a pointer that passes above the notes between it and its target (left of them in a left to right
+    ///     diagram), as the routes of Graphviz do: to the near corner of the target, from the top of the note when that is
+    ///     lower, else from the side that faces the target. A higher note between them is drawn later and covers the pointer.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <param name="target">The outline of the target.</param>
+    private void PointPastNotes(WNote note, (ClipShape Shape, SceneRect Box) target)
+    {
+        var (box, to) = (note.Box, target.Box);
+        if (_diagram.RankDir == SvekRankDir.LeftToRight)
+        {
+            var below = box.Y > to.Y;
+            note.Tip = SvekGeometry.Clip(target.Shape, to, new SvekPoint(to.X, below ? to.Bottom : to.Y));
+            (note.Side, note.Base) = note.Tip.X < box.X
+                ? (NotePosition.Left, new SvekPoint(box.X, box.Y + (box.Height / 2)))
+                : below ? (NotePosition.Top, new SvekPoint(note.Tip.X, box.Y)) : (NotePosition.Bottom, new SvekPoint(note.Tip.X, box.Bottom));
+        }
+        else
+        {
+            var after = box.X > to.X;
+            note.Tip = SvekGeometry.Clip(target.Shape, to, new SvekPoint(after ? to.Right : to.X, to.Y));
+            (note.Side, note.Base) = note.Tip.Y < box.Y
+                ? (NotePosition.Top, new SvekPoint(box.X + (box.Width / 2), box.Y))
+                : after ? (NotePosition.Left, new SvekPoint(box.X, note.Tip.Y)) : (NotePosition.Right, new SvekPoint(box.Right, note.Tip.Y));
+        }
     }
 
     /// <summary>
