@@ -82,7 +82,9 @@ internal sealed partial class StateParser
             return last;
         }
 
-        if (!SvekSyntax.IsTextOfDottedName(text, spaces: false) && SvekSyntax.TryReadLink(statement, out var transition))
+        // (As in PlantUML, 'hide -->A' is a transition from a state of that name, and 'hide *.A' is not)
+        var hides = word is "hide" or "show" && SvekVisibility.IsStatement(text) && !SvekSyntax.IsTransitionAfterPageWord(text);
+        if (!hides && !SvekSyntax.IsTextOfDottedName(text, spaces: false) && SvekSyntax.TryReadLink(statement, out var transition))
         {
             ReadTransition(statement, transition);
             return index;
@@ -238,10 +240,10 @@ internal sealed partial class StateParser
 
         // Stereotypes: a pseudo-state kind, a border symbol (not drawn), colors, or a label (not drawn by PlantUML either)
         var tags = new List<string>();
-        var tagged = SvekSyntax.ReadTags(text, ref i, tags);
+        var tagged = SvekSyntax.ReadTags(text, ref i, tags, needsText: false);
         var start = i;
         var stereotypes = Stereotype.ReadNames(text, ref i);
-        SvekSyntax.ReadTags(text, ref i, tagged ? [] : tags);
+        SvekSyntax.ReadTags(text, ref i, tagged ? [] : tags, needsText: false);
         foreach (var stereotype in stereotypes)
         {
             CheckLabel(stereotype, statement.Location);
@@ -502,9 +504,24 @@ internal sealed partial class StateParser
             return false;
         }
 
+        RefuseTag(name, statement);
         var element = StateAt(PlaceOfUse(CurrentPlace, name.Text, statement.Location), statement.Location, declares: true);
         AddDescription(element, text[(i + 1)..].Trim(), statement.Location);
         return true;
+    }
+
+    /// <summary>
+    ///     Refuses a name with a tag (<c>A$x</c>) outside of a declaration, as PlantUML does.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="statement">The statement it is in.</param>
+    /// <exception cref="PlantUmlException">Thrown when the name holds the sign of a tag.</exception>
+    private static void RefuseTag(SvekName name, SourceStatement statement)
+    {
+        if (name.Kind == SvekNameKind.Plain && name.Text.Contains('$', StringComparison.Ordinal))
+        {
+            throw Error($"'{Shorten(name.Text)}' has a tag, which only a declaration may have", statement.Location, "declare 'state A $x', and write the name alone in the other statements");
+        }
     }
 
     /// <summary>
@@ -517,6 +534,8 @@ internal sealed partial class StateParser
     /// <exception cref="PlantUmlException">Thrown when the arrow is not a transition arrow or a part is not drawn.</exception>
     private void ReadTransition(SourceStatement statement, SvekLinkStatement read)
     {
+        RefuseTag(read.From, statement);
+        RefuseTag(read.To, statement);
         var arrow = read.Arrow;
         var location = read.Location;
         var tail = arrow.TailDecor;
@@ -650,7 +669,7 @@ internal sealed partial class StateParser
     private int ReadNote(int index)
     {
         var statement = _statements[index];
-        if (!SvekSyntax.TryReadNote(_statements, ref index, out var read))
+        if (!SvekSyntax.TryReadNote(_statements, ref index, out var read, tagEndsName: true))
         {
             throw Error($"'{Shorten(statement.Text)}' is not a note", statement.Location, "write 'note left of A : text', 'note on link : text', or 'note \"text\" as N'");
         }
@@ -665,7 +684,7 @@ internal sealed partial class StateParser
             }
 
             var region = place is null ? CurrentRegion : RegionAt(place.Parent!, statement.Location);
-            var floating = new StateNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Region = region, KnownName = place?.KnownName ?? UnnamedNote() };
+            var floating = new StateNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Region = region, KnownName = place?.KnownName ?? UnnamedNote(), Stereotypes = read.Stereotypes };
             floating.Tags.AddRange(read.Tags);
             AddNote(floating);
             if (place is not null)

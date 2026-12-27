@@ -620,7 +620,6 @@ public class DescriptionParserTests
     [InlineData("node N {\nport p1\n}", 4, "ports are not drawn")]
     [InlineData("A [q] --> [B]", 3, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("[A] --> /r B", 3, "roles of a link ('/role') are not drawn")]
-    [InlineData("hide [A*]", 3, "'[A*]' has other signs of a pattern beside '*', which is not supported")]
     [InlineData("archimate #Business \"Biz\" as biz <<business-role>>", 3, "the icon 'business-role' of an archimate element is not drawn")]
     [InlineData("archimate #Business \"Biz\" <<activity>> as biz {\n}", 3, "the icon 'activity' of an archimate element is not drawn")]
     [InlineData("archimate #Business biz <<node>> [\ntext\n]", 3, "the icon 'node' of an archimate element is not drawn")]
@@ -684,7 +683,7 @@ public class DescriptionParserTests
         var model = Parse("component A <<(C,red) x>>\nnode N <<(C,red) x>> {\n[B] <<a>>\n[B] <<b>> $tag\n[B]\n}\ncomponent \"D d\" <<e>> as D <<(S)>> <<f>>");
 
         // Assert
-        Assert.Equal(["x"], ElementOf(model, "A").Stereotypes);
+        Assert.Equal([" x"], ElementOf(model, "A").Stereotypes);
         Assert.Equal(["(C,red) x"], ElementOf(model, "N").Stereotypes);
         Assert.Equal(["b"], ElementOf(model, "N.B").Stereotypes);
         Assert.Equal(["e", "f"], ElementOf(model, "D").Stereotypes);

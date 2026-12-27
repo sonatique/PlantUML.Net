@@ -682,9 +682,9 @@ internal static partial class DiagramDetector
         var text = statement.Text;
         var word = FirstWord(text);
 
-        // (node <<blade>> as Blade is a node)
+        // (node <<blade>> as Blade is a node, and hide $x is no actor)
         if (UseCaseKeywords.Contains(word) || (text.StartsWith('(') && !text.StartsWith("()", StringComparison.Ordinal)) || text.StartsWith(':')
-            || (!DescriptionKeywords.Contains(word) && IsActor(text)))
+            || (!DescriptionKeywords.Contains(word) && Classify(text) != StatementFamily.Common && IsActor(text)))
         {
             return true;
         }

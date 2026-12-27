@@ -218,6 +218,11 @@ internal sealed class StateNote(string id, string text, PlantUmlLocation locatio
     public ElementColors? Colors { get; set; }
 
     /// <summary>
+    ///     Gets the stereotypes of a floating note, which are not drawn: <c>hide</c> and <c>remove</c> find it by them.
+    /// </summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
+
+    /// <summary>
     ///     Gets or sets the state or the note the note is attached to, or null.
     /// </summary>
     public StateNode? Target { get; set; }

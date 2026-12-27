@@ -661,7 +661,6 @@ public class StateParserTests
     [InlineData("A x--> B", 3, "the cross at the start of a transition is not drawn")]
     [InlineData("--", 3, "a concurrent separator outside a composite state is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a state diagram")]
-    [InlineData("remove <<a|b*>>", 3, "'<<a|b*>>' has other signs of a pattern beside '*', which is not supported")]
     [InlineData("state J <<join>>\nJ : text", 4, "the description of the pseudo-state 'J' is not drawn")]
     [InlineData("frame F {\nstate X\n}\nF : text", 6, "the description of the frame 'F' is not drawn")]
     [InlineData("F : text\nframe F {\nstate X\n}", 4, "the description of the frame 'F' is not drawn")]

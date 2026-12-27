@@ -280,11 +280,17 @@ internal static partial class DiagramDetector
             }
         }
 
+        // (As in PlantUML, 'hide unlinked' leaves nothing of a sequence diagram without messages)
+        var emptied = outer.LastOrDefault(s => IsUnlinked(s.Text)) is { } unlinked && FirstWord(unlinked.Text).Equals("hide", StringComparison.OrdinalIgnoreCase)
+            && outer.All(s => FormOfNote(s.Text) is null && (Classify(s.Text) == StatementFamily.Common || (FirstWord(s.Text) is var word && ParticipantKeywords.Contains(word) && !word.Equals("participant", StringComparison.OrdinalIgnoreCase) && !IsSequenceArrow(s.Text))))
+                ? unlinked
+                : null;
+
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message; 'else (x)' in a group has a text)
         bool SequenceRefuses(SourceStatement s) => !SequenceMessageSyntax.IsMessage(s.Text)
             && ((!AcceptsSequence(s.Text) && !withText.Contains(s)) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
-                || HidesElements(s.Text) || ElementTextCloser(s.Text) is not null
+                || HidesElements(s.Text) || ElementTextCloser(s.Text) is not null || s == emptied
                 || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
@@ -376,24 +382,37 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement declares an element with a tag (<c>actor A $x</c>), which a participant cannot
-    ///     have.
+    ///     Decides whether a statement declares an element with a tag (<c>actor A $x</c>, <c>actor A$x</c>), which a
+    ///     participant cannot have.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when a sequence diagram refuses it for its tag.</returns>
     private static bool IsElementWithTag(string text)
     {
         var word = FirstWord(text);
-        var i = word.Length;
-        SvekSyntax.SkipSpaces(text, ref i);
-        if (!text.Contains('$', StringComparison.Ordinal) || !ParticipantKeywords.Contains(word) || word.Equals("participant", StringComparison.OrdinalIgnoreCase)
-            || !SvekSyntax.TryReadName(text, ref i, out _))
+        if (!text.Contains('$', StringComparison.Ordinal) || !ParticipantKeywords.Contains(word) || word.Equals("participant", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        SvekSyntax.SkipSpaces(text, ref i);
-        SvekSyntax.TryReadAlias(text, ref i, out _);
+        var i = word.Length;
+        do
+        {
+            SvekSyntax.SkipSpaces(text, ref i);
+            if (!SvekSyntax.TryReadName(text, ref i, out var name))
+            {
+                return false;
+            }
+
+            if (name.Kind == SvekNameKind.Plain && name.Text.Contains('$', StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            SvekSyntax.SkipSpaces(text, ref i);
+        }
+        while (SvekSyntax.TryKeyword(text, ref i, "as"));
+
         Stereotype.ReadNames(text, ref i);
         SvekSyntax.SkipSpaces(text, ref i);
         return i < text.Length && text[i] == '$';
@@ -407,7 +426,15 @@ internal static partial class DiagramDetector
     /// <returns>True when it does.</returns>
     private static bool HidesElements(string text) =>
         Classify(text) == StatementFamily.Common && SvekVisibility.IsStatement(text) && !StartsWithArrowFromFirstWord(text) && SvekPortionStatement.Read(text) is null
-        && text[FirstWord(text).Length..].Trim().ToLowerInvariant() is not ("footbox" or "unlinked" or "@unlinked");
+        && !IsUnlinked(text) && !text[FirstWord(text).Length..].Trim().Equals("footbox", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     Decides whether a statement hides or shows the participants without a message (<c>hide unlinked</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool IsUnlinked(string text) => FirstWord(text).ToLowerInvariant() is ("hide" or "show") and var word
+        && text[word.Length..].Trim().ToLowerInvariant() is "unlinked" or "@unlinked";
 
     /// <summary>
     ///     Gives statements one by one and stops when the time is up. Every scan of the statements reads them through

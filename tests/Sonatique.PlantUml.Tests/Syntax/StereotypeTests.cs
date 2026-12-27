@@ -39,19 +39,19 @@ public class StereotypeTests
     }
 
     /// <summary>
-    ///     Validates the spot of an element: a character with an optional color, and the label after it. As in PlantUML, a
-    ///     color with a hash has six digits, and anything else in parentheses is a label.
+    ///     Validates the spot of an element: a character with an optional color, and the label after it with its white
+    ///     space. As in PlantUML, a color with a hash has six digits, and anything else in parentheses is a label.
     /// </summary>
     /// <param name="name">The stereotype.</param>
     /// <param name="spot">The character and the color, or null for a label alone.</param>
     /// <param name="label">The label, or null when there is none.</param>
     [Theory]
-    [InlineData("(C,red) x", "C red", "x")]
-    [InlineData("(C , #ADD1B2 ) x y", "C #ADD1B2", "x y")]
-    [InlineData("(C) x", "C ", "x")]
+    [InlineData("(C,red) x", "C red", " x")]
+    [InlineData("(C , #ADD1B2 ) x y", "C #ADD1B2", " x y")]
+    [InlineData("(C) x", "C ", " x")]
     [InlineData("(C,red)", "C red", null)]
-    [InlineData("(C,red), x", "C red", "x")]
-    [InlineData("()) x", ") ", "x")]
+    [InlineData("(C,red), x", "C red", " x")]
+    [InlineData("()) x", ") ", " x")]
     [InlineData("(C,#F70) x", null, "(C,#F70) x")]
     [InlineData("(C,#red) x", null, "(C,#red) x")]
     [InlineData("(CC,red) x", null, "(CC,red) x")]
@@ -82,7 +82,7 @@ public class StereotypeTests
 
         // Assert
         Assert.Equal(('C', null), (read.Spot, read.SpotColor));
-        Assert.Equal(["a", "b", "c"], read.Labels);
+        Assert.Equal([" a", "b", " c"], read.Labels);
     }
 
     /// <summary>

@@ -201,12 +201,13 @@ internal sealed partial class ClassParser
         var rest = statement.Text[at..].Trim();
         if (rest.Length > 0)
         {
-            throw Error(
+            throw SvekSyntax.Error(
                 $"'{Shorten(rest)}' cannot follow the declaration of '{Shorten(entity.Display)}'",
                 statement.Locate(at),
                 entity.IsShape
                     ? "a circle and a diamond have no body; write the declaration alone"
-                    : "write the members on the lines after '{' up to '}', or with 'Name : member'");
+                    : "write the members on the lines after '{' up to '}', or with 'Name : member'",
+                nextKindMayDraw: entity.Kind == ClassKind.Circle && rest.StartsWith('$'));
         }
     }
 
@@ -516,7 +517,7 @@ internal sealed partial class ClassParser
     /// <param name="entity">The entity that receives them.</param>
     private void ReadStereotypes(SourceStatement statement, ref int i, ClassEntity entity)
     {
-        var names = Stereotype.ReadNames(statement.Text, ref i);
+        var names = Stereotype.ReadNames(statement.Text, ref i, trim: false);
         if (names.Count == 0)
         {
             return;
@@ -564,13 +565,13 @@ internal sealed partial class ClassParser
 
         // (a namespace has no tags)
         var tagged = keyword == "package" && SvekSyntax.ReadTags(text, ref i, package.Tags);
-        var stereotypes = Stereotype.ReadNames(text, ref i);
+        var stereotypes = Stereotype.ReadNames(text, ref i, trim: false);
         if (stereotypes.Count > 0)
         {
             // As in PlantUML, only a symbol that stands alone chooses the outline. Later labels do not change the outline,
             // and a later symbol leaves the labels
             CheckLabels(stereotypes, statement.Location);
-            var symbol = stereotypes.Count == 1 ? PackageSymbol(stereotypes[0]) : null;
+            var symbol = stereotypes.Count == 1 ? PackageSymbol(stereotypes[0].Trim()) : null;
             package.Symbol = symbol ?? package.Symbol;
             package.Stereotypes = symbol is null ? stereotypes : package.Stereotypes;
         }
@@ -654,7 +655,7 @@ internal sealed partial class ClassParser
         else
         {
             var at = i;
-            stereotypes = Stereotype.ReadNames(text, ref at);
+            stereotypes = Stereotype.ReadNames(text, ref at, trim: false);
             SvekSyntax.SkipSpaces(text, ref at);
             if (SvekSyntax.TryKeyword(text, ref at, "as"))
             {
@@ -680,7 +681,7 @@ internal sealed partial class ClassParser
         var frame = DeclarePackage(place, title, statement.Location);
         SvekSyntax.SkipSpaces(text, ref i);
         var tagged = SvekSyntax.ReadTags(text, ref i, frame.Tags);
-        var after = Stereotype.ReadNames(text, ref i);
+        var after = Stereotype.ReadNames(text, ref i, trim: false);
         SvekSyntax.ReadTags(text, ref i, tagged ? [] : frame.Tags);
         SvekSyntax.SkipAddress(text, ref i);
         frame.Symbol = symbol;
@@ -756,7 +757,7 @@ internal sealed partial class ClassParser
             }
 
             var package = place is null ? CurrentPackage : EnsurePackage(place.Parent!, statement.Location);
-            var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package, Together = CurrentTogether, KnownName = place?.KnownName ?? UnnamedNote() };
+            var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package, Together = CurrentTogether, KnownName = place?.KnownName ?? UnnamedNote(), Stereotypes = read.Stereotypes };
             floating.Tags.AddRange(read.Tags);
             _notes.Add(floating);
             _lastNode = floating;
@@ -899,7 +900,7 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when the statement is one.</returns>
-    /// <exception cref="PlantUmlException">Thrown when its pattern is not supported.</exception>
+    /// <exception cref="PlantUmlException">Thrown when it names no element, or its pattern is not supported.</exception>
     private bool ReadVisibility(SourceStatement statement)
     {
         if (SvekPortionStatement.Read(statement.Text) is not { } read)
@@ -909,7 +910,15 @@ internal sealed partial class ClassParser
 
         if (read.Visibilities is null)
         {
-            _rules.Add(new ClassHideRule(read.Show, read.Gender, read.EmptyOnly, read.Portion) { Package = CurrentPackage });
+            // As in PlantUML, a name is one element, declared before; but for the methods it is only compared
+            ClassNode? element = null;
+            if (read.Portion != SvekPortion.Methods && read.Gender is { } gender && !SvekPortionStatement.IsKind(gender) && !gender.StartsWith("<<", StringComparison.Ordinal))
+            {
+                element = PlaceOf(new SvekName(gender, SvekNameKind.Plain), reuse: true, statement).Data
+                    ?? throw Error($"there is no element '{Shorten(gender)}'", statement.Location, "declare the element before the statement that names it");
+            }
+
+            _rules.Add(new ClassHideRule(read.Show, read.Gender, read.EmptyOnly, read.Portion) { Package = CurrentPackage, Element = element });
             return true;
         }
 

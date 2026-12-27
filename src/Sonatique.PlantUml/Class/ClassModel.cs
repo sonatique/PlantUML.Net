@@ -66,7 +66,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         EdgeCount = links.Count(l => !l.TouchesNote);
         foreach (var package in packages)
         {
-            package.ShownStereotypes = package.Stereotypes.Where(_showsLabel).ToList();
+            package.ShownStereotypes = package.Stereotypes.Where(_showsLabel).Select(Stereotype.Shown).ToList();
         }
     }
 
@@ -174,7 +174,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         }
 
         // An object shows all its stereotypes or none; those of other elements are hidden one by one, in the whole diagram
-        var labels = entity.Stereotypes.Where(s => s.Length > 0).ToHashSet(StringComparer.Ordinal);
+        var labels = entity.Stereotypes.Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.Ordinal);
         var hidden = labels.Where(l => !_showsLabel(l)).ToHashSet(StringComparer.Ordinal);
         return result with
         {
@@ -250,7 +250,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var notes = new List<SvekNote>();
         foreach (var note in Notes.Where(n => n.IsFloating))
         {
-            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ParentOf(note), Handle = HandleOf(note, []), Location = note.Location };
+            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ParentOf(note), Handle = HandleOf(note, note.Stereotypes), Location = note.Location };
             nodes[note] = svek;
             notes.Add(svek);
         }
@@ -293,7 +293,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             {
                 Colors = note.Colors,
                 Parent = ParentOf(note),
-                Handle = HandleOf(note, []),
+                Handle = HandleOf(note, note.Stereotypes),
                 Target = target,
                 Row = row,
                 Link = note.OnLink is null ? null : links[note.OnLink],
@@ -399,7 +399,6 @@ internal sealed class ClassModel : IPlantUmlDiagram
             "interface" => entity.Kind == ClassKind.Interface,
             "enum" => entity.Kind == ClassKind.Enum,
             "annotation" => entity.Kind == ClassKind.Annotation,
-            "entity" => entity.Kind == ClassKind.Entity,
             "exception" => entity.Kind == ClassKind.Exception,
             "struct" => entity.Kind == ClassKind.Struct,
             "protocol" => entity.Kind == ClassKind.Protocol,
@@ -408,7 +407,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             "record" => entity.Kind == ClassKind.Record,
             "dataclass" => entity.Kind == ClassKind.DataClass,
             "object" => entity.Kind == ClassKind.Object,
-            _ => gender == entity.Name || (rule.Portion != SvekPortion.Methods && (gender == entity.Id || gender == entity.Display)),
+            _ => rule.Portion == SvekPortion.Methods ? gender == entity.Name : rule.Element == entity,
         };
     }
 }

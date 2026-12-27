@@ -81,7 +81,7 @@ internal sealed class SvekVisibility
             // (a tag in a group: PlantUML looks for a name with its dollar sign inside, which no pattern finds)
             return what[0] == '$' && prefix.Length > 0
                 ? true
-                : throw SvekSyntax.Unsupported($"'{DiagramDetector.Shorten(what)}' has other signs of a pattern beside '*', which is not supported", statement.Location);
+                : throw UnsupportedPattern(statement, word, what);
         }
 
         (word is "remove" or "restore" ? _removes : _hides).Add(new SvekVisibilityRule(word is "show" or "show-class" or "restore", test, pattern));
@@ -103,6 +103,26 @@ internal sealed class SvekVisibility
         return _hides.Count + _removes.Count == 0
             ? diagram
             : new SvekVisibilityJudge(this, diagram, new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, diagram.Location, context.CancellationToken)).Apply();
+    }
+
+    /// <summary>
+    ///     Makes the error for a text with <c>*</c> and other signs of a pattern. <c>restore --&gt; [*]</c> may be meant as
+    ///     a transition, but PlantUML reads it as a text to find.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="word">Its keyword.</param>
+    /// <param name="what">The text to find.</param>
+    /// <returns>The exception, at the text.</returns>
+    private static PlantUmlException UnsupportedPattern(SourceStatement statement, string word, string what)
+    {
+        var location = statement.Locate(statement.Text.LastIndexOf(what, StringComparison.Ordinal));
+        return what.EndsWith("[*]", StringComparison.Ordinal)
+            ? new PlantUmlException(
+                PlantUmlDiagnosticCodes.StatementUnsupported,
+                $"'{word}' starts a statement about elements, so '{DiagramDetector.Shorten(what)}' is no link here",
+                location,
+                $"give the element another name, for example 'state \"{word}\" as S', and link that")
+            : SvekSyntax.Unsupported($"'{DiagramDetector.Shorten(what)}' has other signs of a pattern beside '*', which is not supported", location);
     }
 
     /// <summary>
@@ -525,7 +545,7 @@ internal sealed class SvekVisibilityJudge
         return node.Handle is { } handle && rule.Test switch
         {
             SvekVisibilityTest.Tag => handle.Tags.Any(t => Matches(t, rule.Pattern)),
-            SvekVisibilityTest.Stereotype => handle.Stereotypes.Any(s => Matches(s, rule.Pattern)),
+            SvekVisibilityTest.Stereotype => handle.Stereotypes.Any(s => Matches(s.Trim(), rule.Pattern)),
             SvekVisibilityTest.Unlinked => IsAlone(node, turn),
             _ => Matches(handle.Name, rule.Pattern),
         };

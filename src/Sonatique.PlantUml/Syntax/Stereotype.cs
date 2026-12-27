@@ -8,7 +8,7 @@ namespace Sonatique.PlantUml.Syntax;
 ///     The stereotypes written after a name (<c>&lt;&lt;a&gt;&gt; &lt;&lt;(C,red) b&gt;&gt;</c>), as PlantUML's
 ///     <c>StereotypeDecoration</c> reads them at an element that may have a spot.
 /// </summary>
-/// <param name="Labels">The texts to show, in order; a blank one is one space.</param>
+/// <param name="Labels">The texts to show, in order, with the white space of the names (see <see cref="Shown"/>).</param>
 /// <param name="Spot">The character of the spot, or null.</param>
 /// <param name="SpotColor">The color of the spot, or null for the one of the element.</param>
 internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba32? SpotColor)
@@ -30,7 +30,7 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
         while (string.CompareOrdinal(text, at, "<<", 0, 2) == 0 && text.IndexOf(">>", at + 2, StringComparison.Ordinal) is var close && close > at + 2)
         {
             var name = text[(at + 2)..close];
-            names.Add(!trim ? name : string.IsNullOrWhiteSpace(name) ? " " : name.Trim());
+            names.Add(trim ? Shown(name) : name);
             at = close + 2;
             SvekSyntax.SkipSpaces(text, ref at);
             index = at;
@@ -38,6 +38,14 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
 
         return names;
     }
+
+    /// <summary>
+    ///     Gets the text to draw for a stereotype whose white space was kept, because <c>hide stereotype</c> compares it:
+    ///     without that at its ends, and a blank one as one space.
+    /// </summary>
+    /// <param name="name">The stereotype.</param>
+    /// <returns>The text.</returns>
+    public static string Shown(string name) => string.IsNullOrWhiteSpace(name) ? " " : name.Trim();
 
     /// <summary>
     ///     Takes the spots out of the stereotypes of an element that may have one. The last spot counts.
@@ -60,7 +68,7 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
             var label = name;
             if (TryReadSpot(name, location, out var character, out var spotColor, out var rest))
             {
-                (spot, color, label) = (character, spotColor, isParticipant ? rest : rest.Trim());
+                (spot, color, label) = (character, spotColor, rest);
                 if (string.IsNullOrWhiteSpace(label))
                 {
                     continue;

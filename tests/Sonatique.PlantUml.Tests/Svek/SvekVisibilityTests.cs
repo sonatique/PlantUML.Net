@@ -87,6 +87,32 @@ public class SvekVisibilityTests
     [InlineData("class A <<s>>\nclass B <<t>>\nhide <<s>> stereotype", "A B «t»")]
     [InlineData("class A <<s>>\nclass B <<t>>\nhide stereotype\nshow <<t>> stereotype", "A B «t»")]
     [InlineData("class A <<s>>\nclass B\nhide <<s>> stereotype\nhide <<s>>", "B")]
+    [InlineData("node p {\nclass A <<t>>\nclass B <<s>>\nhide <<s>> stereotype\n}", "A B p")]
+    [InlineData("class A {\n-a\n-f()\n}\nhide A private methods", "-a A f()")]
+    [InlineData("class A {\n-a\n-f()\n}\nhide Foo methods", "-a A f()")]
+    [InlineData("package p {\nclass A {\n-a\n}\n}\nhide A members", "A p")]
+    [InlineData("package p {\nclass A {\n-a\n}\n}\nhide p members", "-a A p")]
+    [InlineData("package p {\nclass A {\n-a\n}\nhide A members\n}", "A p")]
+    [InlineData("class A {\n-a\n}\nhide \"A\" members", "A")]
+    [InlineData("class A {\n-a\n}\nhide Foo A members", "A")]
+    [InlineData("class A <<s>>\nclass B <<t>>\nhide << s >> stereotype", "A B «s» «t»")]
+    [InlineData("class A <<(S,red) s>>\nclass B <<t>>\nhide <<s>> stereotype", "A B «s» «t»")]
+    [InlineData("[A] <<s>>\n[B] <<t>>\nhide << s >> stereotype", "A B «s» «t»")]
+    [InlineData("class A << s >>\nclass B <<t>>\nhide <<s>> stereotype", "A B «s» «t»")]
+    [InlineData("class A << s >>\nclass B <<t>>\nhide << s >> stereotype", "A B «t»")]
+    [InlineData("class A <<(S,red) s>>\nclass B <<t>>\nhide <<s>>", "B «t»")]
+    [InlineData("class A <<(S,red) s>>\nclass B <<t>>\nhide <<(S,red) s>>", "A B «s» «t»")]
+    [InlineData("class A <<s>> {\n-a\n}\nclass B <<t>> {\n-b\n}\nhide << s >> members", "-a -b A B «s» «t»")]
+    [InlineData("class A <<(S,red) s>> {\n-a\n}\nclass B <<t>> {\n-b\n}\nhide <<s>> members", "-a -b A B «s» «t»")]
+    [InlineData("class A << s >>\nclass B <<t>>\nhide << s >>", "B «t»")]
+    [InlineData("class A <<a b>>\nclass B <<t>>\nhide <<a b>> stereotype", "A B «t»")]
+    [InlineData("class A <<(S,red) s>>\nclass B <<t>>\nhide << s>> stereotype", "A B «t»")]
+    [InlineData("class A <<(S,red) s>> {\n-a\n}\nhide << s>> members", "A «s»")]
+    [InlineData("[A] << s >>\nhide << s >> stereotype\n[B]", "A B")]
+    [InlineData("package P << s >> {\nclass A\n}\nhide <<s>> stereotype", "A P «s»")]
+    [InlineData("package P << s >> {\nclass A\n}\nhide << s >> stereotype", "A P")]
+    [InlineData("class A\nA << s >>\nhide << s >> stereotype\nclass B <<s>>", "A B «s»")]
+    [InlineData("class A << s >> <<s>>\nhide << s >> stereotype", "A «s»")]
     public void PlantUmlSvekVisibility_Portions_DrawsWhatPlantUmlDraws(string statements, string expected) =>
         Assert.Equal(expected, TextsOf(Draw(statements)));
 
@@ -120,6 +146,15 @@ public class SvekVisibilityTests
     [InlineData("[A]\n[B]\nnote left of A $x : t\nhide $x", "A B t")]
     [InlineData("[A]\nnote as N$x\nt\nend note\nhide $x", "A")]
     [InlineData("rectangle p {\n}\n[A]\n[C]\nA --> C\nhide @unlinked", "A C")]
+    [InlineData("node p {\n[A] <<t>>\n[B] <<s>>\nhide <<s>> stereotype\n}", "A B p «t»")]
+    [InlineData("[A] <<t>>\n[B] <<s>>\nhide A stereotype", "A B «s» «t»")]
+    [InlineData("node p {\n[A] <<t>>\n[B] <<s>>\nhide class stereotype\n}", "A B p «s» «t»")]
+    [InlineData("[A] <<t>>\n[B] <<s>>\nhide A empty stereotype", "A B «s» «t»")]
+    [InlineData("[A] <<t>>\n[B] <<s>>\nhide class empty stereotype", "A B «s» «t»")]
+    [InlineData("[A] <<t>>\n[B] <<s>>\nhide <<s>> empty stereotype", "A B «t»")]
+    [InlineData("hide stereotype\nnode p {\n[A] <<t>>\n[B] <<s>>\nshow <<s>> stereotype\n}", "A B p «s»")]
+    [InlineData("node p {\n[A] <<t>>\n[B] <<s>>\nhide stereotype\n}", "A B p")]
+    [InlineData("node p {\n[A] <<t>>\nhide A stereotype\n}\n[B] <<s>>", "A B p «s» «t»")]
     public void PlantUmlSvekVisibility_Description_DrawsWhatPlantUmlDraws(string statements, string expected) =>
         Assert.Equal(expected, TextsOf(Draw(statements)));
 
@@ -159,6 +194,19 @@ public class SvekVisibilityTests
     [InlineData("state hide\nstate B\nhide : text", "B hide text")]
     [InlineData("state remove\nremove --> B : l", "remove")]
     [InlineData("state A\nstate B\nhide members", "A B")]
+    [InlineData("state o {\nstate B\n}\nstate C\nC --> o.B\nhide *.B", "C o")]
+    [InlineData("state o {\nstate B\n}\nstate C\nC --> o.B\nhide o.B", "C o")]
+    [InlineData("state o {\nstate B\n}\nstate C\nC --> o.B\nhide x.B", "B C o")]
+    [InlineData("hide --> A\nstate B", "A B hide")]
+    [InlineData("state hide\nhide --> A\nhide A", "hide")]
+    [InlineData("state A\nstate B\nshow .B\nhide *.", "")]
+    [InlineData("state A\nhide ..A", "A")]
+    [InlineData("remove --> A\nstate B", "B")]
+    [InlineData("state A\nhide --> [*]", "A hide")]
+    [InlineData("state A\nstate B\nhide -->A", "A B hide")]
+    [InlineData("state A\nstate B\nhide A-->B", "A B")]
+    [InlineData("state hide\nhide :x", "hide x")]
+    [InlineData("state A\nhide --> A : go there", "A go there hide")]
     public void PlantUmlSvekVisibility_State_DrawsWhatPlantUmlDraws(string statements, string expected) =>
         Assert.Equal(expected, TextsOf(Draw(statements)));
 
@@ -275,6 +323,77 @@ public class SvekVisibilityTests
         Assert.Equal(expected, TextsOf(Draw(statements)));
 
     /// <summary>
+    ///     Validates that a note on a link stays with its link when the group around it is removed.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="expected">The texts of PlantUML's drawing, in the order of their signs.</param>
+    [Theory]
+    [InlineData("class A\nclass B\npackage p {\nA --> B\nnote on link : t\nclass C\n}\nremove p", "A B t")]
+    [InlineData("class A\nclass B\npackage p $x {\nA --> B\nnote on link : t\nclass C\n}\nremove $x", "A B t")]
+    [InlineData("class A\nclass B\npackage p {\nA --> B\nnote on link : t\nclass C\n}\nremove @unlinked", "A B t")]
+    [InlineData("class A\nclass B\npackage p {\npackage q {\nA --> B\nnote on link : t\nclass C\n}\nclass D\n}\nremove p.q", "A B D p t")]
+    [InlineData("[A]\n[B]\nnode p {\nA --> B\nnote on link : t\n[C]\n}\nremove p", "A B t")]
+    [InlineData("state A\nstate B\nstate p {\nA --> B\nnote on link : t\nstate C\n}\nremove p", "A B t")]
+    [InlineData("state A\nstate B\nstate p {\nstate C\nA --> B\nnote on link : t\nC --> A\n}\nremove p.C", "A B t")]
+    [InlineData("class A\nclass B\npackage p {\nA --> B\nnote on link : t\nclass C\n}\nhide p", "A B t")]
+    [InlineData("class A\nclass B\ntogether {\nA --> B\nnote on link : t\nclass C\n}\nremove C", "A B t")]
+    public void PlantUmlSvekVisibility_NoteOnALinkInAGroup_StaysWithTheLink(string statements, string expected) =>
+        Assert.Equal(expected, TextsOf(Draw(statements)));
+
+    /// <summary>
+    ///     Validates where the tags and the stereotypes of states, notes and circles start and end: a tag ends the name
+    ///     before it, but not in a class diagram, and ends before the colon of a text.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="expected">The texts of PlantUML's drawing, in the order of their signs.</param>
+    [Theory]
+    [InlineData("component a$x\nnote left of a$x : t", "a t")]
+    [InlineData("state a$x\nnote left of a$x : t", "a t")]
+    [InlineData("usecase a$x\nnote left of a$x : t", "a t")]
+    [InlineData("class a$x\nnote left of a$x : t", "a$x t")]
+    [InlineData("[a]\n[b]\nnote left of a$x : t\nhide $x", "a b t")]
+    [InlineData("actor a$x\nnote right of a$x\nt\nend note", "a t")]
+    [InlineData("state A $x: text", "A text")]
+    [InlineData("component a\nnote right of a $x: t", "a t")]
+    [InlineData("state a\nnote right of a $x: t", "a t")]
+    [InlineData("state A $x: text\nstate B\nhide $x", "B")]
+    [InlineData("state A $x:text\nstate B\nhide $x*", "B")]
+    [InlineData("state A $x:text\nstate B\nhide $x", "A B")]
+    [InlineData("class a\nclass b\nnote right of a $x: t\nhide $x", "a b t")]
+    [InlineData("component a\ncomponent b\nnote right of a $x:y: t\nhide $x", "a b t")]
+    [InlineData("state a\nstate b\nnote right of a $x:t\nhide $x", "a b t")]
+    [InlineData("() D $x\nhide $x", "")]
+    [InlineData("() D\n() E\nhide $x", "D E")]
+    [InlineData("() D $x", "D")]
+    [InlineData("class a\nclass b\nnote left of a <<s>> $x : t", "a b t")]
+    [InlineData("component a\ncomponent b\nnote left of a <<s>> $x : t\nhide $x", "a b t")]
+    [InlineData("state a\nstate b\nnote left of a <<s>> $x : t\nhide $x", "a b t")]
+    [InlineData("class a\nclass b\nnote left of a <<s>> : t\nhide <<s>>", "a b t")]
+    [InlineData("class a\nclass b\nnote left of a $x <<s>> $y : t\nhide $y", "a b t")]
+    [InlineData("class a\nclass b\nnote left of a <<s>> $x\nt\nend note\nhide $x", "a b t")]
+    [InlineData("class a\nnote \"t\" as N $x <<s>>\nhide $x", "a")]
+    [InlineData("class a\nnote \"t\" as N $x <<s>> #red", "a t")]
+    [InlineData("class a\nnote \"t\" as N <<s>>\nhide <<s>>", "a")]
+    [InlineData("class a\nnote as N <<s>>\nt\nend note\nhide <<s>>", "a")]
+    [InlineData("class a\nnote as N $x <<s>>\nt\nend note\nhide $x", "a")]
+    [InlineData("class a\nnote left of a $x:y", "a y")]
+    [InlineData("class a\nnote left of a $x: <<s>> b", "a «s» b")]
+    [InlineData("class a\nnote left of a $x $y: b\nhide $x", "a b")]
+    [InlineData("class a\nnote left $x: b", "a b")]
+    [InlineData("class a\nnote left <<s>>: b", "a b")]
+    [InlineData("class a\nnote left of a <<s>> {\nt\n}", "a t")]
+    [InlineData("state a\nnote \"t\" as N <<s>>\nhide <<s>>", "a")]
+    [InlineData("actor \"a\" as b$x\nactor B\nhide $x", "B")]
+    [InlineData("state A $x:y text", "A y text")]
+    [InlineData("state \"a b\" as A $x: text", "a b text")]
+    [InlineData("state A $x $y: text\nhide $y\nstate B", "B")]
+    [InlineData("state A $x:a: b\nhide $x:a\nstate B", "B")]
+    [InlineData("() D <<s>> $x", "D «s»")]
+    [InlineData("() \"D e\" as D $x\nhide $x", "")]
+    public void PlantUmlSvekVisibility_TagsAndStereotypes_EndWherePlantUmlEndsThem(string statements, string expected) =>
+        Assert.Equal(expected, TextsOf(Draw(statements)));
+
+    /// <summary>
     ///     Validates that a group whose last element is removed is drawn as one that is written without elements, and a link
     ///     to it ends at the same place.
     /// </summary>
@@ -378,14 +497,29 @@ public class SvekVisibilityTests
     /// <param name="column">The column of the refusal.</param>
     /// <param name="message">The reason.</param>
     [Theory]
-    [InlineData("class A\nhide A*+", 3, 1, "'A*+' has other signs of a pattern beside '*', which is not supported")]
-    [InlineData("class A\nshow $a*(b)", 3, 1, "'$a*(b)' has other signs of a pattern beside '*', which is not supported")]
-    [InlineData("[A]\nhide [A*]", 3, 1, "'[A*]' has other signs of a pattern beside '*', which is not supported")]
-    [InlineData("state A\nremove <<a|b*>>", 3, 1, "'<<a|b*>>' has other signs of a pattern beside '*', which is not supported")]
+    [InlineData("class A\nhide A*+", 3, 6, "'A*+' has other signs of a pattern beside '*', which is not supported")]
+    [InlineData("class A\nshow $a*(b)", 3, 6, "'$a*(b)' has other signs of a pattern beside '*', which is not supported")]
+    [InlineData("[A]\nhide [A*]", 3, 6, "'[A*]' has other signs of a pattern beside '*', which is not supported")]
+    [InlineData("state A\nremove <<a|b*>>", 3, 8, "'<<a|b*>>' has other signs of a pattern beside '*', which is not supported")]
     [InlineData("[A] <<s>>\nhide component stereotype", 3, 1, "there is no element 'component'")]
     [InlineData("[A] <<s>>\nnode B\nhide node stereotype", 4, 1, "there is no element 'node'")]
     [InlineData("class A\nclass B\nA --> B\nnote on link $x : t", 5, 14, "'note on link $x : t' is not a note")]
     [InlineData("class B\n() A $x", 3, 6, "'$x' cannot follow the declaration of 'A'")]
+    [InlineData("state A\nrestore  --> [*]", 3, 10, "'restore' starts a statement about elements, so '--> [*]' is no link here")]
+    [InlineData("class A {\n-a\n}\nhide A private members", 5, 1, "there is no element 'private'")]
+    [InlineData("class A {\n-a\n}\nhide private empty members", 5, 1, "there is no element 'private'")]
+    [InlineData("class A <<s>>\nhide private stereotype", 3, 1, "there is no element 'private'")]
+    [InlineData("class A\nhide Foo members", 3, 1, "there is no element 'Foo'")]
+    [InlineData("class A\nhide Foo circle", 3, 1, "there is no element 'Foo'")]
+    [InlineData("class \"Long name\" as A\nhide \"Long name\" fields", 3, 1, "there is no element 'Long name'")]
+    [InlineData("class B\nhide A members\nclass A", 3, 1, "there is no element 'A'")]
+    [InlineData("class A\nhide A Foo members", 3, 1, "there is no element 'Foo'")]
+    [InlineData("state a$x\na$x --> c", 3, 1, "'a$x' has a tag, which only a declaration may have")]
+    [InlineData("state a\nc --> a$x", 3, 1, "'a$x' has a tag, which only a declaration may have")]
+    [InlineData("state a$x\na$x : text", 3, 1, "'a$x' has a tag, which only a declaration may have")]
+    [InlineData("component a $x: text", 2, 17, "'text' cannot follow the component 'a'")]
+    [InlineData("class a\nnote as N <<s>> $x\nt\nend note", 3, 17, "'note as N <<s>> $x' is not a note")]
+    [InlineData("class a\nnote as N foo\nt\nend note", 3, 11, "'note as N foo' is not a note")]
     public void PlantUmlSvekVisibility_Refusal_NamesItsPlace(string statements, int line, int column, string message)
     {
         // Act
@@ -416,6 +550,12 @@ public class SvekVisibilityTests
     [InlineData("A -> B\nhide footbox", "sequence")]
     [InlineData("hide ->Beta", "sequence")]
     [InlineData("actor \"cost $x\" as A\nA -> B", "sequence")]
+    [InlineData("actor A$x\nA -> A", "usecase")]
+    [InlineData("actor A\nactor B\nhide @unlinked", "usecase")]
+    [InlineData("actor A\nshow @unlinked\nhide unlinked", "usecase")]
+    [InlineData("database A\nhide @unlinked", "deployment")]
+    [InlineData("() D $x\nhide $x", "component")]
+    [InlineData("actor \"A\" as B #red\nA -> B : $5", "sequence")]
     public void PlantUmlSvekVisibility_Detection_FollowsPlantUml(string statements, string type) =>
         Assert.Equal(type, PlantUmlDocument.Parse($"@startuml\n{statements}\n@enduml\n").DiagramType);
 

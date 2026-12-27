@@ -64,7 +64,7 @@ internal sealed partial class DescriptionParser
         var colors = new DescriptionElement(string.Empty, string.Empty, DescriptionSymbol.Archimate, statement.Location);
         ReadColors(statement, ref i, colors);
         var (code, display, _, _, early) = ReadNames(statement, ref i, null, false);
-        var stereotypes = early.Concat(Stereotype.ReadNames(text, ref i)).ToList();
+        var stereotypes = early.Select(Stereotype.Shown).Concat(Stereotype.ReadNames(text, ref i)).ToList();
         if (stereotypes.Count > 1 || stereotypes.Exists(s => !s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
         {
             throw Error("an archimate element takes one stereotype of letters, digits, '-', and '_'", statement.Location, "write for example 'archimate #Business \"Sales\" as sales <<front-office>>'");

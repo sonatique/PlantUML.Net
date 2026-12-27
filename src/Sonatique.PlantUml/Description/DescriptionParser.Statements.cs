@@ -203,7 +203,7 @@ internal sealed partial class DescriptionParser
 
         if (read.Portion == SvekPortion.Stereotype)
         {
-            _labels.Add((read.Show, CurrentContainer is null && !read.EmptyOnly ? read.Gender : null));
+            _labels.Add((read.Show, read.Gender));
         }
 
         return true;
@@ -384,7 +384,7 @@ internal sealed partial class DescriptionParser
         var end = i;
         SvekSyntax.SkipSpaces(text, ref i);
         var at = i;
-        var early = Stereotype.ReadNames(text, ref at);
+        var early = Stereotype.ReadNames(text, ref at, trim: false);
         var (code, display) = (first, (SvekName?)null);
         var multiline = false;
         if (!SvekSyntax.TryKeyword(text, ref at, "as"))
@@ -615,11 +615,11 @@ internal sealed partial class DescriptionParser
     {
         var text = statement.Text;
         var tagged = SvekSyntax.ReadTags(text, ref i, element.Tags);
-        var names = early.Concat(Stereotype.ReadNames(text, ref i)).ToList();
+        var names = early.Concat(Stereotype.ReadNames(text, ref i, trim: false)).ToList();
         SvekSyntax.ReadTags(text, ref i, tagged ? [] : element.Tags);
         SvekSyntax.SkipAddress(text, ref i);
         ReadColors(statement, ref i, element);
-        names.AddRange(Stereotype.ReadNames(text, ref i));
+        names.AddRange(Stereotype.ReadNames(text, ref i, trim: false));
         SetStereotypes(element, names, statement);
     }
 
@@ -840,7 +840,7 @@ internal sealed partial class DescriptionParser
     private int ReadNote(int index)
     {
         var statement = _statements[index];
-        if (!SvekSyntax.TryReadNote(_statements, ref index, out var read))
+        if (!SvekSyntax.TryReadNote(_statements, ref index, out var read, tagEndsName: true))
         {
             throw Error($"'{Shorten(statement.Text)}' is not a note", statement.Location, "write 'note left of A : text', 'note on link : text', or 'note \"text\" as N'");
         }
@@ -856,7 +856,7 @@ internal sealed partial class DescriptionParser
             }
 
             var container = place is null ? CurrentContainer : EnsureContainer(place.Parent!, statement.Location);
-            var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container, Together = CurrentTogether, KnownName = place?.KnownName ?? UnnamedNote() };
+            var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container, Together = CurrentTogether, KnownName = place?.KnownName ?? UnnamedNote(), Stereotypes = read.Stereotypes };
             floating.Tags.AddRange(read.Tags);
             _notes.Add(floating);
             _lastNode = floating;

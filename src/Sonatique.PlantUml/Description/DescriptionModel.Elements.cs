@@ -184,7 +184,7 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     public DescriptionSymbol Symbol { get; set; } = symbol;
 
     /// <summary>
-    ///     Gets or sets the stereotypes, in order.
+    ///     Gets or sets the stereotypes, in order, with the blanks inside their brackets, which <c>hide stereotype</c> compares.
     /// </summary>
     public IReadOnlyList<string> Stereotypes { get; set; } = [];
 
@@ -252,6 +252,11 @@ internal sealed class DescriptionNote(string id, string text, PlantUmlLocation l
     ///     Gets or sets the colors that are drawn, or null for the theme's.
     /// </summary>
     public ElementColors? Colors { get; set; }
+
+    /// <summary>
+    ///     Gets the stereotypes of a floating note, which are not drawn: <c>hide</c> and <c>remove</c> find it by them.
+    /// </summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
 
     /// <summary>
     ///     Gets or sets the element or the note the note is attached to, or null.

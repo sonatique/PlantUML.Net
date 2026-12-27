@@ -4,6 +4,7 @@ using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Class;
 
@@ -185,6 +186,16 @@ internal static partial class ClassRenderer
         new(package.Id, package.Title, symbol, package.Location) { Colors = package.Colors, Stereotypes = package.ShownStereotypes };
 
     /// <summary>
+    ///     Gets the stereotype labels that are drawn, without the blanks inside their brackets.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="portions">What is shown of it.</param>
+    /// <returns>The labels.</returns>
+    private static List<string> LabelsOf(ClassEntity entity, ClassPortions portions) => portions.Stereotype
+        ? entity.Stereotypes.Where(s => portions.HiddenLabels?.Contains(s) != true).Select(Stereotype.Shown).ToList()
+        : [];
+
+    /// <summary>
     ///     Builds the image of a circle, which PlantUML draws as an interface of a description diagram.
     /// </summary>
     /// <param name="entity">The entity.</param>
@@ -197,11 +208,8 @@ internal static partial class ClassRenderer
         var element = new DescriptionElement(entity.Id, entity.Display, DescriptionSymbol.Interface, entity.Location)
         {
             Colors = entity.Colors,
+            Stereotypes = LabelsOf(entity, portions),
         };
-        if (portions.Stereotype)
-        {
-            element.Stereotypes = entity.Stereotypes.Where(s => portions.HiddenLabels?.Contains(s) != true).ToList();
-        }
 
         return DescriptionRenderer.Image(element, theme, text);
     }

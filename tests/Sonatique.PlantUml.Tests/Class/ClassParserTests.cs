@@ -59,7 +59,7 @@ public class ClassParserTests
         // Assert
         var entity = model.Entities[0];
         Assert.Equal(("L", "Long name", "K, List<V>"), (entity.Id, entity.Display, entity.Generic));
-        Assert.Equal(["special", "other"], entity.Stereotypes);
+        Assert.Equal([" special ", "other"], entity.Stereotypes);
         Assert.Equal(('S', new Rgba32(0xFF, 0x77, 0x00, 255)), (entity.SpotCharacter, entity.SpotColor));
         Assert.Equal((new Rgba32(0xFF, 0xC0, 0xCB, 255), new Rgba32(0xFF, 0, 0, 255), new Rgba32(0, 0, 0xFF, 255)), (entity.Colors!.Back, entity.Colors.Line, entity.Colors.Text));
         Assert.Equal(("R", "Right"), (model.Entities[1].Id, model.Entities[1].Display));
@@ -510,7 +510,7 @@ public class ClassParserTests
         // Assert
         Assert.Equal(["b"], model.Entities[0].Stereotypes);
         Assert.Null(model.Entities[0].SpotCharacter);
-        Assert.Equal(["a"], model.Entities[1].Stereotypes);
+        Assert.Equal([" a"], model.Entities[1].Stereotypes);
         Assert.Equal('C', model.Entities[1].SpotCharacter);
         Assert.Equal(
             [("p", DescriptionSymbol.Node, "x"), ("q", (DescriptionSymbol?)null, "node x"), ("r", null, "x")],
@@ -878,14 +878,14 @@ public class ClassParserTests
     public void PlantUmlClassParser_HideShow_ReadsRules()
     {
         // Act
-        var model = Parse("hide empty members\nshow fields\nhide interface methods\nhide <<tag>> circle\nhide Foo stereotype\nclass Foo");
+        var model = Parse("hide empty members\nshow fields\nhide interface methods\nhide <<tag>> circle\nclass Foo\nhide Foo stereotype");
 
         // Assert
         Assert.Equal(
             [
                 new ClassHideRule(false, null, true, SvekPortion.Members), new ClassHideRule(true, null, false, SvekPortion.Fields),
                 new ClassHideRule(false, "interface", false, SvekPortion.Methods), new ClassHideRule(false, "<<tag>>", false, SvekPortion.Circle),
-                new ClassHideRule(false, "Foo", false, SvekPortion.Stereotype),
+                new ClassHideRule(false, "Foo", false, SvekPortion.Stereotype) { Element = Assert.Single(model.Entities) },
             ],
             model.Rules);
     }
@@ -913,12 +913,10 @@ public class ClassParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("remove A*+", 3, "'A*+' has other signs of a pattern beside '*', which is not supported")]
     [InlineData("allowmixing", 3, "'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps")]
     [InlineData("skin Rose", 3, "'skin Rose' is not drawn")]
     [InlineData("A -() B", 3, "the circle '() B' at the end of a link is not drawn")]
     [InlineData("-package V {\n}", 3, "the visibility of a package is not drawn")]
-    [InlineData("hide $a*(b)", 3, "'$a*(b)' has other signs of a pattern beside '*', which is not supported")]
     public void PlantUmlClassParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act

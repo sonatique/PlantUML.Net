@@ -122,7 +122,6 @@ public class PlantUmlStateIntegrationTests
     [Theory]
     [InlineData("state A {\nstate In <<entryPoint>>\nstate B\n}\nIn --> B", 3)]
     [InlineData("[*] --> A\nA x--> C", 3)]
-    [InlineData("[*] --> A\nhide A*?", 3)]
     public void PlantUml_State_UnsupportedStatement_IsRefused(string body, int line)
     {
         // Act

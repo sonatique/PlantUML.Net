@@ -128,7 +128,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         SvekCluster? ClusterOf(DescriptionNode node) =>
             together.ParentOf(node.Together, node.Container, node.Container is null ? null : (SvekCluster)nodes[node.Container], clusters);
 
-        static SvekHandle HandleOf(DescriptionNode node) => new(node.KnownName, node.Tags, node is DescriptionElement element ? element.Stereotypes : []);
+        static SvekHandle HandleOf(DescriptionNode node) => new(node.KnownName, node.Tags, node is DescriptionElement element ? element.Stereotypes : ((DescriptionNote)node).Stereotypes);
 
         // The containers, parents first
         foreach (var container in Elements.Where(e => e.HasMembers).OrderBy(e => e.Depth))

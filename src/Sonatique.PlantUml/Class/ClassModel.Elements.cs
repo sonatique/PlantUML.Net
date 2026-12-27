@@ -565,6 +565,11 @@ internal sealed class ClassNote(string id, string text, PlantUmlLocation locatio
     public ElementColors? Colors { get; set; }
 
     /// <summary>
+    ///     Gets the stereotypes of a floating note, which are not drawn: <c>hide</c> and <c>remove</c> find it by them.
+    /// </summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
+
+    /// <summary>
     ///     Gets or sets the node the note is attached to, or null; the package when a later block made one of the element.
     /// </summary>
     public ClassNode? Target { get => (field as ClassEntity)?.OpenedAs ?? field; set; }
@@ -691,6 +696,11 @@ internal sealed record ClassHideRule(bool Show, string? Gender, bool EmptyOnly, 
     ///     Gets the package the statement is written in, or null at the top: it is only about the elements right in it.
     /// </summary>
     public ClassPackage? Package { get; init; }
+
+    /// <summary>
+    ///     Gets the element that <see cref="Gender"/> names, or null: also for the methods, where the name is compared.
+    /// </summary>
+    public ClassNode? Element { get; init; }
 }
 
 /// <summary>

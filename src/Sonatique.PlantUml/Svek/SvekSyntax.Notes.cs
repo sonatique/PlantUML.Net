@@ -55,6 +55,11 @@ internal sealed record SvekNoteStatement(string Text, PlantUmlLocation Location)
     public IReadOnlyList<string> Tags { get; init; } = [];
 
     /// <summary>
+    ///     Gets the stereotypes of a floating note.
+    /// </summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
+
+    /// <summary>
     ///     Gets a value indicating whether the note is floating (neither attached to an entity nor on a link).
     /// </summary>
     public bool IsFloating => !OnLink && Position is null;
@@ -72,7 +77,7 @@ internal static partial class SvekSyntax
     ///     <c>note left|right of Name::member [look] [[[address]]]</c> with a block,
     ///     <c>note [left|right|top|bottom] on link [#color] [: text]</c>,
     ///     <c>note "text" as N [look]</c>, and <c>note as N [look]</c>, where a look is
-    ///     <c>[$tag] [&lt;&lt;S&gt;&gt;] [#color]</c>.
+    ///     <c>[$tag] [&lt;&lt;S&gt;&gt;] [#color]</c>, for an attached note also with the tags after the stereotypes.
     /// </summary>
     /// <remarks>
     ///     PlantUML shows neither the tags, nor the stereotypes, nor the address of a note.
@@ -80,9 +85,10 @@ internal static partial class SvekSyntax
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="index">The index of the statement; advanced to the last statement read when it is a note.</param>
     /// <param name="note">Receives the note.</param>
+    /// <param name="tagEndsName">Whether the name of the element ends at a tag (<c>of A$x</c>); in a class diagram the sign belongs to it.</param>
     /// <returns>True when the statement is a note.</returns>
     /// <exception cref="PlantUmlException">Thrown when a note is not closed, its color cannot be read, or its form is not one PlantUML knows.</exception>
-    public static bool TryReadNote(IReadOnlyList<SourceStatement> statements, ref int index, out SvekNoteStatement note)
+    public static bool TryReadNote(IReadOnlyList<SourceStatement> statements, ref int index, out SvekNoteStatement note, bool tagEndsName = false)
     {
         ArgumentNullException.ThrowIfNull(statements);
         var statement = statements[index];
@@ -114,7 +120,7 @@ internal static partial class SvekSyntax
             EndAtTag(text, ref i, ref alias);
             SkipSpaces(text, ref i);
             ReadTags(text, ref i, tags);
-            Stereotype.ReadNames(text, ref i);
+            var stereotypes = Stereotype.ReadNames(text, ref i);
             var single = ReadColor(text, ref i, statement.Locate(i));
             if (i < text.Length)
             {
@@ -122,7 +128,7 @@ internal static partial class SvekSyntax
             }
 
             var (block, last) = ReadBlock(statements, index, "end note", "the note");
-            note = new SvekNoteStatement(block, statement.Location) { Alias = alias.Text, Colors = Background(single), Tags = tags };
+            note = new SvekNoteStatement(block, statement.Location) { Alias = alias.Text, Colors = Background(single), Tags = tags, Stereotypes = stereotypes };
             index = last;
             return true;
         }
@@ -140,6 +146,11 @@ internal static partial class SvekSyntax
             if (!(besideMember && TryReadMember(text, ref i, out var name, out member)) && !TryReadName(text, ref i, out name))
             {
                 throw Error("a note needs the name of an element after 'of'", statement.Location, "write for example 'note left of A : text'");
+            }
+
+            if (tagEndsName && member is null)
+            {
+                EndAtTag(text, ref i, ref name);
             }
 
             // (A::"x" : text would else be a note on A with the text ':"x" : text')
@@ -173,9 +184,10 @@ internal static partial class SvekSyntax
         // Optional colors, then the text after a colon or a block
         if (!onLink)
         {
-            var tagged = ReadTags(text, ref i, tags);
+            // (its stereotypes change nothing: what happens to the element happens to the note)
+            var tagged = ReadTags(text, ref i, tags, needsText: true);
             Stereotype.ReadNames(text, ref i);
-            ReadTags(text, ref i, tagged ? [] : tags);
+            ReadTags(text, ref i, tagged ? [] : tags, needsText: true);
         }
 
         var colorsAt = i;
@@ -337,14 +349,14 @@ internal static partial class SvekSyntax
 
         var tags = new List<string>();
         ReadTags(text, ref i, tags);
-        Stereotype.ReadNames(text, ref i);
+        var stereotypes = Stereotype.ReadNames(text, ref i);
         var color = ReadColor(text, ref i, statement.Locate(i));
         if (i < text.Length)
         {
             throw Error($"'{Shorten(text)}' is not a note", statement.Locate(i), "write for example 'note \"text\" as N1'");
         }
 
-        note = new SvekNoteStatement(value, statement.Location) { Alias = alias, Colors = Background(color), Tags = tags };
+        note = new SvekNoteStatement(value, statement.Location) { Alias = alias, Colors = Background(color), Tags = tags, Stereotypes = stereotypes };
         return true;
     }
 

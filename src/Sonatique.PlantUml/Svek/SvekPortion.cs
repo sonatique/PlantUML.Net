@@ -106,7 +106,7 @@ internal sealed record SvekPortionStatement(bool Show, string? Gender, bool Empt
             empty = at == words.Length && word.Equals("empty", StringComparison.OrdinalIgnoreCase);
             if (!empty)
             {
-                gender = word.StartsWith("<<", StringComparison.Ordinal) ? Bracketed(word[2..^2]) : word.Trim('"');
+                gender = word.Trim('"');
             }
 
             SvekSyntax.SkipSpaces(words, ref at);
@@ -123,7 +123,10 @@ internal sealed record SvekPortionStatement(bool Show, string? Gender, bool Empt
     ///     The statements about stereotypes, in order, each with the stereotype it names, or null for all: so also in a
     ///     group, and with <c>empty</c>.
     /// </param>
-    /// <returns>The test of a label without its brackets. It is safe for concurrent use.</returns>
+    /// <returns>
+    ///     The test of a label without its brackets. As in PlantUML, the blanks inside them count: <c>&lt;&lt;s&gt;&gt;</c>
+    ///     does not find <c>&lt;&lt; s &gt;&gt;</c>. It is safe for concurrent use.
+    /// </returns>
     public static Func<string, bool> ShownLabels(IEnumerable<(bool Show, string? Gender)> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
@@ -150,7 +153,7 @@ internal sealed record SvekPortionStatement(bool Show, string? Gender, bool Empt
     /// </summary>
     /// <param name="label">The label.</param>
     /// <returns>The stereotype.</returns>
-    public static string Bracketed(string label) => "<<" + label.Trim() + ">>";
+    public static string Bracketed(string label) => "<<" + label + ">>";
 
     /// <summary>
     ///     Decides whether a word names a kind of element, not one element.

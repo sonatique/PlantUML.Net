@@ -566,8 +566,12 @@ internal static partial class SvekSyntax
     /// <param name="text">The text.</param>
     /// <param name="index">The index; advanced past the tags and the white space after them.</param>
     /// <param name="tags">The list that gets the tags, without their <c>$</c>.</param>
+    /// <param name="needsText">
+    ///     Whether a text after a colon must follow, may follow (false), or cannot follow (null). A tag may hold a colon,
+    ///     and as in PlantUML it ends before its last one when nothing else starts the text (<c>$x: text</c>).
+    /// </param>
     /// <returns>True when there is one.</returns>
-    public static bool ReadTags(string text, ref int index, ICollection<string> tags)
+    public static bool ReadTags(string text, ref int index, ICollection<string> tags, bool? needsText = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(tags);
@@ -585,9 +589,17 @@ internal static partial class SvekSyntax
                 break;
             }
 
+            var next = end;
+            SkipSpaces(text, ref next);
+            var colon = needsText is null ? -1 : text.AsSpan(index + 2, end - index - 2).LastIndexOf(':');
+            if (colon >= 0 && (next == text.Length ? needsText == true : text[next] is not (':' or '{') && (text[end - 1] == ':' || text[next] is not ('$' or '<' or '#' or '['))))
+            {
+                end = index + 2 + colon;
+                next = end;
+            }
+
             tags.Add(text[(index + 1)..end]);
-            index = end;
-            SkipSpaces(text, ref index);
+            index = next;
             if (index == end)
             {
                 break;

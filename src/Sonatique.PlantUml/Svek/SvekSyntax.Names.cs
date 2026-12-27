@@ -256,7 +256,7 @@ internal static partial class SvekSyntax
             return false;
         }
 
-        stereotypes = Stereotype.ReadNames(text, ref i);
+        stereotypes = Stereotype.ReadNames(text, ref i, trim: false);
         return stereotypes.Count > 0 && i == text.Length;
     }
 

@@ -209,9 +209,9 @@ internal sealed partial class DescriptionParser
         }
 
         var shows = SvekPortionStatement.ShownLabels(_labels);
-        foreach (var element in _elements.Where(e => !e.Stereotypes.All(shows)))
+        foreach (var element in _elements)
         {
-            element.ShownStereotypes = element.Stereotypes.Where(shows).ToList();
+            element.ShownStereotypes = element.Stereotypes.Where(shows).Select(Stereotype.Shown).ToList();
         }
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);

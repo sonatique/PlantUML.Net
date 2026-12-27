@@ -136,7 +136,7 @@ internal sealed class StateModel : IPlantUmlDiagram
         var nodes = new Dictionary<StateNode, SvekNode>(ReferenceEqualityComparer.Instance);
         var regions = new Dictionary<StateRegion, SvekCluster>(ReferenceEqualityComparer.Instance);
         SvekCluster? ClusterOf(StateNode node) => node.Region is { } region ? regions[region] : null;
-        static SvekHandle HandleOf(StateNode node) => new(node.KnownName, node.Tags, node is StateElement element ? element.Stereotypes : []);
+        static SvekHandle HandleOf(StateNode node) => new(node.KnownName, node.Tags, node is StateElement element ? element.Stereotypes : ((StateNote)node).Stereotypes);
 
         // As in PlantUML, a composite state that a transition or the line of a note enters or leaves is one box with all
         // its regions
