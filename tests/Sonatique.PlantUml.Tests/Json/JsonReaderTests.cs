@@ -67,7 +67,7 @@ public class JsonReaderTests
     [InlineData("\"text\"\n", "'text'")]
     [InlineData("12\n", "12")]
     [InlineData("\"one\ntwo\"\n", "'onetwo'")]
-    [InlineData("' a comment\n\"a\": /' another '/ 1\n", "{'a':1}")]
+    [InlineData("' a comment\n\"a\": /' another '/\n/' and one '/ 1\n", "{'a':1}")]
     public void ReadBlock_MembersOrOneValue_EndsAtTheClosingBrace(string content, string expected)
     {
         foreach (var text in new[] { $"json J {{\n{content}}}\nlast", $"json J {{\n{content}}}\nlast".ReplaceLineEndings("\r\n") })

@@ -36,7 +36,8 @@ internal sealed record PreprocessedSource(DiagramBlock Block);
 ///     </para>
 ///     <para>
 ///         <b>Lines.</b> A line whose first character (after white space) is <c>'</c> is a comment, <c>/'</c> ...
-///         <c>'/</c> is a comment that may span lines, and a line that ends with <c>\</c> continues on the next line.
+///         <c>'/</c> at the start or the end of a line is a comment that may span lines (in the middle of a line it is
+///         text, as in PlantUML), and a line that ends with <c>\</c> continues on the next line.
 ///         Statements are trimmed; empty lines are kept as empty statements, because a multi-line note or legend keeps
 ///         them.
 ///     </para>
@@ -171,7 +172,9 @@ internal static class Preprocessor
             var line = lines.LineText(i);
             var isTag = !inComment && TagOf(line, prefix) is not null;
             var wasInComment = inComment;
-            ScanComments(line, 0, ref inComment, null);
+
+            // (A comment may start after the tag)
+            ScanComments(isTag ? line.TrimStart()[(prefix.Length + TagOf(line, prefix)!.Length)..] : line, 0, ref inComment, null);
             if (inComment && !wasInComment)
             {
                 openedAt = i;
@@ -187,50 +190,83 @@ internal static class Preprocessor
     }
 
     /// <summary>
-    ///     Scans one line for comments, optionally copying the text outside them into a statement builder. A line whose
-    ///     first character (after white space) is an apostrophe is a comment (unless it opens a block comment), and a
-    ///     block comment starts at <c>/'</c> and ends at <c>'/</c>, possibly on a later line.
+    ///     Scans one line for comments, optionally copying the text outside them into a statement builder, by PlantUML's
+    ///     rules (<c>TLineType</c>, <c>CodeIteratorLongComment</c> and <c>StringLocated.removeInnerComment</c>): a line
+    ///     that starts with an apostrophe is a comment; <c>/'</c> ... <c>'/</c> is one at the start or at the end of a
+    ///     line, and text in the middle of it; a line that starts with <c>/'</c> and has no <c>'/</c> opens a comment
+    ///     that lasts to the first line that ends with <c>'/</c>.
     /// </summary>
     /// <param name="line">The line text.</param>
     /// <param name="start">The offset of the line in the original text.</param>
     /// <param name="inComment">Whether a block comment is open at the start of the line; updated to its end.</param>
     /// <param name="builder">The builder that receives the text outside the comments, or null to only follow them.</param>
-    /// <returns>True when the line was, held or ended inside a comment.</returns>
+    /// <returns>True when the line is or holds a comment.</returns>
     private static bool ScanComments(string line, int start, ref bool inComment, SourceStatement.Builder? builder)
     {
-        var comment = inComment;
-
-        // A line whose first character is an apostrophe is a comment (unless it opens a block comment)
-        var indent = Indent(line);
-        if (!inComment && indent < line.Length && line[indent] == '\'' && !(indent + 1 < line.Length && line[indent + 1] == '/'))
+        var text = line.AsSpan().Trim();
+        if (inComment)
         {
+            inComment = !text.EndsWith("'/");
             return true;
         }
 
-        // As in PlantUML, the blanks before a comment at the start of a line do not count as its indent
-        var i = !inComment && line.AsSpan(indent).StartsWith("/'") ? indent : 0;
-        while (i < line.Length)
+        var (from, to) = (0, line.Length);
+        if (text.StartsWith("/'"))
         {
-            var opensOrCloses = i + 1 < line.Length &&
-                ((inComment && line[i] == '\'' && line[i + 1] == '/') || (!inComment && line[i] == '/' && line[i + 1] == '\''));
-            if (opensOrCloses)
+            var close = line.IndexOf("'/", StringComparison.Ordinal);
+            inComment = close < 0;
+            if (inComment || (text.Length > 3 && text.EndsWith("'/")))
             {
-                // A block comment starts at /' and ends at '/
-                inComment = !inComment;
-                comment = true;
-                i += 2;
+                return true;
+            }
+
+            from = close + 2;
+        }
+        else if (text.StartsWith("'"))
+        {
+            return true;
+        }
+        else if (text.EndsWith("'/") && line.LastIndexOf("/'", StringComparison.Ordinal) is >= 0 and var open)
+        {
+            to = open;
+        }
+
+        var hadComment = from > 0 || to < line.Length;
+        for (var i = from; i < to; i++)
+        {
+            if (EndOfMark(line, i) is { } end && end <= to)
+            {
+                hadComment = true;
+                i = end - 1;
                 continue;
             }
 
-            if (!inComment)
-            {
-                builder?.Append(line[i], start + i);
-            }
-
-            i++;
+            builder?.Append(line[i], start + i);
         }
 
-        return comment;
+        return hadComment;
+    }
+
+    /// <summary>
+    ///     Finds the end of a mark <c>/'''name'''/</c>, the one comment that is removed in the middle of a line too.
+    /// </summary>
+    /// <param name="line">The line text.</param>
+    /// <param name="index">The index where the mark would start.</param>
+    /// <returns>The index after the mark, or null when none starts there.</returns>
+    private static int? EndOfMark(string line, int index)
+    {
+        if (string.CompareOrdinal(line, index, "/'''", 0, 4) != 0)
+        {
+            return null;
+        }
+
+        var end = index + 4;
+        while (end < line.Length && (char.IsAsciiLetterOrDigit(line[end]) || line[end] is '_' or '-'))
+        {
+            end++;
+        }
+
+        return string.CompareOrdinal(line, end, "'''/", 0, 4) == 0 ? end + 4 : null;
     }
 
     /// <summary>

@@ -85,16 +85,52 @@ public class PreprocessorTests
     }
 
     /// <summary>
-    ///     Validates that line comments, block comments over several lines, and inline block comments are removed.
+    ///     Validates that line comments and block comments over several lines are removed.
     /// </summary>
     [Fact]
     public void PlantUmlPreprocessor_Run_Comments_AreRemoved()
     {
         // Arrange / Act
-        var source = Run("' a comment\n  ' indented comment\nA -> B /' inline '/ : hi\n/' block\nstill\n'/\nB -> C\n");
+        var source = Run("' a comment\n  ' indented comment\nA -> B : hi\n/' block\nstill\n'/\nB -> C\n");
 
         // Assert
-        Assert.Equal(["A -> B  : hi", "B -> C"], Texts(source));
+        Assert.Equal(["A -> B : hi", "B -> C"], Texts(source));
+    }
+
+    /// <summary>
+    ///     Validates PlantUML's rules for <c>/'</c> and <c>'/</c> on one line: they mark a comment at the start or at the
+    ///     end of a line, and they are text in the middle of it.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="expected">The statement, or null when the line is only a comment.</param>
+    [Theory]
+    [InlineData("A -> B : x /' y '/ z", "A -> B : x /' y '/ z")]
+    [InlineData("A -> B : x /' y '/", "A -> B : x")]
+    [InlineData("/' y '/ A -> B : x", "A -> B : x")]
+    [InlineData("  /' y '/ A -> B : x /' z '/ ", null)]
+    [InlineData("A -> B : x /' y '/ z /' w '/", "A -> B : x /' y '/ z")]
+    [InlineData("A -> B : x /'''name-1'''/ z", "A -> B : x  z")]
+    [InlineData("A -> B : x /'''a b'''/ z", "A -> B : x /'''a b'''/ z")]
+    [InlineData("A -> B : x /' z", "A -> B : x /' z")]
+    [InlineData("A -> B : it's '/", "A -> B : it's '/")]
+    [InlineData("'/ A -> B", null)]
+    [InlineData("/' '/", null)]
+    [InlineData("/'/", null)]
+    public void PlantUmlPreprocessor_Run_CommentOnOneLine_IsRemovedAtItsEnds(string line, string? expected) =>
+        Assert.Equal(expected is null ? ["C -> D"] : [expected, "C -> D"], Texts(Run(line + "\r\nC -> D")));
+
+    /// <summary>
+    ///     Validates that a comment over several lines lasts to the first line that ends with its closer.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPreprocessor_Run_LongComment_EndsAtTheEndOfALine()
+    {
+        // Act
+        var source = Run("A -> B\n/' one\ntwo '/ three\n' four '/  \nB -> C");
+
+        // Assert
+        Assert.Equal(["A -> B", "B -> C"], Texts(source));
+        Assert.Equal(new PlantUmlLocation(5, 1), source.Block.Statements[1].Location);
     }
 
     /// <summary>
