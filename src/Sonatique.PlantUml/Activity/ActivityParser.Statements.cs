@@ -1819,7 +1819,7 @@ internal sealed partial class ActivityParser
                 ActivityLabel => "label",
                 _ => "goto",
             };
-            throw Error(string.Create(CultureInfo.InvariantCulture, $"the '{word}' in line {_point!.Location.Line} takes no note"), statement.Location, "write the note after an action");
+            throw Error($"the '{word}' in {_point!.Location.Named} takes no note", statement.Location, "write the note after an action");
         }
 
         return index;

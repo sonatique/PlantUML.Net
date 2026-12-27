@@ -92,6 +92,9 @@ internal sealed partial class ClassParser
     /// <summary>How many blocks of the pages before this one may still be closed.</summary>
     private int _closers;
 
+    /// <summary>The number of entities before the statement that is read.</summary>
+    private int _earlier;
+
     /// <summary>The page texts and the size read so far.</summary>
     private readonly CommonStatements _common;
 
@@ -250,6 +253,7 @@ internal sealed partial class ClassParser
 
             if (_statements[i].Text.Length > 0)
             {
+                _earlier = _entities.Count;
                 i = ReadStatement(i);
             }
 
@@ -965,7 +969,7 @@ internal sealed partial class ClassParser
                 $"the name '{Shorten(place.Name)}' is already used by {(other is ClassNote ? "a note" : "an element")}; a package cannot have it",
                 location,
                 "give the package another name",
-                nextKindMayDraw: title is null && (declaresClass || (place.Depth == 1 && other.Location != location)));
+                nextKindMayDraw: title is null && (declaresClass || (place.Depth == 1 && !_entities.Skip(_earlier).Contains(other))));
         }
 
         var parent = EnsurePackage(place.Parent, location, declaresClass: declaresClass);

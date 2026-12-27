@@ -435,7 +435,7 @@ internal sealed partial class TextLayout
         catch (PlantUmlException e) when (!nested.IsLocated)
         {
             // (the diagram is in one line, so its place is that of the text)
-            throw new PlantUmlException(e.Code, e.Message, location, e.Hint, e.InnerException);
+            throw new PlantUmlException(e.Code, e.Reason, location, e.Hint, e.InnerException);
         }
     }
 

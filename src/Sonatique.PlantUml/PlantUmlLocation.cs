@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Sonatique.PlantUml;
 
 /// <summary>
@@ -17,7 +19,34 @@ namespace Sonatique.PlantUml;
 ///     <para>
 ///         <c>default(PlantUmlLocation)</c> has <see cref="Line"/> equal to zero and means "unknown".
 ///     </para>
+///     <para>
+///         A place is no identity: a loop or a procedure makes many statements of one line, and the lines of the statements
+///         have no order then. What needs an order or an identity takes the index of the statement.
+///     </para>
 /// </remarks>
 /// <param name="Line">The one-based line number, or zero when the position is unknown.</param>
 /// <param name="Column">The one-based column number in UTF-16 code units, or zero when the position is unknown.</param>
-internal readonly record struct PlantUmlLocation(int Line, int Column);
+internal readonly record struct PlantUmlLocation(int Line, int Column)
+{
+    /// <summary>
+    ///     Gets the place in the included file that has the construct, or null when the original text has it. The line and
+    ///     the column are then those of the <c>!include</c> in the original text.
+    /// </summary>
+    public FilePlace? InFile { get; init; }
+
+    /// <summary>
+    ///     Gets the line in words, for a message that names a second place: <c>line 5</c>, or
+    ///     <c>line 3 of 'parts/a.puml'</c>.
+    /// </summary>
+    public string Named => InFile is { } place
+        ? string.Create(CultureInfo.InvariantCulture, $"line {place.Line} of '{place.Name}'")
+        : string.Create(CultureInfo.InvariantCulture, $"line {Line}");
+}
+
+/// <summary>
+///     A position in an included file.
+/// </summary>
+/// <param name="Name">The name of the file.</param>
+/// <param name="Line">The one-based line number.</param>
+/// <param name="Column">The one-based column number in UTF-16 code units.</param>
+internal sealed record FilePlace(string Name, int Line, int Column);

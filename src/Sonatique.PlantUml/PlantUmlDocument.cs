@@ -116,7 +116,7 @@ internal sealed class PlantUmlDocument
     /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The parsed document.</returns>
     /// <exception cref="PlantUmlException">Thrown when the text holds no diagram that can be drawn, or exceeds a limit.</exception>
-    private static PlantUmlDocument ParseBlock(DiagramBlock block, IReadOnlyList<SkinParamEntry> settings, PlantUmlLimits limits, CancellationToken cancellationToken)
+    internal static PlantUmlDocument ParseBlock(DiagramBlock block, IReadOnlyList<SkinParamEntry> settings, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         var source = new PreprocessedSource(NestedDiagrams.TakeOut(block)) { Settings = settings };
         var detected = DiagramDetector.Detect(source, cancellationToken);

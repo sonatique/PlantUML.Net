@@ -5,8 +5,8 @@ using Sonatique.PlantUml.Scenegraph;
 namespace Sonatique.PlantUml.Syntax;
 
 /// <summary>
-///     The line table of an original text: where each line starts, so that an offset becomes a one-based line and
-///     column.
+///     The line table of an original text or of an included file: where each line starts, so that an offset becomes a
+///     one-based line and column.
 /// </summary>
 /// <remarks>
 ///     A line ends at <c>\n</c>, at <c>\r\n</c> or at a lone <c>\r</c>; a column counts UTF-16 code units and a tab
@@ -17,14 +17,24 @@ internal sealed class SourceLines
     /// <summary>The offsets at which the lines start, in increasing order; the first is zero.</summary>
     private readonly int[] _starts;
 
+    /// <summary>The name of the included file, or null for the original text.</summary>
+    private readonly string? _file;
+
+    /// <summary>The place of the <c>!include</c> of the file.</summary>
+    private readonly PlantUmlLocation _includedAt;
+
     /// <summary>
     ///     Initializes the line table of a text.
     /// </summary>
-    /// <param name="text">The original text.</param>
-    public SourceLines(string text)
+    /// <param name="text">The original text, or that of an included file.</param>
+    /// <param name="file">The name of the included file, or null for the original text.</param>
+    /// <param name="includedAt">The place of the <c>!include</c> of the file, which can be in a file too.</param>
+    public SourceLines(string text, string? file = null, PlantUmlLocation includedAt = default)
     {
         ArgumentNullException.ThrowIfNull(text);
         Text = text;
+        _file = file;
+        _includedAt = includedAt;
         var starts = new List<int> { 0 };
         var i = 0;
         while (i < text.Length)
@@ -78,20 +88,29 @@ internal sealed class SourceLines
     }
 
     /// <summary>
-    ///     Locates an offset of the original text.
+    ///     Gets the index of the line that has an offset.
+    /// </summary>
+    /// <param name="offset">The offset.</param>
+    /// <returns>The zero-based line index.</returns>
+    public int IndexOf(int offset)
+    {
+        var index = Array.BinarySearch(_starts, offset);
+        return index < 0 ? ~index - 1 : index;
+    }
+
+    /// <summary>
+    ///     Locates an offset of the text.
     /// </summary>
     /// <param name="offset">The offset, clamped to the text.</param>
-    /// <returns>The one-based location.</returns>
+    /// <returns>
+    ///     The one-based location. For a file it is that of the outermost <c>!include</c>, with the place in this file.
+    /// </returns>
     public PlantUmlLocation Locate(int offset)
     {
         offset = Math.Clamp(offset, 0, Text.Length);
-        var index = Array.BinarySearch(_starts, offset);
-        if (index < 0)
-        {
-            index = ~index - 1;
-        }
-
-        return new PlantUmlLocation(index + 1, offset - _starts[index] + 1);
+        var index = IndexOf(offset);
+        var (line, column) = (index + 1, offset - _starts[index] + 1);
+        return _file is null ? new PlantUmlLocation(line, column) : _includedAt with { InFile = new FilePlace(_file, line, column) };
     }
 }
 
@@ -154,10 +173,10 @@ internal sealed class SourceStatement
     /// <summary>
     ///     Gets the number of blanks at the start of the line. A line of blanks alone has them only in the source.
     /// </summary>
-    public int Blanks => Text.Length > 0 ? Indent.Length : Lines.LineText(Location.Line - 1).Length;
+    public int Blanks => Text.Length > 0 ? Indent.Length : Lines.LineText(Lines.IndexOf(OriginOf(0))).Length;
 
     /// <summary>
-    ///     Gets the line table of the original text.
+    ///     Gets the line table of the text that has the statement: the original text or an included file.
     /// </summary>
     public SourceLines Lines { get; }
 
@@ -194,7 +213,8 @@ internal sealed class SourceStatement
     }
 
     /// <summary>
-    ///     Joins the lines of a statement that has several, with line feeds. The later lines keep their indent.
+    ///     Joins the lines of a statement that has several, with line feeds. The later lines keep their indent. A line of
+    ///     another file has the place of the end of the line before it, because a statement has one table of lines.
     /// </summary>
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="start">The index of the first line.</param>
@@ -210,8 +230,9 @@ internal sealed class SourceStatement
         {
             var line = statements[i];
             text.Append('\n').Append(line.Indent).Append(line.Text);
-            origins.AddRange(Enumerable.Repeat(line._origins[0], line.Indent.Length));
-            origins.AddRange(line._origins);
+            var from = ReferenceEquals(line.Lines, first.Lines) ? line._origins : [.. Enumerable.Repeat(origins[^1], line._origins.Length)];
+            origins.AddRange(Enumerable.Repeat(from[0], line.Indent.Length));
+            origins.AddRange(from);
         }
 
         return new SourceStatement(text.ToString(), [.. origins], first.Lines, first.Indent);

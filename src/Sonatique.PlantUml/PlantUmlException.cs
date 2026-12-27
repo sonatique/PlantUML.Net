@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml;
@@ -7,8 +8,9 @@ namespace Sonatique.PlantUml;
 /// </summary>
 /// <remarks>
 ///     The text is not PlantUML, it uses something this library does not draw, or it is too large. The place is one in
-///     the text that was given, the lines before <c>@startuml</c> and the comments included. An inner exception means a
-///     defect of this library.
+///     the text that was given, the lines before <c>@startuml</c> and the comments included. For a reason in an included
+///     file it is that of the <c>!include</c>, and the message starts with the file and the place in it. An inner exception
+///     means a defect of this library.
 /// </remarks>
 public sealed class PlantUmlException : Exception
 {
@@ -21,9 +23,10 @@ public sealed class PlantUmlException : Exception
     /// <param name="hint">The suggested fix, or null.</param>
     /// <param name="innerException">The defect that ended the drawing, or null.</param>
     internal PlantUmlException(string code, string reason, PlantUmlLocation location, string? hint = null, Exception? innerException = null)
-        : base(NestedDiagrams.Shown(reason), innerException)
+        : base(PlaceInFile(location) + NestedDiagrams.Shown(reason), innerException)
     {
         Code = code;
+        Reason = reason;
         Line = location.Line;
         Column = location.Column;
         Hint = hint;
@@ -46,6 +49,11 @@ public sealed class PlantUmlException : Exception
     internal string Code { get; }
 
     /// <summary>
+    ///     Gets the reason without its place.
+    /// </summary>
+    internal string Reason { get; }
+
+    /// <summary>
     ///     Gets the suggested fix, or null.
     /// </summary>
     internal string? Hint { get; }
@@ -55,4 +63,13 @@ public sealed class PlantUmlException : Exception
     ///     tries its next kind, and so does <see cref="PlantUmlDocument.Parse"/>.
     /// </summary>
     internal bool NextKindMayDraw { get; set; }
+
+    /// <summary>
+    ///     Gets the start of the message of a reason in an included file.
+    /// </summary>
+    /// <param name="location">The place of the reason.</param>
+    /// <returns>The file and the place in it, or nothing for a place in the text that was given.</returns>
+    private static string PlaceInFile(PlantUmlLocation location) => location.InFile is { } place
+        ? string.Create(CultureInfo.InvariantCulture, $"in '{place.Name}', line {place.Line}, column {place.Column}: ")
+        : string.Empty;
 }

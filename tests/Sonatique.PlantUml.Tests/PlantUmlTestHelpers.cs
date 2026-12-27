@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -18,6 +19,20 @@ internal static class PlantUmlTestHelpers
     /// <returns>Every value of the scene.</returns>
     public static string Describe(Scene scene) =>
         JsonSerializer.Serialize(new { scene.ViewBox, scene.Background, scene.Scale, Items = scene.Items.Cast<object>() });
+
+    /// <summary>
+    ///     Reads statements as a loop, a procedure or an included file makes them: several can have one place, and the lines
+    ///     can go backwards.
+    /// </summary>
+    /// <param name="lines">The line table of the text or the file that has them, or null for a text.</param>
+    /// <param name="statements">The statements, each with the line that all its characters come from.</param>
+    /// <returns>The document.</returns>
+    public static PlantUmlDocument ParseStatements(SourceLines? lines, params (int Line, string Text)[] statements)
+    {
+        lines ??= new SourceLines(new string('\n', 20));
+        var made = statements.Select(s => new SourceStatement(s.Text, [.. Enumerable.Repeat(lines.StartOf(s.Line - 1), s.Text.Length + 1)], lines));
+        return PlantUmlDocument.ParseBlock(new DiagramBlock("uml", new PlantUmlLocation(1, 1), [.. made]), [], PlantUmlLimits.Default, default);
+    }
 
     /// <summary>
     ///     Does work on a thread with a stack of 1 MB.

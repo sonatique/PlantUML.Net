@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
 
 namespace Sonatique.PlantUml.Tests;
@@ -365,6 +366,66 @@ public class PlantUmlNestedDiagramTests
 
         // Assert
         Assert.Equal((line, column, reason), (error.Line, error.Column, error.Message));
+    }
+
+    /// <summary>
+    ///     Validates that two nested diagrams from one line of a loop are two, on lines of their own and beside the opening
+    ///     of a text, and that a mistake in one of them has its place.
+    /// </summary>
+    /// <param name="opener">The line that opens the text, or the text and the diagram.</param>
+    /// <param name="closer">The line that closes the text.</param>
+    [Theory]
+    [InlineData("component # [\n{{", "}}\n]")]
+    [InlineData("component # [{{", "}}]")]
+    [InlineData("note as #\n{{", "}}\nend note")]
+    public void PlantUmlNestedDiagram_TwoFromOnePlace_AreBothDrawn(string opener, string closer)
+    {
+        // Arrange
+        (int, string)[] Turn(string name, string text) =>
+        [
+            .. opener.Replace("#", name, StringComparison.Ordinal).Split('\n').Select(line => (2, line)),
+            (3, "X -> Y : " + text), (4, text == "wrong" ? "what is this" : "Y -> X"),
+            .. closer.Split('\n').Select(line => (5, line)),
+        ];
+
+        // Act
+        var scene = ParseStatements(null, [(1, "[C]"), .. Turn("A", "one"), .. Turn("B", "two")]).LayoutScene();
+        var error = Assert.Throws<PlantUmlException>(() => ParseStatements(null, [(1, "[C]"), .. Turn("A", "one"), .. Turn("B", "wrong")]).LayoutScene());
+
+        // Assert
+        Assert.Equal("X X X X Y Y Y Y one two", WordsOf(scene.Items.Where(i => i.Role == "nested")));
+        Assert.Equal((4, "'what is this' is not a statement of a sequence diagram"), (error.Line, error.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a mistake in a nested diagram has its place when the lines go backwards: the element is made at
+    ///     line 9, and a procedure of the lines 2 to 5 gives it its text.
+    /// </summary>
+    [Fact]
+    public void PlantUmlNestedDiagram_TextFromEarlierLines_KeepsItsPlaces()
+    {
+        var error = Assert.Throws<PlantUmlException>(() =>
+            ParseStatements(null, (9, "[A] --> [B]"), (2, "component A [{{"), (3, "X -> Y"), (4, "what is this"), (5, "}}]")).LayoutScene());
+
+        Assert.Equal((4, 1, "'what is this' is not a statement of a sequence diagram"), (error.Line, error.Column, error.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a mistake in a diagram on one line of a file names the file once, at the place of the text.
+    /// </summary>
+    /// <param name="text">The label of the message.</param>
+    [Theory]
+    [InlineData("{{\\nwhat is this\\n}}")]
+    [InlineData("{{\\nX -> Y : {{\\\\nwhat is this\\\\n}}\\n}}")]
+    public void PlantUmlNestedDiagram_InOneLineOfAFile_NamesTheFileOnce(string text)
+    {
+        var file = new SourceLines("\n\n\n", "a.puml", new PlantUmlLocation(7, 1));
+
+        var error = Assert.Throws<PlantUmlException>(() => ParseStatements(file, (2, "A -> B"), (3, "B -> A : " + text)).LayoutScene());
+
+        Assert.Equal((7, 1), (error.Line, error.Column));
+        Assert.StartsWith("in 'a.puml', line 3, column 1: '", error.Message, StringComparison.Ordinal);
+        Assert.Equal(error.Message.IndexOf("a.puml", StringComparison.Ordinal), error.Message.LastIndexOf("a.puml", StringComparison.Ordinal));
     }
 
     /// <summary>

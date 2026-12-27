@@ -148,14 +148,18 @@ internal static class NestedDiagrams
         var opener = lines[start].Trim();
         var tag = KindOf(opener, isText: true);
 
-        // The text can begin on the line of its statement (component C [{{), and the diagram has lines of its own then
+        // The text can begin on the line of its statement (component C [{{), and the diagram has lines of its own then.
+        // This is the statement that made the element, or a later one: only their order in the diagram tells it, because
+        // the lines of a procedure or a file can go backwards
         var source = block.Statements;
         var count = end - start - 1;
+        int? first = null;
         for (var i = 0; i + count + 1 < source.Count; i++)
         {
-            if (source[i].Text.EndsWith(opener, StringComparison.Ordinal) && source[i].Location.Line >= location.Line
+            if (source[i].Text.EndsWith(opener, StringComparison.Ordinal)
                 && source[i + count + 1].Text.StartsWith(Closer, StringComparison.Ordinal)
-                && Enumerable.Range(1, count).All(n => source[i + n].Text == lines[start + n].Trim()))
+                && Enumerable.Range(1, count).All(n => source[i + n].Text == lines[start + n].Trim())
+                && i >= (first ??= source.TakeWhile(s => LineOf(s.Location) != LineOf(location)).Count()))
             {
                 return (new DiagramBlock(tag, source[i].Locate(source[i].Text.Length - opener.Length), source.Skip(i + 1).Take(count).ToList()) { Nested = block.Nested }, true);
             }
@@ -163,6 +167,8 @@ internal static class NestedDiagrams
 
         var alone = Preprocessor.Run(string.Join('\n', lines[(start + 1)..end]), PlantUmlLimits.Default, default);
         return (alone.Block with { Tag = tag, Nested = block.Nested }, false);
+
+        static (int, string?, int?) LineOf(PlantUmlLocation place) => (place.Line, place.InFile?.Name, place.InFile?.Line);
     }
 
     /// <summary>

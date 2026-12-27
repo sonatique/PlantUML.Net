@@ -1,5 +1,4 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
-using System.Globalization;
 using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -143,7 +142,7 @@ internal sealed partial class DescriptionParser
         if (MixingKeywords.Contains(word))
         {
             throw Error(
-                string.Create(CultureInfo.InvariantCulture, $"'{word}' is not an element of a {_type} diagram, which line {_typeLine} makes this"),
+                $"'{word}' is not an element of a {_type} diagram, which {_typeLine} makes this",
                 statement.Location,
                 MixingHint);
         }

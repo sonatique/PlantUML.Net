@@ -24,6 +24,19 @@ public class PlantUmlRecordsAndExceptionsTests
     }
 
     /// <summary>
+    ///     Validates that a reason in an included file has the place of the <c>!include</c>, and names the file in the
+    ///     message.
+    /// </summary>
+    [Fact]
+    public void PlantUmlException_PlaceInAFile_IsNamedInTheMessage()
+    {
+        var error = new PlantUmlException(PlantUmlDiagnosticCodes.SyntaxError, "expected an arrow", new PlantUmlLocation(4, 12) { InFile = new FilePlace("parts/a.puml", 3, 5) });
+
+        Assert.Equal((4, 12, "in 'parts/a.puml', line 3, column 5: expected an arrow"), (error.Line, error.Column, error.Message));
+        Assert.Equal("expected an arrow", error.Reason);
+    }
+
+    /// <summary>
     ///     Validates that every code is a distinct <c>plantuml-*</c> identifier.
     /// </summary>
     [Fact]
