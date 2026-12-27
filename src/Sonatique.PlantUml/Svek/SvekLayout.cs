@@ -367,21 +367,22 @@ internal sealed partial class SvekLayout
             }
         }
 
-        FindPointerNotes();
         FindAutonomousClusters();
+        FindPointerNotes();
         SetSpacing();
     }
 
     /// <summary>
     ///     Finds the floating notes that have exactly one link, to a node that is not a note: PlantUML draws them with a
-    ///     pointer to that node instead of the link.
+    ///     pointer to that node instead of the link. A cluster is such a node only when it is laid out on its own.
     /// </summary>
     private void FindPointerNotes()
     {
         foreach (var note in _diagram.Notes.Where(n => n.Target is null && n.Link is null))
         {
             var links = _diagram.Links.Where(l => ReferenceEquals(l.From, note) || ReferenceEquals(l.To, note)).Take(2).ToList();
-            if (links.Count == 1 && ((links[0].From is not SvekNote) ^ (links[0].To is not SvekNote)) && !ReferenceEquals(links[0].From, links[0].To))
+            if (links.Count == 1 && ((links[0].From is not SvekNote) ^ (links[0].To is not SvekNote)) && !ReferenceEquals(links[0].From, links[0].To)
+                && new[] { links[0].From, links[0].To }.OfType<SvekCluster>().All(_autonomous.Contains))
             {
                 _pointerNotes[note] = links[0];
             }

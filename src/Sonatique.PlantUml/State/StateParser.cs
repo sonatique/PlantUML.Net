@@ -256,9 +256,8 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>), and a
-    ///     transition that leaves the first region of a composite state with concurrent regions, which is not drawn. A
-    ///     frame is drawn as one box with all its regions, so a transition may leave its first one.
+    ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>). One may leave the
+    ///     first region of a composite state, which is then drawn as one box (see <see cref="StateModel.Lower"/>).
     /// </summary>
     /// <exception cref="PlantUmlException">Thrown when a transition leaves a concurrent region.</exception>
     private void CheckConcurrentTransitions()
@@ -276,31 +275,7 @@ internal sealed partial class StateParser
             return null;
         }
 
-        static IEnumerable<StateElement> ConcurrentOwners(StateNode node)
-        {
-            for (var region = node.Region; region is not null; region = region.Owner.Region)
-            {
-                if (region.Owner is { IsFrame: false, Regions.Count: > 1 })
-                {
-                    yield return region.Owner;
-                }
-            }
-        }
-
-        static bool IsInside(StateNode node, StateElement composite)
-        {
-            for (var region = node.Region; region is not null; region = region.Owner.Region)
-            {
-                if (ReferenceEquals(region.Owner, composite))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        foreach (var transition in _transitions.Where(t => !t.TouchesNote))
+        foreach (var transition in _transitions)
         {
             var (from, to) = (transition.From, transition.To);
             if (!ReferenceEquals(ConcurrentRegionOf(from), ConcurrentRegionOf(to)))
@@ -309,13 +284,6 @@ internal sealed partial class StateParser
                     $"'{NameOf(from)}' and '{NameOf(to)}' are in different concurrent regions; a transition cannot leave a concurrent region",
                     transition.Location,
                     "link the states of one region only, or link the composite state itself");
-            }
-
-            var left = ConcurrentOwners(from).Concat(ConcurrentOwners(to))
-                .FirstOrDefault(c => !ReferenceEquals(c, from) && !ReferenceEquals(c, to) && IsInside(from, c) != IsInside(to, c));
-            if (left is not null)
-            {
-                throw Unsupported($"the transition from '{NameOf(from)}' to '{NameOf(to)}' leaves the concurrent state '{Shorten(left.Display)}', which is not supported", transition.Location);
             }
         }
     }
@@ -332,6 +300,7 @@ internal sealed partial class StateParser
         StateElement { Kind: StateKind.Start or StateKind.End } => "[*]",
         StateElement { Kind: StateKind.History } => "[H]",
         StateElement { Kind: StateKind.DeepHistory } => "[H*]",
+        StateNote note => Shorten(note.Text.ReplaceLineEndings(" ")),
         _ => Shorten(node.Id),
     };
 

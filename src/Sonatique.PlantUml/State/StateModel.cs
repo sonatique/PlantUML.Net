@@ -15,9 +15,9 @@ namespace Sonatique.PlantUml.State;
 ///         <see cref="SvekDiagram"/> (<see cref="Lower"/>): every simple state and pseudo-state gets a
 ///         <see cref="StateRenderer"/> image measured with the text layout of the call, every composite state a cluster
 ///         with its image (and, when it has concurrent regions, one cluster without image per region, stacked or side
-///         by side by the engine with dashed separators, which PlantUML does not draw in a frame), and the notes and
-///         transitions their Svek counterparts; the Svek engine lays the diagram out and draws it, and the page texts are
-///         placed around it.
+///         by side by the engine with dashed separators, which PlantUML does not draw in a frame or in a composite
+///         state that a transition enters or leaves), and the notes and transitions their Svek counterparts; the Svek
+///         engine lays the diagram out and draws it, and the page texts are placed around it.
 ///     </para>
 ///     <para>
 ///         For the document's facts, the nodes are the simple states, the composite states and frames that hold nothing,
@@ -135,6 +135,17 @@ internal sealed class StateModel : IPlantUmlDiagram
         var regions = new Dictionary<StateRegion, SvekCluster>(ReferenceEqualityComparer.Instance);
         SvekCluster? ClusterOf(StateNode node) => node.Region is { } region ? regions[region] : null;
 
+        // As in PlantUML, a composite state that a transition enters or leaves is one box with all its regions
+        static IEnumerable<StateElement> Around(StateNode node)
+        {
+            for (var region = node.Region; region is not null; region = region.Owner.Region)
+            {
+                yield return region.Owner;
+            }
+        }
+
+        var crossed = Transitions.SelectMany(t => Around(t.From).Except(Around(t.To)).Concat(Around(t.To).Except(Around(t.From)))).ToHashSet();
+
         // The composite states, parents first, with a cluster per region when the regions are concurrent
         var clusters = new List<SvekCluster>();
         foreach (var composite in Elements.Where(e => e.IsCluster).OrderBy(e => e.Depth))
@@ -145,7 +156,7 @@ internal sealed class StateModel : IPlantUmlDiagram
             {
                 Parent = ClusterOf(composite),
                 Image = composite.IsFrame ? StateRenderer.FrameImage(composite, Theme, context.Text) : StateRenderer.CompositeImage(composite, Theme, context.Text),
-                Concurrency = concurrent && !composite.IsFrame ? composite.Concurrency : ClusterConcurrency.None,
+                Concurrency = concurrent && !composite.IsFrame && !crossed.Contains(composite) ? composite.Concurrency : ClusterConcurrency.None,
             };
             nodes[composite] = cluster;
             clusters.Add(cluster);

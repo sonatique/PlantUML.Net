@@ -415,18 +415,11 @@ internal sealed partial class StateParser
     /// <param name="stereotype">The stereotype.</param>
     /// <param name="statement">The statement.</param>
     /// <param name="isNew">Whether the declaration makes the element.</param>
-    /// <exception cref="PlantUmlException">
-    ///     Thrown when a composite state is made a pseudo-state, or the stereotype is a symbol that is not drawn.
-    /// </exception>
+    /// <exception cref="PlantUmlException">Thrown when the stereotype is a symbol that is not drawn.</exception>
     private static void ApplyStereotype(StateElement element, string stereotype, SourceStatement statement, bool isNew)
     {
         if (PseudoStereotypes.TryGetValue(stereotype, out var kind))
         {
-            if (element.IsComposite)
-            {
-                throw Error($"the {Called(element)} cannot have the stereotype <<{stereotype}>>", statement.Location, "give the pseudo-state another name");
-            }
-
             element.Kind = isNew ? kind : element.Kind;
             return;
         }

@@ -153,6 +153,67 @@ public class StateModelTests
     }
 
     /// <summary>
+    ///     Validates that a transition between the inside and the outside of a composite state with concurrent regions is
+    ///     drawn with its label, and that the state is then one box without separators, as in PlantUML.
+    /// </summary>
+    /// <param name="after">The statements after the composite state <c>Order</c>.</param>
+    /// <param name="keyword">The keyword of the composite state.</param>
+    [Theory]
+    [InlineData("Order --> Idle : go")]
+    [InlineData("Order --> Idle : go", "frame")]
+    [InlineData("Idle --> Order : go\nnote on link : on go")]
+    [InlineData("Idle --> Out : go")]
+    [InlineData("Order --> N : go")]
+    [InlineData("Order --> Order[H] : go")]
+    [InlineData("Order --> Cash : go")]
+    [InlineData("Shop --> Idle : go")]
+    public void PlantUmlStateModel_Layout_TransitionIntoAConcurrentState_IsDrawnInOneBox(string after, string keyword = "state")
+    {
+        // Act
+        var model = Parse($"state Shop {{\n{keyword} Order {{\nstate Idle\nstate Pay {{\nstate Cash\n}}\nnote \"memo\" as N\n--\nstate Done\n}}\n}}\n{after}");
+        var items = model.Layout(Context()).Items;
+
+        // Assert
+        Assert.Contains(items, i => i.Role == "link");
+        Assert.Contains(items, i => i is SceneText { Text: "go" });
+        Assert.Equal(after.Contains("on go", StringComparison.Ordinal), items.Any(i => i is SceneText { Text: "on go" }));
+        Assert.DoesNotContain(items, i => i.Role == "cluster-separator");
+    }
+
+    /// <summary>
+    ///     Validates that the only transition of a note is drawn with its label, not as the pointer of the note, when its
+    ///     other end is a composite state that a transition enters, as in PlantUML.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    [Theory]
+    [InlineData("state Order {\nnote \"memo\" as N\n}\nN --> Order : go")]
+    [InlineData("state Order {\nnote \"memo\" as N\nstate Idle\n[*] --> Idle\n--\nstate Done\n}\nN --> Order : go")]
+    public void PlantUmlStateModel_Layout_NoteLinkedToTheStateAroundIt_KeepsTheLabel(string body)
+    {
+        // Act
+        var items = Parse(body).Layout(Context()).Items;
+
+        // Assert
+        Assert.Contains(items, i => i.Role == "link");
+        Assert.Contains(items, i => i is SceneText { Text: "go" });
+    }
+
+    /// <summary>
+    ///     Validates that a composite state keeps the separators of its regions beside transitions that do not cross its
+    ///     outline: its own, one to itself, and those inside it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateModel_Layout_TransitionBesideAConcurrentState_KeepsTheSeparators()
+    {
+        // Act
+        var items = Parse("state Order {\nstate Idle\nIdle --> Idle : in\n--\nstate Done\n}\nOrder --> Order : self\nOrder --> Out : go").Layout(Context()).Items;
+
+        // Assert
+        Assert.Equal(3, items.Count(i => i.Role == "link"));
+        Assert.Single(items, i => i.Role == "cluster-separator");
+    }
+
+    /// <summary>
     ///     Validates the layout: the scene draws every element with its role, the separators of the concurrent regions,
     ///     the page texts, the diagram's scale, and the same scene twice.
     /// </summary>

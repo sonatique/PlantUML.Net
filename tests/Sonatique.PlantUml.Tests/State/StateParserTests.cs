@@ -582,8 +582,7 @@ public class StateParserTests
     ///     Validates that a statement that is not drawn is refused at its line: a cross at the start of a transition, a
     ///     stereotype of a transition, a concurrent separator outside a composite state, a <c>json</c> block,
     ///     <c>remove</c>, a <c>hide</c> of another thing, a description of a pseudo-state and of a frame (which PlantUML
-    ///     leaves out), a note on a composite state and on a frame, a transition that
-    ///     leaves a concurrent state, and the symbols without a drawing.
+    ///     leaves out), a note on a composite state and on a frame, and the symbols without a drawing.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -600,7 +599,6 @@ public class StateParserTests
     [InlineData("frame F {\nstate X\n}\nF : text", 6, "the description of the frame 'F' is not drawn")]
     [InlineData("F : text\nframe F {\nstate X\n}", 4, "the description of the frame 'F' is not drawn")]
     [InlineData("frame F {\n}\nnote top of F : on a frame\nframe F {\nstate X\n}", 5, "a note on the frame 'F' is not supported")]
-    [InlineData("state C {\nstate X\n--\nstate Y\n}\nX --> D", 8, "the transition from 'X' to 'D' leaves the concurrent state 'C', which is not supported")]
     [InlineData("state P <<entryPoint>>", 3, "the <<entryPoint>> symbol is not drawn")]
     [InlineData("state P <<exitPoint>>", 3, "the <<exitPoint>> symbol is not drawn")]
     [InlineData("state P <<inputPin>>", 3, "the <<inputPin>> symbol is not drawn")]
@@ -635,7 +633,6 @@ public class StateParserTests
     [InlineData("A --> B\nclass C", 3)]
     [InlineData("state A #notacolor", 2)]
     [InlineData("state \nA --> B", 2)]
-    [InlineData("state A {\n}\nstate A <<choice>>", 4)]
     [InlineData("A --> B\nstate A junk", 3)]
     [InlineData("note \"x\" as N\nstate N", 3)]
     [InlineData("state A\nnote \"x\" as A\nnote \"y\" as A", 3)]
@@ -664,21 +661,25 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates that a composite state is not made a pseudo-state, and that the reason gives the stereotype.
+    ///     Validates that a declaration with the stereotype of a pseudo-state leaves a composite state as it is, as in
+    ///     PlantUML, also one of another composite state.
     /// </summary>
-    [Fact]
-    public void PlantUmlStateParser_Parse_PseudoStereotypeOfACompositeState_IsRefused()
+    /// <param name="body">The diagram body.</param>
+    [Theory]
+    [InlineData("state A {\n}\nstate A <<end>>")]
+    [InlineData("state B {\nstate A {\nstate X\n}\n}\nstate C {\nstate A <<end>>\n}")]
+    public void PlantUmlStateParser_Parse_PseudoStereotypeOfACompositeState_LeavesIt(string body)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse("state A {\n}\nstate A <<end>>"));
+        var model = Parse(body);
 
         // Assert
-        Assert.Equal((4, 1, "the composite state 'A' cannot have the stereotype <<end>>"), (ex.Line, ex.Column, ex.Message));
+        Assert.Equal((StateKind.State, true), model.Elements.Where(e => e.Display == "A").Select(e => (e.Kind, e.IsComposite)).Single());
     }
 
     /// <summary>
-    ///     Validates that a reason names a pseudo-state as it is written, not by its id: a start, an end, a history and
-    ///     a deep history in another concurrent region than the state they are linked to.
+    ///     Validates that a reason names a pseudo-state as it is written, not by its id, and a note by its text: a start,
+    ///     an end, a history, a deep history and a note in another concurrent region than the state they are linked to.
     /// </summary>
     /// <param name="transition">The transition.</param>
     /// <param name="names">The names of its ends in the reason.</param>
@@ -687,6 +688,7 @@ public class StateParserTests
     [InlineData("X --> [*]", "'X' and '[*]'")]
     [InlineData("X --> [H]", "'X' and '[H]'")]
     [InlineData("X --> [H*]", "'X' and '[H*]'")]
+    [InlineData("N --> X\nnote as N\none\ntwo\nend note", "'one two' and 'X'")]
     public void PlantUmlStateParser_Parse_PseudoStateInAReason_IsNamedAsWritten(string transition, string names)
     {
         // Act
