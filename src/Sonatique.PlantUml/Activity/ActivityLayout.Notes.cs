@@ -91,6 +91,7 @@ internal sealed class NoteShape
         canvas.Polygon("note", x, y, outline, fill, stroke);
         canvas.Polygon("note", x, y, [(width - CornerSize, 0), (width - CornerSize, CornerSize), (width, CornerSize), (width - CornerSize, 0)], fill, stroke);
         canvas.Text(_text, x + MarginX1, y + MarginY, TextAlign.Left, "note-text", width, stroke, MarginX1, fill);
+        canvas.Layout.NoteDrawn(_note, canvas);
     }
 }
 
@@ -249,7 +250,7 @@ internal sealed class NotesTile(Tile inner, IReadOnlyList<ActivityNote> notes, b
 
 /// <summary>
 ///     A note that is an instruction of its own (PlantUML's <c>FtileNoteAlone</c>): a note written before the first
-///     instruction of a list.
+///     instruction of a list. No arrow leads out of a floating note.
 /// </summary>
 /// <param name="layout">The layout.</param>
 /// <param name="note">The note.</param>
@@ -266,7 +267,7 @@ internal sealed class NoteAloneTile(ActivityLayout layout, ActivityNote note, Ac
     public override void Draw(TileCanvas canvas, double x, double y) => _shape.Draw(canvas, x, y, null);
 
     /// <inheritdoc/>
-    protected override TileGeometry ComputeGeometry() => new(_shape.Width, _shape.Height, _shape.Width / 2, 0, _shape.Height);
+    protected override TileGeometry ComputeGeometry() => new(_shape.Width, _shape.Height, _shape.Width / 2, 0, note.Floating ? double.NaN : _shape.Height);
 }
 
 /// <summary>

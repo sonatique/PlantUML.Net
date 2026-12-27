@@ -56,6 +56,9 @@ internal sealed partial class ActivityParser
     /// <summary>The open blocks (if, switch, while, repeat, fork, split, group), innermost last.</summary>
     private readonly List<ActivityInstruction> _open = [];
 
+    /// <summary>The notes.</summary>
+    private readonly List<ActivityNote> _notes = [];
+
     /// <summary>The arrow that leads into the next instruction.</summary>
     private ActivityLink _next = ActivityLink.None;
 
@@ -168,7 +171,7 @@ internal sealed partial class ActivityParser
     private ActivityModel Build(PlantUmlLocation keywordLocation)
     {
         var theme = SkinParams.Apply(SkinTheme.Default, _skin);
-        var model = new ActivityModel(_root, _lanes, _common.Page, theme, keywordLocation) { Scale = _common.Scale };
+        var model = new ActivityModel(_root, _lanes, _common.Page, theme, keywordLocation) { Notes = _notes, Scale = _common.Scale };
         if (model.EdgeCount > _limits.MaxEdges)
         {
             throw new PlantUmlException(

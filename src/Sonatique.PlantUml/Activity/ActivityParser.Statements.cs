@@ -1339,14 +1339,14 @@ internal sealed partial class ActivityParser
             name = name[..^1];
         }
 
-        // A color before the name counts more than one after it. #red{ and #1 are names: a color has a blank after it and
-        // more than one character
+        // A color before the name counts more than one after it. #red{, #1 and ##red are names: a color has a blank after
+        // it and more than one character
         Rgba32? before = null;
-        if (name.StartsWith('#') && DiagramDetector.EndOfColor(name, 0) is > 2 and var end && end < name.Length && char.IsWhiteSpace(name[end]))
+        if (name.StartsWith('#') && !name.StartsWith("##", StringComparison.Ordinal) && DiagramDetector.EndOfColor(name, 0) is > 2 and var end && end < name.Length && char.IsWhiteSpace(name[end]))
         {
             var i = 0;
-            before = ElementColors.Read(name, ref i, statement.Location)?.Back;
-            name = name[i..];
+            before = ElementColors.Read(name[..end], ref i, statement.Location)?.Back;
+            name = name[end..].TrimStart();
         }
 
         // PlantUML shows no stereotype here (<<>> is none)
@@ -1371,9 +1371,10 @@ internal sealed partial class ActivityParser
             name = name[1..^1];
         }
 
+        // (as in PlantUML, a frame without a name still has a blank after its keyword)
         if (rest.Length == 0 || !char.IsWhiteSpace(rest[0]))
         {
-            throw Error($"the {keyword} has no name", statement.Location, $"write for example '{keyword} Name {{'");
+            throw Error($"'{Shorten(statement.Text)}' is not a valid {keyword}", statement.Location, $"write for example '{keyword} Name {{'");
         }
 
         CheckLabel(name, statement.Location);
@@ -1760,7 +1761,8 @@ internal sealed partial class ActivityParser
         }
 
         CheckLabel(note, statement.Location);
-        if (!Current.AddNote(new ActivityNote(note, position, floating, colors is null ? null : colors with { Pattern = null }, _lane, statement.Location)))
+        _notes.Add(new ActivityNote(note, position, floating, colors is null ? null : colors with { Pattern = null }, _lane, statement.Location));
+        if (!Current.AddNote(_notes[^1]))
         {
             throw Error("a note cannot be added here", statement.Location, "write the note after an action");
         }

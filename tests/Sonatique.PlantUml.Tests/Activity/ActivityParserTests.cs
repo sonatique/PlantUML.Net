@@ -503,6 +503,9 @@ public class ActivityParserTests
     [InlineData("group \"a << b\" #red <<x>> <<y>> {", "Group", "a << b", "#FF0000")]
     [InlineData("card Work <<>> {", "Card", "Work <<>>", null)]
     [InlineData("package <<x>> {", "Package", "", null)]
+    [InlineData("partition ##red x {", "Partition", "##red x", null)]
+    [InlineData("card ##red {", "Card", "##red", null)]
+    [InlineData("partition #red ##blue x {", "Partition", "##blue x", "#FF0000")]
     [InlineData("rectangle #red {", "Rectangle", "", "#FF0000")]
     [InlineData("partition {", "Partition", "", null)]
     public void PlantUmlActivityParser_Group_ReadsFrameTitleAndColor(string head, string frame, string title, string? fill)
@@ -651,6 +654,7 @@ public class ActivityParserTests
     [InlineData("card P {\n:a;\nend group now", 4)]
     [InlineData("card P {\n:a;\ngroupend now", 4)]
     [InlineData(":a;\nrectangle", 3)]
+    [InlineData(":a;\npartition{\n:b;\n}", 3)]
     [InlineData(":a;\ncase (b)", 3)]
     [InlineData(":a;\nendswitch", 3)]
     [InlineData(":a;\nswitch b", 3)]
@@ -688,11 +692,12 @@ public class ActivityParserTests
         // Act
         var nodes = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":a;\n:b;\n:c;", new PlantUmlLimits { MaxNodes = 2 }));
         var edges = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":a;\n:b;\n:c;", new PlantUmlLimits { MaxEdges = 1 }));
+        var notes = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse("note left: a\nnote left: b\n:c;", new PlantUmlLimits { MaxEdges = 1 }));
         var depth = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse("if (a) then\nif (b) then\nendif\nendif", new PlantUmlLimits { MaxNestingDepth = 1 }));
         var label = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":" + new string('x', 40) + ";", new PlantUmlLimits { MaxLabelLength = 10 }));
 
         // Assert
-        Assert.All([nodes, edges, depth, label], e => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, e.Code));
+        Assert.All([nodes, edges, notes, depth, label], e => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, e.Code));
         Assert.Equal(4, nodes.Line);
         Assert.Equal(3, depth.Line);
         Assert.Equal("the diagram has more than 1 arrows", edges.Message);

@@ -192,16 +192,45 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
-    ///     Validates that a group without an instruction keeps the last of its notes, as in PlantUML.
+    ///     Validates that notes for which PlantUML has no place are drawn: those of a group or a branch without an
+    ///     instruction, the second one before the first instruction, and one there in a diagram with swimlanes.
     /// </summary>
-    [Fact]
-    public void PlantUmlActivityLayout_EmptyGroupWithNotes_KeepsTheLast()
+    /// <param name="body">The diagram, with the notes n1, n2 and so on.</param>
+    /// <param name="count">The number of notes.</param>
+    [Theory]
+    [InlineData("start\npartition One {\nnote right: n1\nnote right: n2\n}", 2)]
+    [InlineData("note left: n1\nnote right: n2\nstart\n:a;", 2)]
+    [InlineData("fork\nnote left: n1\nfork again\n:a;\nnote left: n2\nend fork", 2)]
+    [InlineData("split\nnote left: n1\nnote left: n2\nsplit again\n:a;\nend split", 2)]
+    [InlineData("repeat\nnote left: n1\nrepeat while (a)", 1)]
+    [InlineData("|A|\n|B|\nnote left: n1\nnote right: n2\n:x;", 2)]
+    [InlineData("|A|\n|B|\nfloating note left: n1\n:x;", 1)]
+    [InlineData("|A|\nnote left: n1", 1)]
+    public void PlantUmlActivityLayout_NoteWithoutAnAction_IsDrawn(string body, int count)
     {
         // Act
-        var (_, geometry) = ActivityTestHelpers.Layout("start\npartition One {\nnote right: first\nnote right: second\n}");
+        var (_, geometry) = ActivityTestHelpers.Layout(body);
 
         // Assert
-        Assert.Equal(["second"], ActivityTestHelpers.Shapes(geometry, "note-text").Select(t => t.Text!.Text));
+        Assert.Equal(Enumerable.Range(1, count).Select(i => $"n{i}"), ActivityTestHelpers.Shapes(geometry, "note-text").Select(t => t.Text!.Text).Order());
+    }
+
+    /// <summary>
+    ///     Validates that a note with no place in the drawing, which PlantUML loses, is refused at its line.
+    /// </summary>
+    /// <param name="body">The diagram.</param>
+    /// <param name="line">The line of the note in the source.</param>
+    [Theory]
+    [InlineData("if (a) then\nnote left: n1\nnote right: n2\n:x;\nendif", 3)]
+    [InlineData("if (a) then\n:x;\nelse\n:y;\nendif\nnote left: n1\nnote left: n2", 8)]
+    [InlineData("if (a) then\n:x;\nelseif (b) then\nnote left: n1\nendif", 5)]
+    [InlineData("|A|\n|B|\nif (a) then\n:x;\nelseif (b) then\n:y;\nendif\nnote left: n1", 9)]
+    [InlineData("fork\nfloating note left: n1\nfork again\n:a;\nend fork", 3)]
+    [InlineData("note left: n1\nfloating note left: n2\n:a;", 3)]
+    public void PlantUmlActivityLayout_NoteWithoutAPlace_IsRefused(string body, int line)
+    {
+        var exception = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Layout(body));
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, "a note needs an action beside it"), (exception.Code, exception.Line, exception.Message));
     }
 
     /// <summary>

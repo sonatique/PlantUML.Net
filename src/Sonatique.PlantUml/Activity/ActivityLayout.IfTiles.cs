@@ -763,7 +763,8 @@ internal sealed class IfLongHorizontalTile : Tile
     ///     outside the lanes from the first to the last one where a branch ends, the whole column of the lane in the
     ///     lanes between them, and from or to the branches that end in the first and the last lane. The parts reach
     ///     the middle of the dividers, so that they join into one line across the lanes, and PlantUML's ends, which
-    ///     are those of the tile, so that they also join over a lane without a part of the if.
+    ///     are those of the tile. A lane without a part of the if draws nothing: over a narrow one the parts beside it
+    ///     join, and over a wide one the line has a gap, as in PlantUML.
     /// </summary>
     /// <param name="lanes">The swimlanes, from left to right.</param>
     /// <param name="lane">The swimlane drawn.</param>

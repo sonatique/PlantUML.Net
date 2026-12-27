@@ -62,6 +62,9 @@ internal sealed partial class ActivityLayout
     /// <summary>The model.</summary>
     private readonly ActivityModel _model;
 
+    /// <summary>The notes drawn so far.</summary>
+    private readonly HashSet<ActivityNote> _drawnNotes = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The work done so far.</summary>
     private long _work;
 
@@ -219,13 +222,33 @@ internal sealed partial class ActivityLayout
     }
 
     /// <summary>
+    ///     Remembers that a note is drawn. PlantUML loses the notes for which it has no place; here such a diagram is
+    ///     refused.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <param name="canvas">The canvas; while the lanes are measured, it has no column.</param>
+    public void NoteDrawn(ActivityNote note, TileCanvas canvas)
+    {
+        if (!HasLanes || canvas.LaneColumn is not null)
+        {
+            _drawnNotes.Add(note);
+        }
+    }
+
+    /// <summary>
     ///     Lays the diagram out.
     /// </summary>
     /// <returns>The geometry.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a note has no place in the drawing.</exception>
     private ActivityGeometry Execute()
     {
         var root = BuildList(_model.Root, true);
         var shapes = HasLanes ? DrawLanes(root) : DrawSingle(root);
+        if (_model.Notes.FirstOrDefault(note => !_drawnNotes.Contains(note)) is { } lost)
+        {
+            throw new PlantUmlException(PlantUmlDiagnosticCodes.StatementUnsupported, "a note needs an action beside it", lost.Location, "write the note after an action");
+        }
+
         Compress(shapes);
 
         // PlantUML moves the drawing on its extent with 5 pixels around, and adds the document margin

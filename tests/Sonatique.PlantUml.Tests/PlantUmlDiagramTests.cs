@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(176, sources.Length);
+        Assert.Equal(177, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -183,6 +183,7 @@ public class PlantUmlDiagramTests
             "json J " + new string('[', 40_000) + "\n",
             "json J {\n" + Repeated(3000, "\"{0}\": [{1}],") + "\"\": null\n}\n",
             "start\n" + Repeated(499, ":a{0};"),
+            Repeated(500, "note left : a{0}") + ":a;\n",
             "class N0\n" + Repeated(500, "N{0} --> N{1}"),
             "state N0\n" + Repeated(500, "N{0} --> N{1}"),
             Repeated(500, "[N{0}] --> [N{1}]"),
@@ -248,6 +249,8 @@ public class PlantUmlDiagramTests
     [InlineData("switch (a)\ncase (b)\n:c;\nstop\n-> x;\ncase (d)\nendswitch", 6, "no arrow is drawn for the text 'x'")]
     [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (b)\n|B|\n:c;\nendswitch", 6, "no arrow is drawn for the text 'b'")]
     [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase ()\n:c;\n|B|\n:d;\n-> x;\ncase (e)\nendswitch", 10, "no arrow is drawn for the text 'x'")]
+    [InlineData("start\nstop\n-> x;\n:a;", 4, "no arrow is drawn for the text 'x'")]
+    [InlineData("floating note left: a\n-> x;\n:b;", 3, "no arrow is drawn for the text 'x'")]
     [InlineData("A -> B\nautonumber stop now", 3, "'autonumber stop now' is not drawn")]
     [InlineData("actor A\nA --> (u)\nscale: y", 4, "'scale: y' is not a size")]
     [InlineData("actor A\nA --> (u)\nhide: y", 4, "'hide: y' is not drawn")]

@@ -1,0 +1,21 @@
+@startuml
+floating note left : Only for members
+repeat
+  floating note right : Ask twice
+  :Read the card;
+  fork
+    floating note left
+      Both ways
+      are open
+    end note
+    :Open the door;
+  fork again
+    note right : This one has a way on
+    :Ring the bell;
+  end fork
+repeat while (more?) is (yes) not (no)
+partition ##red Hall {
+  :Go in;
+}
+stop
+@enduml

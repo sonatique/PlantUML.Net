@@ -19,7 +19,19 @@ internal sealed partial class ActivityLayout
     private Tile BuildList(ActivityList list, bool isRoot = false)
     {
         Tick();
-        if (list.Items.Count == 0)
+
+        // A note written before the first instruction is a step of its own. PlantUML draws the first of several, none of
+        // a list without an instruction, and none of a list without a swimlane when the diagram has several. A floating
+        // note has no way out, so one more could only cut the flow
+        Tile? result = null;
+        var isCut = list.Notes.Any(n => n.Floating);
+        foreach (var note in isCut ? list.Notes.Take(Math.Min(1, list.Items.Count)) : list.Notes)
+        {
+            var step = new NoteAloneTile(this, note, list.Lane ?? note.Lane);
+            result = result is null ? step : Assembly(result, step);
+        }
+
+        if (list.Items.Count == 0 && result is null)
         {
             Tile empty = new EmptyTile(this, 0, 0, list.Lane);
 
@@ -27,8 +39,6 @@ internal sealed partial class ActivityLayout
             return list.OutLink is { } link ? new DecoratedTile(empty, inLink: link) : empty;
         }
 
-        // A note written before the first instruction is a note of its own
-        Tile? result = list.Notes.Count > 0 ? new NoteAloneTile(this, list.Notes[0], list.Lane) : null;
         for (var i = 0; i < list.Items.Count; i++)
         {
             var instruction = list.Items[i];
@@ -126,7 +136,8 @@ internal sealed partial class ActivityLayout
         var inner = BuildList(group.Body);
         if (group.Notes.Count > 0)
         {
-            inner = new NotesTile(inner, [group.Notes[^1]]);
+            // (PlantUML draws the last one alone)
+            inner = new NotesTile(inner, group.Notes);
         }
 
         return new GroupTile(inner, group);
@@ -140,6 +151,7 @@ internal sealed partial class ActivityLayout
     /// <param name="tile1">The upper tile.</param>
     /// <param name="tile2">The lower tile.</param>
     /// <returns>The stack.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the arrow has a text and the first tile has no way out.</exception>
     private Tile Assembly(Tile tile1, Tile tile2)
     {
         var label = Label(tile2.InLink);
@@ -148,7 +160,7 @@ internal sealed partial class ActivityLayout
         var assembly = new AssemblyTile(this, spaced, tile2);
         if (!tile1.Geometry.HasOut)
         {
-            return assembly;
+            return label is null ? assembly : throw NoArrowFor(tile2.InLink);
         }
 
         var p1 = (X: assembly.Offset1.X + tile1.Geometry.Left, Y: assembly.Offset1.Y + tile1.Geometry.OutY);

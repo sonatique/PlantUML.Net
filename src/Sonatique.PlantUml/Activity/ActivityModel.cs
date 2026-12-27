@@ -67,6 +67,11 @@ internal sealed class ActivityModel : IPlantUmlDiagram
     public IReadOnlyList<ActivityLane> Lanes { get; }
 
     /// <summary>
+    ///     Gets every note of the diagram in the order of the source, to check that each is drawn.
+    /// </summary>
+    public IReadOnlyList<ActivityNote> Notes { get; init; } = [];
+
+    /// <summary>
     ///     Gets the page texts.
     /// </summary>
     public PageTexts Page { get; }
@@ -137,7 +142,8 @@ internal sealed class ActivityModel : IPlantUmlDiagram
             switch (instruction)
             {
                 case ActivityList list:
-                    Edges += Math.Max(0, list.Items.Count - 1);
+                    // (notes before the first instruction are steps of their own)
+                    Edges += Math.Max(0, list.Notes.Count + list.Items.Count - 1);
                     foreach (var item in list.Items)
                     {
                         Visit(item);
