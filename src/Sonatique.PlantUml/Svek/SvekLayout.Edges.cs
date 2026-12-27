@@ -562,6 +562,15 @@ internal sealed partial class SvekLayout
                 }
             }
 
+            // (dagre leads several links that are not longer than the space between two ranks along one line: all but the
+            // first become arcs, as between two nodes of a row)
+            for (var tries = 0; tries < 4 && LiesOnTwin(work, edge, points); tries++)
+            {
+                (edge.Straight, edge.LabelCenter) = (true, null);
+                work.Pairs[PairOf(edge)] = tries + work.Edges.Count(e => e.Placed is { Drawn: true } && PairOf(e) == PairOf(edge));
+                points = RouteOf(work, edge);
+            }
+
             edge.Placed = new WLink(link, points) { Drawn = link.Style != LinkStyle.Hidden };
         }
 
@@ -662,6 +671,31 @@ internal sealed partial class SvekLayout
         }
 
         return points;
+    }
+
+    /// <summary>
+    ///     Decides whether a link lies on another one between the same two nodes that has its route, for most of its
+    ///     length. One with corners or from a row has to stay where it is, and so has one from a node to a frame around it.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge.</param>
+    /// <param name="points">Its route.</param>
+    /// <returns>True when it does.</returns>
+    private bool LiesOnTwin(ScopeWork work, EdgeWork edge, List<SvekPoint> points)
+    {
+        if (points.Count < 2 || edge.Corners is not null || (edge.TailRow ?? edge.HeadRow) is not null || edge.Link.Style == LinkStyle.Hidden
+            || ReferenceEquals(edge.RepFrom, edge.RepTo) || IsAround(edge.RepFrom, edge.RepTo) || IsAround(edge.RepTo, edge.RepFrom))
+        {
+            return false;
+        }
+
+        _meter.Charge(work.Edges.Count);
+        var (pair, curve) = (PairOf(edge), PointsAlong(points));
+        return work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 } && PairOf(e) == pair).Select(e => PointsAlong(e.Placed!.Route)).Any(other =>
+        {
+            _meter.Charge(other.Count);
+            return new[] { 1, 2, 3 }.Count(k => curve[curve.Count * k / 4] is var p && DistanceToCurve(other, new SceneRect(p.X, p.Y, 0, 0)) < TwinDistance) > 1;
+        });
     }
 
     /// <summary>

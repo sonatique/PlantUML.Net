@@ -274,6 +274,9 @@ internal sealed partial class SvekLayout
     /// <summary>The farthest, in pixels, a label is moved away from the curve of its link to keep its clearance.</summary>
     private const int LabelClearSteps = 32;
 
+    /// <summary>How near to each other, in pixels, two lines between the same nodes look like one.</summary>
+    private const double TwinDistance = 2;
+
     /// <summary>The first distance of the control point of the arc of a link without a rank; every further one is a tenth more.</summary>
     private const double FreeArcStep = 20;
 

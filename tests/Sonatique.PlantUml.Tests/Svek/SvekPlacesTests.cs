@@ -30,6 +30,27 @@ public class SvekPlacesTests
     public void PlantUmlSvekLayout_Run_LabelsAndNotesOfLinks_AreClear(string body) => Assert.Empty(HiddenTexts(Placed(body)));
 
     /// <summary>
+    ///     Validates that several links between the same two elements are apart when dagre has the same line for them: when
+    ///     one of the elements is in a package, and when one link starts at a row of its element.
+    /// </summary>
+    /// <param name="body">The diagram.</param>
+    [Theory]
+    [InlineData("package P {\nclass A\n}\nA -> B\nA -> B")]
+    [InlineData("package P {\nclass A\n}\nA -> B : one\nA -> B : two\nB -> A : three")]
+    [InlineData("left to right direction\nstate K1 {\nstate S2\nstate S3\n[*] --> S2\n}\nstate S4\n[*] -> S2\nS3 -> S4\nS3 -> S4 : 0..1 per day")]
+    [InlineData("class A {\nx\ny\n}\nclass B\nA::x -> B\nA -> B\nA -> B")]
+    public void PlantUmlSvekLayout_Run_LinksBetweenTheSameElements_AreApart(string body)
+    {
+        // Act
+        var lines = Placed(body).Links.Where(l => l.Drawn).GroupBy(l => string.Join(' ', new[] { l.Link.From.Id, l.Link.To.Id }.Order())).ToList();
+
+        // Assert: at most a third of the points of a line are within two pixels of another line
+        Assert.Contains(lines, g => g.Count() > 1);
+        Assert.All(lines.SelectMany(g => g.SelectMany(a => g.Where(b => a != b).Select(b => (A: Samples(a).ToList(), B: Samples(b).ToList())))), pair =>
+            Assert.True(pair.A.Count(p => pair.B.Exists(q => Math.Abs(p.X - q.X) + Math.Abs(p.Y - q.Y) < 2)) < pair.A.Count / 3));
+    }
+
+    /// <summary>
     ///     Lays the diagram of a text out.
     /// </summary>
     /// <param name="body">The lines between the first and the last.</param>
