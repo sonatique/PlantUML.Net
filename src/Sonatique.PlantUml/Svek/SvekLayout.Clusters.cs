@@ -671,6 +671,9 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the number of links counted so far between each two nodes (by their ids).</summary>
         public Dictionary<(string, string), int> Pairs { get; } = [];
 
+        /// <summary>Gets the points along the curves of the links that have their route, while the others get theirs.</summary>
+        public Dictionary<EdgeWork, List<SvekPoint>> Curves { get; } = new(ReferenceEqualityComparer.Instance);
+
         /// <summary>Gets the number of loops routed so far at each unit.</summary>
         public Dictionary<Unit, int> Loops { get; } = new(ReferenceEqualityComparer.Instance);
 

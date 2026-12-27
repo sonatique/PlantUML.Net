@@ -134,8 +134,9 @@ internal sealed class PlantUmlLimits
     ///     </para>
     ///     <para>
     ///         A unit stands for about 30 ns of the layout of a graph on a desktop computer, so the default is about 1.5
-    ///         seconds; the first diagrams of a process can take twice as long. A diagram of 200 linked elements seldom
-    ///         needs more than 25,000,000 units. The same diagram always needs the same number, on every computer.
+    ///         seconds; the first diagrams of a process can take twice as long. A diagram of 200 linked elements without
+    ///         packages seldom needs more than 25,000,000 units. The same diagram always needs the same number, on every
+    ///         computer.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>

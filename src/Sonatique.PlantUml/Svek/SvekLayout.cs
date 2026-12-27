@@ -211,6 +211,9 @@ internal sealed partial class SvekLayout
     /// <summary>How much further out each further link drawn in a row between the same two units bulges (at its control point).</summary>
     public const double ParallelArcStep = 50;
 
+    /// <summary>The most room that the arcs between the same two units take: with more than 80 of them, each step is smaller.</summary>
+    private const double ParallelArcRoom = 4000;
+
     /// <summary>The space between edges in a rank.</summary>
     public const double EdgeSep = 10;
 

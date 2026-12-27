@@ -215,7 +215,7 @@ public class PlantUmlHardeningTests
     /// <summary>
     ///     Validates that the search for the ways and labels of links without a rank is counted as what it costs, every
     ///     line that a label is compared with, so that a hostile text is refused soon: 250 of them between 150 classes
-    ///     are more than 30,000,000 units of work, and the default budget lays them out.
+    ///     are more than 20,000,000 units of work, and the default budget lays them out.
     /// </summary>
     [Fact]
     public void PlantUml_Hardening_LinksWithoutRank_LayoutWorkCountsTheirSearch()
@@ -226,7 +226,7 @@ public class PlantUmlHardeningTests
         var text = "@startuml\nclass C0\n" + tree + links + "@enduml\n";
 
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 30_000_000 }).LayoutScene());
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 20_000_000 }).LayoutScene());
         var size = PlantUmlDocument.Parse(text).LayoutScene().ViewBox;
 
         // Assert
@@ -250,6 +250,18 @@ public class PlantUmlHardeningTests
         // Assert
         Assert.True(size.Width >= 1 && size.Height >= 1);
     }
+
+    /// <summary>
+    ///     Validates that a class with many equal links, to another class or to itself, is drawn with the default limits:
+    ///     the arcs of the first are closer when there are many, and the loops cost what their search takes.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    /// <param name="count">How many times it is there.</param>
+    [Theory]
+    [InlineData("A --> B", 165)]
+    [InlineData("A \"1\" --> \"2\" A : a label", 200)]
+    public void PlantUml_Hardening_ManyEqualLinks_AreDrawn(string link, int count) =>
+        Assert.Contains("</svg>", PlantUmlDiagram.ToSvg($"@startuml\nclass A\n{string.Concat(Enumerable.Repeat(link + "\n", count))}@enduml\n"));
 
     /// <summary>
     ///     Validates that the default budget stops the graphs that cost most, each in another stage of the layout, before
@@ -294,9 +306,6 @@ public class PlantUmlHardeningTests
                 2
             },
             { Each(200, i => $"package P{i} {{\nclass c{i}\nclass d{i}\n}}\n") + Links(500, () => $"P{random.Next(200)}", () => $"{"cd"[random.Next(2)]}{random.Next(200)}"), 2 },
-
-            // Many links between the same two classes, each compared with all others
-            { "class c0\n" + Each(490, _ => "c1 --> c2 : l\n"), 2 },
 
             // Links with corners back to a port, each round the cluster of the port
             {

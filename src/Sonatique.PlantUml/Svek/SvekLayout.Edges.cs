@@ -566,6 +566,7 @@ internal sealed partial class SvekLayout
             // first become arcs, as between two nodes of a row)
             for (var tries = 0; tries < 4 && LiesOnTwin(work, edge, points); tries++)
             {
+                _meter.Charge(2L * work.Edges.Count);
                 (edge.Straight, edge.LabelCenter) = (true, null);
                 work.Pairs[PairOf(edge)] = tries + work.Edges.Count(e => e.Placed is { Drawn: true } && PairOf(e) == PairOf(edge));
                 points = RouteOf(work, edge);
@@ -595,7 +596,7 @@ internal sealed partial class SvekLayout
         var ends = PlacedLabels(work);
         foreach (var k in Enumerable.Range(0, routed.Count).OrderBy(k => IsFree(routed[k])))
         {
-            _meter.Charge(routed.Count);
+            _meter.Charge(4L * routed.Count);
             var others = routed[k].Slot is null ? default : CurvesAndSigns(routed.Select((e, i) => (e, i)).Where(p => p.i != k && p.e.Placed!.Drawn).Select(p => lines[p.i]));
             List<SceneRect> blocked = [.. ends, .. labels.Where((_, i) => i != k).OfType<SceneRect>()];
             labels[k] = PlaceLabel(work, routed[k], lines[k], others, blocked);
@@ -692,9 +693,9 @@ internal sealed partial class SvekLayout
 
         _meter.Charge(work.Edges.Count);
         var (pair, curve) = (PairOf(edge), PointsAlong(points));
-        return work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 } && PairOf(e) == pair).Select(e => PointsAlong(e.Placed!.Route)).Any(other =>
+        return work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 } && PairOf(e) == pair).Select(e => CurveOf(work, e)).Any(other =>
         {
-            _meter.Charge(6L * other.Count);
+            _meter.Charge(other.Count);
             return new[] { 1, 2, 3 }.Count(k => curve[curve.Count * k / 4] is var p && DistanceToCurve(other, new SceneRect(p.X, p.Y, 0, 0)) < TwinDistance) > 1;
         });
     }
@@ -835,6 +836,24 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
+    ///     Gets points along the curve of a link that has its route, for the links that are routed after it.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge, with its placed link.</param>
+    /// <returns>The points, the same list each time.</returns>
+    private List<SvekPoint> CurveOf(ScopeWork work, EdgeWork edge)
+    {
+        if (!work.Curves.TryGetValue(edge, out var curve))
+        {
+            curve = PointsAlong(edge.Placed!.Route);
+            _meter.Charge(curve.Count);
+            work.Curves.Add(edge, curve);
+        }
+
+        return curve;
+    }
+
+    /// <summary>
     ///     Gets points along the curve of a route, a straight one too (whose curve has no points between its ends).
     /// </summary>
     /// <param name="route">The route; at least two points.</param>
@@ -928,10 +947,11 @@ internal sealed partial class SvekLayout
             SvekPoint? Label(NotePosition side) => edge.Slot is not { } slot ? null
                 : At(side, middle, reach + 8 + LabelOffset + ((side is NotePosition.Top or NotePosition.Bottom ? slot.Height : slot.Width) / 2));
             var best = NotePosition.Right;
-            if (rows is null && boxes == 0 && InTheWay(work, edge, Loop(best), Label(best)) > 0)
+            var least = rows is null && boxes == 0 ? InTheWay(work, edge, Loop(best), Label(best)) : 0;
+            foreach (var side in new[] { NotePosition.Left, NotePosition.Bottom, NotePosition.Top }.TakeWhile(_ => least > 0))
             {
-                NotePosition[] sides = [best, NotePosition.Left, NotePosition.Bottom, NotePosition.Top];
-                best = sides.MinBy(s => InTheWay(work, edge, Loop(s), Label(s)));
+                var here = InTheWay(work, edge, Loop(side), Label(side));
+                (best, least) = here < least ? (side, here) : (best, least);
             }
 
             edge.LabelCenter = Label(best);
@@ -974,9 +994,9 @@ internal sealed partial class SvekLayout
                 return false;
             }
 
-            var line = PointsAlong(e.Placed.Route);
+            var line = CurveOf(work, e);
             var isNear = Crosses(line, around);
-            _meter.Charge(isNear ? line.Count * curve.Count / 4 : line.Count);
+            _meter.Charge(isNear ? line.Count * curve.Count / 4 : line.Count / 8);
             return isNear && curve.Exists(p => DistanceToCurve(line, new SceneRect(p.X, p.Y, 0, 0)) < 1);
         });
 
@@ -1140,7 +1160,7 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Keeps the straight links between the same two nodes apart: the first keeps its route, the further ones (and
     ///     every one beside a link that dagre routes) are arcs below and above it in turn, each pair
-    ///     <see cref="ParallelArcStep"/> further out (dagre does not route these links).
+    ///     <see cref="ParallelArcStep"/> further out, and less when there are many (dagre does not route these links).
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
@@ -1158,7 +1178,10 @@ internal sealed partial class SvekLayout
         // units the straight line would cross on its side
         var (a, b) = (points[0], points[^1]);
         var side = count % 2 == 1 ? -1 : 1;
-        return [a, ArcPoint(work, edge, a, b, Crossed(work, edge, a, b), side, ((count + 1) / 2) * ParallelArcStep), b];
+        _meter.Charge(work.Edges.Count);
+        var pair = PairOf(edge);
+        var step = Math.Min(ParallelArcStep, ParallelArcRoom / work.Edges.Count(e => PairOf(e) == pair));
+        return [a, ArcPoint(work, edge, a, b, Crossed(work, edge, a, b), side, ((count + 1) / 2) * step), b];
     }
 
     /// <summary>
@@ -1710,8 +1733,12 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <returns>The boxes.</returns>
-    private static List<SceneRect> PlacedLabels(ScopeWork work) => work.Edges.Select(e => e.Placed).OfType<WLink>()
-        .SelectMany(p => new[] { p.Tail, p.Head, p.TailRole, p.HeadRole, p.TailQualifier, p.HeadQualifier, p.Label }).OfType<WLabel>().Select(l => l.Box).ToList();
+    private List<SceneRect> PlacedLabels(ScopeWork work)
+    {
+        _meter.Charge(4L * work.Edges.Count);
+        return work.Edges.Select(e => e.Placed).OfType<WLink>()
+            .SelectMany(p => new[] { p.Tail, p.Head, p.TailRole, p.HeadRole, p.TailQualifier, p.HeadQualifier, p.Label }).OfType<WLabel>().Select(l => l.Box).ToList();
+    }
 
     /// <summary>
     ///     Finds a place for the label slot of a link anywhere along it: right beside its line, on either side, as near to its
@@ -1758,7 +1785,7 @@ internal sealed partial class SvekLayout
                 // (a curve that bends towards the label pushes it off a little)
                 for (var push = space; push <= 4 * LabelClearance; push += LabelClearance / 2)
                 {
-                    _meter.Charge(curve.Count + units.Count + labels.Count);
+                    _meter.Charge(curve.Count + ((units.Count + labels.Count) / 16));
                     var away = space == 0 ? 0 : side * (((Math.Abs(nx) * slot.Width) + (Math.Abs(ny) * slot.Height)) / 2 + push);
                     var center = new SvekPoint(curve[k].X + (away * nx), curve[k].Y + (away * ny));
                     var box = new SceneRect(center.X - (slot.Width / 2), center.Y - (slot.Height / 2), slot.Width, slot.Height);
@@ -1934,7 +1961,8 @@ internal sealed partial class SvekLayout
         var taken = work.Units.SelectMany(u => new[] { u.Box, u.NameBox }).OfType<SceneRect>().Concat(blocked).Where(b => Overlaps(b, reach)).ToList();
         foreach (var (shift, place) in places)
         {
-            _meter.Charge(near.Count + taken.Count + 1);
+            // (a comparison takes about 2 ns, and a unit stands for 30 ns)
+            _meter.Charge(((near.Count + taken.Count) / 16) + 1);
             var around = Grow(place, clearance);
             if (!taken.Exists(b => Overlaps(b, place)) && !near.Exists(l => IsNear(l.A, l.B, around) && DistanceToBox(l.A, l.B, place) < clearance - 1e-9))
             {
@@ -1974,7 +2002,7 @@ internal sealed partial class SvekLayout
                 continue;
             }
 
-            _meter.Charge(line.Count / 4);
+            _meter.Charge(line.Count / 8);
             for (var k = 1; k < line.Count; k++)
             {
                 if (IsNear(line[k - 1], line[k], reach))
@@ -2140,7 +2168,7 @@ internal sealed partial class SvekLayout
         }
 
         // (the label may touch the arrow head of its own link)
-        _meter.Charge(drawn.Count + work.Edges.Count);
+        _meter.Charge(2L * drawn.Count);
         List<List<SvekPoint>> lines = edge.Placed.Drawn ? [.. drawn.Except(own), own[0]] : [];
         var others = PlacedLabels(work);
 
