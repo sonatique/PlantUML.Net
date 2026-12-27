@@ -99,7 +99,7 @@ internal sealed partial class ClassParser
     /// <summary>The separator of qualified names (<c>set namespaceSeparator</c>), or null for none.</summary>
     private string? _separator = ".";
 
-    /// <summary>The entity declared last (the target of a note without <c>of</c>), or null.</summary>
+    /// <summary>The entity declared or first named last (the target of a note without <c>of</c>), or null.</summary>
     private ClassEntity? _lastEntity;
 
     /// <summary>The link read last (the target of <c>note on link</c>), or null.</summary>
@@ -220,19 +220,33 @@ internal sealed partial class ClassParser
             return index;
         }
 
-        var word = SvekSyntax.FirstWord(text);
-        if (ReadKeywordStatement(index, word) is { } last)
+        // A class may have the name of a keyword (Circle "1" *-- "0..*" Point), and the name of a declared class may
+        // hold an arrow (class o.B)
+        var isLink = SvekSyntax.TryReadLink(statement, out var link);
+        if ((!isLink || SvekSyntax.MayBeDeclaration(text, link!)) && ReadKeywordStatement(index, SvekSyntax.FirstWord(text)) is { } last)
         {
             return last;
         }
 
-        // A relationship, then a member added to an entity
-        if (SvekSyntax.TryReadLink(statement, out var link))
+        if (isLink)
         {
-            ReadLink(statement, link);
+            ReadLink(statement, link!);
             return index;
         }
 
+        if (text.StartsWith("()", StringComparison.Ordinal))
+        {
+            ReadCircle(statement);
+            return index;
+        }
+
+        if (text.StartsWith("<>", StringComparison.Ordinal))
+        {
+            ReadDiamond(statement);
+            return index;
+        }
+
+        // A member added to an entity
         if (TryReadMemberStatement(statement))
         {
             return index;
@@ -243,9 +257,12 @@ internal sealed partial class ClassParser
             throw Unsupported("association classes ('(A, B) .. C') are not drawn", statement.Location);
         }
 
+        var word = SvekSyntax.FirstWord(text);
         if (MixingKeywords.Contains(word))
         {
-            throw Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint);
+            throw text.EndsWith('{')
+                ? Unsupported($"'{word}' frames of a class diagram are not drawn", statement.Location)
+                : Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint);
         }
 
         throw Error(
@@ -267,18 +284,15 @@ internal sealed partial class ClassParser
         switch (word)
         {
             case "class" or "abstract" or "interface" or "enum" or "annotation" or "entity" or "exception" or "struct" or "protocol"
-                or "metaclass" or "stereotype" or "record" or "dataclass" or "static"
+                or "metaclass" or "stereotype" or "record" or "dataclass" or "static" or "circle" or "diamond"
                 when IsDeclaration(text, word):
                 return ReadDeclaration(index);
-            case "circle" or "diamond" when IsDeclaration(text, word):
-                throw Unsupported($"'{word}' elements are not drawn", statement.Location);
             case "object" when IsDeclaration(text, word):
                 return ReadObject(index);
             case "map" when IsDeclaration(text, word):
                 return ReadMap(index);
             case "package" or "namespace" when IsDeclaration(text, word):
-                ReadPackage(statement, word);
-                return index;
+                return ReadPackage(index, word);
             case "note":
                 return ReadNote(index);
             case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow):
@@ -426,13 +440,16 @@ internal sealed partial class ClassParser
     /// <param name="display">The display written with <c>as</c>, or null.</param>
     /// <param name="statement">The statement.</param>
     /// <returns>The entity.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the name is a package or a note, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when the name is a package or a note, a circle or a diamond has the name of another element, or a limit
+    ///     is exceeded.
+    /// </exception>
     private ClassEntity Declare(SvekName name, ClassKind kind, string? display, SourceStatement statement)
     {
         CheckLabel(display, statement.Location);
         var entity = Lookup(name, shortNames: false) switch
         {
-            ClassEntity existing => existing,
+            ClassEntity existing when !existing.IsShape && kind is not (ClassKind.Circle or ClassKind.Diamond) => existing,
             null => Create(name, kind, statement),
             var other => throw NameUsed(name, other, statement),
         };
@@ -457,7 +474,6 @@ internal sealed partial class ClassParser
         {
             SvekNameKind.Parenthesized => ("a use case", "(" + name.Text + ")"),
             SvekNameKind.Bracketed => ("a component", "[" + name.Text + "]"),
-            SvekNameKind.Interface => ("an interface circle", "() " + name.Text),
             SvekNameKind.Colon => ("an actor", ":" + name.Text + ":"),
             SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory => ("a state", "[*]"),
             _ => (null, null),
@@ -465,6 +481,11 @@ internal sealed partial class ClassParser
         if (what is not null && example is not null)
         {
             throw Error($"'{Shorten(example)}' is {what}, not an element of a class diagram", statement.Location, MixingHint);
+        }
+
+        if (name.Kind == SvekNameKind.Interface)
+        {
+            throw Unsupported($"the circle '() {Shorten(name.Text)}' at the end of a link is not drawn", statement.Location);
         }
 
         if (name.Kind == SvekNameKind.Plain && _separator != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0)
@@ -560,6 +581,7 @@ internal sealed partial class ClassParser
         }
 
         list.Add(entity);
+        _lastEntity = entity;
         return entity;
     }
 

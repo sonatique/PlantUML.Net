@@ -173,6 +173,109 @@ public class DiagramDetectorTests
     }
 
     /// <summary>
+    ///     Validates that a text without a declaration is of the kind that PlantUML draws: what no message has (an arrow
+    ///     without a head, end labels at the arrow, a thickness, ...) makes a class diagram, and several styles with a
+    ///     semicolon a description diagram.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("A -- B : x", "class")]
+    [InlineData("A o-- B", "class")]
+    [InlineData("A \"1\" --> \"0..*\" B : has", "class")]
+    [InlineData("A \"1:n\" --> B", "class")]
+    [InlineData("\"A b\" --> \"1\" \"C d\"", "class")]
+    [InlineData("A -[thickness=4]> B : a", "class")]
+    [InlineData("A -[plain]> B", "class")]
+    [InlineData("@2 A -> B", "class")]
+    [InlineData("A -[#red;dashed]> B", "deployment")]
+    [InlineData("A -[#red,dashed]> B", "sequence")]
+    [InlineData("A -[hidden]> B", "sequence")]
+    [InlineData("A x-- B", "sequence")]
+    [InlineData("A -/ B", "sequence")]
+    [InlineData("A -\\ B", "sequence")]
+    [InlineData("\"A b\" --> \"C d\"", "sequence")]
+    [InlineData("\"a:b\" -> C : x", "sequence")]
+    [InlineData("A -> B : \"1\" x \"2\"", "sequence")]
+    [InlineData("[-> A : x", "sequence")]
+    [InlineData("A -> B\ntitle \"a\" -> \"b\"", "sequence")]
+    [InlineData("loop \"a\" -- \"b\"\nA -> B\nend", "sequence")]
+    [InlineData("A -> B\nreturn \"a\" --> \"b\"", "sequence")]
+    public void PlantUmlDiagramDetector_Detect_LinksAlone_FollowTheirArrow(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
+    ///     Validates the kind that a note gives a text: a note at a participant is part of a sequence diagram, also
+    ///     alone; one with a name, on a link, in braces, above an element, or with a color of several parts is not.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("note over A : t", "sequence")]
+    [InlineData("hnote over A\nt\nendhnote", "sequence")]
+    [InlineData("title x\nnote left of A\nt\nend note", "sequence")]
+    [InlineData("A -> B\nnote right : t", "sequence")]
+    [InlineData("A -> B\nnote right #aqua : t", "sequence")]
+    [InlineData("A -> B\nnote right of A #aqua;line:red : t", "sequence")]
+    [InlineData("A -> B\nnote left : t {", "sequence")]
+    [InlineData("note \"t\" as N", "class")]
+    [InlineData("note as N\nt\nend note", "class")]
+    [InlineData("A -> B\nnote \"t\" as N", "class")]
+    [InlineData("A -> B\nnote on link : t", "class")]
+    [InlineData("A -> B\nnote right on link : t", "class")]
+    [InlineData("A -> B\nnote right {\nt\n}", "class")]
+    [InlineData("A -> B\nnote right of A {\nt\n}", "class")]
+    [InlineData("A -> B\nnote right #aqua;line:red : t", "class")]
+    [InlineData("A -> B\nnote top of A : t", "class")]
+    [InlineData("(a)\nnote right of (a) {\nt\n}", "usecase")]
+    [InlineData("[*] --> S\nnote right of S {\nt\n}", "state")]
+    public void PlantUmlDiagramDetector_Detect_Notes_FollowTheirForm(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
+    ///     Validates that a line between colons is an actor where the statements are of a graph, and an action where
+    ///     they are of an activity diagram.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("rectangle sys {\n(a)\n:u: --> (a)\n}", "usecase")]
+    [InlineData(":u:", "usecase")]
+    [InlineData(":u: as U <<s>>\nU --> (a)", "usecase")]
+    [InlineData("rectangle sys {\n:a;\n}", "activity")]
+    [InlineData(":a: b;", "activity")]
+    [InlineData(":a: b: c;", "activity")]
+    [InlineData(":a : b\nc;", "activity")]
+    [InlineData(":a -> b;", "activity")]
+    [InlineData(":a;\n(A)", "activity")]
+    [InlineData("start\n:a --> b\nc;", "activity")]
+    public void PlantUmlDiagramDetector_Detect_Colons_AreActorsOrActions(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
+    ///     Validates the kinds of texts with circles, diamonds, and frames: with classes or plain names they are class
+    ///     diagrams, with a component, a node, or an actor description diagrams.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("circle A\n() \"x\" as B\nclass C", "class")]
+    [InlineData("() A\nA --> B", "class")]
+    [InlineData("diamond A\nclass B\nA -- B", "class")]
+    [InlineData("<> A\nA -- B", "class")]
+    [InlineData("class A\n{\n:x\n}", "class")]
+    [InlineData("node N {\nclass A\n}", "class")]
+    [InlineData("rectangle R {\nA --> B\n}", "class")]
+    [InlineData("circle A\n[B]", "component")]
+    [InlineData("() A\nnode B", "component")]
+    [InlineData("() A -- [B]", "component")]
+    [InlineData("rectangle R {\nactor A\n}", "usecase")]
+    [InlineData("node N {\n[A]\n}", "component")]
+    [InlineData("object \"1\" --> B\nmap M {\n}", "object")]
+    public void PlantUmlDiagramDetector_Detect_CirclesAndFrames_FollowTheOtherElements(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
     ///     Validates PlantUML's factory order for texts that several families could read: a plain message is a sequence
     ///     diagram, a class relationship a class diagram, a link to a use case or a component a description diagram, a
     ///     state declaration a state diagram, and a class mixed with an actor is still a class diagram (whose parser
@@ -231,23 +334,23 @@ public class DiagramDetectorTests
     }
 
     /// <summary>
-    ///     Validates that the statements after actions that are never closed are found in linear steps: 2,000 unclosed
-    ///     actions are 2,000 statements, and each statement is visited at most twice (instead of once for every action
-    ///     before it).
+    ///     Validates that a line <c>:a</c> opens a multi-line action only where the diagram has actions: without them,
+    ///     2,000 such lines are 2,000 statements; with them, all lines after the first are its text.
     /// </summary>
     [Fact]
-    public void PlantUmlDiagramDetector_OuterStatements_ManyUnclosedActions_VisitEachAtMostTwice()
+    public void PlantUmlDiagramDetector_OuterStatements_UnclosedActions_AreStatementsWithoutActions()
     {
         // Arrange
         var source = Preprocessor.Run("@startuml\n" + string.Join('\n', Enumerable.Repeat(":a", 2000)) + "\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
         var statements = source.Block.Statements.Where(s => s.Text.Length > 0).ToList();
 
         // Act
-        var outer = DiagramDetector.OuterStatements(statements, openActionIsText: false, CancellationToken.None, out var visits);
+        var without = DiagramDetector.OuterStatements(statements, withActions: false, CancellationToken.None);
+        var with = DiagramDetector.OuterStatements(statements, withActions: true, CancellationToken.None);
 
         // Assert
-        Assert.Equal(2000, outer.Count);
-        Assert.True(visits <= 2 * statements.Count, $"visits {visits}");
+        Assert.Equal(2000, without.Count);
+        Assert.Single(with);
     }
 
     /// <summary>
@@ -261,7 +364,7 @@ public class DiagramDetectorTests
         Func<IReadOnlyList<SourceStatement>, CancellationToken, object>[] scans =
         [
             (list, token) => DiagramDetector.Each(list, token).Count(),
-            (list, token) => DiagramDetector.OuterStatements(list, openActionIsText: true, token, out _),
+            (list, token) => DiagramDetector.OuterStatements(list, withActions: true, token),
         ];
 
         // Act / Assert
@@ -552,6 +655,11 @@ public class DiagramDetectorTests
     [InlineData("note left #red;line:blue : x", null)]
     [InlineData("note left #red;line:blue:x", null)]
     [InlineData("note \"x #back:red\" as N", null)]
+    [InlineData("note \"x\" as N", null)]
+    [InlineData("note right {", DiagramDetector.NoteBraceCloser)]
+    [InlineData("note right of A #red;line:blue {", DiagramDetector.NoteBraceCloser)]
+    [InlineData("note right : {", null)]
+    [InlineData("note as N {", "end note")]
     public void PlantUmlDiagramDetector_BlockCloser_ReadsTheLookOfANote(string text, string? closer) =>
         Assert.Equal(closer, DiagramDetector.BlockCloser(text));
 

@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Syntax;
 
@@ -24,12 +25,13 @@ internal sealed record DetectedDiagram(string DiagramType, string Keyword, Plant
 ///     <para>
 ///         A tag other than <c>@startuml</c> names its type directly (<c>@startmindmap</c> is a mindmap, ...); an unknown
 ///         tag is a <see cref="PlantUmlException"/> with <see cref="PlantUmlDiagnosticCodes.UnknownDiagram"/> and a
-///         hint that names the nearest known tag. Inside <c>@startuml</c> (or a text without a tag), PlantUML tries the
-///         sequence diagram first: when every statement is a sequence statement, the diagram is a sequence diagram;
-///         else, when every statement is an activity statement of the new syntax, it is an activity diagram; else the
-///         first statement with a keyword that only another type uses (<c>class</c>, <c>usecase</c>, <c>[*]</c>,
-///         <c>(*)</c>, <c>component</c>, <c>node</c>, ...) names that type, which is drawn or only recognized; else the
-///         text is a syntax error at the first statement that the more likely of the two drawn types does not accept.
+///         hint that names the nearest known tag. Inside <c>@startuml</c> (or a text without a tag), PlantUML tries its
+///         types in a fixed order, and the first that accepts every statement is the type: the sequence diagram, the
+///         class family, the legacy activity diagram, the description family, the state diagram, and the activity
+///         diagram of the new syntax. When none does, the first statement with a keyword that only another type uses
+///         (<c>class</c>, <c>usecase</c>, <c>[*]</c>, <c>(*)</c>, <c>component</c>, <c>node</c>, ...) names that type,
+///         which is drawn or only recognized; else the text is a syntax error at the first statement that the more
+///         likely of the sequence and activity diagrams does not accept.
 ///     </para>
 ///     <para>
 ///         The statements are recognized by their leading keywords and arrows only; the diagram parser then reads them
@@ -47,6 +49,9 @@ internal static partial class DiagramDetector
 
     /// <summary>The closer of a skin parameter block (<c>skinparam element {</c> up to its closing brace).</summary>
     internal const string SkinParamCloser = "}";
+
+    /// <summary>The closer of a note in braces (<c>note right {</c> up to the first closing brace; no block nests in it).</summary>
+    internal const string NoteBraceCloser = "note }";
 
     /// <summary>The <c>@start</c> tags PlantUML defines, other than <c>uml</c>, with the type each one starts.</summary>
     internal static readonly IReadOnlyDictionary<string, string> TagTypes = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -111,7 +116,8 @@ internal static partial class DiagramDetector
     private static readonly HashSet<string> CommonKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "title", "header", "footer", "caption", "legend", "endlegend", "skinparam", "scale", "hide", "show", "note",
-        "end", "else", "endheader", "endfooter", "endtitle", "endcaption", "skin", "endnote",
+        "end", "else", "endheader", "endfooter", "endtitle", "endcaption", "skin", "endnote", "endhnote",
+        "endrnote",
     };
 
     /// <summary>The keywords that only another (not drawn) type uses, with that type, in the order they are tried.</summary>
@@ -204,8 +210,9 @@ internal static partial class DiagramDetector
     private static DetectedDiagram DetectUml(List<SourceStatement> statements, PlantUmlLocation location, CancellationToken cancellationToken)
     {
         // The statements inside multi-line blocks (notes, legends, titles) are text, not statements
-        var outer = Each(OuterStatements(statements, openActionIsText: true, cancellationToken, out _), cancellationToken);
-        if (outer.All(s => Classify(s.Text) == StatementFamily.Common))
+        var outer = Each(OuterStatements(statements, withActions: true, cancellationToken), cancellationToken);
+        var onlyCommon = outer.All(s => Classify(s.Text) == StatementFamily.Common);
+        if (onlyCommon)
         {
             if (OpenBlockAtEnd(statements, cancellationToken) == SkinParamCloser)
             {
@@ -217,48 +224,38 @@ internal static partial class DiagramDetector
                 throw KeywordNeedsQuotes(FirstWord(message.Text), message.Location);
             }
 
-            throw new PlantUmlException(
-                PlantUmlDiagnosticCodes.SyntaxError,
-                "the diagram has no statement that draws something",
-                outer.FirstOrDefault()?.Location ?? location,
-                "add a participant and a message, for example 'Alice -> Bob : hello'");
-        }
-
-        // PlantUML tries the sequence diagram first, then the activity diagram of the new syntax
-        var sequenceReject = outer.FirstOrDefault(s => !AcceptsSequence(s.Text) || IsClassOnlyLink(s));
-        if (sequenceReject is null)
-        {
-            var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            return new DetectedDiagram("sequence", FirstWord(first.Text), first.Location);
-        }
-
-        // (an action that is never closed refuses the activity diagram when a graph family accepts the text, as
-        // PlantUML's multi-line action needs its end: ':Guest:' declares an actor; the graph families are tried once)
-        DetectedDiagram? graph = null;
-        var graphTried = false;
-        DetectedDiagram? Graph()
-        {
-            if (!graphTried)
+            if (outer.All(s => FormOfNote(s.Text) is null))
             {
-                graph = DetectGraph(statements, cancellationToken);
-                graphTried = true;
+                throw new PlantUmlException(
+                    PlantUmlDiagnosticCodes.SyntaxError,
+                    "the diagram has no statement that draws something",
+                    outer.FirstOrDefault()?.Location ?? location,
+                    "add a participant and a message, for example 'Alice -> Bob : hello'");
             }
-
-            return graph;
         }
 
-        var activityReject = outer.FirstOrDefault(s => !AcceptsActivity(s.Text));
-        if (activityReject is null && outer.Any(s => Classify(s.Text) == StatementFamily.Activity)
-            && !(OpenBlockAtEnd(statements, cancellationToken) == ActionCloser && Graph() is not null))
+        // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
+        // (class "a--b" as B holds an arrow, but it is no message)
+        var sequenceReject = outer.FirstOrDefault(s => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph || IsClassOnlyLink(s)
+            || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
+        if (sequenceReject is null
+            && outer.FirstOrDefault(s => onlyCommon ? FormOfNote(s.Text) == NoteForm.Participant : Classify(s.Text) != StatementFamily.Common) is { } sequence)
         {
-            var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
+            return new DetectedDiagram("sequence", FirstWord(sequence.Text), sequence.Location);
         }
 
         // Then the graph families in PlantUML's order: class, legacy activity, description, and state
-        if (Graph() is { } detected)
+        if (DetectGraph(statements, cancellationToken) is { } graph)
         {
-            return detected;
+            return graph;
+        }
+
+        // Then the activity diagram of the new syntax
+        var activityReject = outer.FirstOrDefault(s => !AcceptsActivity(s.Text));
+        if (activityReject is null && outer.Any(s => Classify(s.Text) == StatementFamily.Activity))
+        {
+            var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
+            return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
         }
 
         // The first statement that only another type uses names that type
@@ -275,7 +272,7 @@ internal static partial class DiagramDetector
         var sequenceScore = outer.Count(s => Classify(s.Text) == StatementFamily.Sequence);
         var (reject, family) = activityScore > sequenceScore && activityReject is not null
             ? (activityReject, "an activity")
-            : (sequenceReject, "a sequence");
+            : (sequenceReject ?? outer.First(), "a sequence");
         throw new PlantUmlException(
             PlantUmlDiagnosticCodes.SyntaxError,
             $"'{Shorten(reject.Text)}' is not a statement of {family} diagram",
@@ -287,8 +284,7 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Gives statements one by one and stops when the time is up. Every scan of the statements reads them through
-    ///     it, so that none runs on past the time limit (<see cref="OuterStatements"/>, which goes back in the
-    ///     statements, checks the time itself).
+    ///     it, so that none runs on past the time limit.
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
@@ -333,67 +329,44 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Gets the statements outside multi-line text blocks (the lines of a multi-line note, legend, title, header,
-    ///     footer or caption are text), counting the statements visited: each statement is visited at most twice, since
-    ///     after an action that is never closed no later action can be closed either.
+    ///     footer or caption are text).
     /// </summary>
     /// <param name="statements">The statements.</param>
-    /// <param name="openActionIsText">
-    ///     Whether the lines after an action that is never closed are its text (false: the unclosed action is one
-    ///     statement and the lines after it are statements).
+    /// <param name="withActions">
+    ///     Whether a line <c>:text</c> opens a multi-line action (false for the graph families, which have none:
+    ///     <c>:Guest: --&gt; (Buy)</c> is a link there).
     /// </param>
     /// <param name="cancellationToken">A token that stops the work.</param>
-    /// <param name="visits">Receives the number of statements visited.</param>
     /// <returns>The outer statements, block openers and closers included.</returns>
-    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool openActionIsText, CancellationToken cancellationToken, out int visits)
+    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool withActions, CancellationToken cancellationToken)
     {
         var outer = new List<SourceStatement>();
         string? closer = null;
         var depth = 0;
-        var opener = -1;
-        var actionsClose = true;
-        var i = -1;
-        visits = 0;
-        while (++i < statements.Count)
+        foreach (var statement in Each(statements, cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            visits++;
-            var statement = statements[i];
             var text = statement.Text;
-            if (closer is not null)
+            if (closer is null)
             {
-                if (ClosesBlock(text, closer, ref depth))
+                outer.Add(statement);
+                closer = BlockCloser(text);
+                depth = 0;
+                if (closer == ActionCloser && !withActions)
                 {
-                    // The last line of a multi-line action is text too, and the brace that closes a skin parameter
-                    // block is part of the skinparam statement (every type accepts it); the closer of other blocks is
-                    // a statement
-                    if (closer is not (ActionCloser or SkinParamCloser))
-                    {
-                        outer.Add(statement);
-                    }
-
                     closer = null;
                 }
-                else if (i == statements.Count - 1 && closer == ActionCloser && !openActionIsText)
-                {
-                    // The action is never closed: it is one statement and the lines after it are statements (no line
-                    // after it ends an action, so every later action is one statement too)
-                    closer = null;
-                    actionsClose = false;
-                    i = opener;
-                }
-
-                continue;
             }
-
-            outer.Add(statement);
-            closer = BlockCloser(text);
-            depth = 0;
-            if (closer == ActionCloser && !actionsClose)
+            else if (ClosesBlock(text, closer, ref depth))
             {
+                // The last line of a multi-line action is text too, and the brace that closes a skin parameter block
+                // or a note is part of its statement (every type accepts it); the closer of other blocks is a statement
+                if (closer is not (ActionCloser or SkinParamCloser or NoteBraceCloser))
+                {
+                    outer.Add(statement);
+                }
+
                 closer = null;
             }
-
-            opener = i;
         }
 
         return outer;
@@ -414,9 +387,11 @@ internal static partial class DiagramDetector
         var word = FirstWord(text).ToLowerInvariant();
         switch (word)
         {
+            case "note" when OpensNoteInBraces(text):
+                return NoteBraceCloser;
             case "note" or "hnote" or "rnote" or "floating":
-                // A note with its text after a colon is on one line
-                return HasTextAfterColon(text) ? null : "end note";
+                // A note with its text after a colon, or in quotes (note "text" as N), is on one line
+                return HasTextAfterColon(text) || (text[word.Length..].TrimStart() is { Length: > 0 } rest && SvekSyntax.IsQuote(rest[0])) ? null : "end note";
             case "legend":
                 return "endlegend";
             case "title" or "header" or "footer" or "caption":
@@ -424,8 +399,8 @@ internal static partial class DiagramDetector
                 return text.Trim().Length == word.Length ? "end" + word : null;
             case "left" or "right" or "center" when IsAlignedPageText(text, word):
                 // An aligned header or footer alone on its line opens a block too
-                var rest = text[word.Length..].Trim();
-                return rest.Length == FirstWord(rest).Length ? "end" + rest.ToLowerInvariant() : null;
+                var pageText = text[word.Length..].Trim();
+                return pageText.Length == FirstWord(pageText).Length ? "end" + pageText.ToLowerInvariant() : null;
             case "ref":
                 return HasTextAfterColon(text) ? null : "end ref";
             case "skinparam":
@@ -515,6 +490,7 @@ internal static partial class DiagramDetector
         {
             "end note" => compact is "end note" or "endnote" or "end hnote" or "endhnote" or "end rnote" or "endrnote",
             "end ref" => compact is "end ref" or "endref",
+            NoteBraceCloser => compact == "}",
             _ => compact == closer || (closer.StartsWith("end", StringComparison.Ordinal) && compact == "end " + closer[3..]),
         };
     }
@@ -958,10 +934,17 @@ internal static partial class DiagramDetector
     /// <returns>True when the statement has an arrow before its label.</returns>
     private static bool TryFindMessageArrow(string text, out string left, out string run, out string right)
     {
-        var colon = text.IndexOf(':', StringComparison.Ordinal);
-        var head = colon >= 0 ? text[..colon] : text;
+        // The label starts at the first colon outside a quoted name
+        var colon = 0;
+        while (colon < text.Length && text[colon] != ':')
+        {
+            colon = EndOfQuoted(text, colon) + 1;
+        }
+
+        var head = text[..Math.Min(colon, text.Length)];
         for (var i = 0; i < head.Length; i++)
         {
+            i = EndOfQuoted(head, i);
             if (head[i] is not ('-' or '.'))
             {
                 continue;
@@ -982,6 +965,15 @@ internal static partial class DiagramDetector
         left = run = right = string.Empty;
         return false;
     }
+
+    /// <summary>
+    ///     Gets the index of the quote that closes a quoted name.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of a character.</param>
+    /// <returns>The index of the closing quote, or the same index when no quoted name starts there.</returns>
+    private static int EndOfQuoted(string text, int index) =>
+        text[index] == '"' && text.IndexOf('"', index + 1) is var close and > 0 ? close : index;
 
     /// <summary>
     ///     Decides whether the end before an arrow is on the diagram border: <c>[</c>, <c>]</c>, or <c>?</c>, optionally

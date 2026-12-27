@@ -52,7 +52,7 @@ internal static partial class SvekSyntax
     /// <summary>
     ///     Reads a note statement (PlantUML's note commands of the class, state, and description diagrams), on one line
     ///     or as a block up to <c>end note</c>:
-    ///     <c>note left|right|top|bottom [of Name] [#color] [: text]</c>,
+    ///     <c>note left|right|top|bottom [of Name] [#color] [: text]</c> (its block may also stand in braces),
     ///     <c>note [left|right|top|bottom] on link [#color] [: text]</c>,
     ///     <c>note "text" as N [#color]</c>, and <c>note as N [#color]</c>.
     /// </summary>
@@ -144,6 +144,10 @@ internal static partial class SvekSyntax
         else if (i == text.Length)
         {
             (value, end) = ReadBlock(statements, index, "end note", "the note");
+        }
+        else if (!onLink && text.AsSpan(i).TrimEnd() is "{")
+        {
+            (value, end) = ReadBlock(statements, index, DiagramDetector.NoteBraceCloser, "the note");
         }
         else
         {

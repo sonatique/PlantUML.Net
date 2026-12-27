@@ -1,0 +1,7 @@
+@startuml
+actor "Shop owner" as Owner
+usecase "Bake bread" as Bake
+"Night shift" --> (Bake) : does
+"Shop owner" --> "Open the shop"
+"Night shift" "1" -- "2" Owner
+@enduml

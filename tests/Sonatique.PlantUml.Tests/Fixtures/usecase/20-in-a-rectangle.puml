@@ -1,0 +1,8 @@
+@startuml
+rectangle sys {
+  (Buy bread)
+  (Pay)
+  :Guest: --> (Buy bread)
+  :Guest: --> (Pay)
+}
+@enduml

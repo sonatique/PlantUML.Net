@@ -162,6 +162,9 @@ public class SvekSyntaxTests
     [InlineData("a::b ..> c.d", "a::b", "c.d", 2)]
     [InlineData("\"Long name\" --> B", "Long name", "B", 2)]
     [InlineData("A --oB", "A", "oB", 2)]
+    [InlineData("A --> \"C d\"", "A", "C d", 2)]
+    [InlineData("\"A b\" \"1\" --> \"2\" \"C d\"", "A b", "C d", 2)]
+    [InlineData("\"a \u00ABb\u00BB\" -> \u201CC d\u201D #red : x", "a \u00ABb\u00BB", "C d", 1)]
     public void PlantUmlSvekSyntax_TryReadLink_Ends_AreReadWithBacktracking(string text, string from, string to, int length)
     {
         // Act
@@ -234,6 +237,8 @@ public class SvekSyntaxTests
         SvekSyntax.TryReadLink(Statement("A -[thickness=3]-> B"), out var thick);
         SvekSyntax.TryReadLink(Statement("A -[bold]up-> B"), out var bold);
         SvekSyntax.TryReadLink(Statement("A -[dotted,norank]-> B"), out var dotted);
+        SvekSyntax.TryReadLink(Statement("A -[#red;dashed;thickness=2]-> B"), out var several);
+        SvekSyntax.TryReadLink(Statement("A -[thickness=2,dashed,plain]-> B"), out var replaced);
 
         // Assert
         Assert.True(SkinParams.TryParseColor("#red", out var red));
@@ -243,6 +248,11 @@ public class SvekSyntaxTests
         Assert.Equal(((LinkStyle?)LinkStyle.Bold, LinkDirection.Up), (bold.Arrow.Style, bold.Arrow.Direction));
         Assert.Equal(((LinkStyle?)LinkStyle.Dotted, true), (dotted.Arrow.Style, dotted.Arrow.NoRank));
         Assert.Null(dotted.Arrow.StyleText);
+        Assert.Equal((true, false), (several.Arrow.HasSeveralStyles, dashed.Arrow.HasSeveralStyles));
+        Assert.Equal(((LinkStyle?)LinkStyle.Dashed, (Rgba32?)red, (double?)2), (several.Arrow.Style, several.Arrow.Color, several.Arrow.Thickness));
+
+        // A line style takes the thickness before it away, as in PlantUML
+        Assert.Equal(((LinkStyle?)LinkStyle.Dashed, (double?)null), (replaced.Arrow.Style, replaced.Arrow.Thickness));
     }
 
     /// <summary>

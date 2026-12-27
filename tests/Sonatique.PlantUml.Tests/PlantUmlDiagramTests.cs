@@ -41,7 +41,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(119, sources.Length);
+        Assert.Equal(125, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -270,7 +270,7 @@ public class PlantUmlDiagramTests
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("component A\ncomponent B\nA /x --> B", 4, "roles of a link ('/role') are not drawn")]
     [InlineData("state A #red;text:blue", 2, "'text:blue' is not drawn")]
-    [InlineData("Car \"1\" --> \"4\" Wheel", 2, "'\"1\" --> \"4\" Wheel' does not start with a message arrow")]
+    [InlineData("node N {\nA --> B\n}", 2, "'node' frames of a class diagram are not drawn")]
     [InlineData("Loop -> Bob", 2, "'Loop' is a keyword; a participant of this name needs quotes")]
     [InlineData("Note -> Bob : x", 2, "'Note' is a keyword; a participant of this name needs quotes")]
     [InlineData("End ->", 2, "'End' is a keyword; a participant of this name needs quotes")]

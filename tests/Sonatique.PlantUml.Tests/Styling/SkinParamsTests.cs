@@ -328,8 +328,8 @@ public class SkinParamsTests
     ///     Validates the description subset: the prefixes of the description symbols (component, interface, node,
     ///     rectangle, folder, frame, cloud, card, artifact, storage, file, stack, agent, hexagon, person, label, usecase)
     ///     style their elements in a description diagram, the shared actor and queue prefixes style its actors and
-    ///     queues, a graph prefix of the same diagram still applies, and the
-    ///     description prefixes change nothing in a class diagram.
+    ///     queues, a graph prefix of the same diagram still applies, and the description prefixes change nothing in a
+    ///     class diagram, except the look of an interface, which its circles have.
     /// </summary>
     [Fact]
     public void PlantUmlSkinParams_Apply_DescriptionSubset_OnlyInDescriptionDiagrams()
@@ -388,7 +388,7 @@ public class SkinParamsTests
         Assert.Equal(16, description[SkinElement.Person].FontSize);
         Assert.Equal(new Rgba32(0, 0, 0xAA, 255), description[SkinElement.Label].FontColor);
         Assert.Equal((new Rgba32(0, 0x64, 0, 255), SkinTheme.CommonBackground), (description[SkinElement.Queue].Line!.Value, description[SkinElement.Queue].Fill!.Value));
-        Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package], Changed(classes));
+        Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package, SkinElement.Interface], Changed(classes));
     }
 
     /// <summary>

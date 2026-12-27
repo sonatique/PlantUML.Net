@@ -165,6 +165,31 @@ public class ClassRendererTests
     }
 
     /// <summary>
+    ///     Validates the look of circles and diamonds: the skin parameters of interfaces color a circle and its name, not
+    ///     the box of an interface, the ones of activity diamonds color a diamond, and <c>hide stereotype</c> hides the
+    ///     text above a circle.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_CircleAndDiamond_TakeTheirSkin()
+    {
+        // Act
+        var model = Parse(
+            "skinparam interfaceBackgroundColor red\nskinparam interfaceFontColor blue\nskinparam activityDiamondBackgroundColor lime\n" +
+            "hide stereotype\ncircle A <<s>>\n<> D\ninterface I");
+        var circle = Draw(model, "A");
+        var diamond = Assert.IsType<ScenePath>(Assert.Single(Draw(model, "D")));
+        var box = Draw(model, "I").OfType<ScenePath>().First();
+
+        // Assert
+        Assert.Equal(new Rgba32(255, 0, 0, 255), Assert.Single(circle.OfType<ScenePath>()).Fill);
+        var name = Assert.Single(circle.OfType<SceneText>());
+        Assert.Equal(("A", new Rgba32(0, 0, 255, 255)), (TextOf(name), name.Runs[0].Color));
+        Assert.Equal(new Rgba32(0, 255, 0, 255), diamond.Fill);
+        Assert.Equal(SkinTheme.CommonBackground, box.Fill);
+        Assert.Equal((24d, 24d), (Image(model, "D").Width, Image(model, "D").Height));
+    }
+
+    /// <summary>
     ///     Validates an object: its centered name with a padding of 2, its fields below a line 6 from the side, and the
     ///     16 pixels of an object without fields.
     /// </summary>

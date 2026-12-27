@@ -18,13 +18,29 @@ internal static partial class DiagramDetector
         "namespace", "together", "set", "remove", "restore", "allowmixing", "allow_mixing", "url",
     };
 
+    /// <summary>
+    ///     The keywords of the class family whose opening brace may stand alone on the line after the declaration.
+    /// </summary>
+    private static readonly HashSet<string> BraceOnNextLineKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "class", "abstract", "interface", "enum", "annotation", "entity", "exception", "struct", "protocol", "metaclass",
+        "stereotype", "record", "dataclass", "static", "package",
+    };
+
+    /// <summary>The keywords that open a frame of a class diagram in another shape than a package's.</summary>
+    private static readonly HashSet<string> FrameKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "rectangle", "hexagon", "node", "artifact", "folder", "file", "frame", "cloud", "action", "process", "database",
+        "storage", "component", "card", "queue", "stack",
+    };
+
     /// <summary>The keywords that declare an element of the description family.</summary>
     private static readonly HashSet<string> DescriptionKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "actor", "usecase", "component", "interface", "node", "artifact", "cloud", "folder", "frame", "storage",
         "rectangle", "card", "file", "stack", "agent", "hexagon", "person", "boundary", "control", "entity",
         "collections", "queue", "database", "label", "port", "portin", "portout", "package", "together", "action",
-        "process", "archimate", "allowmixing", "allow_mixing", "set", "remove", "restore",
+        "process", "archimate", "allowmixing", "allow_mixing", "set", "remove", "restore", "circle",
     };
 
     /// <summary>The keywords that name a use case diagram among the description family.</summary>
@@ -45,16 +61,14 @@ internal static partial class DiagramDetector
     /// <returns>The detected type, or null when no graph family accepts every statement.</returns>
     private static DetectedDiagram? DetectGraph(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
-        // The statements outside text blocks (the graph families have no multi-line action: a line ':x' that is never
-        // closed is a statement)
-        var outer = Each(OuterStatements(statements, openActionIsText: false, cancellationToken, out _), cancellationToken);
+        var outer = Each(OuterStatements(statements, withActions: false, cancellationToken), cancellationToken);
 
         // The class family: every statement outside the bodies is a class statement
         var classOuter = Each(ClassOuterStatements(outer), cancellationToken);
         if (classOuter.All(AcceptsClass))
         {
             var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter.First();
-            var declaration = classOuter.FirstOrDefault(s => ClassFamilyKeywords.Contains(DeclarationWord(s.Text)) && FirstWord(s.Text) is not ("package" or "namespace" or "together" or "set"));
+            var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together" or "set") && DeclaresClass(s));
             var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
             return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
@@ -93,10 +107,12 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement is a relationship that only the class family draws (so a sequence diagram
-    ///     refuses it, as PlantUML's message grammar does): a link whose arrow has a dotted or doubled body, a direction
-    ///     word, or a decoration that no message has (an extension, a composition, a circle, ...), or whose ends are not
-    ///     participant names; a message to or from the diagram border never is.
+    ///     Decides whether a statement is a relationship that only the graph families draw (so a sequence diagram
+    ///     refuses it, as PlantUML's message grammar does): a link whose arrow has no head, a dotted or doubled body, a
+    ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), or a style that
+    ///     no message has (<c>thickness=2</c>, <c>plain</c>, ...); one with a label, a role, or a qualifier at the arrow,
+    ///     or a weight; or one whose ends are not participant names. A message to or from the diagram border never is,
+    ///     nor is the text of a block, a title, ... (<c>loop "a" -- "b"</c>).
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it is.</returns>
@@ -105,30 +121,148 @@ internal static partial class DiagramDetector
         ArgumentNullException.ThrowIfNull(statement);
 
         // A message to or from the border is a sequence statement ('?o-> A' reads as a link with the end '?o')
-        if (IsBorderMessage(statement.Text) || !SvekSyntax.TryReadLink(statement, out var link))
+        var word = FirstWord(statement.Text);
+        if (SequenceKeywords.Contains(word) || CommonKeywords.Contains(word) || IsBorderMessage(statement.Text)
+            || !SvekSyntax.TryReadLink(statement, out var link))
         {
             return false;
         }
 
         static bool MessageDecor(LinkDecor decor) => decor is LinkDecor.None or LinkDecor.Arrow or LinkDecor.ArrowTriangle
             or LinkDecor.Aggregation or LinkDecor.NotNavigable or LinkDecor.HalfArrowUp or LinkDecor.HalfArrowDown;
+        static bool Headless(LinkDecor decor) => decor is LinkDecor.None or LinkDecor.Aggregation;
         static bool MessageName(SvekName name) => name.Kind == SvekNameKind.Quoted
             || (name.Kind == SvekNameKind.Plain && name.Text.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '@'));
         var arrow = link.Arrow;
+
+        // The slash of a half head (A -/ B) reads as an empty role
+        var halfHead = link.HeadRole is { Length: 0 };
         return arrow.Dotted || arrow.Doubled || arrow.Direction != LinkDirection.None || !MessageDecor(arrow.TailDecor)
-            || !MessageDecor(arrow.HeadDecor) || !MessageName(link.From) || !MessageName(link.To);
+            || !MessageDecor(arrow.HeadDecor) || !MessageName(link.From) || !MessageName(link.To)
+            || (Headless(arrow.TailDecor) && Headless(arrow.HeadDecor) && !halfHead)
+            || arrow.HasSeveralStyles || arrow.Thickness is not null || arrow.NoRank || HasGraphStyle(arrow.Text)
+            || link.HasLabelAtArrow || link.TailRole is not null || (link.HeadRole is not null && !halfHead)
+            || link.TailQualifier is not null || link.HeadQualifier is not null || link.Weight is not null;
     }
+
+    /// <summary>
+    ///     Decides whether the brackets of an arrow hold a word that no message arrow has (<c>plain</c>, <c>single</c>,
+    ///     ...): a message takes a color, <c>dashed</c>, <c>dotted</c>, <c>bold</c>, and <c>hidden</c>.
+    /// </summary>
+    /// <param name="arrow">The arrow as written.</param>
+    /// <returns>True when they do.</returns>
+    private static bool HasGraphStyle(string arrow)
+    {
+        var open = arrow.IndexOf('[', StringComparison.Ordinal);
+        var close = arrow.IndexOf(']', open + 1);
+        return open >= 0 && close > open && arrow[(open + 1)..close].Split(',', ';').Any(item =>
+            !item.StartsWith('#') && item.ToLowerInvariant() is not ("dashed" or "dotted" or "bold" or "hidden"));
+    }
+
+    /// <summary>
+    ///     What a note is for, which tells a sequence diagram from a graph.
+    /// </summary>
+    private enum NoteForm
+    {
+        /// <summary>A note at a participant or an element: <c>note left of A</c>, <c>note over A</c>.</summary>
+        Participant,
+
+        /// <summary>A note at the statement before it: <c>note left</c>.</summary>
+        Previous,
+
+        /// <summary>
+        ///     A note that only graphs have: with a name (<c>note "text" as N</c>), on a link, in braces, above or below
+        ///     an element, or at the statement before it with a color of several parts.
+        /// </summary>
+        Graph,
+    }
+
+    /// <summary>
+    ///     Gets the form of a note statement.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The form, or null when the statement is not a note.</returns>
+    private static NoteForm? FormOfNote(string text)
+    {
+        var i = 0;
+        if (!SvekSyntax.TryKeyword(text, ref i, "note"))
+        {
+            return null;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        if (SvekSyntax.TryKeyword(text, ref i, "over"))
+        {
+            return NoteForm.Participant;
+        }
+
+        if ((i < text.Length && SvekSyntax.IsQuote(text[i])) || SvekSyntax.TryKeyword(text, ref i, "as") || OpensNoteInBraces(text))
+        {
+            return NoteForm.Graph;
+        }
+
+        var side = FirstWord(text[i..]).ToLowerInvariant();
+        if (side is "left" or "right" or "top" or "bottom")
+        {
+            i += side.Length;
+            SvekSyntax.SkipSpaces(text, ref i);
+        }
+
+        if (SvekSyntax.TryKeyword(text, ref i, "of"))
+        {
+            return side is "left" or "right" ? NoteForm.Participant : NoteForm.Graph;
+        }
+
+        return SvekSyntax.TryKeyword(text, ref i, "on")
+            || (i < text.Length && text[i] == '#' && text.AsSpan(i..EndOfColor(text, i)).ContainsAny(':', ';'))
+            ? NoteForm.Graph
+            : NoteForm.Previous;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement opens a note in braces: <c>note left|right|top|bottom [of Name] [#color] {</c>.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool OpensNoteInBraces(string text)
+    {
+        var i = 0;
+        if (!text.EndsWith('{') || !SvekSyntax.TryKeyword(text, ref i, "note") || HasTextAfterColon(text))
+        {
+            return false;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        var side = FirstWord(text[i..]).ToLowerInvariant();
+        i += side.Length;
+        SvekSyntax.SkipSpaces(text, ref i);
+        return side is "left" or "right" or "top" or "bottom" && !SvekSyntax.TryKeyword(text, ref i, "on");
+    }
+
+    /// <summary>
+    ///     Decides whether a declaration of the class family takes an opening brace that stands alone on the next line:
+    ///     a class or one of its kin, or a package (not an object, a map, or a namespace, as in PlantUML).
+    /// </summary>
+    /// <param name="text">The text of the declaration.</param>
+    /// <returns>True when it does.</returns>
+    internal static bool TakesBraceOfNextLine(string text) =>
+        !text.EndsWith('{') && !text.EndsWith('}') && BraceOnNextLineKeywords.Contains(DeclarationWord(text.TrimStart('+', '-', '#', '~')));
 
     /// <summary>
     ///     Gets the statements of a class diagram outside the bodies of its classes, objects, maps, and json blocks
     ///     (whose lines are members, not statements) and outside multi-line text blocks.
     /// </summary>
     /// <param name="statements">The statements outside multi-line text blocks.</param>
-    /// <returns>The outer statements, the openers and closers of the bodies included.</returns>
+    /// <returns>
+    ///     The outer statements, the openers and closers of the bodies included (a brace alone on the line after its
+    ///     declaration is part of the declaration, so it is left out).
+    /// </returns>
     private static List<SourceStatement> ClassOuterStatements(IEnumerable<SourceStatement> statements)
     {
+        static bool HasStatements(string text) => FirstWord(text).ToLowerInvariant() is "package" or "namespace" or "together";
         var outer = new List<SourceStatement>();
         var inBody = false;
+        var previous = string.Empty;
         foreach (var statement in statements)
         {
             var text = statement.Text;
@@ -143,9 +277,16 @@ internal static partial class DiagramDetector
                 continue;
             }
 
+            if (text == "{" && TakesBraceOfNextLine(previous))
+            {
+                inBody = !HasStatements(previous);
+                previous = text;
+                continue;
+            }
+
             outer.Add(statement);
-            var word = FirstWord(text).ToLowerInvariant();
-            inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(word) && word is not ("package" or "namespace" or "together");
+            inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(FirstWord(text)) && !HasStatements(text);
+            previous = text;
         }
 
         return outer;
@@ -162,8 +303,19 @@ internal static partial class DiagramDetector
         StartsWithArrowFromFirstWord(text) ? string.Empty : FirstWord(text);
 
     /// <summary>
+    ///     Decides whether a statement starts with a keyword of the class family that is not the name of the first end of
+    ///     a link (<c>Object "1" --&gt; B</c>).
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>True when it does.</returns>
+    private static bool DeclaresClass(SourceStatement statement) =>
+        ClassFamilyKeywords.Contains(DeclarationWord(statement.Text))
+        && !(SvekSyntax.TryReadLink(statement, out var link) && !SvekSyntax.MayBeDeclaration(statement.Text, link));
+
+    /// <summary>
     ///     Decides whether a class diagram accepts a statement: a common statement, a declaration of the class family, a
-    ///     closing brace, a direction, a member (<c>Name : text</c>), or a relationship between named elements.
+    ///     circle <c>() x</c>, a diamond <c>&lt;&gt; x</c>, the opener of a frame, a closing brace, a direction, a member
+    ///     (<c>Name : text</c>), or a relationship between named elements.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it does.</returns>
@@ -183,8 +335,16 @@ internal static partial class DiagramDetector
 
         if (SvekSyntax.TryReadLink(statement, out var link))
         {
-            return IsClassName(link.From) && IsClassName(link.To)
-                || (link.From.Kind == SvekNameKind.Parenthesized && link.From.Text.Contains(',', StringComparison.Ordinal));
+            return !link.Arrow.HasSeveralStyles && ((IsClassName(link.From) && IsClassName(link.To))
+                || (link.From.Kind == SvekNameKind.Parenthesized && link.From.Text.Contains(',', StringComparison.Ordinal)));
+        }
+
+        // (PlantUML's circle has white space after its parentheses here, not in a description diagram)
+        if ((text.StartsWith("()", StringComparison.Ordinal) && text.Length > 2 && char.IsWhiteSpace(text[2]))
+            || text.StartsWith("<>", StringComparison.Ordinal)
+            || (text.EndsWith('{') && FrameKeywords.Contains(word)))
+        {
+            return true;
         }
 
         // A member: a name, white space, and a colon
@@ -221,7 +381,26 @@ internal static partial class DiagramDetector
         }
 
         return text.StartsWith("()", StringComparison.Ordinal) || (text.StartsWith('(') && text.IndexOf(')', 1) > 1)
-            || (text.StartsWith('[') && text.Contains(']', StringComparison.Ordinal) && !IsGantt(text)) || (text.StartsWith(':') && text.IndexOf(':', 1) > 1);
+            || (text.StartsWith('[') && text.Contains(']', StringComparison.Ordinal) && !IsGantt(text)) || IsActor(text);
+    }
+
+    /// <summary>
+    ///     Decides whether a statement declares an actor <c>:x:</c>, alone or with an alias, stereotypes, an address, or a
+    ///     color (<c>:a: b;</c> is an action of an activity diagram).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool IsActor(string text)
+    {
+        var i = 0;
+        if (!text.StartsWith(':') || !SvekSyntax.TryReadName(text, ref i, out _) || text.EndsWith(';'))
+        {
+            return false;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        return i == text.Length || text[i] is '#' or '$' || text.AsSpan(i).StartsWith("<<") || text.AsSpan(i).StartsWith("[[")
+            || SvekSyntax.TryKeyword(text, ref i, "as");
     }
 
     /// <summary>
@@ -241,7 +420,8 @@ internal static partial class DiagramDetector
 
         if (SvekSyntax.TryReadLink(statement, out var link))
         {
-            return link.From.Kind is not (SvekNameKind.Parenthesized or SvekNameKind.Bracketed or SvekNameKind.Colon or SvekNameKind.Interface)
+            return !link.Arrow.HasSeveralStyles
+                && link.From.Kind is not (SvekNameKind.Parenthesized or SvekNameKind.Bracketed or SvekNameKind.Colon or SvekNameKind.Interface)
                 && link.To.Kind is not (SvekNameKind.Parenthesized or SvekNameKind.Bracketed or SvekNameKind.Colon or SvekNameKind.Interface);
         }
 

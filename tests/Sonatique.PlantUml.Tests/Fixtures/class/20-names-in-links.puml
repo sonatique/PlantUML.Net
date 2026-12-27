@@ -1,0 +1,21 @@
+@startuml
+Oven -- Tray : holds
+Oven "1" -- "0..*" Tray : heats
+Dough -> Tray : lies on
+note right {
+  a note in braces
+  with two lines
+}
+Dough -[thickness=4]> Oven : goes into
+"Rye loaf" <|-- "Dark rye loaf"
+Dough --> "Rye loaf"
+"Dark rye loaf" "1" --> "2" "Rye loaf" : beside
+Circle "1" *-- "0..*" Point
+Entity "1" --> "many" Point : knows
+note "A note alone" as N
+note as M #LightBlue
+  A note of
+  two lines
+end note
+N .. Oven
+@enduml

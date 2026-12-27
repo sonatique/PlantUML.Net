@@ -54,6 +54,18 @@ internal enum ClassKind
 
     /// <summary>A map (<c>map</c>): a centered name and a two-column table of keys and values.</summary>
     Map,
+
+    /// <summary>
+    ///     A circle (<c>circle</c>, <c>() A</c>): a small circle with the name below it (its members are not drawn, as in
+    ///     PlantUML).
+    /// </summary>
+    Circle,
+
+    /// <summary>
+    ///     A diamond (<c>diamond</c>, <c>&lt;&gt; A</c>): a small empty diamond (its name, stereotypes, color, and members
+    ///     are not drawn, as in PlantUML).
+    /// </summary>
+    Diamond,
 }
 
 /// <summary>
@@ -426,6 +438,11 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     ///     Gets a value indicating whether the entity is an object or a map (drawn without a spot).
     /// </summary>
     public bool IsObjectLike => Kind is ClassKind.Object or ClassKind.Map;
+
+    /// <summary>
+    ///     Gets a value indicating whether the entity is a small shape (a circle or a diamond).
+    /// </summary>
+    public bool IsShape => Kind is ClassKind.Circle or ClassKind.Diamond;
 }
 
 /// <summary>

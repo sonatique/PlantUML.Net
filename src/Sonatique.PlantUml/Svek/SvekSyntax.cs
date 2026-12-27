@@ -124,12 +124,12 @@ internal static partial class SvekSyntax
         !IsIdentifierChar(c) && !char.IsWhiteSpace(c) && !IsQuote(c) && c is not ('#' or ':' or '{' or '}' or '<' or '>');
 
     /// <summary>
-    ///     Decides whether a character is a quote (the straight double quote, the curly double quotes, and the
-    ///     guillemets PlantUML accepts as quotes).
+    ///     Decides whether a character is a quote (the straight double quote and the curly double quotes). A guillemet
+    ///     is not one: a quoted name may hold it.
     /// </summary>
     /// <param name="c">The character.</param>
     /// <returns>True when it is.</returns>
-    public static bool IsQuote(char c) => c is '"' or '\u201C' or '\u201D' or '\u00AB' or '\u00BB';
+    public static bool IsQuote(char c) => c is '"' or '\u201C' or '\u201D';
 
     /// <summary>
     ///     Gets the ends of the identifiers that start at an index, longest first: the identifier grammar
@@ -771,7 +771,7 @@ internal static partial class SvekSyntax
 
         if (i >= statements.Count)
         {
-            throw Error($"{what} is not closed", statements[index].Location, $"close it with '{closer}'");
+            throw Error($"{what} is not closed", statements[index].Location, $"close it with '{(closer == DiagramDetector.NoteBraceCloser ? "}" : closer)}'");
         }
 
         return (SourceStatement.JoinLines(SourceStatement.BlockLines(statements, index + 1, i, closer)), i);

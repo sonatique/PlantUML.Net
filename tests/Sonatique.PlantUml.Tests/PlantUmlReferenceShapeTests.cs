@@ -20,8 +20,8 @@ namespace Sonatique.PlantUml.Tests;
 ///     and notes; the size of every entity box (within 1.5 pixels or 3 %), its fill, outline color and width; the
 ///     offset of every text from the box's top-left corner (within 1.5 pixels, matched by content in document order);
 ///     the number of spots, visibility icons, and separator lines; the offset of every cluster title from the
-///     cluster's outline; and, per link, its line style, its decorations (congruent polygons within 0.5 pixels), and
-///     its labels.
+///     cluster's outline; the size, the colors, and the texts of every circle and diamond of a class diagram; and, per
+///     link, its line style, color, and width, its decorations (congruent polygons within 0.5 pixels), and its labels.
 /// </remarks>
 public partial class PlantUmlReferenceShapeTests
 {
@@ -126,6 +126,41 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
+    ///     Validates that the circles and diamonds of a class fixture are PlantUML's: the circle with its colors, its
+    ///     name below it, and its stereotypes above it, and the diamonds (PlantUML writes a group for <c>diamond A</c>
+    ///     but not for <c>&lt;&gt; A</c>) with their size and colors.
+    /// </summary>
+    /// <param name="type">The type folder.</param>
+    /// <param name="name">The fixture name.</param>
+    [Theory]
+    [MemberData(nameof(GraphFixtures))]
+    public void PlantUml_Graph_ReferenceCirclesAndDiamonds_MatchPlantUml(string type, string name)
+    {
+        // Arrange
+        var (golden, scene, model) = Load(type, name);
+        var circles = Groups(golden, "entity").Where(g => FirstShape(g) is null && g.Element(Svg + "ellipse") is not null).ToList();
+        var diamonds = golden.Descendants(Svg + "polygon")
+            .Where(p => (string?)p.Parent!.Attribute("class") == "entity" ? FirstShape(p.Parent!) == p : p.Parent!.Attribute("class") is null && p.Parent!.Attribute("data-visibility-modifier") is null)
+            .ToList();
+
+        // Act
+        var drawnDiamonds = scene.Items.OfType<ScenePath>().Where(p => p.Role == "class-diamond").ToList();
+
+        // Assert
+        Assert.Equal(
+            circles.Select(QualifiedName).Order(StringComparer.Ordinal),
+            model.Entities.Where(e => e.Kind == ClassKind.Circle).Select(e => e.Id).Order(StringComparer.Ordinal));
+        foreach (var group in circles)
+        {
+            AssertCircle(group, scene, QualifiedName(group));
+        }
+
+        Assert.Equal(model.Entities.Count(e => e.Kind == ClassKind.Diamond), drawnDiamonds.Count);
+        Assert.Equal(diamonds.Count, drawnDiamonds.Count);
+        Assert.All(diamonds, polygon => Assert.All(drawnDiamonds, drawn => AssertDiamond(polygon, drawn, name)));
+    }
+
+    /// <summary>
     ///     Validates that the clusters of a fixture are PlantUML's and that every cluster title is where PlantUML puts
     ///     it relative to the cluster's outline.
     /// </summary>
@@ -172,6 +207,10 @@ public partial class PlantUmlReferenceShapeTests
         var names = Groups(golden, "entity").Concat(Groups(golden, "cluster")).ToDictionary(g => (string)g.Attribute("id")!, QualifiedName, StringComparer.Ordinal);
         var links = Groups(golden, "link").ToList();
 
+        // (PlantUML writes no group for a diamond '<> A', so a link names an end that no group has)
+        string NameOf(XElement link, string end) => names.GetValueOrDefault((string)link.Attribute(end)!)
+            ?? model.Entities.Single(e => e.Kind == ClassKind.Diamond && !names.ContainsValue(e.Id)).Id;
+
         // Act
         var drawn = model.Links.Where(l => scene.Items.Any(i => i.Role == "link" && i.Id == l.Id)).ToList();
 
@@ -180,8 +219,8 @@ public partial class PlantUmlReferenceShapeTests
         var unmatched = drawn.ToList();
         foreach (var link in links)
         {
-            var from = names[(string)link.Attribute("data-entity-1")!];
-            var to = names[(string)link.Attribute("data-entity-2")!];
+            var from = NameOf(link, "data-entity-1");
+            var to = NameOf(link, "data-entity-2");
             var match = unmatched.FirstOrDefault(l => l.From.Id == from && l.To.Id == to) ?? unmatched.FirstOrDefault(l => l.From.Id == to && l.To.Id == from);
             Assert.True(match is not null, $"no link from {from} to {to}");
             unmatched.Remove(match);
@@ -423,14 +462,53 @@ public partial class PlantUmlReferenceShapeTests
     /// <param name="id">The id.</param>
     private static void AssertChoice(XElement group, Scene scene, string id)
     {
-        var polygon = group.Element(Svg + "polygon")!;
+        AssertDiamond(group.Element(Svg + "polygon")!, scene.Items.OfType<ScenePath>().Single(p => p.Role == "state-choice" && p.Id == id), id);
+    }
+
+    /// <summary>
+    ///     Compares a diamond with PlantUML's: its size and colors.
+    /// </summary>
+    /// <param name="polygon">The golden polygon.</param>
+    /// <param name="drawn">Our diamond.</param>
+    /// <param name="id">The id.</param>
+    private static void AssertDiamond(XElement polygon, ScenePath drawn, string id)
+    {
         var points = Points((string)polygon.Attribute("points")!);
-        var drawn = scene.Items.OfType<ScenePath>().Single(p => p.Role == "state-choice" && p.Id == id);
         var bounds = Scene.BoundsOf([drawn])!.Value;
         AssertSize(points.Max(p => p.X) - points.Min(p => p.X), bounds.Width, $"{id} width");
         AssertSize(points.Max(p => p.Y) - points.Min(p => p.Y), bounds.Height, $"{id} height");
         Assert.Equal(Color((string)polygon.Attribute("fill")!), drawn.Fill);
         Assert.Equal(Color(StyleOf(polygon, "stroke")!), drawn.Stroke!.Color);
+        Assert.Equal(double.Parse(StyleOf(polygon, "stroke-width")!, CultureInfo.InvariantCulture), drawn.Stroke.Width);
+    }
+
+    /// <summary>
+    ///     Compares a circle of a class diagram with PlantUML's: its radius, its colors, and the offsets of its texts from
+    ///     its middle.
+    /// </summary>
+    /// <param name="group">The golden group.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="id">The id.</param>
+    private static void AssertCircle(XElement group, Scene scene, string id)
+    {
+        var ellipse = group.Element(Svg + "ellipse")!;
+        var drawn = scene.Items.OfType<ScenePath>().Single(p => p.Role == "description" && p.Id == id);
+        var bounds = Scene.BoundsOf([drawn])!.Value;
+        AssertClose(Number(ellipse, "rx") * 2, bounds.Width, $"{id} width");
+        AssertClose(Number(ellipse, "ry") * 2, bounds.Height, $"{id} height");
+        Assert.Equal(Color((string)ellipse.Attribute("fill")!), drawn.Fill);
+        Assert.Equal(Color(StyleOf(ellipse, "stroke")!), drawn.Stroke!.Color);
+        Assert.Equal(double.Parse(StyleOf(ellipse, "stroke-width")!, CultureInfo.InvariantCulture), drawn.Stroke.Width);
+        var texts = scene.Items.OfType<SceneText>().Where(t => t.Id == id).ToList();
+        var expected = group.Elements(Svg + "text").ToList();
+        Assert.Equal(expected.Select(t => t.Value).Order(StringComparer.Ordinal), texts.Select(TextOf).Order(StringComparer.Ordinal));
+        foreach (var text in expected)
+        {
+            var match = texts.Single(t => TextOf(t) == text.Value);
+            AssertClose(Number(text, "x") - Number(ellipse, "cx"), match.X - (bounds.X + (bounds.Width / 2)), $"{id} '{text.Value}' x");
+            AssertClose(Number(text, "y") - Number(ellipse, "cy"), match.Baseline - (bounds.Y + (bounds.Height / 2)), $"{id} '{text.Value}' y");
+            Assert.All(match.Runs, run => Assert.Equal(Color((string)text.Attribute("fill")!), run.Color));
+        }
     }
 
     /// <summary>

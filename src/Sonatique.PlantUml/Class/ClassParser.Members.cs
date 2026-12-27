@@ -28,8 +28,8 @@ internal sealed partial class ClassParser
         ["record"] = ClassKind.Record,
         ["dataclass"] = ClassKind.DataClass,
         ["static"] = ClassKind.Class,
-        ["circle"] = ClassKind.Class,
-        ["diamond"] = ClassKind.Class,
+        ["circle"] = ClassKind.Circle,
+        ["diamond"] = ClassKind.Diamond,
     };
 
     /// <summary>The stereotypes that choose the outline of a package instead of being drawn.</summary>
@@ -135,6 +135,61 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
+    ///     Reads a circle: <c>() Name</c>, <c>() "Display" as Name</c>, with stereotypes and a color.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    private void ReadCircle(SourceStatement statement)
+    {
+        // PlantUML reads a color before the name and does not use it
+        var i = 2;
+        SvekSyntax.SkipSpaces(statement.Text, ref i);
+        SvekSyntax.ReadColor(statement.Text, ref i, statement.Locate(i));
+        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
+        var entity = Declare(name, ClassKind.Circle, display, statement);
+        ReadStereotypes(statement, ref i, entity);
+        ReadColors(statement, ref i, entity);
+        CheckEnd(statement, i, entity);
+    }
+
+    /// <summary>
+    ///     Reads a diamond: <c>&lt;&gt; Name</c>.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <exception cref="PlantUmlException">Thrown when the brackets are not followed by a name alone.</exception>
+    private void ReadDiamond(SourceStatement statement)
+    {
+        var i = 2;
+        SvekSyntax.SkipSpaces(statement.Text, ref i);
+        if (!SvekSyntax.TryReadName(statement.Text, ref i, out var name) || name.Kind != SvekNameKind.Plain)
+        {
+            throw Error("a diamond needs a name", statement.Locate(i), "write for example '<> D'");
+        }
+
+        CheckEnd(statement, i, Declare(name, ClassKind.Diamond, null, statement));
+    }
+
+    /// <summary>
+    ///     Checks that nothing follows a declaration.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="at">The index after the declaration.</param>
+    /// <param name="entity">The entity declared.</param>
+    /// <exception cref="PlantUmlException">Thrown when something else follows.</exception>
+    private static void CheckEnd(SourceStatement statement, int at, ClassEntity entity)
+    {
+        var rest = statement.Text[at..].Trim();
+        if (rest.Length > 0)
+        {
+            throw Error(
+                $"'{Shorten(rest)}' cannot follow the declaration of '{Shorten(entity.Display)}'",
+                statement.Locate(at),
+                entity.IsShape
+                    ? "a circle and a diamond have no body; write the declaration alone"
+                    : "write the members on the lines after '{' up to '}', or with 'Name : member'");
+        }
+    }
+
+    /// <summary>
     ///     Reads an object declaration: <c>object Name [&lt;&lt;S&gt;&gt;] [#color] [{ ... }]</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
@@ -169,8 +224,8 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads what ends a declaration: nothing, an empty body <c>{}</c>, or <c>{</c> and the body lines up to the
-    ///     closing <c>}</c>.
+    ///     Reads what ends a declaration: nothing, an empty body <c>{}</c>, or <c>{</c> (for a class also alone on the
+    ///     next line) and the body lines up to the closing <c>}</c>.
     /// </summary>
     /// <param name="index">The index of the declaration.</param>
     /// <param name="at">The index in the statement after the declaration.</param>
@@ -183,20 +238,20 @@ internal sealed partial class ClassParser
         var rest = statement.Text[at..].Trim();
         if (rest.Length == 0)
         {
-            return index;
-        }
+            if (!BraceIsOnNextLine(index))
+            {
+                return index;
+            }
 
-        if (rest.Replace(" ", string.Empty, StringComparison.Ordinal) == "{}")
+            index++;
+        }
+        else if (rest.Replace(" ", string.Empty, StringComparison.Ordinal) == "{}" && !entity.IsShape)
         {
             return index;
         }
-
-        if (rest != "{")
+        else if (rest != "{" || entity.IsShape)
         {
-            throw Error(
-                $"'{Shorten(rest)}' cannot follow the declaration of '{Shorten(entity.Display)}'",
-                statement.Locate(at),
-                "write the members on the lines after '{' up to '}', or with 'Name : member'");
+            CheckEnd(statement, at, entity);
         }
 
         var i = index + 1;
@@ -231,6 +286,14 @@ internal sealed partial class ClassParser
         static int BlanksOf(SourceStatement line) =>
             line.Text.Length > 0 ? line.Indent.Length : line.Lines.LineText(line.Location.Line - 1).Length;
     }
+
+    /// <summary>
+    ///     Decides whether the brace that opens the block of a declaration stands alone on the next line.
+    /// </summary>
+    /// <param name="index">The index of the declaration.</param>
+    /// <returns>True when it does.</returns>
+    private bool BraceIsOnNextLine(int index) =>
+        index + 1 < _statements.Count && _statements[index + 1].Text == "{" && DiagramDetector.TakesBraceOfNextLine(_statements[index].Text);
 
     /// <summary>
     ///     Reads a line of a map body: <c>key =&gt; value</c>.
@@ -328,8 +391,8 @@ internal sealed partial class ClassParser
                 throw Error("'as' needs a name", statement.Locate(at), "write for example 'class \"Long name\" as L'");
             }
 
-            // "Display" as Name, or Name as "Display"
-            (name, display) = first.Kind == SvekNameKind.Quoted && second.Kind == SvekNameKind.Plain
+            // "Display" as Name, Display as Name, or Name as "Display"
+            (name, display) = second.Kind == SvekNameKind.Plain
                 ? (second, first.Text)
                 : (first, second.Text);
             i = at;
@@ -506,14 +569,16 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads a package or namespace declaration: <c>package Name [as Alias] [&lt;&lt;S&gt;&gt;] [#color] [{]</c>; a
-    ///     stereotype that names a symbol (<c>&lt;&lt;Rectangle&gt;&gt;</c>, <c>&lt;&lt;Node&gt;&gt;</c>, ...) chooses the
-    ///     outline.
+    ///     Reads a package or namespace declaration: <c>package Name [as Alias] [&lt;&lt;S&gt;&gt;] [#color] [{]</c> (the
+    ///     brace of a package also alone on the next line); a stereotype that names a symbol
+    ///     (<c>&lt;&lt;Rectangle&gt;&gt;</c>, <c>&lt;&lt;Node&gt;&gt;</c>, ...) chooses the outline.
     /// </summary>
-    /// <param name="statement">The statement.</param>
+    /// <param name="index">The index of the statement.</param>
     /// <param name="keyword">The keyword (<c>package</c> or <c>namespace</c>).</param>
-    private void ReadPackage(SourceStatement statement, string keyword)
+    /// <returns>The index of the last statement read.</returns>
+    private int ReadPackage(int index, string keyword)
     {
+        var statement = _statements[index];
         var text = statement.Text;
         var i = keyword.Length;
         SvekSyntax.SkipSpaces(text, ref i);
@@ -552,7 +617,8 @@ internal sealed partial class ClassParser
         }
 
         var rest = text[i..].Trim();
-        if (rest == "{")
+        var onNextLine = rest.Length == 0 && BraceIsOnNextLine(index);
+        if (rest == "{" || onNextLine)
         {
             Open(new OpenBlock(package, statement.Location, keyword));
         }
@@ -560,6 +626,8 @@ internal sealed partial class ClassParser
         {
             throw Error($"'{Shorten(rest)}' cannot follow the {keyword} '{Shorten(package.Title)}'", statement.Locate(i), $"open the {keyword} with '{{' and close it with '}}'");
         }
+
+        return onNextLine ? index + 1 : index;
     }
 
     /// <summary>

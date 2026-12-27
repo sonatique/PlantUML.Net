@@ -193,7 +193,7 @@ public class SequenceParserTests
         // Act
         var model = SequenceTestHelpers.Parse(
             $"box \"one\" {color}\nparticipant A\nend box\nbox two {color}\nparticipant B\nend box\n" +
-            $"A -> B ++ {color} : sent\nnote left {color} : x\nalt {color} yes\nreturn {color} back\nend");
+            $"A -> B ++ {color} : sent\nnote left of A {color} : x\nalt {color} yes\nreturn {color} back\nend");
 
         // Assert
         Assert.Equal(["one", "two"], model.Boxes.Select(b => b.Title));
@@ -212,7 +212,7 @@ public class SequenceParserTests
     /// <param name="opener">The first line of the note.</param>
     /// <param name="closer">The last line of the note.</param>
     [Theory]
-    [InlineData("note left #red;line:blue", "end note")]
+    [InlineData("note left of A #red;line:blue", "end note")]
     [InlineData("note over A #red;line:blue", "end note")]
     [InlineData("note over A, B #red;line:blue;line.dashed;Text:green", "endnote")]
     [InlineData("note across #red;back:yellow", "end note")]

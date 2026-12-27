@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -6,8 +7,7 @@ using Sonatique.PlantUml.Svek;
 namespace Sonatique.PlantUml.Class;
 
 /// <summary>
-///     The image of one entity of a class or object diagram: its size, its rectangular outline, and the painter of
-///     its items.
+///     The image of one entity of a class or object diagram: its size, its outline, and the painter of its items.
 /// </summary>
 /// <remarks>
 ///     The image is measured once, when the diagram is lowered for a call, and is immutable afterwards.
@@ -15,7 +15,8 @@ namespace Sonatique.PlantUml.Class;
 /// <param name="width">The width.</param>
 /// <param name="height">The height.</param>
 /// <param name="draw">The painter: the items with the top-left corner at a point.</param>
-internal sealed class ClassImage(double width, double height, Func<double, double, IReadOnlyList<SceneItem>> draw) : ISvekEntityImage
+/// <param name="clip">The shape that links end at.</param>
+internal sealed class ClassImage(double width, double height, Func<double, double, IReadOnlyList<SceneItem>> draw, ClipShape clip = ClipShape.Rectangle) : ISvekEntityImage
 {
     /// <inheritdoc/>
     public double Width { get; } = width;
@@ -24,7 +25,7 @@ internal sealed class ClassImage(double width, double height, Func<double, doubl
     public double Height { get; } = height;
 
     /// <inheritdoc/>
-    public SvekClip Clip => new(ClipShape.Rectangle, new SceneRect(0, 0, Width, Height));
+    public SvekClip Clip => new(clip, new SceneRect(0, 0, Width, Height));
 
     /// <inheritdoc/>
     public IReadOnlyList<SceneItem> Draw(double x, double y) => draw(x, y);
@@ -52,6 +53,11 @@ internal sealed class ClassImage(double width, double height, Func<double, doubl
 ///         has a table of its keys (centered) and values, one row per entry.
 ///     </para>
 ///     <para>
+///         <b>Circle and diamond.</b> A circle is drawn as the interface of a description diagram
+///         (<see cref="DescriptionRenderer"/>, with its roles), and a diamond as an empty one of 24 by 24 in the look of
+///         an activity diamond (<c>EntityImageAssociation</c>), with the role <c>class-diamond</c>.
+///     </para>
+///     <para>
 ///         Every item carries the entity's id and one of the roles
 ///         <c>class</c>, <c>class-spot</c>, <c>class-spot-text</c>, <c>class-stereotype</c>, <c>class-name</c>,
 ///         <c>class-generic</c>, <c>class-generic-text</c>, <c>class-separator</c>, <c>class-separator-title</c>,
@@ -67,6 +73,9 @@ internal static partial class ClassRenderer
     /// <summary>The margin of a compartment's members from its line and from the next one.</summary>
     public const double MarginY = 4;
 
+    /// <summary>The width and the height of a diamond.</summary>
+    public const double DiamondSize = 24;
+
     /// <summary>The family of the circled character's font (PlantUML's <c>CIRCLED_CHARACTER</c>: monospaced bold 17).</summary>
     public const string SpotFontFamily = "Monospaced";
 
@@ -81,7 +90,7 @@ internal static partial class ClassRenderer
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    public static ClassImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
+    public static ISvekEntityImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(theme);
@@ -89,10 +98,53 @@ internal static partial class ClassRenderer
         var context = new Painter(entity, theme, text);
         return entity.Kind switch
         {
+            ClassKind.Circle => CircleImage(entity, portions, theme, text),
+            ClassKind.Diamond => DiamondImage(context),
             ClassKind.Object => ObjectImage(context, portions),
             ClassKind.Map => MapImage(context, portions),
             _ => ClassBoxImage(context, portions),
         };
+    }
+
+    /// <summary>
+    ///     Builds the image of a circle, which PlantUML draws as an interface of a description diagram.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="portions">What is shown of it.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The image.</returns>
+    private static ISvekEntityImage CircleImage(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
+    {
+        var element = new DescriptionElement(entity.Id, entity.Display, DescriptionSymbol.Interface, entity.Location)
+        {
+            Fill = entity.Fill,
+            Line = entity.Line,
+            TextColor = entity.TextColor,
+        };
+        if (portions.Stereotype)
+        {
+            element.Stereotypes.AddRange(entity.Stereotypes.Where(s => s.Length > 0));
+        }
+
+        return DescriptionRenderer.Image(element, theme, text);
+    }
+
+    /// <summary>
+    ///     Builds the image of a diamond (<c>EntityImageAssociation</c>), which takes no color of its declaration.
+    /// </summary>
+    /// <param name="p">The painter.</param>
+    /// <returns>The image.</returns>
+    private static ClassImage DiamondImage(Painter p)
+    {
+        const double Half = DiamondSize / 2;
+        var style = p.Theme[SkinElement.ActivityDiamond];
+        var stroke = style.LineWidth > 0 ? new SceneStroke(style.Line ?? SkinTheme.LineColor, style.LineWidth) : null;
+        return new ClassImage(
+            DiamondSize,
+            DiamondSize,
+            (x, y) => [p.Path(SceneShapes.Polygon((x + Half, y), (x + DiamondSize, y + Half), (x + Half, y + DiamondSize), (x, y + Half)), "class-diamond", style.Fill, stroke)],
+            ClipShape.Diamond);
     }
 
     /// <summary>

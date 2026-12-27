@@ -31,9 +31,10 @@ internal sealed record SkinParamEntry(string Name, string Value);
 ///         <c>activityDiamond</c>, <c>swimlane</c>, <c>partition</c>, <c>title</c>, <c>header</c>, <c>footer</c>,
 ///         <c>legend</c>, and <c>caption</c>. The diagrams PlantUML lays out with Graphviz (class, object, state, and
 ///         description diagrams) also read <c>class</c>, <c>classStereotype</c>, <c>classAttribute</c>, <c>object</c>,
-///         <c>objectStereotype</c>, <c>map</c>, <c>package</c>, <c>state</c>, and <c>stateAttribute</c>, apply <c>arrow</c>
+///         <c>objectStereotype</c>, <c>map</c>, <c>package</c>, <c>interface</c> (the circles), <c>state</c>, and
+///         <c>stateAttribute</c>, apply <c>arrow</c>
 ///         to their links, and read <c>classAttributeIconSize</c>, <c>circledCharacterRadius</c>, <c>stateStartColor</c>,
-///         and <c>stateEndColor</c>; description diagrams also read <c>component</c>, <c>interface</c>, <c>node</c>,
+///         and <c>stateEndColor</c>; description diagrams also read <c>component</c>, <c>node</c>,
 ///         <c>rectangle</c>, <c>folder</c>, <c>frame</c>, <c>cloud</c>, <c>card</c>, <c>artifact</c>, <c>storage</c>,
 ///         <c>file</c>, <c>stack</c>, <c>agent</c>, <c>hexagon</c>, <c>person</c>, <c>label</c>, and <c>usecase</c> (and
 ///         draw their actors, databases, queues, boundaries, controls, entities, and collections with the shared
@@ -130,6 +131,7 @@ internal static partial class SkinParams
         ("object", [SkinElement.Object]),
         ("map", [SkinElement.Object]),
         ("package", [SkinElement.Package]),
+        ("interface", [SkinElement.Interface]),
         ("stateAttribute", [SkinElement.StateAttribute]),
         ("state", [SkinElement.State]),
         ("arrow", [SkinElement.Arrow, SkinElement.ActivityArrow, SkinElement.SvekArrow]),
@@ -142,7 +144,6 @@ internal static partial class SkinParams
     private static readonly (string Prefix, SkinElement[] Elements)[] DescriptionPrefixes =
     [
         ("component", [SkinElement.Component]),
-        ("interface", [SkinElement.Interface]),
         ("node", [SkinElement.Node]),
         ("rectangle", [SkinElement.Rectangle]),
         ("folder", [SkinElement.Folder]),

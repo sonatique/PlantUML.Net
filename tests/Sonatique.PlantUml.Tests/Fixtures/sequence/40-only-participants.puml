@@ -1,0 +1,9 @@
+@startuml
+note over Oven : it is hot
+note left of Baker : he waits
+note over Baker, Oven
+  two lines
+  of text
+end note
+note right of Oven #LightBlue : ready
+@enduml

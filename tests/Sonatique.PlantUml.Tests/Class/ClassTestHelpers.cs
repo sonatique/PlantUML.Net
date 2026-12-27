@@ -1,5 +1,6 @@
 using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Tests.Class;
@@ -36,7 +37,7 @@ internal static class ClassTestHelpers
     /// <param name="model">The model.</param>
     /// <param name="id">The entity id.</param>
     /// <returns>The image.</returns>
-    public static ClassImage Image(ClassModel model, string id)
+    public static ISvekEntityImage Image(ClassModel model, string id)
     {
         var entity = model.Entities.Single(e => e.Id == id);
         return ClassRenderer.Image(entity, model.PortionsOf(entity), model.Theme, new TextLayout());

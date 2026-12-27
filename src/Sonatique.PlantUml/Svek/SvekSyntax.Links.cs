@@ -47,6 +47,12 @@ internal sealed record SvekArrow(
     public bool NoRank { get; init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the brackets hold several styles (<c>-[#red;dashed]-&gt;</c>), which only
+    ///     description diagrams have.
+    /// </summary>
+    public bool HasSeveralStyles => Text.Contains(';', StringComparison.Ordinal);
+
+    /// <summary>
     ///     Gets the middle decoration (<c>0</c>, <c>(0</c>, <c>0)</c>, <c>(0)</c>), or null; read, not drawn.
     /// </summary>
     public string? Middle { get; init; }
@@ -94,6 +100,12 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
 
     /// <summary>Gets the quoted label written after the arrow (near the second end), or null.</summary>
     public string? HeadLabel { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether an end label is written at the arrow (<c>A "1" --&gt; B</c>), not in the label
+    ///     after the colon (<c>A --&gt; B : "1" x</c>).
+    /// </summary>
+    public bool HasLabelAtArrow { get; init; }
 
     /// <summary>Gets the role written before the arrow (<c>/role</c>), or null; read, not drawn.</summary>
     public string? TailRole { get; init; }
@@ -460,20 +472,9 @@ internal static partial class SvekSyntax
 
         foreach (var (arrow, arrowEnd) in ArrowCandidates(text, i))
         {
-            // After the arrow: a quoted label, a role, a qualifier, and the second end
-            var j = arrowEnd;
-            SkipSpaces(text, ref j);
-            var headLabel = ReadQuotedLabel(text, ref j);
-            var headRole = ReadRole(text, ref j);
-            var beforeQualifier = j;
-            var qualifier = ReadQualifier(text, arrowEnd, ref j);
-            SkipSpaces(text, ref j);
-
-            // A name in brackets after the arrow is a qualifier only when a second end follows it ([Web] --> [Db])
-            foreach (var qualified in qualifier is null ? [false] : new[] { true, false })
+            foreach (var (headLabel, headRole, headQualifier, end) in HeadCandidates(text, arrowEnd))
             {
-                var headQualifier = qualified ? qualifier : null;
-                foreach (var to in NameEndsCore(text, qualified ? j : beforeQualifier, MaxLinkEndParts))
+                foreach (var to in NameEndsCore(text, end, MaxLinkEndParts))
                 {
                     if (!TryReadLinkTail(text, to.End, out var tail))
                     {
@@ -483,13 +484,15 @@ internal static partial class SvekSyntax
                     // The whole statement matches: check the style and the color, then split the label
                     var checkedArrow = CheckStyle(arrow, statement, i);
                     var color = tail.ColorStart < 0 ? null : ReadColorAt(text, tail.ColorStart, statement);
+                    var atArrow = tailLabel is not null || headLabel is not null;
                     var (label, labelArrow, splitTail, splitHead) = tail.Label is null
                         ? (null, LinkLabelArrow.None, null, null)
-                        : SplitLabel(tail.Label, tailLabel is null && headLabel is null);
+                        : SplitLabel(tail.Label, !atArrow);
                     link = new SvekLinkStatement(from.Name, to.Name, checkedArrow, statement.Location)
                     {
                         TailLabel = tailLabel ?? splitTail,
                         HeadLabel = headLabel ?? splitHead,
+                        HasLabelAtArrow = atArrow,
                         TailRole = tailRole,
                         HeadRole = headRole,
                         TailQualifier = tailQualifier,
@@ -506,6 +509,51 @@ internal static partial class SvekSyntax
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement that reads as a link may be the declaration of an element whose name holds an
+    ///     arrow (<c>class o.B</c>). It may not when no name follows the first word (<c>Circle "1" *-- Point</c>,
+    ///     <c>Node --&gt; B</c>) or when white space follows the arrow (<c>Class o-- B</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="link">The link read from it.</param>
+    /// <returns>True when it may.</returns>
+    public static bool MayBeDeclaration(string text, SvekLinkStatement link)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(link);
+        var rest = text.AsSpan(FirstWord(text).Length).TrimStart();
+        return rest.Length > 0 && IsIdentifierChar(rest[0])
+            && !(rest.StartsWith(link.Arrow.Text) && rest.Length > link.Arrow.Text.Length && char.IsWhiteSpace(rest[link.Arrow.Text.Length]));
+    }
+
+    /// <summary>
+    ///     Gets the ways to read what stands between an arrow and the second end: a quoted label, a role, and a
+    ///     qualifier. A quoted text is a label, and a name in brackets a qualifier, only when a second end follows it
+    ///     (<c>A --&gt; "C d"</c>, <c>[Web] --&gt; [Db]</c>), so each is also left out.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="arrowEnd">The index after the arrow.</param>
+    /// <returns>The label, the role, and the qualifier, each or null, and the index of the second end.</returns>
+    private static IEnumerable<(string? Label, string? Role, string? Qualifier, int End)> HeadCandidates(string text, int arrowEnd)
+    {
+        var start = arrowEnd;
+        SkipSpaces(text, ref start);
+        var afterLabel = start;
+        var label = ReadQuotedLabel(text, ref afterLabel);
+        foreach (var labeled in label is null ? [false] : new[] { true, false })
+        {
+            var i = labeled ? afterLabel : start;
+            var role = ReadRole(text, ref i);
+            var beforeQualifier = i;
+            if (ReadQualifier(text, arrowEnd, ref i) is { } qualifier)
+            {
+                yield return (labeled ? label : null, role, qualifier, i);
+            }
+
+            yield return (labeled ? label : null, role, null, beforeQualifier);
+        }
     }
 
     /// <summary>
@@ -662,9 +710,16 @@ internal static partial class SvekSyntax
             return arrow;
         }
 
+        // Several styles with a semicolon between them all apply to the link, but each color draws a line of its own
         var location = statement.Locate(arrowStart);
         var result = arrow;
-        foreach (var item in styleText.Split(',').Select(raw => raw.Trim()))
+        var several = styleText.IndexOf(';', StringComparison.Ordinal);
+        if (several >= 0 && styleText.IndexOf('#', several) >= 0)
+        {
+            throw Unsupported("a color after ';' in the style of a link is not drawn", location);
+        }
+
+        foreach (var item in styleText.Split(',', ';').Select(raw => raw.Trim()))
         {
             var lower = item.ToLowerInvariant();
             if (item.StartsWith('#'))
@@ -682,13 +737,12 @@ internal static partial class SvekSyntax
             {
                 result = lower switch
                 {
-                    "dashed" => result with { Style = LinkStyle.Dashed },
-                    "dotted" => result with { Style = LinkStyle.Dotted },
-                    "bold" => result with { Style = LinkStyle.Bold },
+                    "dashed" => result with { Style = LinkStyle.Dashed, Thickness = null },
+                    "dotted" => result with { Style = LinkStyle.Dotted, Thickness = null },
+                    "bold" => result with { Style = LinkStyle.Bold, Thickness = null },
                     "hidden" => result with { Style = LinkStyle.Hidden },
-                    "plain" => result with { Style = LinkStyle.Solid },
                     "norank" => result with { NoRank = true },
-                    "single" or "node" or "nonode" => result,
+                    "plain" or "single" or "node" or "nonode" => result,
                     _ => throw Error(
                         $"'{Shorten(item)}' is not a link style",
                         location,

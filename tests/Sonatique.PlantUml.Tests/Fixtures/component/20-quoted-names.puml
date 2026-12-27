@@ -1,0 +1,10 @@
+@startuml
+component "Mail server" as Mail
+component "Web shop"
+rectangle "a\n«b»" as L
+"Web shop" --> "Order store" : writes
+Mail <-- "Web shop"
+"Order store" "1" --> "0..*" "Bill printer" : prints
+Mail -[#red;dashed]-> L
+Mail -[#blue;bold;thickness=3]-> "Bill printer"
+@enduml

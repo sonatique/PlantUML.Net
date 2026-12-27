@@ -1,0 +1,27 @@
+@startuml
+class Baker
+{
+  name : text
+  bake()
+}
+interface Seller
+{
+}
+package Shop
+{
+  class Till
+}
+circle Door
+() "Back door\nto the yard" as Yard
+() Window <<glass>> #LightBlue
+() Bell #back:pink;line:red;text:blue
+diamond Choice
+<> Second
+Baker --> Door
+Yard <-- Baker
+Baker -- Choice
+Choice --> Seller : yes
+Choice ..> Till : no
+Second - Baker
+Seller -- Window
+@enduml

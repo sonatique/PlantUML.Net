@@ -1,6 +1,7 @@
 using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.Class.ClassTestHelpers;
 
 namespace Sonatique.PlantUml.Tests.Class;
@@ -193,6 +194,7 @@ public class ClassParserTests
     [InlineData("A --> B <<uses>>", 2, "stereotypes of a link are not drawn")]
     [InlineData("A::x --> B", 2, "a link to the member 'A::x' is not supported")]
     [InlineData("(A, B) .. C", 2, "association classes ('(A, B) .. C') are not drawn")]
+    [InlineData("A \"1\" *-() B", 2, "the circle '() B' at the end of a link is not drawn")]
     public void PlantUmlClassParser_Links_RefuseWhatIsNotDrawn(string statement, int line, string reason)
     {
         // Act
@@ -200,6 +202,130 @@ public class ClassParserTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a class whose name is a keyword of a declaration, in any case, is the first end of a link with
+    ///     quoted cardinalities, and that the diagram is a class diagram without another declaration.
+    /// </summary>
+    /// <param name="keyword">The keyword.</param>
+    [Theory]
+    [InlineData("class")]
+    [InlineData("abstract")]
+    [InlineData("static")]
+    [InlineData("interface")]
+    [InlineData("enum")]
+    [InlineData("annotation")]
+    [InlineData("entity")]
+    [InlineData("exception")]
+    [InlineData("struct")]
+    [InlineData("protocol")]
+    [InlineData("metaclass")]
+    [InlineData("stereotype")]
+    [InlineData("record")]
+    [InlineData("dataclass")]
+    [InlineData("circle")]
+    [InlineData("diamond")]
+    [InlineData("object")]
+    [InlineData("map")]
+    [InlineData("json")]
+    [InlineData("package")]
+    [InlineData("namespace")]
+    [InlineData("together")]
+    [InlineData("note")]
+    [InlineData("state")]
+    [InlineData("actor")]
+    [InlineData("usecase")]
+    [InlineData("component")]
+    [InlineData("node")]
+    [InlineData("rectangle")]
+    [InlineData("database")]
+    [InlineData("participant")]
+    public void PlantUmlClassParser_KeywordAsName_IsTheEndOfALink(string keyword)
+    {
+        foreach (var name in new[] { keyword, char.ToUpperInvariant(keyword[0]) + keyword[1..], keyword.ToUpperInvariant() })
+        {
+            // Act
+            var source = Preprocessor.Run($"@startuml\n{name} \"1\" *-- \"0..*\" Point\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
+            var detected = DiagramDetector.Detect(source, CancellationToken.None);
+            var model = ClassParser.Parse(source, detected, PlantUmlLimits.Default, CancellationToken.None);
+
+            // Assert
+            Assert.Equal("class", detected.DiagramType);
+            Assert.Equal([(name, ClassKind.Class), ("Point", ClassKind.Class)], model.Entities.Select(e => (e.Id, e.Kind)));
+            var link = Assert.Single(model.Links);
+            Assert.Equal((name, "1", "0..*", "Point", LinkDecor.Composition), (link.From.Id, link.TailLabel, link.HeadLabel, link.To.Id, link.TailDecor));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a quoted name at the end of a link is the element of that name, or a new class.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_QuotedEnds_FindOrCreateTheClass()
+    {
+        // Act
+        var model = Parse("class \"A b\"\n\"A b\" --> \"C d\"\n\"C d\" \"1\" o-- \"2\" \"A b\" : x\nclass \"a--b\" as E");
+
+        // Assert
+        Assert.Equal(["A b", "C d", "E"], model.Entities.Select(e => e.Id));
+        Assert.Equal([("A b", null, null, "C d"), ("C d", "1", "2", "A b")], model.Links.Select(l => (l.From.Id, l.TailLabel, l.HeadLabel, l.To.Id)));
+        Assert.Equal("a--b", model.Entities[2].Display);
+    }
+
+    /// <summary>
+    ///     Validates that the opening brace of a class or a package may stand alone on the next line, also after a
+    ///     comment.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_BraceOnTheNextLine_OpensTheBody()
+    {
+        // Act
+        var model = Parse("package P\n{\nabstract class A <<s>> #pink\n{\nx\n--\ny()\n}\n}\ninterface B extends P.A\n' a comment\n{\nz\n}\nenum C");
+
+        // Assert
+        Assert.Equal([("P.A", 3), ("B", 1), ("C", 0)], model.Entities.Select(e => (e.Id, e.Body.Count)));
+        Assert.Equal("P", Assert.Single(model.Packages).Id);
+        Assert.Null(model.Entities[1].Package);
+    }
+
+    /// <summary>
+    ///     Validates circles and diamonds: both ways to write them, with a display, a stereotype, and colors; links find
+    ///     them by their name, and a color before the name has no effect (as in PlantUML).
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_CirclesAndDiamonds_AreRead()
+    {
+        // Act
+        var model = Parse(
+            "circle A\n() \"two words\" as B <<s>> #red\n() #pink C\nCircle \"x\" as D #back:red;line:blue\ndiamond E\n<> F\n<>G\n" +
+            "class H\nH --> A\nB -- E\nF .. G\nA : no member");
+
+        // Assert
+        Assert.Equal(
+            [("A", ClassKind.Circle), ("B", ClassKind.Circle), ("C", ClassKind.Circle), ("D", ClassKind.Circle), ("E", ClassKind.Diamond), ("F", ClassKind.Diamond), ("G", ClassKind.Diamond), ("H", ClassKind.Class)],
+            model.Entities.Select(e => (e.Id, e.Kind)));
+        var red = new Rgba32(255, 0, 0, 255);
+        Assert.Equal(("two words", "s", red), (model.Entities[1].Display, model.Entities[1].Stereotypes.Single(), model.Entities[1].Fill!.Value));
+        Assert.Null(model.Entities[2].Fill);
+        Assert.Equal(("x", red, new Rgba32(0, 0, 255, 255)), (model.Entities[3].Display, model.Entities[3].Fill!.Value, model.Entities[3].Line!.Value));
+        Assert.Equal([("H", "A"), ("B", "E"), ("F", "G")], model.Links.Select(l => (l.From.Id, l.To.Id)));
+    }
+
+    /// <summary>
+    ///     Validates a note in braces, which ends at the first closing brace, and that a note without <c>of</c> goes to
+    ///     the element that the statements before it made last, also when a link did.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_NoteInBraces_EndsAtTheFirstBrace()
+    {
+        // Act
+        var model = Parse("A --> B\nnote right {\nif (x) {\ny\n}\nB --> A\nnote left of A #aqua {\nz\n}");
+
+        // Assert
+        Assert.Equal([("if (x) {\ny", "B"), ("z", "A")], model.Notes.Select(n => (n.Text, n.Target!.Id)));
+        Assert.NotNull(model.Notes[1].Fill);
+        Assert.Equal(2, model.Links.Count);
     }
 
     /// <summary>
@@ -292,7 +418,8 @@ public class ClassParserTests
     [InlineData("skin rose", 3, "'skin' is not drawn")]
     [InlineData("scale max 200 width", 3, "this 'scale' form is not drawn")]
     [InlineData("json J {\n\"a\": {\"b\": 1}\n}", 3, "'json' blocks are not drawn")]
-    [InlineData("diamond D", 3, "'diamond' elements are not drawn")]
+    [InlineData("A -() B", 3, "the circle '() B' at the end of a link is not drawn")]
+    [InlineData("node N {\nclass X\n}", 3, "'node' frames of a class diagram are not drawn")]
     [InlineData("+class V", 3, "the visibility of a class is not drawn")]
     [InlineData("hide @unlinked", 3, "'hide @unlinked' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
     [InlineData("hide private members", 3, "'hide private members' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
@@ -339,6 +466,22 @@ public class ClassParserTests
     [InlineData("class A xyz", 1, "member")]
     [InlineData("map M {\nnot an entry\n}", 2, "key => value")]
     [InlineData("package A\nclass A", 2, "name")]
+    [InlineData("class A\ncircle A", 2, "name")]
+    [InlineData("circle A\nclass A", 2, "name")]
+    [InlineData("() A\n() A", 2, "name")]
+    [InlineData("A --> D\n<> D", 2, "name")]
+    [InlineData("diamond D\ninterface D", 2, "name")]
+    [InlineData("circle A {\nx\n}", 1, "no body")]
+    [InlineData("diamond D {}", 1, "no body")]
+    [InlineData("() \"x\" as A : y", 1, "no body")]
+    [InlineData("<> \"x\" as D", 1, "<> D")]
+    [InlineData("<> D #pink", 1, "no body")]
+    [InlineData("class A\n\n{\nx\n}", 3, "class")]
+    [InlineData("object A\n{\nx\n}", 2, "class")]
+    [InlineData("namespace A\n{\n}", 2, "class")]
+    [InlineData("class A\n{\nx", 1, "}")]
+    [InlineData("package A\n{\nclass B", 1, "}")]
+    [InlineData("class A\nnote right {\nx", 2, "}")]
     [InlineData("package A {\nclass B\n}\nnote \"n\" as A", 4, "give the note another name")]
     [InlineData("class p.B\nnote \"n\" as p", 2, "give the note another name")]
     [InlineData("package p {\nnote \"n\" as p\n}", 2, "give the note another name")]
@@ -366,6 +509,7 @@ public class ClassParserTests
     [Theory]
     [InlineData("MaxNodes", 2, "class A\nclass B\nnote \"n\" as N", 3)]
     [InlineData("MaxNodes", 2, "A --> B\nB --> C", 2)]
+    [InlineData("MaxNodes", 2, "circle A\n() B\n<> C", 3)]
     [InlineData("MaxEdges", 1, "A --> B\nB --> C", 2)]
     [InlineData("MaxLabelLength", 5, "class A {\nlonger member\n}", 2)]
     [InlineData("MaxLabelLength", 5, "A --> B : long label", 1)]
