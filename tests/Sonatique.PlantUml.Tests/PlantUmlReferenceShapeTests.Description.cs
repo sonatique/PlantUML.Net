@@ -172,7 +172,9 @@ public partial class PlantUmlReferenceShapeTests
         var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
         var document = PlantUmlDocument.Parse(text);
         var scene = document.LayoutScene();
-        return (golden, scene, Assert.IsType<DescriptionModel>(document.Diagram));
+        var model = Assert.IsType<DescriptionModel>(document.Diagram);
+        UseOurIds(golden, model.Elements.Select(e => e.Id));
+        return (golden, scene, model);
     }
 
     /// <summary>

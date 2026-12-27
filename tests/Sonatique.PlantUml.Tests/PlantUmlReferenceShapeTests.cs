@@ -19,8 +19,8 @@ namespace Sonatique.PlantUml.Tests;
 ///     differ and are not compared. What is compared is everything local to an element: the set of entities, clusters,
 ///     and notes; the size of every entity box (within 1.5 pixels or 3 %), its fill, outline color and width; the
 ///     offset of every text from the box's top-left corner (within 1.5 pixels, matched by content in document order);
-///     the number of spots, visibility icons, and separator lines; the offset of every cluster title from the
-///     cluster's outline; the size, the colors, and the texts of every circle and diamond of a class diagram; and, per
+///     the number of spots and separator lines; the size, the fill, and the offset of every visibility icon; the offset
+///     of every cluster title from the cluster's outline, and whether the title of a composite state is bold; the size, the colors, and the texts of every circle and diamond of a class diagram; and, per
 ///     link, its line style, color, and width, its decorations (congruent polygons within 0.5 pixels), and its labels.
 /// </remarks>
 public partial class PlantUmlReferenceShapeTests
@@ -344,7 +344,9 @@ public partial class PlantUmlReferenceShapeTests
         var golden = PlantUmlReferenceMarkTests.LoadGolden("state", name);
         var document = PlantUmlDocument.Parse(text);
         var scene = document.LayoutScene();
-        return (golden, scene, Assert.IsType<StateModel>(document.Diagram));
+        var model = Assert.IsType<StateModel>(document.Diagram);
+        UseOurIds(golden, model.Elements.Select(e => e.Id));
+        return (golden, scene, model);
     }
 
     /// <summary>
@@ -427,6 +429,7 @@ public partial class PlantUmlReferenceShapeTests
         var title = group.Elements(Svg + "text").First();
         var drawn = Texts(scene.Items).Single(t => t.Role == "cluster-title" && t.Id == id);
         Assert.Equal(title.Value, TextOf(drawn));
+        Assert.Equal((string?)title.Attribute("font-weight") == "700", drawn.Runs[0].Font.Bold);
         AssertTitleX(Number(title, "x") - Number(rect, "x"), width, drawn, outline, id);
         AssertClose(Number(title, "y") - y + (autonomous ? 0 : StateRenderer.Margin), drawn.Baseline - outline.Y, $"{id} title y");
         Assert.Equal(
@@ -524,7 +527,24 @@ public partial class PlantUmlReferenceShapeTests
         var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
         var document = PlantUmlDocument.Parse(text);
         var scene = document.LayoutScene();
-        return (golden, scene, Assert.IsType<ClassModel>(document.Diagram));
+        var model = Assert.IsType<ClassModel>(document.Diagram);
+        UseOurIds(golden, model.Entities.Select(e => e.Id).Concat(model.Packages.Select(p => p.Id)));
+        return (golden, scene, model);
+    }
+
+    /// <summary>
+    ///     Gives the groups of a golden our ids. PlantUML writes a dot for most characters of a name that are no letters
+    ///     (<c>Ready?</c> is <c>Ready.</c>).
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="ids">Our ids.</param>
+    private static void UseOurIds(XDocument golden, IEnumerable<string> ids)
+    {
+        var written = ids.ToLookup(id => string.Concat(id.Select(c => char.IsLetterOrDigit(c) || c is '_' or '-' or ' ' ? c : '.')), StringComparer.Ordinal);
+        foreach (var name in golden.Descendants().Attributes("data-qualified-name"))
+        {
+            name.Value = written[name.Value].FirstOrDefault() ?? name.Value;
+        }
     }
 
     /// <summary>
@@ -562,9 +582,21 @@ public partial class PlantUmlReferenceShapeTests
 
         Assert.Empty(texts);
 
-        // The same primitives: spots, visibility icons, and lines (separators, and the branches and rules of members)
+        // Every visibility icon at its offset from the box
+        var icons = items.OfType<ScenePath>().Where(i => i.Role == "class-icon").ToList();
+        var expectedIcons = group.Elements(Svg + "g").Where(g => g.Attribute("data-visibility-modifier") is not null).Select(g => g.Elements().Single()).ToList();
+        Assert.Equal(expectedIcons.Count, icons.Count);
+        foreach (var (expected, icon) in expectedIcons.Zip(icons))
+        {
+            var (shape, drawn) = (ShapeBounds(expected), Scene.BoundsOf([icon])!.Value);
+            AssertClose(shape.X - x, drawn.X - bounds.X, $"{id} icon x");
+            AssertClose(shape.Y - y, drawn.Y - bounds.Y, $"{id} icon y");
+            AssertClose(shape.Width, drawn.Width, $"{id} icon width");
+            Assert.Equal((string)expected.Attribute("fill")! is var fill and not "none" ? Color(fill) : null, icon.Fill);
+        }
+
+        // The same primitives: spots and lines (separators, and the branches and rules of members)
         Assert.Equal(group.Elements(Svg + "ellipse").Count(), items.Count(i => i.Role == "class-spot"));
-        Assert.Equal(group.Elements(Svg + "g").Count(g => g.Attribute("data-visibility-modifier") is not null), items.Count(i => i.Role == "class-icon"));
         Assert.Equal(group.Elements(Svg + "line").Count(HasLength), items.Count(i => i is ScenePath { Segments.Count: 2 }));
 
         // The rules of a JSON table: each from the same place to the same place
