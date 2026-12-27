@@ -53,7 +53,9 @@ internal static partial class SequenceRenderer
             DrawParticipant(participant, participant.TailTop, false, items);
         }
 
-        foreach (var item in geometry.Items)
+        // (the frame around rows side by side can cross a note in it, which PlantUML draws over the frame)
+        var framesFirst = model.Events.Any(e => e.WithPrevious);
+        foreach (var item in geometry.Items.OrderBy(i => framesFirst && i is PlacedGroup ? 0 : 1))
         {
             if (item is PlacedHead head)
             {

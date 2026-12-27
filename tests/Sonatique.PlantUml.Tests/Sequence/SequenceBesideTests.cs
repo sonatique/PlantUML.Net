@@ -123,6 +123,14 @@ public class SequenceBesideTests
             154.313
         },
         {
+            "the label of a section widens the frame and does not push the next participant",
+            "participant A\nparticipant Bob\nopt efgh\nA -> A : x\nelse two consectetur efgh consectetur\nA -> A : x\nend\nA -> Bob : x",
+            [29, 148.756],
+            [105.313, 118.313, 168.5, 181.5, 225.852],
+            [13, 54.609, 203.358, 189.5],
+            243.852
+        },
+        {
             "a cross and a taller row beside the last one",
             "A -> B : a\\na\\na\\na\n& note over C : c",
             [21.669, 55.007, 88.731],
@@ -199,8 +207,8 @@ public class SequenceBesideTests
     }
 
     /// <summary>
-    ///     Validates the bars of messages side by side: each starts at the first of these messages, and a loop at which no
-    ///     bar starts or ends does not end a bar.
+    ///     Validates the bars of messages side by side: each starts at the first of these messages, also when the other one
+    ///     creates the participant, and a loop at which no bar starts or ends does not end a bar.
     /// </summary>
     [Fact]
     public void PlantUmlSequenceLayout_LifeChangesAtMessagesSideBySide_StartAtTheFirstOne()
@@ -209,9 +217,12 @@ public class SequenceBesideTests
         var (_, loop) = SequenceTestHelpers.Layout("C -> A ++ : efgh\n& D -> B : two\\namet amet\\nsit\n& critical\nA <- D ++ : three sit\nend\nA --> A : cd");
         var (_, message) = SequenceTestHelpers.Layout("C -> A ++ : efgh\n& D -> B : two\\namet amet\\nsit\n& critical\nA <- D ++ : three sit\nend\nA --> B : cd\nA -> A -- : cd");
 
+        var (_, created) = SequenceTestHelpers.Layout("Bob -> A : dolor ab\ncreate A\n& G -> A : lorem three\nactivate A");
+
         // Assert
         Assert.Equal([(105.7, 180.7)], Bars(loop));
         Assert.Equal([(105.7, 211.0), (149.7, 180.0)], Bars(message));
+        Assert.Equal([(73.0, 93.2)], Bars(created));
 
         static List<(double, double)> Bars(SequenceGeometry geometry) =>
             geometry.Activations.Select(a => (Math.Round(a.Y1, 1), Math.Round(a.Y2, 1))).ToList();
@@ -245,6 +256,21 @@ public class SequenceBesideTests
         // Assert
         var fill = Assert.Single(SequenceTestHelpers.Bounds(scene, "group-fill"));
         Assert.Equal((127.3, 236.1), (Math.Round(fill.Y, 1), Math.Round(fill.Y + fill.Height, 1)));
+    }
+
+    /// <summary>
+    ///     Validates that a note that is cut by the frame around it is drawn over the frame, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_NoteThatStandsOutOfItsFrame_IsDrawnOverIt()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw("loop\nA -> B : a\\na\\na\\na\n& note over C : b\n& note over C : b\nA -> B : a\nnote right : n\\nn\\nn\nend");
+
+        // Assert
+        var roles = scene.Items.Select(i => i.Role).ToList();
+        Assert.True(SequenceTestHelpers.Bounds(scene, "note").Max(b => b.Bottom) > SequenceTestHelpers.Bounds(scene, "group").Single().Bottom + 20);
+        Assert.True(roles.LastIndexOf("group") < roles.IndexOf("note"));
     }
 
     /// <summary>

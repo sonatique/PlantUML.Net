@@ -127,12 +127,21 @@ internal sealed partial class SequenceLayout
             state.Lives[to].Turn(top, true);
         }
 
-        // (as in PlantUML, a life line ends at a border message without a cross)
-        void AddStep(int participant, Ahead ahead) => state.Lives[participant].Steps.Add(
-            new Step(y, ahead.After, null, state.Row, state.LastMessage, true, ahead.Fill, ahead.Destroyed && message is SequenceMessage, state.Items.Count)
+        void AddStep(int participant, Ahead ahead)
+        {
+            // (as in PlantUML, a creation belongs to the message after it, and with that to the row it stands in)
+            var steps = state.Lives[participant].Steps;
+            for (var i = steps.Count - 1; silent && i >= 0 && steps[i].Action is { } action; i--)
+            {
+                steps[i] = steps[i] with { AtMessage = steps[i].AtMessage || action == LifeAction.Create };
+            }
+
+            // (as in PlantUML, a life line ends at a border message without a cross)
+            steps.Add(new Step(y, ahead.After, null, state.Row, state.LastMessage, true, ahead.Fill, ahead.Destroyed && message is SequenceMessage, state.Items.Count)
             {
                 Silent = silent,
             });
+        }
     }
 
     /// <summary>

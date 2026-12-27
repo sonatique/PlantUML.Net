@@ -115,9 +115,6 @@ internal sealed partial class SequenceLayout
                 case SequenceGroupStart:
                     groups.Add(new GroupAnchors(info.TextWidth));
                     break;
-                case SequenceGroupElse when group is not null:
-                    group.HeaderWidth = Math.Max(group.HeaderWidth, 5 + (info.Label?.Width ?? 0));
-                    break;
                 case SequenceDivider when group is not null:
                     group.Reach = Math.Max(group.Reach, DividerWidth(info));
                     break;
@@ -296,7 +293,7 @@ internal sealed partial class SequenceLayout
         {
             var frame = state.Groups[^1];
             frame.Sections.Add(new PlacedElse(state.Y + 1, info.Label, otherwise.Fill));
-            frame.ElseWidth = Math.Max(frame.ElseWidth, 5 + (info.Label?.Width ?? 0));
+            frame.ElseWidth = Math.Max(frame.ElseWidth, info.Label?.Width ?? 0);
         }
 
         state.Advance(info.Height, 0, otherwise.WithPrevious);
@@ -324,7 +321,9 @@ internal sealed partial class SequenceLayout
         var hasContent = double.IsFinite(frame.MinX);
         var x = hasContent ? frame.MinX - FrameMargin : 0;
         var right = Math.Max(hasContent ? frame.MaxX + FrameMargin : x, x + frame.Info.TextWidth + FrameMargin);
-        right = Math.Max(right, x + frame.ElseWidth + FrameMargin);
+
+        // (as in PlantUML, the label of a section widens the frame only, and has less room than the header)
+        right = Math.Max(right, x + frame.ElseWidth + 10 - FrameOuterLeft);
         if (_frames.TryGetValue(frame.Start, out var known))
         {
             (x, right) = known;
@@ -472,7 +471,7 @@ internal sealed partial class SequenceLayout
         /// <summary>Gets or sets how far right of the left edge the dividers reach (0 without one).</summary>
         public double Reach { get; set; }
 
-        /// <summary>Gets or sets the width of the header (or the widest section condition).</summary>
+        /// <summary>Gets or sets the width of the header.</summary>
         public double HeaderWidth { get; set; } = headerWidth;
 
         /// <summary>
