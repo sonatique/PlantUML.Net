@@ -166,6 +166,13 @@ internal sealed partial class SvekLayout
     private static SceneRect Swap(SceneRect r) => new(r.Y, r.X, r.Height, r.Width);
 
     /// <summary>
+    ///     Swaps the width and the height in a left to right diagram.
+    /// </summary>
+    /// <param name="size">The size.</param>
+    /// <returns>The size as from top to bottom.</returns>
+    private (double Width, double Height) TurnedSize((double Width, double Height) size) => _diagram.RankDir == SvekRankDir.LeftToRight ? (size.Height, size.Width) : size;
+
+    /// <summary>
     ///     Gets the size of the label slot of an edge.
     /// </summary>
     /// <param name="edge">The edge.</param>
@@ -180,7 +187,7 @@ internal sealed partial class SvekLayout
     /// <returns>The outline; the box of a compound cluster, in which the route is cut later.</returns>
     private (ClipShape Shape, SceneRect Box) TurnedOutline(ScopeWork work, SvekNode node)
     {
-        var (shape, box) = OutlineOf(work, node) ?? (ClipShape.Rectangle, work.Compounds.First(c => ReferenceEquals(c.Cluster, node)).Box);
+        var (shape, box) = EndOutline(work, node);
         return (shape, Turn(box));
     }
 
@@ -305,7 +312,7 @@ internal sealed partial class SvekLayout
             row.Box = EndBox(work, node);
             row.Right = _diagram.RankDir == SvekRankDir.LeftToRight ? below : row.Right;
             end = new Column(PlaceOfRow(row)) { RoomBefore = before, RoomAfter = after, Row = row };
-            plan.RowEnds.Add((row, node, below ? 1 : -1, _diagram.RankDir == SvekRankDir.LeftToRight ? CenterOf(BoxOf(work, other)).Y : 0, end));
+            plan.RowEnds.Add(new RowTurn(row, node, below ? 1 : -1, _diagram.RankDir == SvekRankDir.LeftToRight ? CenterOf(BoxOf(work, other)).Y : 0, end));
             if (_diagram.RankDir != SvekRankDir.LeftToRight)
             {
                 return end;
@@ -335,7 +342,7 @@ internal sealed partial class SvekLayout
                 ClipShape.Ellipse => box.Width * 0.2,
                 _ => box.Width * 0.35,
             };
-            inset = Math.Max(inset, Math.Min(box.Width, _diagram.RankDir == SvekRankDir.LeftToRight ? EndSizes(edge, atEnd).Box.Height : EndSizes(edge, atEnd).Box.Width) / 2);
+            inset = Math.Max(inset, Math.Min(box.Width, EndSizes(edge, atEnd).Box.Width) / 2);
             end = new Column(box.X + (box.Width / 2), box.X + inset, box.Right - inset) { RoomBefore = before, RoomAfter = after, Spare = shape == ClipShape.Rectangle || node is SvekPointNode ? 0 : inset * 0.8 };
         }
 
@@ -368,7 +375,7 @@ internal sealed partial class SvekLayout
         {
             var isFirst = ReferenceEquals(end, edge.TailRow);
             end.Right = isFirst == route[0].X < route[^1].X;
-            plan.RowEnds.Add((end, node, Math.Sign(isFirst ? route[^1].Y - route[0].Y : route[0].Y - route[^1].Y), 0, null));
+            plan.RowEnds.Add(new RowTurn(end, node, Math.Sign(isFirst ? route[^1].Y - route[0].Y : route[0].Y - route[^1].Y)));
         }
     }
 
@@ -393,7 +400,7 @@ internal sealed partial class SvekLayout
                 {
                     var to = CenterOf(BoxOf(work, other)).Y;
                     var next = edge.Points.Count < 3 ? to : edge.Points[ReferenceEquals(end, edge.TailRow) == edge.Reversed ? ^2 : 1].Y;
-                    plan.RowEnds.Add((end, node, Math.Sign(to - CenterOf(end.Box).Y), isTurned ? next : 0, null));
+                    plan.RowEnds.Add(new RowTurn(end, node, Math.Sign(to - CenterOf(end.Box).Y), isTurned ? next : 0));
                     continue;
                 }
 
@@ -401,7 +408,7 @@ internal sealed partial class SvekLayout
                 end.Right = true;
                 end.Lane = RowLaneRoom + (plan.RowEnds.Count * RowLane);
                 var turn = far?.Row is not { } row || row.Y > end.Row!.Value.Y || (row.Y == end.Row.Value.Y && !ReferenceEquals(end, edge.TailRow)) ? 1 : -1;
-                plan.RowEnds.Add((end, node, turn, isTurned ? turn * double.PositiveInfinity : 0, null));
+                plan.RowEnds.Add(new RowTurn(end, node, turn, isTurned ? turn * double.PositiveInfinity : 0));
             }
         }
     }
@@ -443,9 +450,9 @@ internal sealed partial class SvekLayout
                 }
             }
 
-            foreach (var (end, _, _, _, column) in columns)
+            foreach (var row in columns)
             {
-                column!.StayAt(PlaceOfRow(end));
+                row.Column!.StayAt(PlaceOfRow(row.End));
             }
         }
     }
@@ -466,9 +473,12 @@ internal sealed partial class SvekLayout
             var end = new RowEnd(null, 0) { Right = row.Right == false, Box = TurnedOutline(work, node).Box };
             var taken = plan.RowEnds.Where(e => ReferenceEquals(e.Node, node) && e.End.Right == end.Right).Select(e => (e.End.Y, e.End.Y));
             var (quarter, middle) = (end.Box.Height / 4, end.Y);
-            end.Shift = Math.Clamp(Nearest(taken, Math.Clamp(row.Y, middle - quarter, middle + quarter)) - middle, 4 - (2 * quarter), (2 * quarter) - 4);
+
+            // (a point has no room beside its middle)
+            var most = Math.Max(0, (2 * quarter) - 4);
+            end.Shift = Math.Clamp(Nearest(taken, Math.Clamp(row.Y, middle - quarter, middle + quarter)) - middle, -most, most);
             (edge.TailRow, edge.HeadRow) = (edge.TailRow ?? end, edge.HeadRow ?? end);
-            plan.RowEnds.Add((end, node, 0, 0, null));
+            plan.RowEnds.Add(new RowTurn(end, node, 0));
         }
 
         foreach (var pair in edges.GroupBy(PairOf))
@@ -491,7 +501,7 @@ internal sealed partial class SvekLayout
     /// <returns>The space, enough for its label and its qualifiers.</returns>
     private double RowStep(EdgeWork edge)
     {
-        var boxes = new[] { edge.TailQualifier, edge.HeadQualifier }.OfType<TextBlock>().Select(QualifierSize).Select(q => Turn(new SceneRect(0, 0, q.Width, q.Height)).Height + (2 * QualifierGap));
+        var boxes = new[] { edge.TailQualifier, edge.HeadQualifier }.OfType<TextBlock>().Select(q => TurnedSize(QualifierSize(q)).Height + (2 * QualifierGap));
         return boxes.Append(edge.Slot is null ? 0 : TurnedSlot(edge).Height + TrackStep).Max();
     }
 
@@ -570,7 +580,7 @@ internal sealed partial class SvekLayout
         }
 
         // (between the shapes and the texts at both ends, or in proportion to them)
-        var (first, last) = (EndRoom(edge, atEnd: false, isSideways: true), EndRoom(edge, atEnd: true, isSideways: true));
+        var (first, last) = (EndRoom(edge, atEnd: false, isAcross: true), EndRoom(edge, atEnd: true, isAcross: true));
         var along = first + last < gap ? first + ((gap - first - last) * edge.Share) : gap * first / (first + last);
         var middle = a.X + (toRight ? along : -along);
         return [a, a with { X = middle }, b with { X = middle }, b];
@@ -1026,14 +1036,14 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="edge">The edge of the link.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
-    /// <param name="isSideways">Whether the piece goes across the picture, else down.</param>
+    /// <param name="isAcross">Whether the piece goes along its rank, else to the next one.</param>
     /// <returns>The length of the piece.</returns>
-    private double EndRoom(EdgeWork edge, bool atEnd, bool isSideways)
+    private double EndRoom(EdgeWork edge, bool atEnd, bool isAcross)
     {
         var decor = atEnd ? edge.Link.HeadDecor : edge.Link.TailDecor;
         var shape = SvekGeometry.Extremity(decor, default, 0)?.Parts.SelectMany(p => p.Segments).Max(s => Math.Abs(s.X)) ?? 0;
         var (label, role, box) = EndSizes(edge, atEnd);
-        double Along((double Width, double Height) size) => isSideways ? size.Width : size.Height;
+        double Along((double Width, double Height) size) => isAcross ? size.Width : size.Height;
         return Along(box) + Math.Max(decor == LinkDecor.None ? TrackStep : Math.Max(DecorRoom, shape + (TrackStep / 2)), Math.Max(Along(label), Along(role)) + TrackStep);
     }
 
@@ -1047,14 +1057,12 @@ internal sealed partial class SvekLayout
     private (double Before, double After) SideRoom(EdgeWork edge, bool atEnd, bool below)
     {
         var (label, role, box) = EndSizes(edge, atEnd);
-        var isTurned = _diagram.RankDir == SvekRankDir.LeftToRight;
-        double Across((double Width, double Height) size) => isTurned ? size.Height : size.Width;
 
         // (the label is on one side of the line, the role beside it on the other)
-        var half = Across(box) == 0 ? PortStep / 2 : (Across(box) / 2) + QualifierGap;
-        var (first, second) = label == default ? (Across(role), 0) : (Across(label), Across(role));
+        var half = box.Width == 0 ? PortStep / 2 : (box.Width / 2) + QualifierGap;
+        var (first, second) = label == default ? (role.Width, 0) : (label.Width, role.Width);
         var (one, other) = (Math.Max(half, first == 0 ? 0 : first + (TrackStep / 2)), Math.Max(half, second == 0 ? 0 : second + (TrackStep / 2)));
-        return below == isTurned ? (one, other) : (other, one);
+        return below == (_diagram.RankDir == SvekRankDir.LeftToRight) ? (one, other) : (other, one);
     }
 
     /// <summary>
@@ -1062,14 +1070,14 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="edge">The edge of the link.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
-    /// <returns>The sizes of the label, the role and the box of the qualifier, zero for none.</returns>
+    /// <returns>The sizes of the label, the role and the box of the qualifier as from top to bottom, zero for none.</returns>
     private ((double Width, double Height) Label, (double Width, double Height) Role, (double Width, double Height) Box) EndSizes(EdgeWork edge, bool atEnd)
     {
         var link = edge.Link;
         var (label, role, qualifier) = atEnd ? (link.HeadLabel, link.HeadRole, edge.HeadQualifier) : (link.TailLabel, link.TailRole, edge.TailQualifier);
         var text = label is null ? null : Measure(label, SkinElement.SvekArrow, link.Location, TextMode.Full);
         var (_, _, width, height) = role is null ? default : MeasureMarked(role, link.Location, TextMode.Full);
-        return ((text?.Width ?? 0, text?.Height ?? 0), (width, height), qualifier is null ? default : QualifierSize(qualifier));
+        return (TurnedSize((text?.Width ?? 0, text?.Height ?? 0)), TurnedSize((width, height)), qualifier is null ? default : TurnedSize(QualifierSize(qualifier)));
     }
 
     /// <summary>
@@ -1078,11 +1086,8 @@ internal sealed partial class SvekLayout
     /// <param name="edge">The edge of the link.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
     /// <returns>The space; the last piece of a line to a row does not go through it from top to bottom.</returns>
-    private double TrackRoom(EdgeWork edge, bool atEnd)
-    {
-        var isSideways = _diagram.RankDir == SvekRankDir.LeftToRight;
-        return (atEnd ? edge.HeadRow : edge.TailRow) is not null && !isSideways ? TrackStep : EndRoom(edge, atEnd, isSideways);
-    }
+    private double TrackRoom(EdgeWork edge, bool atEnd) =>
+        (atEnd ? edge.HeadRow : edge.TailRow) is not null && _diagram.RankDir != SvekRankDir.LeftToRight ? TrackStep : EndRoom(edge, atEnd, isAcross: false);
 
     /// <summary>
     ///     Moves the ranks apart where the tracks between them need more room, from the last space to the first.
@@ -1345,7 +1350,8 @@ internal sealed partial class SvekLayout
     {
         _meter.Charge(work.Edges.Count);
         var rows = work.Edges.Where(e => IsAtRight(edge) && !ReferenceEquals(e.RepFrom, e.RepTo)).SelectMany(RowsOf).Where(r => ReferenceEquals(r.Node, edge.RepFrom) && r.End.Right == true).ToList();
-        return rows.Select(r => r.End.Reach + Math.Min(rows.Count * RowLane, RowLaneRoom + RowLane)).Append(DecorRoom).Append(EndRoom(edge, atEnd: false, IsAtRight(edge))).Append(EndRoom(edge, atEnd: true, IsAtRight(edge))).Max();
+        var isAcross = IsAtRight(edge) != (_diagram.RankDir == SvekRankDir.LeftToRight);
+        return rows.Select(r => r.End.Reach + Math.Min(rows.Count * RowLane, RowLaneRoom + RowLane)).Append(DecorRoom).Append(EndRoom(edge, atEnd: false, isAcross)).Append(EndRoom(edge, atEnd: true, isAcross)).Max();
     }
 
     /// <summary>
@@ -1467,11 +1473,8 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the ends on every side of the nodes.</summary>
         public Dictionary<(SvekNode Node, bool Below, bool FromInside), List<Column>> Sides { get; } = [];
 
-        /// <summary>
-        ///     Gets the ends at rows, each with its node, whether its line goes on down (1) or up (-1), where the link goes
-        ///     in a left to right diagram, and the column it goes on in, when it has one.
-        /// </summary>
-        public List<(RowEnd End, SvekNode Node, int Turn, double Toward, Column? Column)> RowEnds { get; } = [];
+        /// <summary>Gets the ends at rows.</summary>
+        public List<RowTurn> RowEnds { get; } = [];
 
         /// <summary>Gets the routes.</summary>
         public List<CornerRoute> Routes { get; } = [];
@@ -1479,6 +1482,16 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the places of the nodes that a link without a rank goes round; empty until there is one.</summary>
         public List<SceneRect> Taken { get; } = [];
     }
+
+    /// <summary>
+    ///     An end at a row, and how its line goes on.
+    /// </summary>
+    /// <param name="End">The end.</param>
+    /// <param name="Node">The node with the row.</param>
+    /// <param name="Turn">Whether the line goes on down (1), up (-1), or straight on (0).</param>
+    /// <param name="Toward">Where the link goes in a left to right diagram.</param>
+    /// <param name="Column">The column that the line goes on in, when it has one.</param>
+    private sealed record RowTurn(RowEnd End, SvekNode Node, int Turn, double Toward = 0, Column? Column = null);
 
     /// <summary>
     ///     A place where a route goes down.

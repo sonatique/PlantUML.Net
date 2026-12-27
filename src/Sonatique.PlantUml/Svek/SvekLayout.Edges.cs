@@ -909,6 +909,9 @@ internal sealed partial class SvekLayout
         var (start, stop) = (At(edge.TailRow), At(edge.HeadRow));
         var other = box.Y + row.Y + (row.Height / 2);
         other += other + (2 * half) < box.Bottom ? 2 * half : -2 * half;
+
+        // (a further one goes round the first)
+        other -= (edge.TailRow ?? edge.HeadRow)!.Shift;
         var (up, down) = (edge.TailRow?.Shift ?? 0, edge.HeadRow?.Shift ?? 0);
         (up, down) = start == stop && up == down ? (-4, 4) : (up, down);
         return double.IsNaN(start) ? (other, stop + down) : double.IsNaN(stop) ? (start + up, other) : (start + up, stop + down);

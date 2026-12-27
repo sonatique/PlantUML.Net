@@ -87,8 +87,12 @@ public class SvekLineTypesTests
     [InlineData("@A::a -> B::a\nA::b -> B::b\nB -> A::c\nB::a --> C : x")]
     [InlineData("@A::a --> A::c\nA::b --> C\nC --> B::a\nA::c -[norank]-> B::b : far")]
     [InlineData("@A::a [key] --> B::b\nB::a --> [k] C\nA --> C")]
+    [InlineData("@A::a --> A\nA::a --> A")]
+    [InlineData("@A --> A::c\nA --> A::c : again\nB --> A")]
     [InlineData("A -- B\n(A, B) .. C\nD -- B\n(D, B) .. E")]
     [InlineData("A - B\n(A, B) .. C\nB -- D\nD --> C")]
+    [InlineData("@A::a - B\n(A, B) .. C")]
+    [InlineData("@A::b - B::a\n(A, B) .. C\nA::c --> C")]
     [InlineData("A }o--|{ B\nA <||-- C\nB #--* D\nC 0--^ D\nA <<--|> D")]
     [InlineData("A --0-- B\nA --(0- C\nB --0)- D\nA -(0)- E\nC --> D : x")]
     [InlineData("A /+one --> /-many B\nA \"1\" /role --> \"0..*\" /item C\nB --> C")]
@@ -126,6 +130,8 @@ public class SvekLineTypesTests
     [InlineData("@A::a --> B::a\nA::b --> B::b\nA::c --> C\nD --> A::b")]
     [InlineData("@A::a --> B::a\nA::a --> B::a\nA::c -> C")]
     [InlineData("A -- B\n(A, B) .. C\nA --(0- D\nA }o--|{ D")]
+    [InlineData("@A::a - B\n(A, B) .. C")]
+    [InlineData("@A::b - B::a\n(A, B) .. C\nA::c --> C")]
     [InlineData("A /+one --> /-many B\nnote on link : one\nA --> C\nnote left of A : n")]
     public void PlantUmlSvekLineTypes_Polyline_StraightPieces(string body)
     {
@@ -204,7 +210,7 @@ public class SvekLineTypesTests
     ///     right angles never runs through an element, and one with straight pieces not more often than the curves.
     /// </summary>
     /// <param name="isRich">
-    ///     Whether the links also have qualifiers, end at rows of members, have no rank, and have notes on them.
+    ///     Whether the links also have qualifiers, end at rows of members, have no rank, and have notes and points on them.
     /// </param>
     [Theory]
     [InlineData(false)]
@@ -224,7 +230,9 @@ public class SvekLineTypesTests
             string RichLink()
             {
                 var (from, to) = (End(), End().Split(' '));
-                return $"{from} {Pick("-->", "->", "*--", "-up->", "-left-", "-[norank]->")}{(to.Length > 1 ? " " + to[1] : Pick(" \"0..*\"", string.Empty, string.Empty))} {to[0]}{Pick(" : label", " : a longer label", string.Empty, "\nnote on link : on it")}";
+                var link = $"{from} {Pick("-->", "->", "*--", "-up->", "-left-", "-[norank]->")}{(to.Length > 1 ? " " + to[1] : Pick(" \"0..*\"", string.Empty, string.Empty))} {to[0]}{Pick(" : label", " : a longer label", string.Empty, "\nnote on link : on it")}";
+                var (first, second) = (from.Split(':', ' ')[0], to[0].Split(':')[0]);
+                return first == second || random.Next(6) > 0 ? link : $"{link}\n({first}, {second}) .. N{random.Next(count)}";
             }
 
             var links = Enumerable.Range(0, count + random.Next(count)).Select(_ => isRich ? RichLink() :
