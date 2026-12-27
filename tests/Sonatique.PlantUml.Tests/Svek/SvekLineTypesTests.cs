@@ -63,7 +63,7 @@ public class SvekLineTypesTests
     ///     piece that is longer than their decoration, run through no element and not along each other, and keep clear of
     ///     the labels.
     /// </summary>
-    /// <param name="body">The lines of a class diagram.</param>
+    /// <param name="body">The lines of a class diagram; <c>@</c> stands for classes with members.</param>
     [Theory]
     [InlineData("A --> B\nA --> C\nA --> D")]
     [InlineData("A --> B\nB --> C\nA --> C\nA ----> D")]
@@ -79,12 +79,27 @@ public class SvekLineTypesTests
     [InlineData("A --> A\nA --> A : again\nA --> A\nA --> A")]
     [InlineData("class A\ndiamond D\ninterface B\nA --|> D\nA -- D\nD <-- A : text\nB \"1\" ---> D : text")]
     [InlineData("skinparam ranksep 3\npackage P {\nclass E\n}\nB --> P\nA -left-> P\nC <|-- D\nC -- A\nA --> B\nA ..> E")]
+    [InlineData("A [key] --> B\nC --> [no] B\nA [k] --> [n] D\nA [first] -> E")]
+    [InlineData("A [key] --> \"1\" B\nA [k] --> \"0..*\" B : x\nA --> A")]
+    [InlineData("A --> B\nB --> C\nA -[norank]-> C : far\nC -[norank]-> A\nD -[norank]-> B")]
+    [InlineData("package P {\nclass D\nclass E\nD --> E\n}\nA --> B\nB --> C\nA -[norank]-> E\nC -[norank]-> P\nP -[norank]-> A")]
+    [InlineData("@A::a --> B::a\nA::b --> B::b\nA::c --> C\nB::b --> C\nD --> A::b")]
+    [InlineData("@A::a -> B::a\nA::b -> B::b\nB -> A::c\nB::a --> C : x")]
+    [InlineData("@A::a --> A::c\nA::b --> C\nC --> B::a\nA::c -[norank]-> B::b : far")]
+    [InlineData("@A::a [key] --> B::b\nB::a --> [k] C\nA --> C")]
+    [InlineData("A -- B\n(A, B) .. C\nD -- B\n(D, B) .. E")]
+    [InlineData("A - B\n(A, B) .. C\nB -- D\nD --> C")]
+    [InlineData("A }o--|{ B\nA <||-- C\nB #--* D\nC 0--^ D\nA <<--|> D")]
+    [InlineData("A --0-- B\nA --(0- C\nB --0)- D\nA -(0)- E\nC --> D : x")]
+    [InlineData("A /+one --> /-many B\nA \"1\" /role --> \"0..*\" /item C\nB --> C")]
+    [InlineData("A --> B\nnote on link : one\nA --> C\nnote left on link\ntwo\nlines\nend note\nB --> C\nnote left of B : n")]
+    [InlineData("A -> B\nA -> B : x\nnote left of A : one\nnote top of A : two\nB -> C\nA -> C")]
     public void PlantUmlSvekLineTypes_Ortho_RightAnglesClearOfElements(string body)
     {
         foreach (var direction in new[] { "top to bottom direction\n", "left to right direction\n" })
         {
             // Act
-            var placement = Place(ClassTestHelpers.Parse("skinparam linetype ortho\n" + direction + body).Lower(Context()));
+            var placement = Place(ClassTestHelpers.Parse("skinparam linetype ortho\n" + direction + WithRows(body)).Lower(Context()));
 
             // Assert
             Assert.All(placement.Links, link => Assert.All(link.Route.Skip(1).Zip(link.Route), p => Assert.True(Math.Abs(p.First.X - p.Second.X) < 0.01 || Math.Abs(p.First.Y - p.Second.Y) < 0.01)));
@@ -96,7 +111,7 @@ public class SvekLineTypesTests
     ///     Validates the lines with straight pieces: they are drawn without curves, begin and end at the outlines, have a
     ///     last piece that is longer than their decoration, do not run along each other, and have their label beside them.
     /// </summary>
-    /// <param name="body">The lines of a class diagram.</param>
+    /// <param name="body">The lines of a class diagram; <c>@</c> stands for classes with members.</param>
     [Theory]
     [InlineData("A --> B\nA --> C\nB --> D\nA --> D\nC <|-- D")]
     [InlineData("A -> B\nA -> B : x\nB -> C\nA -> C : round")]
@@ -106,12 +121,18 @@ public class SvekLineTypesTests
     [InlineData("A --> A\nA --> A : again\nA --> A\nA --> A")]
     [InlineData("diamond D\nA --> D\nA --> D\nD --> B : yes\nD --> B : no")]
     [InlineData("package P {\nclass A\n}\nA -> B\nA -> B\nB --> C")]
+    [InlineData("A [key] --> B\nC --> [no] B\nA [first] -> E")]
+    [InlineData("A --> B\nB --> C\nA -[norank]-> C : far\nD -[norank]-> B")]
+    [InlineData("@A::a --> B::a\nA::b --> B::b\nA::c --> C\nD --> A::b")]
+    [InlineData("@A::a --> B::a\nA::a --> B::a\nA::c -> C")]
+    [InlineData("A -- B\n(A, B) .. C\nA --(0- D\nA }o--|{ D")]
+    [InlineData("A /+one --> /-many B\nnote on link : one\nA --> C\nnote left of A : n")]
     public void PlantUmlSvekLineTypes_Polyline_StraightPieces(string body)
     {
         foreach (var direction in new[] { "top to bottom direction\n", "left to right direction\n" })
         {
             // Arrange
-            var diagram = ClassTestHelpers.Parse("skinparam linetype polyline\n" + direction + body).Lower(Context());
+            var diagram = ClassTestHelpers.Parse("skinparam linetype polyline\n" + direction + WithRows(body)).Lower(Context());
 
             // Act
             var placement = Place(diagram);
@@ -125,11 +146,39 @@ public class SvekLineTypesTests
     }
 
     /// <summary>
+    ///     Validates that the sign in the middle of a link with corners is on one of its pieces, and not on a corner.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLineTypes_MiddleSign_IsOnThePieces()
+    {
+        // Arrange
+        List<SvekPoint> route = [new(0, 0), new(0, 30), new(100, 30), new(100, 40), new(104, 40)];
+
+        // Act
+        var signs = SvekGeometry.MiddleSign(LinkMiddle.Circle, route, LineType.Ortho).SelectMany(p => p.Segments).ToList();
+        var shortSigns = SvekGeometry.MiddleSign(LinkMiddle.Circle, route[2..], LineType.Ortho).SelectMany(p => p.Segments).ToList();
+
+        // Assert
+        Assert.Equal((50, 30), Middle(signs));
+        Assert.Equal((100, 35), Middle(shortSigns));
+        static (double, double) Middle(List<SceneSegment> segments)
+        {
+            var drawn = segments.Where(s => s.Kind != SceneSegmentKind.Close).ToList();
+            return (Math.Round((drawn.Min(s => s.X) + drawn.Max(s => s.X)) / 2, 6), Math.Round((drawn.Min(s => s.Y) + drawn.Max(s => s.Y)) / 2, 6));
+        }
+    }
+
+    /// <summary>
     ///     Validates generated diagrams with links in every direction, labels, cardinalities, frames and loops: a line with
     ///     right angles never runs through an element, and one with straight pieces not more often than the curves.
     /// </summary>
-    [Fact]
-    public void PlantUmlSvekLineTypes_GeneratedDiagrams_NotMoreCrossingsThanCurves()
+    /// <param name="isRich">
+    ///     Whether the links also have qualifiers, end at rows of members, have no rank, and have notes on them.
+    /// </param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlantUmlSvekLineTypes_GeneratedDiagrams_NotMoreCrossingsThanCurves(bool isRich)
     {
         // Arrange
         var random = new Random(3);
@@ -139,8 +188,15 @@ public class SvekLineTypesTests
         {
             var count = random.Next(3, 14);
             var frame = random.Next(count);
-            var elements = Enumerable.Range(0, count).Select(i => (i == frame ? "package P {\n" : string.Empty) + Pick("class", "interface", "class", "diamond") + " N" + i);
-            var links = Enumerable.Range(0, count + random.Next(count)).Select(_ =>
+            var elements = Enumerable.Range(0, count).Select(i => (i == frame ? "package P {\n" : string.Empty) + Pick("class", "interface", "class", isRich ? "class" : "diamond") + " N" + i + (isRich ? " {\na\nb\n}" : string.Empty));
+            string End() => $"N{random.Next(count)}" + Pick("::a", "::b", string.Empty, " [key]");
+            string RichLink()
+            {
+                var (from, to) = (End(), End().Split(' '));
+                return $"{from} {Pick("-->", "->", "*--", "-up->", "-left-", "-[norank]->")}{(to.Length > 1 ? " " + to[1] : Pick(" \"0..*\"", string.Empty, string.Empty))} {to[0]}{Pick(" : label", " : a longer label", string.Empty, "\nnote on link : on it")}";
+            }
+
+            var links = Enumerable.Range(0, count + random.Next(count)).Select(_ => isRich ? RichLink() :
                 $"N{random.Next(count)} {Pick("\"1\" ", string.Empty, string.Empty)}{Pick("-->", "->", "*--", "-up->", "-left-", "<|---")}{Pick(" \"0..*\"", string.Empty, string.Empty)} N{random.Next(count)}{Pick(" : label", " : a longer label", string.Empty, string.Empty)}");
             var body = Pick("left to right direction\n", string.Empty, string.Empty) + string.Join('\n', elements) + "\n}\n" + string.Join('\n', links);
 
@@ -212,9 +268,13 @@ public class SvekLineTypesTests
         foreach (var link in drawn)
         {
             var name = $"{link.Link.From.Id} to {link.Link.To.Id}";
-            foreach (var (node, decor, end, next) in new[] { (link.Link.From, link.Link.TailDecor, link.Route[0], link.Route[1]), (link.Link.To, link.Link.HeadDecor, link.Route[^1], link.Route[^2]) })
+            foreach (var (node, decor, end, next, qualifier, row) in new[]
             {
-                if (node is SvekEntity entity && !IsOnOutline(entity, BoxOf(placement, entity.Id), end))
+                (link.Link.From, link.Link.TailDecor, link.Route[0], link.Route[1], link.TailQualifier, link.Link.FromRow),
+                (link.Link.To, link.Link.HeadDecor, link.Route[^1], link.Route[^2], link.HeadQualifier, link.Link.ToRow),
+            })
+            {
+                if (node is SvekEntity entity && !(qualifier is { Box: var box } ? OnBorder(box, end, 0.6) : row is { } r ? IsInFrontOf(r, BoxOf(placement, entity.Id), end) : IsOnOutline(entity, BoxOf(placement, entity.Id), end)))
                 {
                     yield return $"{name} does not end at {entity.Id}";
                 }
@@ -225,7 +285,8 @@ public class SvekLineTypesTests
                 }
             }
 
-            foreach (var label in placement.Links.SelectMany(l => new[] { l.Label?.Box, l == link ? l.TailLabel?.Box : null, l == link ? l.HeadLabel?.Box : null }).OfType<SceneRect>())
+            var texts = placement.Links.SelectMany(l => new[] { l.Label, l.TailQualifier, l.HeadQualifier }).Concat([link.TailLabel, link.HeadLabel, link.TailRole, link.HeadRole]).OfType<PlacedLabel>();
+            foreach (var label in texts.Select(t => t.Box).Concat(placement.Notes.Where(n => n.Note.Link is not null).Select(n => n.Box)))
             {
                 if (link.LineType == LineType.Ortho && Samples(link).Any(p => IsInside(label, p)))
                 {
@@ -262,14 +323,30 @@ public class SvekLineTypesTests
     }
 
     /// <summary>
-    ///     Finds the elements and notes that a line runs through.
+    ///     Decides whether a point is at a side of an entity, in front of a row of it.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <param name="box">The box of the entity.</param>
+    /// <param name="p">The point.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsInFrontOf(SceneRect row, SceneRect box, SvekPoint p) => OnBorder(box, p) && p.Y >= box.Y + row.Y && p.Y <= box.Y + row.Bottom;
+
+    /// <summary>
+    ///     Adds the classes with members that a text is about.
+    /// </summary>
+    /// <param name="body">The text; <c>@</c> at its start stands for the classes.</param>
+    /// <returns>The lines of the class diagram.</returns>
+    private static string WithRows(string body) => body.Replace("@", string.Empty, StringComparison.Ordinal) is var links && links.Length < body.Length && body[0] == '@' ? "class A {\na\nb\nc\n}\nclass B {\na\nb\n}\n" + links : body;
+
+    /// <summary>
+    ///     Finds the elements and their notes that a line runs through.
     /// </summary>
     /// <param name="placement">The placement.</param>
     /// <returns>A description of each.</returns>
     private static IEnumerable<string> Crossings(SvekPlacement placement) =>
         from link in placement.Links.Where(l => l.Drawn)
         let points = Samples(link).ToList()
-        from node in placement.Entities.Select(e => (Node: (SvekNode)e.Entity, e.Box)).Concat(placement.Notes.Select(n => (Node: (SvekNode)n.Note, n.Box)))
+        from node in placement.Entities.Select(e => (Node: (SvekNode)e.Entity, e.Box)).Concat(placement.Notes.Where(n => n.Note.Link is null).Select(n => (Node: (SvekNode)n.Note, n.Box)))
         where node.Node != link.Link.From && node.Node != link.Link.To && points.Any(p => IsInside(node.Box, p))
         select $"{link.Link.From.Id} to {link.Link.To.Id} runs through {node.Node.Id}";
 

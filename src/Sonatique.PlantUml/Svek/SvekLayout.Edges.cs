@@ -540,7 +540,10 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     private void RouteEdges(ScopeWork work)
     {
-        ChooseRowSides(work);
+        if (_diagram.LineType == LineType.Curve)
+        {
+            ChooseRowSides(work);
+        }
 
         // (a link without a rank goes round the others, so it comes after them)
         foreach (var edge in work.Edges.Where(e => !e.Synthetic).OrderBy(IsFree))
@@ -656,7 +659,7 @@ internal sealed partial class SvekLayout
         if (!hasCorners)
         {
             ClipEnds(work, edge, points, self);
-            RemoveCoveredCorners(edge.Link, points);
+            RemoveCoveredCorners(edge, points);
         }
 
         return points;
@@ -732,7 +735,7 @@ internal sealed partial class SvekLayout
                         [a, new(mid.X + (side * offset * up.X) + (lean * (b.X - a.X)), mid.Y + (side * offset * up.Y) + (lean * (b.Y - a.Y))), b];
                     var drawn = route.ToList();
                     ClipEnds(work, edge, drawn, self: false);
-                    var curve = SvekGeometry.Flatten(drawn, CurveSteps);
+                    var curve = SvekGeometry.Flatten(drawn, CurveSteps, _diagram.LineType);
                     if (offset > start && curve.Exists(p => DistanceToRect(p, all) > FreeArcRoom))
                     {
                         continue;
@@ -799,8 +802,8 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="route">The route; at least two points.</param>
     /// <returns>The points.</returns>
-    private static List<SvekPoint> PointsAlong(List<SvekPoint> route) => SvekGeometry.Flatten(
-        route.Count > 2 ? route : [route[0], new((route[0].X + route[1].X) / 2, (route[0].Y + route[1].Y) / 2), route[1]], CurveSteps);
+    private List<SvekPoint> PointsAlong(List<SvekPoint> route) => SvekGeometry.Flatten(
+        route.Count > 2 ? route : [route[0], new((route[0].X + route[1].X) / 2, (route[0].Y + route[1].Y) / 2), route[1]], CurveSteps, _diagram.LineType);
 
     /// <summary>
     ///     Decides whether a polyline crosses a rectangle.
@@ -866,14 +869,9 @@ internal sealed partial class SvekLayout
             var (right, middle) = (box.Right, box.Y + (box.Height / 2));
             var half = Math.Min(box.Height / 4, 12);
             var (start, stop) = (middle - half, middle + half);
-            if ((edge.TailRow ?? edge.HeadRow) is { Row: { } row })
+            if (LoopRows(edge, box, half) is { } rows)
             {
-                // Between two rows, or from one of them to the entity itself
-                double At(RowEnd? end) => end is { Row: { } r } ? box.Y + r.Y + (r.Height / 2) : double.NaN;
-                (start, stop) = (At(edge.TailRow), At(edge.HeadRow));
-                var other = box.Y + row.Y + (row.Height / 2);
-                other += other + (2 * half) < box.Bottom ? 2 * half : -2 * half;
-                (start, stop) = double.IsNaN(start) ? (other, stop) : double.IsNaN(stop) ? (start, other) : start == stop ? (start - 4, stop + 4) : (start, stop);
+                (start, stop) = rows;
                 middle = (start + stop) / 2;
             }
 
@@ -889,6 +887,30 @@ internal sealed partial class SvekLayout
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Gets where a link from an entity to itself starts and stops when it has an end at a row: between two rows, or from
+    ///     one of them to the entity itself.
+    /// </summary>
+    /// <param name="edge">The edge.</param>
+    /// <param name="box">The box of the entity.</param>
+    /// <param name="half">Half the height of such a link without a row.</param>
+    /// <returns>The two heights, or null for a link without a row.</returns>
+    private static (double Start, double Stop)? LoopRows(EdgeWork edge, SceneRect box, double half)
+    {
+        if ((edge.TailRow ?? edge.HeadRow) is not { Row: { } row })
+        {
+            return null;
+        }
+
+        double At(RowEnd? end) => end is { Row: { } r } ? box.Y + r.Y + (r.Height / 2) : double.NaN;
+        var (start, stop) = (At(edge.TailRow), At(edge.HeadRow));
+        var other = box.Y + row.Y + (row.Height / 2);
+        other += other + (2 * half) < box.Bottom ? 2 * half : -2 * half;
+        var (up, down) = (edge.TailRow?.Shift ?? 0, edge.HeadRow?.Shift ?? 0);
+        (up, down) = start == stop && up == down ? (-4, 4) : (up, down);
+        return double.IsNaN(start) ? (other, stop + down) : double.IsNaN(stop) ? (start + up, other) : (start + up, stop + down);
     }
 
     /// <summary>
@@ -1301,6 +1323,11 @@ internal sealed partial class SvekLayout
         {
             LeaveQualifier(edge.Placed!.Route, atEnd, atEnd ? edge.Link.HeadDecor : edge.Link.TailDecor, side, box);
         }
+
+        foreach (var (edge, _) in before.Where(e => e.Key.Corners is not null))
+        {
+            KeepRightAngles(edge.Placed!.Route);
+        }
     }
 
     /// <summary>
@@ -1313,7 +1340,23 @@ internal sealed partial class SvekLayout
     private static void FollowEnds(ScopeWork work, EdgeWork edge, List<SvekPoint> before)
     {
         var route = edge.Placed!.Route;
-        if (edge.Straight && route.Count == 3)
+        if (edge.Corners is not null)
+        {
+            if (route.Count == 2 && Math.Abs(route[0].X - route[1].X) > 0.01 && Math.Abs(route[0].Y - route[1].Y) > 0.01)
+            {
+                // (only one end of a straight line was moved: it goes over in the middle)
+                var isDown = before[0].X == before[1].X;
+                var (x, y) = ((route[0].X + route[1].X) / 2, (route[0].Y + route[1].Y) / 2);
+                route.InsertRange(1, isDown ? [route[0] with { Y = y }, route[1] with { Y = y }] : [route[0] with { X = x }, route[1] with { X = x }]);
+            }
+            else if (route.Count > 2)
+            {
+                // The first piece and the last one stay upright or level
+                route[1] = before[0].X == before[1].X ? route[1] with { X = route[0].X } : route[1] with { Y = route[0].Y };
+                route[^2] = before[^1].X == before[^2].X ? route[^2] with { X = route[^1].X } : route[^2] with { Y = route[^1].Y };
+            }
+        }
+        else if (edge.Straight && route.Count == 3)
         {
             var (dx, dy) = ((route[0].X + route[2].X - before[0].X - before[2].X) / 2, (route[0].Y + route[2].Y - before[0].Y - before[2].Y) / 2);
             var control = new SvekPoint(route[1].X + dx, route[1].Y + dy);
@@ -1367,7 +1410,7 @@ internal sealed partial class SvekLayout
         bool Hidden()
         {
             _meter.Charge(route.Count);
-            var line = route.Count == 2 ? Crosses(route, Grow(box, -1)) : SvekGeometry.Flatten(route, 2 * CurveSteps).Any(p => Behind(p.X, p.Y));
+            var line = route.Count == 2 ? Crosses(route, Grow(box, -1)) : SvekGeometry.Flatten(route, 2 * CurveSteps, _diagram.LineType).Any(p => Behind(p.X, p.Y));
             return line || (!over && ShapeBehind(SvekGeometry.ArrivalAngle(route, atEnd)));
         }
 
@@ -1631,7 +1674,7 @@ internal sealed partial class SvekLayout
     /// <param name="edge">The edge.</param>
     /// <param name="route">The route of its link.</param>
     /// <returns>The box, or null for a link without a label text.</returns>
-    private static SceneRect? LabelBox(EdgeWork edge, List<SvekPoint> route)
+    private SceneRect? LabelBox(EdgeWork edge, List<SvekPoint> route)
     {
         if (edge.Slot is not { Text: not null } slot || route.Count < 2)
         {
@@ -1655,7 +1698,7 @@ internal sealed partial class SvekLayout
         var lines = new List<List<SvekPoint>> { type == LineType.Curve ? SvekGeometry.Flatten(route, CurveSteps) : route };
         var tail = SvekGeometry.Extremity(link.TailDecor, route[0], SvekGeometry.ArrivalAngle(route, atEnd: false));
         var head = SvekGeometry.Extremity(link.HeadDecor, route[^1], SvekGeometry.ArrivalAngle(route, atEnd: true));
-        var middle = SvekGeometry.MiddleSign(link.Middle, SvekGeometry.Shorten(route, tail?.ContactLength ?? 0, head?.ContactLength ?? 0));
+        var middle = SvekGeometry.MiddleSign(link.Middle, SvekGeometry.Shorten(route, tail?.ContactLength ?? 0, head?.ContactLength ?? 0), type);
         foreach (var segments in (tail?.Parts ?? []).Concat(head?.Parts ?? []).Concat(middle).Select(p => p.Segments))
         {
             var outline = segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => new SvekPoint(s.X, s.Y)).ToList();
@@ -1834,12 +1877,12 @@ internal sealed partial class SvekLayout
     /// <param name="route">The route.</param>
     /// <param name="slot">The slot of the label.</param>
     /// <returns>The center.</returns>
-    private static SvekPoint BesideMiddle(List<SvekPoint> route, LabelSlot slot)
+    private SvekPoint BesideMiddle(List<SvekPoint> route, LabelSlot slot)
     {
         SvekPoint mid;
         double dx;
         double dy;
-        if (route.Count == 3)
+        if (route.Count == 3 && _diagram.LineType == LineType.Curve)
         {
             // The quadratic curve at its middle: (a + 2c + b) / 4, running along b - a
             mid = new SvekPoint((route[0].X + (2 * route[1].X) + route[2].X) / 4, (route[0].Y + (2 * route[1].Y) + route[2].Y) / 4);
@@ -2167,6 +2210,9 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the route with corners, from the first end of the link to the second, or null.</summary>
         public List<SvekPoint>? Corners { get; set; }
+
+        /// <summary>Gets or sets where the corners of a line between two neighbors are, as a part of the space for them.</summary>
+        public double Share { get; set; } = 0.5;
 
         /// <summary>Gets or sets how far from the middle of its first node the link ends.</summary>
         public SvekPoint FromShift { get; set; }

@@ -169,15 +169,16 @@ internal static partial class SvekGeometry
     /// </summary>
     /// <param name="middle">The sign.</param>
     /// <param name="route">The route of the line as it is drawn.</param>
+    /// <param name="type">How the links are drawn.</param>
     /// <returns>The parts in paint order; none without a sign.</returns>
-    public static IReadOnlyList<ExtremityPart> MiddleSign(LinkMiddle middle, IReadOnlyList<SvekPoint> route)
+    public static IReadOnlyList<ExtremityPart> MiddleSign(LinkMiddle middle, IReadOnlyList<SvekPoint> route, LineType type = LineType.Curve)
     {
         if (middle == LinkMiddle.None)
         {
             return [];
         }
 
-        var ((x, y), angle) = Middle(route);
+        var ((x, y), angle) = type == LineType.Curve ? Middle(route) : MiddleOfPiece(route);
         ExtremityPart Toward(double direction) => new(Arc(x, y, 10, direction - (Math.PI / 4), Math.PI / 2), ExtremityFill.None, 1.5);
         var parts = new List<ExtremityPart>();
         if (middle == LinkMiddle.CircleBoth)
@@ -216,5 +217,20 @@ internal static partial class SvekGeometry
         // The chord between the two neighbors has the direction of the curve
         var (from, to) = (points[Math.Max(0, best - 1)], points[Math.Min(points.Count - 1, best + 1)]);
         return (points[best], Math.Atan2(to.Y - from.Y, to.X - from.X));
+    }
+
+    /// <summary>
+    ///     Finds the middle of a route that is drawn as it is: that of one of its pieces, because a sign on a corner has no
+    ///     direction. It is the piece nearest to both ends of those that are long enough for the sign.
+    /// </summary>
+    /// <param name="route">The route; at least two points.</param>
+    /// <returns>The point, and the direction of the piece in radians (y down).</returns>
+    private static (SvekPoint Point, double Angle) MiddleOfPiece(IReadOnlyList<SvekPoint> route)
+    {
+        static double Square(SvekPoint a, SvekPoint b) => ((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y));
+        var pieces = route.Zip(route.Skip(1), (a, b) => (Point: new SvekPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2), Angle: Math.Atan2(b.Y - a.Y, b.X - a.X), Length: Square(a, b))).ToList();
+        var least = Math.Min(24 * 24, pieces.Max(p => p.Length));
+        var (point, angle, _) = pieces.Where(p => p.Length >= least).MinBy(p => Square(p.Point, route[0]) + Square(p.Point, route[^1]));
+        return (point, angle);
     }
 }

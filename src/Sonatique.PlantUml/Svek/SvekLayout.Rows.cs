@@ -245,12 +245,13 @@ internal sealed partial class SvekLayout
             var crossed = Crossed(work, edge, a, b).Select(u => u.Box).Append(tail.Box).Append(head.Box).Aggregate((r, s) => r.Union(s));
             if (tailRight == headRight)
             {
-                // Out and back beside both nodes, and beside those between them (the curve goes three quarters of the way)
+                // Out and back beside both nodes, and beside those between them (the curve goes three quarters of the way;
+                // straight pieces of two links between the same rows would lie on each other)
                 var outer = tailRight ? Math.Max(stubA.X, stubB.X) : Math.Min(stubA.X, stubB.X);
                 var far = tailRight ? Math.Max(outer, crossed.Right + RowReach) : Math.Min(outer, crossed.X - RowReach);
                 foreach (var x in new[] { outer, far }.Distinct())
                 {
-                    var bow = Math.Max(Math.Abs(x - a.X), Math.Abs(x - b.X)) / 3 * (tailRight ? 1 : -1);
+                    var bow = (_diagram.LineType == LineType.Curve ? Math.Max(Math.Abs(x - a.X), Math.Abs(x - b.X)) / 3 : edge.Twin * RowLane) * (tailRight ? 1 : -1);
                     yield return ([a, new(x + bow, a.Y), new(x + bow, b.Y), b], null);
                 }
             }
@@ -315,7 +316,7 @@ internal sealed partial class SvekLayout
     /// <returns>The cost.</returns>
     private double CostOf(ScopeWork work, EdgeWork edge, List<SvekPoint> route, SvekPoint? label)
     {
-        var curve = SvekGeometry.Flatten(route, CurveSteps);
+        var curve = SvekGeometry.Flatten(route, CurveSteps, _diagram.LineType);
         var cost = 0.0;
         var bounds = new SceneRect(curve[0].X, curve[0].Y, 0, 0);
         for (var k = 1; k < curve.Count; k++)
@@ -374,7 +375,10 @@ internal sealed partial class SvekLayout
         /// <summary>Gets or sets the box of the node.</summary>
         public SceneRect Box { get; set; }
 
+        /// <summary>Gets or sets how far it is from the middle of the row, to keep several lines with corners apart.</summary>
+        public double Shift { get; set; }
+
         /// <summary>Gets the y of the end.</summary>
-        public double Y => Box.Y + (Row is { } r ? r.Y + (r.Height / 2) : Box.Height / 2);
+        public double Y => Box.Y + (Row is { } r ? r.Y + (r.Height / 2) : Box.Height / 2) + Shift;
     }
 }

@@ -85,14 +85,22 @@ internal static partial class SvekGeometry
 
     /// <summary>
     ///     Gets points along the curve of a route (<see cref="Spline"/>): its ends and the ends of its lines, and each
-    ///     cubic piece measured at a number of even steps of its parameter.
+    ///     cubic piece measured at a number of even steps of its parameter. A route that is drawn as it is has as many
+    ///     steps on each of its pieces.
     /// </summary>
     /// <param name="route">The route; at least two points.</param>
     /// <param name="steps">The number of steps of each cubic piece; at least 1.</param>
+    /// <param name="type">How the links are drawn.</param>
     /// <returns>The points, from the first end to the last.</returns>
-    public static List<SvekPoint> Flatten(IReadOnlyList<SvekPoint> route, int steps)
+    public static List<SvekPoint> Flatten(IReadOnlyList<SvekPoint> route, int steps, LineType type = LineType.Curve)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(steps, 1);
+        if (type != LineType.Curve)
+        {
+            return [route[0], .. route.Zip(route.Skip(1)).SelectMany(p => Enumerable.Range(1, steps).Select(k => new SvekPoint(
+                p.First.X + ((p.Second.X - p.First.X) * k / steps), p.First.Y + ((p.Second.Y - p.First.Y) * k / steps))))];
+        }
+
         var points = new List<SvekPoint>();
         var current = default(SvekPoint);
         foreach (var segment in Spline(route))

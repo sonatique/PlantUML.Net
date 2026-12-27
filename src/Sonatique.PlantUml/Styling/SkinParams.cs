@@ -56,7 +56,7 @@ internal static partial class SkinParams
     /// </summary>
     private static readonly HashSet<string> HandedOn = new(StringComparer.OrdinalIgnoreCase)
     {
-        "circledCharacterRadius", "classAttributeIconSize", "footbox", "maxMessageSize", "nodesep", "ranksep", "responseMessageBelowArrow",
+        "circledCharacterRadius", "classAttributeIconSize", "footbox", "linetype", "maxMessageSize", "nodesep", "ranksep", "responseMessageBelowArrow",
     };
 
     /// <summary>The largest font size that is accepted, in pixels.</summary>

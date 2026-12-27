@@ -169,7 +169,7 @@ internal static partial class SvekRenderer
         };
 
         var background = theme.Background ?? SkinTheme.White;
-        foreach (var (parts, role) in new[] { (tail?.Parts, "link-tail"), (head?.Parts, "link-head"), (SvekGeometry.MiddleSign(model.Middle, line), "link-middle") })
+        foreach (var (parts, role) in new[] { (tail?.Parts, "link-tail"), (head?.Parts, "link-head"), (SvekGeometry.MiddleSign(model.Middle, line, link.LineType), "link-middle") })
         {
             items.AddRange((parts ?? []).Select(part => new ScenePath(part.Segments)
             {

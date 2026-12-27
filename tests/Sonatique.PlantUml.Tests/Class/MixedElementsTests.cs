@@ -1,5 +1,6 @@
 using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Description;
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.State;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
@@ -171,6 +172,28 @@ public class MixedElementsTests
     }
 
     /// <summary>
+    ///     Validates mixed elements beside links to members, hidden and removed elements, and pages.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="expected">The texts of each page in their alphabetical order, without the letters in the circles, and the number of its links.</param>
+    [Theory]
+    [InlineData("class A {\nx\ny\n}\nactor B\nA::x --> B\nB --> A::y", "A B x y 2")]
+    [InlineData("class A {\nx\n}\nactor B $t\nA::x --> B\nnode N\nremove $t", "A N x 0")]
+    [InlineData("class A {\nx\n}\nactor B\nA::x --> B\nhide B", "A x 0")]
+    [InlineData("class A {\nx\n}\nactor B\nB --> A::x\nhide A members", "A B 1")]
+    [InlineData("class A {\nx\n}\nstate S <<s>>\nusecase U\nS --> A::x\nremove <<s>>\nhide U", "A x 0")]
+    [InlineData("map M {\nk => 1\n}\nactor B\nM::k --> B\nB [q] --> M\nB -[norank]-> M", "1 B M k q 3")]
+    [InlineData("class A\nactor B\nA --> B\nnewpage\nallowmixing\nclass E {\nx\n}\nnode D\nE::x --> D\nD --> E", "A B 1|D E x 2")]
+    public void PlantUmlMixedElements_MembersVisibilityAndPages_AreRight(string body, string expected)
+    {
+        // Act
+        var pages = PlantUmlDocument.Parse($"@startuml\nallowmixing\n{body}\n@enduml\n").LayoutPages();
+
+        // Assert
+        Assert.Equal(expected, string.Join('|', pages.Select(p => string.Join(' ', p.Items.OfType<SceneText>().Select(t => t.Text).Where(t => t != "C").Order(StringComparer.Ordinal).Append($"{p.Items.OfType<ScenePath>().Count(i => i.Role == "link")}")))));
+    }
+
+    /// <summary>
     ///     Validates that a statement that PlantUML refuses, or whose text it leaves out, is refused at its place.
     /// </summary>
     /// <param name="body">The diagram body.</param>
@@ -197,10 +220,15 @@ public class MixedElementsTests
     [InlineData("class C\ncomponent C [\nx\n]", 3, 1, "'C' is already an element")]
     [InlineData("class A\ncomponent C [\nx", 3, 1, "the multi-line description is not closed")]
     [InlineData("class A\nactor/ C [\nx\n]", 3, 1, "'actor/ C [' is not a class diagram statement")]
+    [InlineData("allowmixing\nclass A {\nx\n}\nactor B\nA::z --> B", 7, 1, "no member 'z' is drawn in 'A'")]
+    [InlineData("allowmixing\nclass A {\nx\n}\nactor B\nB::x --> A", 7, 1, "no member 'x' is drawn in 'B'")]
+    [InlineData("allowmixing\nclass A\nactor B\nnewpage\nclass C\nactor D", 7, 1, "'actor' is not an element of a class diagram")]
+    [InlineData("[C]\nmap M {\nk *-> C\n}", 4, 1, "a link from a map entry is only drawn in a class diagram")]
+    [InlineData("state C\nmap M {\nk *-> C\n}", 4, 1, "a link from a map entry is only drawn in a class diagram")]
     public void PlantUmlMixedElements_Mistake_IsRefusedAtItsPlace(string body, int line, int column, string reason)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n").LayoutPages());
 
         // Assert
         Assert.Equal((line, column, reason), (ex.Line, ex.Column, ex.Message));
