@@ -80,7 +80,7 @@ public class PlantUmlDocumentTests
     [InlineData("interface Store\npackage shop {\nclass Store.Order\n}", 4, "the name 'Store' is already used by an element; a package cannot have it")]
     [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nremove Store*+", 4, "the name 'Store' is already used by an element; a package cannot have it")]
     [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nStore [k] --> Store", 4, "the name 'Store' is already used by an element; a package cannot have it")]
-    [InlineData("interface Store\nStore::x --> Order", 3, "a link to the member 'Store::x' is not supported")]
+    [InlineData("interface Store\nStore::x : Order", 3, "'Store::x' is a member, so it has no members")]
     public void PlantUmlDocument_Parse_NoKindDrawsIt_GivesTheFirstReason(string body, int line, string reason)
     {
         // Act
@@ -114,7 +114,7 @@ public class PlantUmlDocumentTests
         {
             ("interface Store\npackage shop {\nclass Store.Order\n}", 4, "the name 'Store' is already used by an element; a package cannot have it"),
             ("interface Go\nStore --> Store.Order", 3, "the name 'Store' is already used by an element; a package cannot have it"),
-            ("interface Store\nStore::x --> Order", 3, "a link to the member 'Store::x' is not supported"),
+            ("interface Store\nStore::x : Order", 3, "'Store::x' is a member, so it has no members"),
         })
         {
             // Act

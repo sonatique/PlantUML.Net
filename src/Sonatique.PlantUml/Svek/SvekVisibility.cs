@@ -411,6 +411,7 @@ internal sealed class SvekVisibilityJudge
             Clusters = _diagram.Clusters.Where(c => !gone.Contains(c)).ToList(),
             Notes = _diagram.Notes.Where(n => n.Link is { } link ? kept.Contains(link) : !gone.Contains(n)).ToList(),
             Links = links,
+            Constraints = _diagram.Constraints.Where(c => kept.Contains(c.First) && kept.Contains(c.Second)).ToList(),
             RankDir = _diagram.RankDir,
             NodeSep = _diagram.NodeSep,
             RankSep = _diagram.RankSep,

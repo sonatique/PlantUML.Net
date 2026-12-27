@@ -50,6 +50,11 @@ internal sealed class SvekDiagram
     public IReadOnlyList<SvekLink> Links { get; init; } = [];
 
     /// <summary>
+    ///     Gets the constraints between two links, in text order.
+    /// </summary>
+    public IReadOnlyList<SvekConstraint> Constraints { get; init; } = [];
+
+    /// <summary>
     ///     Gets the rank direction; top to bottom by default.
     /// </summary>
     public SvekRankDir RankDir { get; init; }

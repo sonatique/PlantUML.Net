@@ -1,0 +1,34 @@
+@startuml
+class Order {
+  +id : int
+  -lines : List
+  total() : Money
+}
+class Line {
+  product
+  order
+}
+class Customer
+package shop {
+  class Item {
+    code
+    price
+  }
+}
+class "A class with a long name" as Long {
+  a field that makes the class wide
+  short
+}
+Order::lines --> Line : has
+Order::id "1" *-- "2..*" Line::order
+Customer -> Order::total
+Order::id ..> Item::code
+Line::product -[#blue]-> Item::code : of
+Long::short --> Customer
+Long::short --> Order
+Long::short -up-|> Item
+Order::id --> Order::total
+Order::lines --> Line : also
+Order "1"/+owner --> "0..1"/-held Customer
+Customer /plain -- /"two words" Long
+@enduml

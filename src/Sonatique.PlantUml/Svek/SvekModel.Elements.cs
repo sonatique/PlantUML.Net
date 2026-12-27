@@ -318,6 +318,13 @@ internal interface ISvekRows
     SceneRect? RowOf(string member);
 
     /// <summary>
+    ///     Finds the rows that the ends of links name (PlantUML's <c>svek/Ports</c>).
+    /// </summary>
+    /// <param name="members">The members that all links to the entity name.</param>
+    /// <returns>The box of the row of every member that has one, as wide as the entity, relative to its top-left corner.</returns>
+    IReadOnlyDictionary<string, SceneRect> RowsOfLinks(IReadOnlyCollection<string> members) => System.Collections.ObjectModel.ReadOnlyDictionary<string, SceneRect>.Empty;
+
+    /// <summary>
     ///     Finds the height of the row that a member names.
     /// </summary>
     /// <param name="member">The member as written in the statement.</param>
@@ -419,7 +426,7 @@ internal sealed record SvekHandle(string Name, IReadOnlyList<string> Tags, IRead
 /// </summary>
 /// <param name="id">The id (the qualified name).</param>
 /// <param name="image">The drawing of the entity.</param>
-internal sealed class SvekEntity(string id, ISvekEntityImage image) : SvekNode(id)
+internal class SvekEntity(string id, ISvekEntityImage image) : SvekNode(id)
 {
     /// <summary>
     ///     Gets the drawing of the entity.
@@ -431,6 +438,42 @@ internal sealed class SvekEntity(string id, ISvekEntityImage image) : SvekNode(i
     ///     it as a group until it is drawn.
     /// </summary>
     public bool IsEmptyGroup { get; init; }
+}
+
+/// <summary>
+///     The point in the middle of a link that an association class hangs on (<c>(A, B) .. C</c>): an entity of 4 by 4
+///     without a name, between the two halves of the link.
+/// </summary>
+/// <param name="id">The id.</param>
+/// <param name="theme">The look; the point has the color of the links.</param>
+internal sealed class SvekPointNode(string id, SkinTheme theme) : SvekEntity(id, new PointImage(id, theme))
+{
+    /// <summary>
+    ///     The drawing of the point (PlantUML's <c>EntityImageAssociationPoint</c>).
+    /// </summary>
+    /// <param name="id">The id.</param>
+    /// <param name="theme">The look.</param>
+    private sealed class PointImage(string id, SkinTheme theme) : ISvekEntityImage
+    {
+        /// <summary>The width and the height.</summary>
+        private const double Size = 4;
+
+        /// <inheritdoc/>
+        public double Width => Size;
+
+        /// <inheritdoc/>
+        public double Height => Size;
+
+        /// <inheritdoc/>
+        public SvekClip Clip => new(ClipShape.Ellipse, new SceneRect(0, 0, Size, Size));
+
+        /// <inheritdoc/>
+        public IReadOnlyList<SceneItem> Draw(double x, double y)
+        {
+            var color = theme[SkinElement.SvekArrow].Line ?? SkinTheme.LineColor;
+            return [new ScenePath(SvekGeometry.Circle(x + (Size / 2), y + (Size / 2), Size / 2)) { Role = "link-point", Id = id, Fill = color, Stroke = new SceneStroke(color, 1) }];
+        }
+    }
 }
 
 /// <summary>
@@ -653,6 +696,28 @@ internal sealed class SvekLink(string id, SvekNode from, SvekNode to)
     public string? HeadLabel { get; init; }
 
     /// <summary>
+    ///     Gets the role near the first end (<c>A /owner -- B</c>), or null: it stands where <see cref="TailLabel"/> does, or
+    ///     on the other side of the line when there is one.
+    /// </summary>
+    public string? TailRole { get; init; }
+
+    /// <summary>
+    ///     Gets the role near the second end, or null.
+    /// </summary>
+    public string? HeadRole { get; init; }
+
+    /// <summary>
+    ///     Gets the row of the first end that the link starts at (<c>A::member --> B</c>), relative to the top-left corner of
+    ///     the entity and as wide as it, or null for a link to the whole entity.
+    /// </summary>
+    public SceneRect? FromRow { get; init; }
+
+    /// <summary>
+    ///     Gets the row of the second end that the link ends at, or null.
+    /// </summary>
+    public SceneRect? ToRow { get; init; }
+
+    /// <summary>
     ///     Gets the text of the small box between the first end and the link (<c>A [key] -- B</c>), or null.
     /// </summary>
     public string? TailQualifier { get; init; }
@@ -682,3 +747,12 @@ internal sealed class SvekLink(string id, SvekNode from, SvekNode to)
     /// </summary>
     public PlantUmlLocation Location { get; init; }
 }
+
+/// <summary>
+///     A dotted line between two links with a text on it (<c>constraint on links : xor</c>).
+/// </summary>
+/// <param name="First">The first link.</param>
+/// <param name="Second">The second link.</param>
+/// <param name="Text">The text.</param>
+/// <param name="Location">The location of the statement.</param>
+internal sealed record SvekConstraint(SvekLink First, SvekLink Second, string Text, PlantUmlLocation Location);

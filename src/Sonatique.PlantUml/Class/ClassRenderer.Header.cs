@@ -54,7 +54,7 @@ internal static partial class ClassRenderer
             }
 
             return items;
-        }, rowOf: member => MemberRowOf(member, painter.Entity.Body, body, header.Height));
+        }, rowOf: member => MemberRowOf(member, painter.Entity.Body, body, header.Height), rowsOfLinks: members => RowsOfLinks(members, body, header.Height, width));
     }
 
     /// <summary>

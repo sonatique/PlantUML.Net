@@ -69,6 +69,7 @@ internal sealed partial class SvekLayout
             Clusters = diagram.Clusters,
             Notes = diagram.Notes.Select(n => tied.GetValueOrDefault(n) ?? n).ToList(),
             Links = links,
+            Constraints = diagram.Constraints,
             RankDir = diagram.RankDir,
             NodeSep = diagram.NodeSep,
             RankSep = diagram.RankSep,
@@ -138,11 +139,13 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Decides whether a link has a label, or a label or a qualifier at one of its ends.
+    ///     Decides whether a link has a label, a label, a role or a qualifier at one of its ends, or an end at a row: what
+    ///     the pointer of a note cannot show.
     /// </summary>
     /// <param name="link">The link.</param>
     /// <returns>True when it has.</returns>
-    private static bool HasTexts(SvekLink link) => (link.Label ?? link.TailLabel ?? link.HeadLabel ?? link.TailQualifier ?? link.HeadQualifier) is not null;
+    private static bool HasTexts(SvekLink link) =>
+        (link.Label ?? link.TailLabel ?? link.HeadLabel ?? link.TailRole ?? link.HeadRole ?? link.TailQualifier ?? link.HeadQualifier) is not null || (link.FromRow ?? link.ToRow) is not null;
 
     /// <summary>
     ///     Draws the notes of <see cref="_pointerNotes"/> as pointers to the other end of their link and hides the link: a

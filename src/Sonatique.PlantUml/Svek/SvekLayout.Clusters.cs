@@ -796,6 +796,12 @@ internal sealed partial class SvekLayout
         /// <summary>Gets or sets the label near the second end.</summary>
         public WLabel? Head { get; set; }
 
+        /// <summary>Gets or sets the role near the first end.</summary>
+        public WLabel? TailRole { get; set; }
+
+        /// <summary>Gets or sets the role near the second end.</summary>
+        public WLabel? HeadRole { get; set; }
+
         /// <summary>Gets or sets the qualifier at the first end.</summary>
         public WLabel? TailQualifier { get; set; }
 
@@ -887,7 +893,7 @@ internal sealed partial class SvekLayout
             foreach (var link in Links)
             {
                 link.Route = link.Route.Select(MovePoint).ToList();
-                foreach (var label in new[] { link.Label, link.Tail, link.Head, link.TailQualifier, link.HeadQualifier }.OfType<WLabel>())
+                foreach (var label in new[] { link.Label, link.Tail, link.Head, link.TailRole, link.HeadRole, link.TailQualifier, link.HeadQualifier }.OfType<WLabel>())
                 {
                     label.Box = Move(label.Box, dx, dy);
                 }
@@ -930,7 +936,7 @@ internal sealed partial class SvekLayout
                     Include(new SceneRect(p.X, p.Y, shift, shift));
                 }
 
-                foreach (var label in new[] { link.Label, link.Tail, link.Head }.OfType<WLabel>())
+                foreach (var label in new[] { link.Label, link.Tail, link.Head, link.TailRole, link.HeadRole }.OfType<WLabel>())
                 {
                     Include(label.Box);
                 }
@@ -982,6 +988,8 @@ internal sealed partial class SvekLayout
                         Label = Label(l.Label),
                         TailLabel = Label(l.Tail),
                         HeadLabel = Label(l.Head),
+                        TailRole = Label(l.TailRole),
+                        HeadRole = Label(l.HeadRole),
                         TailQualifier = Label(l.TailQualifier),
                         HeadQualifier = Label(l.HeadQualifier),
                     })

@@ -472,9 +472,9 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public List<string> Body { get; } = [];
 
     /// <summary>
-    ///     Gets the entries of a map, in order.
+    ///     Gets the entries of a map, in order; one that only a link leaves (<c>key *-> A</c>) has no value.
     /// </summary>
-    public List<(string Key, string Value)> Entries { get; } = [];
+    public List<(string Key, string? Value)> Entries { get; } = [];
 
     /// <summary>
     ///     Gets or sets the value of a JSON table, or null for another kind.
@@ -622,6 +622,12 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
     /// <summary>Gets the location of the statement.</summary>
     public PlantUmlLocation Location { get; } = location;
 
+    /// <summary>Gets the member of the first end that the link starts at (<c>A::member --> B</c>), or null.</summary>
+    public string? FromMember { get; init; }
+
+    /// <summary>Gets the member of the second end that the link ends at, or null.</summary>
+    public string? ToMember { get; init; }
+
     /// <summary>Gets or sets the decoration at the first end.</summary>
     public LinkDecor TailDecor { get; set; }
 
@@ -666,6 +672,12 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
 
     /// <summary>Gets or sets the label near the second end, or null.</summary>
     public string? HeadLabel { get; set; }
+
+    /// <summary>Gets or sets the role near the first end, or null.</summary>
+    public string? TailRole { get; set; }
+
+    /// <summary>Gets or sets the role near the second end, or null.</summary>
+    public string? HeadRole { get; set; }
 
     /// <summary>Gets or sets the qualifier at the first end, or null.</summary>
     public string? TailQualifier { get; set; }

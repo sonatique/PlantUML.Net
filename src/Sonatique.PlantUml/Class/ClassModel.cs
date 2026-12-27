@@ -255,6 +255,9 @@ internal sealed class ClassModel : IPlantUmlDiagram
             notes.Add(svek);
         }
 
+        var shownWhole = new Dictionary<ClassNode, ISvekRows?>(ReferenceEqualityComparer.Instance);
+        var rows = RowsOfLinks(nodes, shownWhole, meter, context.Text);
+        SceneRect? RowAt(ClassNode node, string? member) => member is not null && rows[node].TryGetValue(member, out var row) ? row : null;
         var links = new Dictionary<ClassLink, SvekLink>(ReferenceEqualityComparer.Instance);
         foreach (var link in Links)
         {
@@ -275,6 +278,10 @@ internal sealed class ClassModel : IPlantUmlDiagram
                 LabelArrow = link.LabelArrow,
                 TailLabel = link.TailLabel,
                 HeadLabel = link.HeadLabel,
+                TailRole = link.TailRole,
+                HeadRole = link.HeadRole,
+                FromRow = RowAt(link.From, link.FromMember),
+                ToRow = RowAt(link.To, link.ToMember),
                 TailQualifier = link.TailQualifier,
                 HeadQualifier = link.HeadQualifier,
                 Weight = link.Weight,
@@ -283,16 +290,15 @@ internal sealed class ClassModel : IPlantUmlDiagram
             };
         }
 
-        var shownWhole = new Dictionary<ClassNode, ISvekRows?>(ReferenceEqualityComparer.Instance);
         foreach (var note in Notes.Where(n => !n.IsFloating))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var target = note.Target is null ? null : nodes[note.Target];
             var row = note.Member is null ? null : ((target as SvekEntity)?.Image as ISvekRows)?.RowOf(note.Member);
             var isOnMember = note.Member is not null && (row is not null || note.Whole is null);
-            if (isOnMember && row is null)
+            if (isOnMember && row is null && ShownWhole(note.Target!, shownWhole, context.Text)?.RowOf(note.Member!) is null)
             {
-                CheckMember(note, shownWhole, context.Text);
+                throw NoMember(note.Member!, note.Target!, note.Location, "name a member that the element shows, or attach the note to the whole element");
             }
 
             target = isOnMember || note.Whole is null ? target : nodes[note.Whole];
@@ -329,27 +335,71 @@ internal sealed class ClassModel : IPlantUmlDiagram
     }
 
     /// <summary>
-    ///     Checks that the member of a note without a row is one that <c>hide</c> took. As in PlantUML, its note is not
-    ///     drawn either.
+    ///     Gets the image of an element with all its members, which tells a member that <c>hide</c> took from one that the
+    ///     element does not have. As in PlantUML, the note on a hidden member is not drawn, and a link to one ends at the
+    ///     element.
     /// </summary>
-    /// <param name="note">The note, which names a member.</param>
-    /// <param name="images">The images with all their members of the elements asked for before.</param>
+    /// <param name="node">The element.</param>
+    /// <param name="images">The images of the elements asked for before.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <exception cref="PlantUmlException">Thrown when the target has no such member, or never shows it.</exception>
-    private void CheckMember(ClassNote note, Dictionary<ClassNode, ISvekRows?> images, TextLayout text)
+    /// <returns>The rows, or null when the node has none.</returns>
+    private ISvekRows? ShownWhole(ClassNode node, Dictionary<ClassNode, ISvekRows?> images, TextLayout text)
     {
-        if (!images.TryGetValue(note.Target!, out var image))
+        if (!images.TryGetValue(node, out var image))
         {
-            images[note.Target!] = image = note.Target is ClassEntity entity ? ClassRenderer.Image(entity, ClassPortions.All, Theme, text) as ISvekRows : null;
+            images[node] = image = node is ClassEntity entity ? ClassRenderer.Image(entity, ClassPortions.All, Theme, text) as ISvekRows : null;
         }
 
-        if (image?.RowOf(note.Member!) is null)
+        return image;
+    }
+
+    /// <summary>
+    ///     Creates the error of a member that the element does not have.
+    /// </summary>
+    /// <param name="member">The member.</param>
+    /// <param name="node">The element.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <param name="hint">The hint.</param>
+    /// <returns>The exception.</returns>
+    private static PlantUmlException NoMember(string member, ClassNode node, PlantUmlLocation location, string hint) =>
+        SvekSyntax.Error($"no member '{DiagramDetector.Shorten(member)}' is drawn in '{DiagramDetector.Shorten(node.Id)}'", location, hint);
+
+    /// <summary>
+    ///     Finds the rows that the links to members end at.
+    /// </summary>
+    /// <param name="nodes">The lowered nodes.</param>
+    /// <param name="images">The images of the elements with all their members.</param>
+    /// <param name="meter">The work meter of the call.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The rows of every element that such a link names, by member; without those that <c>hide</c> took.</returns>
+    /// <exception cref="PlantUmlException">Thrown when an element has no such member: PlantUML links the element without a word.</exception>
+    private Dictionary<ClassNode, IReadOnlyDictionary<string, SceneRect>> RowsOfLinks(Dictionary<ClassNode, SvekNode> nodes, Dictionary<ClassNode, ISvekRows?> images, PlantUmlLayoutWorkMeter meter, TextLayout text)
+    {
+        var ends = Links.SelectMany(l => new (ClassNode Node, string? Member, PlantUmlLocation Location)[] { (l.From, l.FromMember, l.Location), (l.To, l.ToMember, l.Location) }).Where(e => e.Member is not null).ToList();
+        var rows = new Dictionary<ClassNode, IReadOnlyDictionary<string, SceneRect>>(ReferenceEqualityComparer.Instance);
+        var all = new Dictionary<ClassNode, IReadOnlyDictionary<string, SceneRect>>(ReferenceEqualityComparer.Instance);
+        IReadOnlyDictionary<string, SceneRect> none = System.Collections.ObjectModel.ReadOnlyDictionary<string, SceneRect>.Empty;
+        foreach (var group in ends.GroupBy(e => e.Node, ReferenceEqualityComparer.Instance).Select(g => g.ToList()))
         {
-            throw SvekSyntax.Error(
-                $"no member '{DiagramDetector.Shorten(note.Member!)}' is drawn in '{DiagramDetector.Shorten(note.Target!.Id)}'",
-                note.Location,
-                "name a member that the element shows, or attach the note to the whole element");
+            var node = group[0].Node;
+            var members = group.Select(e => e.Member!).ToHashSet(StringComparer.Ordinal);
+            meter.Charge((long)members.Count * ((node as ClassEntity)?.Body.Count ?? 0));
+            rows[node] = ((nodes[node] as SvekEntity)?.Image as ISvekRows)?.RowsOfLinks(members) ?? none;
+            if (rows[node].Count < members.Count)
+            {
+                all[node] = ShownWhole(node, images, text)?.RowsOfLinks(members) ?? none;
+            }
         }
+
+        foreach (var (node, member, location) in ends)
+        {
+            if (!rows[node].ContainsKey(member!) && !all[node].ContainsKey(member!))
+            {
+                throw NoMember(member!, node, location, "name a member that the element shows, or write 'set separator ::' before names with '::'");
+            }
+        }
+
+        return rows;
     }
 
     /// <summary>

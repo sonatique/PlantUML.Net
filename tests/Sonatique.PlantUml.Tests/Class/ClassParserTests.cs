@@ -122,21 +122,21 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a map reads its entries, and that a link from an entry is refused at its line.
+    ///     Validates that a map reads its entries, and the links that leave them: an entry keeps its value whether its link
+    ///     comes before or after it.
     /// </summary>
     [Fact]
-    public void PlantUmlClassParser_Map_ReadsEntriesAndRefusesEntryLinks()
+    public void PlantUmlClassParser_Map_ReadsEntriesAndTheirLinks()
     {
         // Act
-        var model = Parse("object target\nmap M {\n  a => 1\n  +b => two words\n}");
-        var ex = Assert.Throws<PlantUmlException>(() => Parse("object target\nmap M {\n  a => 1\n  c *--> target\n}"));
+        var model = Parse("object target\nmap M {\n  a => 1\n  +b => two words\n  c *--> target\n  d *-> target\n  a *-> target\n  d => 4\n}");
 
         // Assert
         var map = model.Entities.Single(e => e.Id == "M");
         Assert.Equal(ClassKind.Map, map.Kind);
-        Assert.Equal([("a", "1"), ("+b", "two words")], map.Entries);
-        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 5, 3), (ex.Code, ex.Line, ex.Column));
-        Assert.Equal("a link from a map entry is not supported", ex.Message);
+        Assert.Equal([("a", "1"), ("+b", "two words"), ("c", null), ("d", "4")], map.Entries);
+        Assert.Equal([("c", 2, 6), ("d", 1, 7), ("a", 1, 8)], model.Links.Select(l => (l.FromMember!, l.Length, l.Location.Line)));
+        Assert.All(model.Links, l => Assert.Equal(("M", "target"), (l.From.Id, l.To.Id)));
     }
 
     /// <summary>
@@ -549,15 +549,13 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a link with a part that is not drawn is refused at the statement: a role, a link to a member,
-    ///     and an association class.
+    ///     Validates that a link with a part that is not drawn is refused at the statement: an association class, and a
+    ///     circle at its end.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("A /r1 --> /r2 B", 2, "roles of a link ('/role') are not drawn")]
-    [InlineData("A::x --> B", 2, "a link to the member 'A::x' is not supported")]
     [InlineData("(A, B) .. C", 2, "association classes ('(A, B) .. C') are not drawn")]
     [InlineData("A \"1\" *-() B", 2, "the circle '() B' at the end of a link is not drawn")]
     public void PlantUmlClassParser_Links_RefuseWhatIsNotDrawn(string statement, int line, string reason)

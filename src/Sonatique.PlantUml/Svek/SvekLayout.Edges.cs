@@ -150,7 +150,9 @@ internal sealed partial class SvekLayout
             gaps[key] = Math.Max(gaps.GetValueOrDefault(key), SlotExtent(edge.Slot, leftToRight));
         }
 
-        ReserveQualifiers(work, (a, b) => Find(index[a]) == Find(index[b]), leftToRight);
+        bool InRow(Unit a, Unit b) => Find(index[a]) == Find(index[b]);
+        ReserveQualifiers(work, InRow, leftToRight);
+        ReserveRowEnds(work, InRow, leftToRight);
 
         foreach (var component in work.Units.GroupBy(u => Find(index[u])).Where(g => g.Count() > 1))
         {
@@ -505,19 +507,26 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     private void RouteEdges(ScopeWork work)
     {
+        ChooseRowSides(work);
+
         // (a link without a rank goes round the others, so it comes after them)
         foreach (var edge in work.Edges.Where(e => !e.Synthetic).OrderBy(IsFree))
         {
             _meter.Charge(edge.Points.Count + work.Units.Count + 1);
-            var points = RowRoute(work, edge) ?? edge.Points.ToList();
-            if (edge.Reversed && !edge.Straight)
+            var link = edge.Link;
+            var self = ReferenceEquals(edge.RepFrom, edge.RepTo);
+            var toRow = !self && (edge.TailRow ?? edge.HeadRow) is not null;
+            var points = toRow ? RouteToRows(work, edge) : RowRoute(work, edge) ?? edge.Points.ToList();
+            if (edge.Reversed && !edge.Straight && !toRow)
             {
                 points.Reverse();
             }
 
-            var link = edge.Link;
-            var self = ReferenceEquals(edge.RepFrom, edge.RepTo);
-            if (IsFree(edge))
+            if (toRow)
+            {
+                // (it is where it should be)
+            }
+            else if (IsFree(edge))
             {
                 points = FreeRoute(work, edge, points[0], points[^1]);
             }
@@ -526,12 +535,12 @@ internal sealed partial class SvekLayout
                 points = AvoidUnits(work, edge, points);
             }
 
-            if (edge.Straight && !self && !IsFree(edge))
+            if (edge.Straight && !self && !IsFree(edge) && !toRow)
             {
                 points = SpreadParallel(work, edge, points);
             }
 
-            if (!edge.Straight && !self)
+            if (!edge.Straight && !self && !toRow)
             {
                 SnapRowEnds(work, edge, points);
             }
@@ -561,9 +570,9 @@ internal sealed partial class SvekLayout
         var qualifiers = work.Edges.Where(e => e.Placed is not null).SelectMany(e => new[] { e.Placed!.TailQualifier, e.Placed.HeadQualifier }).OfType<WLabel>().ToList();
         foreach (var edge in work.Edges.Where(e => e.Placed is not null))
         {
-            var (link, placed) = (edge.Link, edge.Placed!);
-            placed.Tail = EndLabel(work, link.TailLabel, link.Location, placed.Route, qualifiers, atEnd: false);
-            placed.Head = EndLabel(work, link.HeadLabel, link.Location, placed.Route, qualifiers, atEnd: true);
+            var placed = edge.Placed!;
+            (placed.Tail, placed.TailRole) = EndLabels(work, edge, qualifiers, atEnd: false);
+            (placed.Head, placed.HeadRole) = EndLabels(work, edge, qualifiers, atEnd: true);
         }
 
         // The labels are placed once every route is known, so that each keeps clear of the lines of the other drawn
@@ -573,7 +582,7 @@ internal sealed partial class SvekLayout
         var routed = work.Edges.Where(e => e.Placed is not null).ToList();
         var lines = routed.Select(e => DrawnLines(e.Link, e.Placed!.Route)).ToList();
         var labels = routed.Select(e => IsFree(e) ? null : LabelBox(e, e.Placed!.Route)).ToList();
-        var ends = routed.SelectMany(e => new[] { e.Placed!.Tail?.Box, e.Placed.Head?.Box, e.Placed.TailQualifier?.Box, e.Placed.HeadQualifier?.Box }).OfType<SceneRect>().ToList();
+        var ends = routed.SelectMany(e => new[] { e.Placed!.Tail?.Box, e.Placed.Head?.Box, e.Placed.TailRole?.Box, e.Placed.HeadRole?.Box, e.Placed.TailQualifier?.Box, e.Placed.HeadQualifier?.Box }).OfType<SceneRect>().ToList();
         foreach (var k in Enumerable.Range(0, routed.Count).OrderBy(k => IsFree(routed[k])))
         {
             _meter.Charge(routed.Count);
@@ -789,13 +798,26 @@ internal sealed partial class SvekLayout
             var box = unit.MainBox;
             var (right, middle) = (box.Right, box.Y + (box.Height / 2));
             var half = Math.Min(box.Height / 4, 12);
+            var (start, stop) = (middle - half, middle + half);
+            if ((edge.TailRow ?? edge.HeadRow) is { Row: { } row })
+            {
+                // Between two rows, or from one of them to the entity itself
+                double At(RowEnd? end) => end is { Row: { } r } ? box.Y + r.Y + (r.Height / 2) : double.NaN;
+                (start, stop) = (At(edge.TailRow), At(edge.HeadRow));
+                var other = box.Y + row.Y + (row.Height / 2);
+                other += other + (2 * half) < box.Bottom ? 2 * half : -2 * half;
+                (start, stop) = double.IsNaN(start) ? (other, stop) : double.IsNaN(stop) ? (start, other) : start == stop ? (start - 4, stop + 4) : (start, stop);
+                middle = (start + stop) / 2;
+            }
+
+            var bend = start <= stop ? 6 : -6;
             var boxes = new[] { edge.TailQualifier, edge.HeadQualifier }.OfType<TextBlock>().Select(q => QualifierSize(q).Width).DefaultIfEmpty(0).Max();
             var reach = 18 + (12 * loops) + boxes;
             edge.LabelCenter = edge.Slot is { } slot ? new SvekPoint(right + reach + 8 + LabelOffset + (slot.Width / 2), middle) : null;
             return
             [
-                new(right, middle - half), new(right + reach, middle - half - 6), new(right + reach + 8, middle),
-                new(right + reach, middle + half + 6), new(right, middle + half),
+                new(right, start), new(right + reach, start - bend), new(right + reach + 8, middle),
+                new(right + reach, stop + bend), new(right, stop),
             ];
         }
 
@@ -982,12 +1004,12 @@ internal sealed partial class SvekLayout
         }
 
         var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
-        if (edge.FromCompound is null && work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && from.Row is { } fromRow)
+        if (edge.FromCompound is null && edge.TailRow is null && work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && from.Row is { } fromRow)
         {
             SnapEnd(points, from.MainBox, RowBounds(fromRow), leftToRight, atEnd: false);
         }
 
-        if (edge.ToCompound is null && work.UnitsByNode.TryGetValue(edge.RepTo, out var to) && to.Row is { } toRow)
+        if (edge.ToCompound is null && edge.HeadRow is null && work.UnitsByNode.TryGetValue(edge.RepTo, out var to) && to.Row is { } toRow)
         {
             SnapEnd(points, to.MainBox, RowBounds(toRow), leftToRight, atEnd: true);
         }
@@ -1043,7 +1065,7 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Moves the ends of a route onto the outlines of the entities, notes, and clusters it connects (dagre ends it on
-    ///     the box of the unit, which may hold attached notes, or a shape that is not a rectangle).
+    ///     the box of the unit, which may hold attached notes, or a shape that is not a rectangle). An end at a row stays.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
@@ -1065,12 +1087,12 @@ internal sealed partial class SvekLayout
         var straight = points.Count == 2 && !self;
         var towardFrom = straight ? Center(toShape, points[^1]) : points[1];
         var towardTo = straight ? Center(fromShape, points[0]) : points[^2];
-        if (fromShape is { } from && edge.FromCompound is null && !SvekGeometry.Contains(from.Shape, from.Box, towardFrom))
+        if (fromShape is { } from && edge.FromCompound is null && edge.TailRow is null && !SvekGeometry.Contains(from.Shape, from.Box, towardFrom))
         {
             points[0] = SvekGeometry.Clip(from.Shape, from.Box, towardFrom);
         }
 
-        if (toShape is { } to && edge.ToCompound is null && !SvekGeometry.Contains(to.Shape, to.Box, towardTo))
+        if (toShape is { } to && edge.ToCompound is null && edge.HeadRow is null && !SvekGeometry.Contains(to.Shape, to.Box, towardTo))
         {
             points[^1] = SvekGeometry.Clip(to.Shape, to.Box, towardTo);
         }
@@ -1095,18 +1117,19 @@ internal sealed partial class SvekLayout
             return;
         }
 
-        var ends = new List<(EdgeWork Edge, bool AtEnd, TextBlock? Text, SvekNode Node, NotePosition Side)>();
+        // (the ends at each row are a group of their own, so that every box stays in front of its row)
+        var ends = new List<(EdgeWork Edge, bool AtEnd, TextBlock? Text, SvekNode Node, NotePosition Side, SceneRect? Row)>();
         foreach (var edge in work.Edges.Where(e => e.Placed is { Route.Count: > 1 }))
         {
             var route = edge.Placed!.Route;
-            ends.Add((edge, false, edge.TailQualifier, edge.RepFrom, SideOf(work, edge, edge.RepFrom, route[1])));
-            ends.Add((edge, true, edge.HeadQualifier, edge.RepTo, SideOf(work, edge, edge.RepTo, route[^2])));
+            ends.Add((edge, false, edge.TailQualifier, edge.RepFrom, SideOf(work, edge, edge.RepFrom, edge.TailRow, route[1]), edge.TailRow?.Row));
+            ends.Add((edge, true, edge.HeadQualifier, edge.RepTo, SideOf(work, edge, edge.RepTo, edge.HeadRow, route[^2]), edge.HeadRow?.Row));
         }
 
         _meter.Charge(ends.Count);
         var before = ends.Select(e => e.Edge).Distinct().ToDictionary(e => e, e => e.Placed!.Route.ToList());
         var boxed = new List<(EdgeWork Edge, bool AtEnd, NotePosition Side, SceneRect Box)>();
-        foreach (var group in ends.GroupBy(e => (e.Node, e.Side)).Where(g => g.Any(e => e.Text is not null)))
+        foreach (var group in ends.GroupBy(e => (e.Node, e.Side, e.Row)).Where(g => g.Any(e => e.Text is not null)))
         {
             var box = EndBox(work, group.Key.Node);
             var side = group.Key.Side;
@@ -1301,10 +1324,16 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
     /// <param name="node">The node.</param>
+    /// <param name="row">The row that the link meets there, or null.</param>
     /// <param name="next">The next point of the route.</param>
     /// <returns>The side.</returns>
-    private NotePosition SideOf(ScopeWork work, EdgeWork edge, SvekNode node, SvekPoint next)
+    private NotePosition SideOf(ScopeWork work, EdgeWork edge, SvekNode node, RowEnd? row, SvekPoint next)
     {
+        if (row is not null)
+        {
+            return row.Right == false ? NotePosition.Left : NotePosition.Right;
+        }
+
         var box = EndBox(work, node);
         if (edge.Straight || ReferenceEquals(edge.RepFrom, edge.RepTo) || !work.UnitsByNode.ContainsKey(node))
         {
@@ -1742,32 +1771,65 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
+    ///     Places the label and the role at one end of a link. The role stands where a label does, or on the other side of
+    ///     the line when there is one (PlantUML's <c>RoleLabels</c>), and has a hollow icon for a visibility character.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge, with its placed link.</param>
+    /// <param name="qualifiers">The placed qualifiers.</param>
+    /// <param name="atEnd">True for the second end, false for the first.</param>
+    /// <returns>The label and the role, or null for none.</returns>
+    private (WLabel? Label, WLabel? Role) EndLabels(ScopeWork work, EdgeWork edge, List<WLabel> qualifiers, bool atEnd)
+    {
+        var (link, route) = (edge.Link, edge.Placed!.Route);
+        var (label, role, row) = atEnd ? (link.HeadLabel, link.HeadRole, edge.HeadRow) : (link.TailLabel, link.TailRole, edge.TailRow);
+        if (route.Count < 2)
+        {
+            return (null, null);
+        }
+
+        // (in front of a row the line soon turns up or down: the label goes to the side where it does not)
+        var other = row is not null && TurnOf(route, atEnd) == (row.Right == false ? 1 : -1);
+        WLabel? Place(TextBlock text, LabelIcon? icon, double width, double height, bool otherSide)
+        {
+            var placed = EndLabel(work, text, width, height, route, qualifiers, atEnd, otherSide);
+            placed.Icon = icon;
+            return placed;
+        }
+
+        WLabel? PlaceRole(string text)
+        {
+            var (block, icon, width, height) = MeasureMarked(text, link.Location, TextMode.Full);
+            return Place(block, icon, width, height, other ^ label is not null);
+        }
+
+        var block = label is null ? null : Measure(label, SkinElement.SvekArrow, link.Location, TextMode.Full);
+        return (block is null ? null : Place(block, null, block.Width, block.Height, other), role is null ? null : PlaceRole(role));
+    }
+
+    /// <summary>
     ///     Places a label near one end of a route: beside the line, just off the end, and moved along the line until it
     ///     no longer overlaps an entity or a qualifier of the scope (PlantUML moves end labels away from the nodes).
     /// </summary>
     /// <param name="work">The scope's work.</param>
-    /// <param name="text">The label text, or null.</param>
-    /// <param name="location">The location for the exception.</param>
+    /// <param name="block">The label text.</param>
+    /// <param name="width">The width of the label.</param>
+    /// <param name="height">The height of the label.</param>
     /// <param name="route">The route.</param>
     /// <param name="qualifiers">The placed qualifiers.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
-    /// <returns>The label, or null.</returns>
-    private WLabel? EndLabel(ScopeWork work, string? text, PlantUmlLocation location, List<SvekPoint> route, List<WLabel> qualifiers, bool atEnd)
+    /// <param name="otherSide">Whether the label goes to the other side of the line.</param>
+    /// <returns>The label.</returns>
+    private WLabel EndLabel(ScopeWork work, TextBlock block, double width, double height, List<SvekPoint> route, List<WLabel> qualifiers, bool atEnd, bool otherSide)
     {
-        if (text is null || route.Count < 2)
-        {
-            return null;
-        }
-
-        var block = Measure(text, SkinElement.SvekArrow, location, TextMode.Full);
-        var (w, h) = (block.Width + (2 * LabelMargin), block.Height + (2 * LabelMargin));
+        var (w, h) = (width + (2 * LabelMargin), height + (2 * LabelMargin));
 
         // The direction into the line from the end, and the side of the label
         var end = atEnd ? route[^1] : route[0];
         var angle = SvekGeometry.ArrivalAngle(route, atEnd) + Math.PI;
         var along = new SvekPoint(Math.Cos(angle), Math.Sin(angle));
         var (ux, uy) = (along.X, along.Y);
-        var across = new SvekPoint(uy, -ux);
+        var across = otherSide ? new SvekPoint(-uy, ux) : new SvekPoint(uy, -ux);
         var halfAlong = ((Math.Abs(along.X) * w) + (Math.Abs(along.Y) * h)) / 2;
         var halfAcross = ((Math.Abs(across.X) * w) + (Math.Abs(across.Y) * h)) / 2;
         SceneRect BoxAt(double distance)
@@ -1958,6 +2020,15 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets the qualifier at the second end, or null.</summary>
         public TextBlock? HeadQualifier { get; init; }
+
+        /// <summary>Gets or sets where the link meets a row of its first end, or null.</summary>
+        public RowEnd? TailRow { get; set; }
+
+        /// <summary>Gets or sets where the link meets a row of its second end, or null.</summary>
+        public RowEnd? HeadRow { get; set; }
+
+        /// <summary>Gets or sets the number of links before this one between the same rows.</summary>
+        public int Twin { get; set; }
 
         /// <summary>Gets the name of the dagre edge.</summary>
         public string Name { get; init; } = string.Empty;

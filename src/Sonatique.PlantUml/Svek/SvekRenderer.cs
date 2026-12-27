@@ -18,8 +18,8 @@ namespace Sonatique.PlantUml.Svek;
 ///         and labels. Every item carries the role that names what it draws (<c>cluster</c>, <c>cluster-title</c>,
 ///         <c>cluster-separator</c>, <c>note</c>, <c>note-text</c>, <c>link</c>, <c>link-head</c>, <c>link-tail</c>,
 ///         <c>link-middle</c>, <c>link-label</c>, <c>link-label-arrow</c>, <c>link-tail-label</c>,
-///         <c>link-head-label</c>, <c>link-qualifier</c>, <c>link-qualifier-text</c>) and the id of its element; the entity
-///         images give their own roles.
+///         <c>link-head-label</c>, <c>link-tail-role</c>, <c>link-head-role</c>, <c>link-qualifier</c>,
+///         <c>link-qualifier-text</c>) and the id of its element; the entity images give their own roles.
 ///     </para>
 ///     <para>
 ///         A link is drawn as the curve of its route (<see cref="SvekGeometry.Spline"/>), shortened by the contact
@@ -182,20 +182,15 @@ internal static partial class SvekRenderer
             Stroke = width > 0 ? new SceneStroke(further, width) { Dash = dash } : null,
         }));
 
-        // The labels: the middle one with its triangle, then the end labels
+        // The labels: the middle one with its triangle, then the end labels and the roles
         if (link.Label is { } label)
         {
             items.AddRange(DrawLabel(label, model, style with { FontColor = model.TextColor ?? style.FontColor }, color, "link-label", dx, dy));
         }
 
-        if (link.TailLabel is { } tailLabel)
+        foreach (var (end, role) in new[] { (link.TailLabel, "link-tail-label"), (link.HeadLabel, "link-head-label"), (link.TailRole, "link-tail-role"), (link.HeadRole, "link-head-role") })
         {
-            items.AddRange(DrawLabel(tailLabel, model, style, color, "link-tail-label", dx, dy));
-        }
-
-        if (link.HeadLabel is { } headLabel)
-        {
-            items.AddRange(DrawLabel(headLabel, model, style, color, "link-head-label", dx, dy));
+            items.AddRange(end is null ? [] : DrawLabel(end, model, style, color, role, dx, dy));
         }
 
         items.AddRange(new[] { link.TailQualifier, link.HeadQualifier }.OfType<PlacedLabel>().SelectMany(q => DrawQualifier(q, model, theme, dx, dy)));

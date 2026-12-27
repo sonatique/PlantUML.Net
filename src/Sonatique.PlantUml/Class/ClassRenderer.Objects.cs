@@ -29,6 +29,9 @@ internal static partial class ClassRenderer
     /// <summary>The margin of a map cell beside its text.</summary>
     private const double MapCellMarginX = 5;
 
+    /// <summary>The width that the second column of a map has for an entry without a value.</summary>
+    private const double MapLinkWidth = 7;
+
     /// <summary>The margin of a map cell above and below its text.</summary>
     private const double MapCellMarginY = 2;
 
@@ -73,12 +76,13 @@ internal static partial class ClassRenderer
             }
 
             return items;
-        }, rowOf: member => MemberRowOf(member, painter.Entity.Body, fields, titleHeight));
+        }, rowOf: member => MemberRowOf(member, painter.Entity.Body, fields, titleHeight), rowsOfLinks: members => RowsOfLinks(members, fields, titleHeight, width));
     }
 
     /// <summary>
     ///     Builds the image of a map: its centered stereotypes and name, then one row per entry with the key centered
-    ///     in the first column and the value in the second, ruled by lines one pixel wide.
+    ///     in the first column and the value in the second, ruled by lines one pixel wide. An entry that only a link leaves
+    ///     has its key in the middle of the row.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
@@ -91,12 +95,12 @@ internal static partial class ClassRenderer
             .Select(e =>
             {
                 var key = ClassMember.VisibilityOf(e.Key) == MemberVisibility.None ? e.Key : e.Key[1..];
-                return (Key: painter.Layout(key, painter.MemberStyle), Value: painter.Layout(e.Value, painter.MemberStyle));
+                return (Key: painter.Layout(key, painter.MemberStyle), Value: e.Value is null ? null : painter.Layout(e.Value, painter.MemberStyle));
             })
             .ToList();
         var columnA = rows.Count == 0 ? 0 : rows.Max(r => r.Key.Width) + (2 * MapCellMarginX);
-        var columnB = rows.Count == 0 ? 0 : rows.Max(r => r.Value.Width) + (2 * MapCellMarginX);
-        var rowHeights = rows.Select(r => Math.Max(r.Key.Height, r.Value.Height) + (2 * MapCellMarginY)).ToList();
+        var columnB = rows.Count == 0 ? 0 : rows.Max(r => r.Value is null ? MapLinkWidth : r.Value.Width + (2 * MapCellMarginX));
+        var rowHeights = rows.Select(r => Math.Max(r.Key.Height, r.Value?.Height ?? 0) + (2 * MapCellMarginY)).ToList();
         var width = Math.Max(columnA + columnB, titleWidth + (2 * ObjectMarginX));
         if (rowHeights.Count > 0)
         {
@@ -119,16 +123,42 @@ internal static partial class ClassRenderer
                 var rowHeight = rowHeights[i];
                 items.Add(painter.Path(SceneShapes.Line(x, top, x + width, top), "map-separator", null, painter.Stroke(1)));
                 var keyBlock = key.Width + (2 * MapCellMarginX);
-                items.AddRange(painter.DrawText(key, x + ((columnA - keyBlock) / 2) + MapCellMarginX, top + MapCellMarginY, TextAlign.Left, "map-key"));
-                items.AddRange(painter.DrawText(value, x + columnA + MapCellMarginX, top + MapCellMarginY, TextAlign.Left, "map-value"));
-                items.Add(painter.Path(SceneShapes.Line(x + columnA, top, x + columnA, top + rowHeight), "map-separator", null, painter.Stroke(1)));
+                items.AddRange(painter.DrawText(key, x + (((value is null ? width : columnA) - keyBlock) / 2) + MapCellMarginX, top + MapCellMarginY, TextAlign.Left, "map-key"));
+                if (value is not null)
+                {
+                    items.AddRange(painter.DrawText(value, x + columnA + MapCellMarginX, top + MapCellMarginY, TextAlign.Left, "map-value"));
+                    items.Add(painter.Path(SceneShapes.Line(x + columnA, top, x + columnA, top + rowHeight), "map-separator", null, painter.Stroke(1)));
+                }
+
                 top += rowHeight;
             }
 
             return items;
-        }, rowOf: key => painter.Entity.Entries.FindIndex(e => e.Key == key) is var row and >= 0
-            ? new SceneRect(0, titleHeight + rowHeights.Take(row).Sum(), width, rowHeights[row])
-            : null);
+        }, rowOf: RowOf, rowsOfLinks: RowsOfLinks);
+
+        SceneRect? RowOf(string key) => painter.Entity.Entries.FindIndex(e => e.Key == key) is var row and >= 0 ? BoxOf(row, rowHeights.Take(row).Sum()) : null;
+
+        SceneRect BoxOf(int row, double top) => new(0, titleHeight + top, width, rowHeights[row]);
+
+        Dictionary<string, SceneRect> RowsOfLinks(IReadOnlyCollection<string> keys)
+        {
+            var found = new Dictionary<string, SceneRect>(StringComparer.Ordinal);
+            var names = keys.ToHashSet(StringComparer.Ordinal);
+            var top = 0.0;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                // (a link may name the key with its visibility character or without it)
+                var key = painter.Entity.Entries[i].Key;
+                foreach (var name in new[] { key, ClassMember.VisibilityOf(key) == MemberVisibility.None ? key : key[1..] }.Where(names.Contains))
+                {
+                    found.TryAdd(name, BoxOf(i, top));
+                }
+
+                top += rowHeights[i];
+            }
+
+            return found;
+        }
     }
 
     /// <summary>

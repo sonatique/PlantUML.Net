@@ -101,6 +101,12 @@ internal sealed record PlacedLink(SvekLink Link, IReadOnlyList<SvekPoint> Route)
     /// <summary>Gets the label near the second end, or null.</summary>
     public PlacedLabel? HeadLabel { get; init; }
 
+    /// <summary>Gets the role near the first end, or null.</summary>
+    public PlacedLabel? TailRole { get; init; }
+
+    /// <summary>Gets the role near the second end, or null.</summary>
+    public PlacedLabel? HeadRole { get; init; }
+
     /// <summary>Gets the qualifier between the first end and the route, or null.</summary>
     public PlacedLabel? TailQualifier { get; init; }
 
@@ -444,6 +450,12 @@ internal sealed partial class SvekLayout
                 .Select(s => Measure(s, SkinElement.SvekArrow, link.Location, TextMode.Full))
                 .Select(t => (t.Width, t.Height))
                 .ToList();
+            foreach (var role in new[] { link.TailRole, link.HeadRole }.OfType<string>())
+            {
+                var (_, _, width, height) = MeasureMarked(role, link.Location, TextMode.Full);
+                sizes.Add((width, height));
+            }
+
             if (link.Label is not null)
             {
                 var label = MeasureLabel(link);
@@ -476,17 +488,27 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Measures the label in the middle of a link; a visibility character at its start becomes an icon left of the
-    ///     text (<c>SvekEdge.addVisibilityModifier</c>).
+    ///     Measures the label in the middle of a link.
     /// </summary>
     /// <param name="link">The link, which has a label.</param>
     /// <returns>The text, its icon, and the size of both side by side.</returns>
-    private (TextBlock Text, LabelIcon? Icon, double Width, double Height) MeasureLabel(SvekLink link)
+    private (TextBlock Text, LabelIcon? Icon, double Width, double Height) MeasureLabel(SvekLink link) =>
+        MeasureMarked(link.Label!, link.Location, TextMode.NoUnderscores, link.TextColor);
+
+    /// <summary>
+    ///     Measures a label or a role of a link; a visibility character at its start becomes an icon left of the text
+    ///     (<c>SvekEdge.addVisibilityModifier</c>, <c>RoleLabels.create</c>).
+    /// </summary>
+    /// <param name="label">The label.</param>
+    /// <param name="location">The location for the exception.</param>
+    /// <param name="mode">The markup that the text has.</param>
+    /// <param name="color">The color of the text, or null for the style's.</param>
+    /// <returns>The text, its icon, and the size of both side by side.</returns>
+    private (TextBlock Text, LabelIcon? Icon, double Width, double Height) MeasureMarked(string label, PlantUmlLocation location, TextMode mode, Rgba32? color = null)
     {
-        var label = link.Label!;
         var size = _diagram.Theme.ClassAttributeIconSize;
         var visibility = size > 0 ? ClassMember.VisibilityOf(TextLayout.SplitLines(label, out _)[0]) : MemberVisibility.None;
-        var text = Measure(visibility == MemberVisibility.None ? label : label[1..].TrimStart(), SkinElement.SvekArrow, link.Location, TextMode.NoUnderscores, link.TextColor);
+        var text = Measure(visibility == MemberVisibility.None ? label : label[1..].TrimStart(), SkinElement.SvekArrow, location, mode, color);
         return visibility == MemberVisibility.None
             ? (text, null, text.Width, text.Height)
             : (text, new LabelIcon(visibility, size), text.Width + size + 2, Math.Max(text.Height, size + 3));

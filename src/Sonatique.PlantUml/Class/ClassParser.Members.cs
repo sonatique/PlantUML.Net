@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Styling;
@@ -314,7 +315,7 @@ internal sealed partial class ClassParser
             CheckLabel(line.Text, line.Location);
             if (kind == ClassKind.Map)
             {
-                ReadMapLine(entity, line);
+                ReadMapLine(entity, line, inBody: true);
             }
             else if (kind != ClassKind.Object)
             {
@@ -345,18 +346,30 @@ internal sealed partial class ClassParser
         index + 1 < _statements.Count && _statements[index + 1].Text == "{" && DiagramDetector.TakesBraceOfNextLine(_statements[index].Text);
 
     /// <summary>
-    ///     Reads a line of a map body: <c>key =&gt; value</c>.
+    ///     Reads a line of a map body: <c>key =&gt; value</c>, or <c>key *-&gt; A</c> for a link from the entry to an element
+    ///     that is already there.
     /// </summary>
     /// <param name="map">The map.</param>
     /// <param name="line">The line.</param>
-    /// <exception cref="PlantUmlException">Thrown when the line is not an entry.</exception>
-    private static void ReadMapLine(ClassEntity map, SourceStatement line)
+    /// <param name="inBody">Whether the line is in the body: PlantUML draws no link for an entry that is added later.</param>
+    /// <exception cref="PlantUmlException">Thrown when the line is not an entry, or no element has the name.</exception>
+    private void ReadMapLine(ClassEntity map, SourceStatement line, bool inBody)
     {
         var text = line.Text;
         var arrow = text.IndexOf("=>", StringComparison.Ordinal);
         if (arrow > 0)
         {
-            map.Entries.Add((text[..arrow].Trim(), text[(arrow + 2)..].Trim()));
+            var (key, value) = (text[..arrow].Trim(), text[(arrow + 2)..].Trim());
+            var linked = map.Entries.FindIndex(e => e.Value is null && e.Key == key);
+            if (linked >= 0)
+            {
+                map.Entries[linked] = (key, value);
+            }
+            else
+            {
+                map.Entries.Add((key, value));
+            }
+
             return;
         }
 
@@ -365,13 +378,32 @@ internal sealed partial class ClassParser
             return;
         }
 
-        if (SvekSyntax.TryReadLink(line, out _))
+        if (MapLink().Match(text) is not { Success: true } link)
         {
-            throw Unsupported("a link from a map entry is not supported", line.Location);
+            throw Error($"'{Shorten(text)}' is not a map entry", line.Location, "write an entry as 'key => value', or as 'key *-> A' for a link");
         }
 
-        throw Error($"'{Shorten(text)}' is not a map entry", line.Location, "write an entry as 'key => value'");
+        if (!inBody)
+        {
+            throw Unsupported("a link from a map entry is only drawn when the entry is inside the braces of the map", line.Location);
+        }
+
+        var (from, name) = (text[..link.Index].Trim(), text[(link.Index + link.Length)..].Trim());
+        CheckLabel(name, line.Location);
+        var to = _names.Get(CurrentPlace, name) ?? throw Error($"there is no element '{Shorten(name)}'", line.Location, "declare the element before the map that links to it");
+        if (!map.Entries.Exists(e => e.Key == from))
+        {
+            map.Entries.Add((from, null));
+        }
+
+        AddLink(new ClassLink(NextLinkId(), map, to, line.Location) { FromMember = from, HeadDecor = LinkDecor.Arrow, Length = link.Length - 2 });
     }
+
+    /// <summary>
+    ///     Gets the arrow of a link from a map entry.
+    /// </summary>
+    [GeneratedRegex(@"\*-+_?>", RegexOptions.CultureInvariant)]
+    private static partial Regex MapLink();
 
     /// <summary>
     ///     Reads a member added to an entity with <c>Name : text</c> (an object's field, a map's entry with
@@ -396,12 +428,18 @@ internal sealed partial class ClassParser
 
         var member = text[(i + 1)..].TrimStart();
         CheckLabel(member, statement.Location);
+        if (name.Kind == SvekNameKind.Plain && SplitMember(name.Text).Member is not null)
+        {
+            // (PlantUML does not know the statement)
+            throw Error($"'{Shorten(name.Text)}' is a member, so it has no members", statement.Location, "add a member with 'Name : member'");
+        }
+
         var entity = ResolveEnd(name, statement) is ClassEntity { Kind: not ClassKind.Json } owner
             ? owner
             : throw Error($"'{Shorten(name.Text)}' is not a class, so it has no members", statement.Location, "add members to classes, objects, and maps only");
         if (entity.Kind == ClassKind.Map)
         {
-            ReadMapLine(entity, statement.Slice(i + 1, text.Length - i - 1));
+            ReadMapLine(entity, statement.Slice(text.Length - member.Length, member.Length), inBody: false);
         }
         else
         {
@@ -816,35 +854,33 @@ internal sealed partial class ClassParser
             throw Unsupported("association classes ('(A, B) .. C') are not drawn", read.Location);
         }
 
-        var from = ResolveEnd(read.From, statement);
-        var to = ResolveEnd(read.To, statement);
-        AddLink(LinkFrom(read, from, to));
+        var (from, fromMember) = ResolveLinkEnd(read.From, statement);
+        var (to, toMember) = ResolveLinkEnd(read.To, statement);
+        AddLink(LinkFrom(read, from, to, fromMember, toMember));
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the roles that are not drawn. A stereotype is not drawn either: only
-    ///     <c>remove</c> uses it.
+    ///     Builds a link from a link statement. A stereotype is not drawn: only <c>remove</c> uses it.
     /// </summary>
     /// <param name="read">The link statement.</param>
     /// <param name="from">The first end.</param>
     /// <param name="to">The second end.</param>
+    /// <param name="fromMember">The member of the first end, or null.</param>
+    /// <param name="toMember">The member of the second end, or null.</param>
     /// <returns>The link.</returns>
-    private ClassLink LinkFrom(SvekLinkStatement read, ClassNode from, ClassNode to)
+    private ClassLink LinkFrom(SvekLinkStatement read, ClassNode from, ClassNode to, string? fromMember = null, string? toMember = null)
     {
         var arrow = read.Arrow;
         var location = read.Location;
-        if (read.TailRole is not null || read.HeadRole is not null)
-        {
-            throw Unsupported("roles of a link ('/role') are not drawn", location);
-        }
-
-        foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel, read.TailQualifier, read.HeadQualifier })
+        foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel, read.TailRole, read.HeadRole, read.TailQualifier, read.HeadQualifier })
         {
             CheckLabel(label, location);
         }
 
         return new ClassLink(NextLinkId(), from, to, location)
         {
+            FromMember = fromMember,
+            ToMember = toMember,
             TailDecor = arrow.TailDecor,
             HeadDecor = arrow.HeadDecor,
             Middle = arrow.Middle,
@@ -860,6 +896,8 @@ internal sealed partial class ClassParser
             LabelArrow = read.LabelArrow,
             TailLabel = read.TailLabel,
             HeadLabel = read.HeadLabel,
+            TailRole = read.TailRole,
+            HeadRole = read.HeadRole,
             TailQualifier = read.TailQualifier,
             HeadQualifier = read.HeadQualifier,
             Weight = read.Weight ?? 1,

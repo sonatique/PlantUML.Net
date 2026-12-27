@@ -19,12 +19,14 @@ namespace Sonatique.PlantUml.Class;
 /// <param name="draw">The painter: the items with the top-left corner at a point.</param>
 /// <param name="clip">The shape that links end at.</param>
 /// <param name="rowOf">Finds the row that a member names (<see cref="ISvekRows"/>), or null for an image without rows.</param>
+/// <param name="rowsOfLinks">Finds the rows that the ends of links name, or null for an image that has none for them.</param>
 internal sealed class ClassImage(
     double width,
     double height,
     Func<double, double, IReadOnlyList<SceneItem>> draw,
     ClipShape clip = ClipShape.Rectangle,
-    Func<string, SceneRect?>? rowOf = null) : ISvekEntityImage, ISvekRows
+    Func<string, SceneRect?>? rowOf = null,
+    Func<IReadOnlyCollection<string>, Dictionary<string, SceneRect>>? rowsOfLinks = null) : ISvekEntityImage, ISvekRows
 {
     /// <inheritdoc/>
     public double Width { get; } = width;
@@ -40,6 +42,9 @@ internal sealed class ClassImage(
 
     /// <inheritdoc/>
     public SceneRect? RowOf(string member) => rowOf?.Invoke(member);
+
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<string, SceneRect> RowsOfLinks(IReadOnlyCollection<string> members) => rowsOfLinks?.Invoke(members) ?? [];
 }
 
 /// <summary>

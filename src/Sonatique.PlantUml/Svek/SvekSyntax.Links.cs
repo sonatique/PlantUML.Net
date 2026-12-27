@@ -124,10 +124,10 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
     /// </summary>
     public bool HasLabelAtArrow { get; init; }
 
-    /// <summary>Gets the role written before the arrow (<c>/role</c>), or null; read, not drawn.</summary>
+    /// <summary>Gets the role written before the arrow (<c>/role</c>), or null.</summary>
     public string? TailRole { get; init; }
 
-    /// <summary>Gets the role written after the arrow, or null; read, not drawn.</summary>
+    /// <summary>Gets the role written after the arrow, or null.</summary>
     public string? HeadRole { get; init; }
 
     /// <summary>Gets the qualifier written before the arrow (<c>[key]</c>), or null.</summary>

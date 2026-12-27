@@ -201,6 +201,13 @@ internal sealed class NameTree<T>(NameSeparator separator, PlantUmlLimits limits
     }
 
     /// <summary>
+    ///     Decides whether a place has exactly this name, which is not split (PlantUML's <c>firstWithName</c>).
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns>True when one has.</returns>
+    public bool IsKnown(string name) => _byName.ContainsKey(name);
+
+    /// <summary>
     ///     Gets the place that a name of one part has elsewhere in the diagram.
     /// </summary>
     /// <param name="current">The place of the group being read.</param>

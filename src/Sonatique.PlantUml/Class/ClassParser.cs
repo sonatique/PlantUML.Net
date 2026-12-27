@@ -630,19 +630,41 @@ internal sealed partial class ClassParser
             throw Unsupported($"the circle '() {Shorten(name.Text)}' at the end of a link is not drawn", statement.Location);
         }
 
-        var isMember = name.Kind == SvekNameKind.Plain && _names.Separator.Text != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0;
-        if (isMember && !ofNote)
-        {
-            throw Unsupported($"a link to the member '{Shorten(name.Text)}' is not supported", statement.Location);
-        }
-
         var place = PlaceOf(name, reuse: true, statement);
         if (ofNote && place.Data is null)
         {
-            throw isMember ? SvekSyntax.NoNoteOnMember(name.Text, statement.Location) : SvekSyntax.NothingToNote(name, statement.Location);
+            throw name.Kind == SvekNameKind.Plain && SplitMember(name.Text).Member is not null ? SvekSyntax.NoNoteOnMember(name.Text, statement.Location) : SvekSyntax.NothingToNote(name, statement.Location);
         }
 
         return place.Data ?? Create(place, ClassKind.Class, statement.Location);
+    }
+
+    /// <summary>
+    ///     Resolves the end of a link, which can be a member of an element (<c>A::member</c>).
+    /// </summary>
+    /// <param name="name">The name as written.</param>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The node, and the member or null.</returns>
+    private (ClassNode Node, string? Member) ResolveLinkEnd(SvekName name, SourceStatement statement)
+    {
+        // (as in PlantUML, the whole text is the name when something has it)
+        if (name.Kind is SvekNameKind.Plain or SvekNameKind.Quoted && !_names.IsKnown(name.Text) && SplitMember(name.Text) is { Member: { } member, Owner: var owner })
+        {
+            return (ResolveEnd(name with { Text = owner }, statement), member);
+        }
+
+        return (ResolveEnd(name, statement), null);
+    }
+
+    /// <summary>
+    ///     Splits a name into an element and its member at the last <c>::</c>, unless that separates the parts of names.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The element and the member, or the name and null.</returns>
+    private (string Owner, string? Member) SplitMember(string name)
+    {
+        var at = _names.Separator.Text == "::" ? -1 : name.LastIndexOf("::", StringComparison.Ordinal);
+        return at > 0 ? (name[..at], name[(at + 2)..]) : (name, null);
     }
 
     /// <summary>

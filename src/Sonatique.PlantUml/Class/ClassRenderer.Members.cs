@@ -235,6 +235,87 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
+    ///     Finds the rows that the ends of links name (<c>MethodsOrFieldsArea.getPorts</c>): each row stands for the longest
+    ///     name in its text, and each name has the first row where it is a whole word, else the first one that holds it.
+    /// </summary>
+    /// <param name="names">The names.</param>
+    /// <param name="compartments">The compartments from the top.</param>
+    /// <param name="top">The top of the first compartment.</param>
+    /// <param name="width">The width of the entity.</param>
+    /// <returns>The rows by name.</returns>
+    private static Dictionary<string, SceneRect> RowsOfLinks(IReadOnlyCollection<string> names, List<Compartment> compartments, double top, double width)
+    {
+        var rows = new List<(string Text, SceneRect Box)>();
+        foreach (var compartment in compartments)
+        {
+            var y = top + compartment.RowsTop;
+            foreach (var row in compartment.Rows)
+            {
+                var height = compartment.RowHeight(row);
+                if (row.Line is { } line)
+                {
+                    rows.Add((ClassMember.Parse(line).Text, new SceneRect(0, y, width, height)));
+                }
+
+                y += height;
+            }
+
+            top += compartment.Height;
+        }
+
+        var found = new Dictionary<string, (bool IsWord, SceneRect Box)>(StringComparer.Ordinal);
+        var longest = names.Where(n => n.Length > 0).OrderByDescending(n => n.Length).ThenBy(n => n, StringComparer.Ordinal).ToList();
+        foreach (var (text, box) in rows)
+        {
+            if (longest.Find(n => text.Contains(n, StringComparison.Ordinal)) is { } name)
+            {
+                Keep(name, text, box);
+            }
+        }
+
+        // (PlantUML has no row for a name that only stands in rows with a longer one, and links the entity)
+        foreach (var name in longest.Where(n => !found.ContainsKey(n)))
+        {
+            foreach (var (text, box) in rows.Where(r => r.Text.Contains(name, StringComparison.Ordinal)))
+            {
+                Keep(name, text, box);
+            }
+        }
+
+        return found.ToDictionary(f => f.Key, f => f.Value.Box, StringComparer.Ordinal);
+
+        void Keep(string name, string text, SceneRect box)
+        {
+            var isWord = HoldsWord(text, name);
+            if (!found.TryGetValue(name, out var known) || (isWord && !known.IsWord))
+            {
+                found[name] = (isWord, box);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Decides whether a text holds a name that no letter, digit or underscore continues.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="name">The name; not empty.</param>
+    /// <returns>True when it does.</returns>
+    private static bool HoldsWord(string text, string name)
+    {
+        static bool Continues(char a, char b) => (char.IsLetterOrDigit(a) || a == '_') && (char.IsLetterOrDigit(b) || b == '_');
+        for (var at = text.IndexOf(name, StringComparison.Ordinal); at >= 0; at = text.IndexOf(name, at + 1, StringComparison.Ordinal))
+        {
+            var end = at + name.Length;
+            if ((at == 0 || !Continues(text[at - 1], name[0])) && (end == text.Length || !Continues(name[^1], text[end])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     ///     Tells how much a line differs from a text in it, by PlantUML's weights: a letter before the text counts most,
     ///     then a letter or digit that continues its last word, then what comes after, then any other character before it.
     /// </summary>
