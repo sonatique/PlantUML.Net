@@ -1,0 +1,20 @@
+@startuml
+object Shop
+json Order #LightYellow {
+  "id": 42,
+  "customer": { "name": "Ann", "vip": true },
+  "lines": [
+    { "item": "tea", "count": 2 },
+    { "item": "a, [b] and {c}", "count": 0.50 }
+  ],
+  "note": null,
+  "tags": [],
+  "extra": {}
+}
+json Total 1250
+json "Status of the order" as Status <<state>> "sent \"today\""
+json Codes [[1, 2], ["", {"last": 3}]]
+Shop --> Order
+Order --> Total : sum
+Status .. Order
+@enduml

@@ -41,7 +41,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(130, sources.Length);
+        Assert.Equal(132, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -134,6 +134,9 @@ public class PlantUmlDiagramTests
             Nested("package p{0} {{", "class A", "}"),
             Nested("state s{0} {{", "state X", "}"),
             Nested("node n{0} {{", "[A]", "}"),
+            "json J {\n[" + new string('[', 30) + new string(']', 31) + "\n}\n",
+            "json J " + new string('[', 40_000) + "\n",
+            "json J {\n" + Repeated(3000, "\"{0}\": [{1}],") + "\"\": null\n}\n",
             "start\n" + Repeated(499, ":a{0};"),
             "class N0\n" + Repeated(500, "N{0} --> N{1}"),
             "state N0\n" + Repeated(500, "N{0} --> N{1}"),

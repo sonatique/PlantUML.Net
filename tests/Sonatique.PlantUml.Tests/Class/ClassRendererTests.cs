@@ -299,6 +299,25 @@ public class ClassRendererTests
     }
 
     /// <summary>
+    ///     Validates that the stereotypes of a JSON box have the font of those of an object, and that no other parameter
+    ///     of objects, maps, or classes changes the box.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_JsonStereotype_HasTheFontOfObjects()
+    {
+        // Arrange
+        var others = string.Concat(new[] { "object", "map", "class" }.Select(n => $"skinparam {n} {{\nBackgroundColor yellow\nFontColor blue\nFontSize 20\n}}\n"));
+        var model = Parse(others + "skinparam classStereotypeFontSize 30\nskinparam objectStereotypeFontSize 18\njson J <<s>> {\n\"k\": 1\n}");
+
+        // Act
+        var items = Draw(model, "J");
+
+        // Assert
+        Assert.Equal(SkinTheme.CommonBackground, ((ScenePath)items[0]).Fill);
+        Assert.Equal([18, 14, 14, 14], items.OfType<SceneText>().Select(t => t.Runs[0].Font.Size));
+    }
+
+    /// <summary>
     ///     Validates that a tree among the members stays black in a class with a text color.
     /// </summary>
     [Fact]
@@ -310,6 +329,25 @@ public class ClassRendererTests
         // Assert
         Assert.Equal(new Rgba32(0, 0, 0xFF, 255), texts.Single(t => TextOf(t) == "field").Runs[0].Color);
         Assert.Equal(SkinTheme.Black, texts.Single(t => TextOf(t) == "leaf").Runs[0].Color);
+    }
+
+    /// <summary>
+    ///     Validates the colors of a map and a JSON box: the title has the color of the header, and the outline has that of
+    ///     the line.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    [Theory]
+    [InlineData("map M #back:lime;header:red;line:blue {\nk => v\n}")]
+    [InlineData("json M #back:lime;header:red;line:blue {\n\"k\": 1\n}")]
+    public void PlantUmlClassRenderer_MapAndJson_HaveTheColorOfTheHeader(string statement)
+    {
+        // Act
+        var items = Image(Parse(statement), "M").Draw(0, 0);
+
+        // Assert
+        var (box, header) = (items.OfType<ScenePath>().First(), items.OfType<ScenePath>().Single(p => p.Fill == new Rgba32(255, 0, 0, 255)));
+        Assert.Equal((new Rgba32(0, 255, 0, 255), new Rgba32(0, 0, 255, 255)), (box.Fill!.Value, box.Stroke!.Color));
+        Assert.True(items.ToList().IndexOf(header) < items.ToList().FindIndex(i => i is SceneText));
     }
 
     /// <summary>

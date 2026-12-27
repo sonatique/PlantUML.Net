@@ -1,0 +1,30 @@
+@startuml
+!$size = 3
+class Reader {
+  + read()
+}
+package store {
+  json Config <<file>> <<read only>> {
+    ' a comment inside the block
+    "paths": ["caf\u00e9 \ud83d\ude00", ["a", "b"], "c:\\\\new"],
+    "nested": {"one": {"two": {"three": [1, -2.5e3]}}}, /' another one '/
+
+    "two": "line 1\\nline 2",
+    "two": false,
+    "a key of two\\nlines": "x",
+    "size": $size
+  }
+}
+json "A title that is wider than the table" as List {
+  [
+    true,
+    {"key": "value", "": "**bold**"}
+  ]
+}
+json Empty {
+}
+Reader --> store.Config : uses
+Reader *-- List
+Empty <|.. Reader
+note right of List : one value
+@enduml

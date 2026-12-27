@@ -316,13 +316,18 @@ internal static partial class DiagramDetector
         static bool HasStatements(string text) => FirstWord(text).ToLowerInvariant() is "package" or "namespace" or "together";
         var outer = new List<SourceStatement>();
         var inBody = false;
+        var inJson = false;
+        var inJsonText = false;
+        var openBraces = 0;
         var previous = string.Empty;
         foreach (var statement in statements)
         {
             var text = statement.Text;
             if (inBody)
             {
-                if (text == "}")
+                // The objects inside a json block have braces of their own
+                openBraces += inJson ? OpenBraces(text, ref inJsonText) : 0;
+                if (text == "}" && (!inJson || openBraces < 0))
                 {
                     outer.Add(statement);
                     inBody = false;
@@ -340,10 +345,40 @@ internal static partial class DiagramDetector
 
             outer.Add(statement);
             inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(DeclarationWord(text)) && !HasStatements(text);
+            inJson = inBody && FirstWord(text).Equals("json", StringComparison.OrdinalIgnoreCase);
+            (inJsonText, openBraces) = (false, 0);
             previous = text;
         }
 
         return outer;
+    }
+
+    /// <summary>
+    ///     Counts the braces that a line of a json block opens and does not close.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="inText">Whether the line starts inside a text in quotes, whose braces do not count; updated to its end.</param>
+    /// <returns>The opening braces minus the closing ones.</returns>
+    private static int OpenBraces(string line, ref bool inText)
+    {
+        var open = 0;
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (line[i] == '"')
+            {
+                inText = !inText;
+            }
+            else if (!inText)
+            {
+                open += line[i] switch { '{' => 1, '}' => -1, _ => 0 };
+            }
+            else if (line[i] == '\\')
+            {
+                i++;
+            }
+        }
+
+        return open;
     }
 
     /// <summary>

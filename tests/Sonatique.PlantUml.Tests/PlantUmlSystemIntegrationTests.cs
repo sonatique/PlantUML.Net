@@ -116,6 +116,7 @@ public class PlantUmlSystemIntegrationTests
     [InlineData("class A #pink {\n|_ b\n}", "FFC0CB")]
     [InlineData("class A #transparent {\n|_ b\n}", "none")]
     [InlineData("object A {\n|_ b\n}", "F1F1F1")]
+    [InlineData("json A #pink {\n\"k\": \"|_ b\",\n\"|_ c\": 1\n}", "FFC0CB FFC0CB")]
     [InlineData("class A\nnote right of A #pink\na\n|_ b\nend note", "FFC0CB")]
     [InlineData("class A\nclass B\nA --> B : a\\n|_ b", "none")]
     [InlineData("package \"a\\n|_ b\" #pink {\nclass A\n}", "FFC0CB")]

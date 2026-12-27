@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using Sonatique.PlantUml.Description;
+using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -50,7 +51,7 @@ internal sealed class ClassImage(double width, double height, Func<double, doubl
 ///     </para>
 ///     <para>
 ///         <b>Object and map.</b> An object has a centered name and its fields below a line, without a spot; a map
-///         has a table of its keys (centered) and values, one row per entry.
+///         has a table of its keys (centered) and values, one row per entry; a JSON value has a <see cref="JsonTable"/>.
 ///     </para>
 ///     <para>
 ///         <b>Circle and diamond.</b> A circle is drawn as the interface of a description diagram
@@ -61,8 +62,9 @@ internal sealed class ClassImage(double width, double height, Func<double, doubl
 ///         Every item carries the entity's id and one of the roles
 ///         <c>class</c>, <c>class-spot</c>, <c>class-spot-text</c>, <c>class-stereotype</c>, <c>class-name</c>,
 ///         <c>class-generic</c>, <c>class-generic-text</c>, <c>class-separator</c>, <c>class-separator-title</c>,
-///         <c>class-icon</c>, and <c>class-member</c> (objects and maps use the same roles, with <c>map-separator</c>,
-///         <c>map-key</c>, and <c>map-value</c> for their table). The class is stateless and safe for concurrent use.
+///         <c>class-icon</c>, and <c>class-member</c> (objects, maps, and JSON boxes use the same roles, with
+///         <c>map-separator</c>, <c>map-key</c>, and <c>map-value</c> for the table of a map, and those of
+///         <see cref="JsonTable"/>). The class is stateless and safe for concurrent use.
 ///     </para>
 /// </remarks>
 internal static partial class ClassRenderer
@@ -102,6 +104,7 @@ internal static partial class ClassRenderer
             ClassKind.Diamond => DiamondImage(context),
             ClassKind.Object => ObjectImage(context, portions),
             ClassKind.Map => MapImage(context, portions),
+            ClassKind.Json => JsonImage(context, portions),
             _ => ClassBoxImage(context, portions),
         };
     }
@@ -220,7 +223,13 @@ internal static partial class ClassRenderer
         public Painter(ClassEntity entity, SkinTheme theme, TextLayout text)
         {
             (Entity, Theme, Text) = (entity, theme, text);
-            Skin = theme[entity.Kind == ClassKind.Map ? SkinElement.Map : entity.IsObjectLike ? SkinElement.Object : SkinElement.Class];
+            Skin = theme[entity.Kind switch
+            {
+                ClassKind.Json => SkinElement.Json,
+                ClassKind.Map => SkinElement.Map,
+                ClassKind.Object => SkinElement.Object,
+                _ => SkinElement.Class,
+            }];
 
             // PlantUML draws no text color and no line style at a map
             var colors = entity is { Kind: ClassKind.Map, Colors: { } ofMap } ? ofMap with { Text = null, Pattern = null } : entity.Colors;

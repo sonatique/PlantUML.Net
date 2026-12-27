@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
@@ -54,6 +55,9 @@ internal enum ClassKind
 
     /// <summary>A map (<c>map</c>): a centered name and a two-column table of keys and values.</summary>
     Map,
+
+    /// <summary>A JSON table (<c>json</c>): a centered name and a table of the value, with the tables inside it.</summary>
+    Json,
 
     /// <summary>
     ///     A circle (<c>circle</c>, <c>() A</c>): a small circle with the name below it (its members are not drawn, as in
@@ -420,14 +424,24 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public List<(string Key, string Value)> Entries { get; } = [];
 
     /// <summary>
+    ///     Gets or sets the value of a JSON table, or null for another kind.
+    /// </summary>
+    public JsonValue? Json { get; set; }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether a statement declared the entity: a link or a member only names it.
+    /// </summary>
+    public bool IsDeclared { get; set; }
+
+    /// <summary>
     ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
     /// </summary>
     public ElementColors? Colors { get; set; }
 
     /// <summary>
-    ///     Gets a value indicating whether the entity is an object or a map (drawn without a spot).
+    ///     Gets a value indicating whether the entity is an object, a map, or a JSON box (drawn without a spot).
     /// </summary>
-    public bool IsObjectLike => Kind is ClassKind.Object or ClassKind.Map;
+    public bool IsObjectLike => Kind is ClassKind.Object or ClassKind.Map or ClassKind.Json;
 
     /// <summary>
     ///     Gets a value indicating whether the entity is a small shape (a circle or a diamond).

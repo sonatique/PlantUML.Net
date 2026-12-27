@@ -27,6 +27,8 @@ public class PlantUmlHardeningTests
         { "MaxEdges", 1, "@startuml\nA <|-- B\nB *-- C\n@enduml\n", 3 },
         { "MaxLabelLength", 10, "@startuml\nclass A {\n+ " + new string('x', 40) + "\n}\n@enduml\n", 3 },
         { "MaxNestingDepth", 1, "@startuml\npackage p {\npackage q {\nclass A\n}\n}\n@enduml\n", 3 },
+        { "MaxLabelLength", 10, "@startuml\njson J {\n\"a\": \"" + new string('x', 40) + "\"\n}\n@enduml\n", 3 },
+        { "MaxNestingDepth", 1, "@startuml\njson J {\n\"a\": 1,\n\"b\": [2]\n}\n@enduml\n", 4 },
         { "MaxNodes", 2, "@startuml\nstate A\nstate B\nstate C\n@enduml\n", 4 },
         { "MaxEdges", 1, "@startuml\n[*] --> A\nA --> B\n@enduml\n", 3 },
         { "MaxLabelLength", 10, "@startuml\nstate A : " + new string('x', 40) + "\n@enduml\n", 2 },

@@ -1,12 +1,13 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.State;
 
 namespace Sonatique.PlantUml.Class;
 
 /// <content>
-///     The object and map boxes (PlantUML's <c>EntityImageObject</c>, <c>EntityImageMap</c>, and
-///     <c>TextBlockMap</c>).
+///     The object, map, and JSON boxes (PlantUML's <c>EntityImageObject</c>, <c>EntityImageMap</c>,
+///     <c>TextBlockMap</c>, and <c>EntityImageJson</c>).
 /// </content>
 internal static partial class ClassRenderer
 {
@@ -21,6 +22,9 @@ internal static partial class ClassRenderer
 
     /// <summary>The height of the fields of an object that has none.</summary>
     private const double EmptyFieldsHeight = 16;
+
+    /// <summary>The height below the title of a JSON box whose value is empty (<c>marginEmptyFieldsOrMethod</c>).</summary>
+    private const double EmptyJsonHeight = 13;
 
     /// <summary>The margin of a map cell beside its text.</summary>
     private const double MapCellMarginX = 5;
@@ -98,11 +102,7 @@ internal static partial class ClassRenderer
             {
                 painter.Path(SceneShapes.Rect(x, y, width, height, painter.Style.RoundCorner / 2), "class", painter.Fill, painter.Stroke(painter.Style.LineWidth)),
             };
-            if (painter.Entity.Colors?.Header is { } color && color != painter.Fill)
-            {
-                items.Add(painter.Path(StateRenderer.RoundedTop(x, y, width, titleHeight, painter.Style.RoundCorner / 2), "class-header", color, painter.Stroke(painter.Style.LineWidth)));
-            }
-
+            items.AddRange(DrawHeader(painter, x, y, width, titleHeight));
             items.AddRange(DrawObjectTitle(painter, name, stereotype, x, y, width));
             var top = y + titleHeight;
             for (var i = 0; i < rows.Count; i++)
@@ -122,7 +122,27 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
-    ///     Measures the title of an object or a map: its name with a padding of 2, and its stereotypes above it.
+    ///     Builds the image of a JSON box: its centered stereotypes and name, then the table of its value.
+    /// </summary>
+    /// <param name="painter">The painter of the entity.</param>
+    /// <param name="portions">What is shown of the entity.</param>
+    /// <returns>The image.</returns>
+    private static ClassImage JsonImage(Painter painter, ClassPortions portions)
+    {
+        var (name, stereotype, titleWidth, titleHeight) = MeasureObjectTitle(painter, portions);
+        var table = new JsonTable(painter.Entity.Json!, painter.Id, painter.Style, titleWidth + (2 * ObjectMarginX), painter.Text);
+        var height = titleHeight + (table.Height > 0 ? table.Height : EmptyJsonHeight);
+        return new ClassImage(table.Width, height, (x, y) =>
+        [
+            painter.Path(SceneShapes.Rect(x, y, table.Width, height, painter.Style.RoundCorner / 2), "class", painter.Fill, painter.Stroke(painter.Style.LineWidth, painter.Style.Dash)),
+            .. DrawHeader(painter, x, y, table.Width, titleHeight),
+            .. DrawObjectTitle(painter, name, stereotype, x, y, table.Width),
+            .. table.Draw(x, y + titleHeight),
+        ]);
+    }
+
+    /// <summary>
+    ///     Measures the title of an object, a map, or a JSON box: its name with a padding of 2, and its stereotypes above it.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
@@ -138,6 +158,20 @@ internal static partial class ClassRenderer
         var height = name.Height + (2 * ObjectPadding) + (stereotype?.Height ?? 0);
         return (name, stereotype, width, height);
     }
+
+    /// <summary>
+    ///     Draws the background of the title of a map or a JSON box that has a color of its own.
+    /// </summary>
+    /// <param name="painter">The painter of the entity.</param>
+    /// <param name="x">The left of the box.</param>
+    /// <param name="y">The top of the box.</param>
+    /// <param name="width">The width of the box.</param>
+    /// <param name="height">The height of the title.</param>
+    /// <returns>The background, or nothing.</returns>
+    private static IEnumerable<SceneItem> DrawHeader(Painter painter, double x, double y, double width, double height) =>
+        painter.Entity.Colors?.Header is { } color && color != painter.Fill
+            ? [painter.Path(StateRenderer.RoundedTop(x, y, width, height, painter.Style.RoundCorner / 2), "class-header", color, painter.Stroke(painter.Style.LineWidth, painter.Style.Dash))]
+            : [];
 
     /// <summary>
     ///     Draws the title of an object or a map, centered.

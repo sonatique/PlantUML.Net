@@ -1,4 +1,5 @@
 using Sonatique.PlantUml.Class;
+using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -432,7 +433,6 @@ public class ClassParserTests
     [InlineData("allowmixing", 3, "'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps")]
     [InlineData("skin rose", 3, "'skin' is not drawn")]
     [InlineData("scale max 200 width", 3, "this 'scale' form is not drawn")]
-    [InlineData("json J {\n\"a\": {\"b\": 1}\n}", 3, "'json' blocks are not drawn")]
     [InlineData("A -() B", 3, "the circle '() B' at the end of a link is not drawn")]
     [InlineData("node N {\nclass X\n}", 3, "'node' frames of a class diagram are not drawn")]
     [InlineData("+class V", 3, "the visibility of a class is not drawn")]
@@ -567,5 +567,64 @@ public class ClassParserTests
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.Equal(line + 1, ex.Line);
         Assert.DoesNotContain("PlantUmlLimits", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Validates the parts of a json statement: the name, the title, the stereotype, the color, and the value in
+    ///     the statement or in a block.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="display">The expected title.</param>
+    /// <param name="last">The last single value.</param>
+    [Theory]
+    [InlineData("json J 12", "J", "12")]
+    [InlineData("json J \"a {\"", "J", "a {")]
+    [InlineData("JSON J [[1, 2], [3]]", "J", "3")]
+    [InlineData("json \"The title\" as J <<x>> #red {\"k\": true}", "The title", "true")]
+    [InlineData("json J as \"The title\" <<x>> {\n\"k\": {\n\"l\": \"}\"\n}\n}", "The title", "}")]
+    [InlineData("A --> J\njson J {\n[\nnull\n]\n}", "J", "null")]
+    public void PlantUmlClassParser_Json_IsRead(string statement, string display, string last)
+    {
+        // Act
+        var model = Parse(statement + "\nclass Last");
+
+        // Assert
+        var entity = model.Entities.Single(e => e.Id == "J");
+        Assert.Equal((ClassKind.Json, display), (entity.Kind, entity.Display));
+        Assert.Equal(statement.Contains("<<x>>", StringComparison.Ordinal) ? 1 : 0, entity.Stereotypes.Count);
+        Assert.Equal(last, Last(entity.Json!));
+        Assert.Contains(model.Entities, e => e.Id == "Last");
+
+        static string Last(JsonValue value) => value switch
+        {
+            JsonObject o => Last(o.Members[^1].Value),
+            JsonArray a => Last(a.Items[^1]),
+            _ => ((JsonScalar)value).Text,
+        };
+    }
+
+    /// <summary>
+    ///     Validates that a json table shares its name with no other declaration and has no members, as in PlantUML, and
+    ///     that an error in its value has its place in the text.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the error.</param>
+    /// <param name="column">The column of the error.</param>
+    /// <param name="message">The message.</param>
+    [Theory]
+    [InlineData("class J\njson J 1", 3, 1, "'J' is already an element")]
+    [InlineData("json J 1\njson J 2", 3, 1, "'J' is already an element")]
+    [InlineData("json J 1\nobject J", 3, 1, "'J' is already an element")]
+    [InlineData("J : x\njson J 1", 3, 1, "'J' is already an element")]
+    [InlineData("json J 1\nJ : x", 3, 1, "'J' is not a class, so it has no members")]
+    [InlineData("class A\njson J", 3, 7, "a value is missing at the end")]
+    [InlineData("class A\njson J <<x>> [1, 2,]", 3, 20, "a value is missing before ']'")]
+    [InlineData("class A\njson J {\n  \"a\": {\n    \"b\": x\n  }\n}", 5, 10, "a value is missing before 'x'")]
+    [InlineData("class A\njson J {\n\"a\": 1\nclass B", 5, 1, "',' or '}' is missing before 'class B'")]
+    [InlineData("class A\njson J {\n\"a\": [", 3, 1, "the json block is not closed")]
+    public void PlantUmlClassParser_JsonError_IsLocated(string body, int line, int column, string message)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, line, column, message), (ex.Code, ex.Line, ex.Column, ex.Message));
     }
 }

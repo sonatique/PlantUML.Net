@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -224,6 +225,35 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
+    ///     Reads a JSON table: <c>json Name [&lt;&lt;S&gt;&gt;] [#color] value</c>, or with a block that holds the
+    ///     members of an object or one value.
+    /// </summary>
+    /// <param name="index">The index of the statement.</param>
+    /// <returns>The index of the last statement read.</returns>
+    private int ReadJson(int index)
+    {
+        var statement = _statements[index];
+        var i = "json".Length;
+        SvekSyntax.SkipSpaces(statement.Text, ref i);
+        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
+        var entity = Declare(name, ClassKind.Json, display, statement);
+        ReadStereotypes(statement, ref i, entity);
+        ReadColors(statement, ref i, entity);
+        var value = statement.Slice(i, statement.Text.Length - i);
+        if (value.Text == "{")
+        {
+            entity.Json = JsonReader.ReadBlock(_statements, ref index, _limits);
+        }
+        else
+        {
+            var line = 0;
+            entity.Json = JsonReader.Read([value], ref line, _limits);
+        }
+
+        return index;
+    }
+
+    /// <summary>
     ///     Reads what ends a declaration: nothing, an empty body <c>{}</c>, or <c>{</c> (for a class also alone on the
     ///     next line) and the body lines up to the closing <c>}</c>.
     /// </summary>
@@ -347,8 +377,9 @@ internal sealed partial class ClassParser
 
         var member = text[(i + 1)..].TrimStart();
         CheckLabel(member, statement.Location);
-        var entity = ResolveEnd(name, statement) as ClassEntity
-            ?? throw Error($"'{Shorten(name.Text)}' is not a class, so it has no members", statement.Location, "add members to classes, objects, and maps only");
+        var entity = ResolveEnd(name, statement) is ClassEntity { Kind: not ClassKind.Json } owner
+            ? owner
+            : throw Error($"'{Shorten(name.Text)}' is not a class, so it has no members", statement.Location, "add members to classes, objects, and maps only");
         if (entity.Kind == ClassKind.Map)
         {
             ReadMapLine(entity, statement.Slice(i + 1, text.Length - i - 1));

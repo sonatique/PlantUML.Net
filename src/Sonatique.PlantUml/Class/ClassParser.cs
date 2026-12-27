@@ -19,7 +19,7 @@ namespace Sonatique.PlantUml.Class;
 ///         <c>dataclass</c>) with display names, generic parameters, stereotypes, colors, <c>extends</c> and
 ///         <c>implements</c>, and bodies; objects and maps; members added with <c>Name : text</c>; relationships;
 ///         packages and namespaces (nested, dotted names making implicit packages, stereotypes choosing their
-///         outline); notes; <c>hide</c> and <c>show</c>; page texts; the direction; <c>scale</c>; and
+///         outline); JSON tables; notes; <c>hide</c> and <c>show</c>; page texts; the direction; <c>scale</c>; and
 ///         <c>skinparam</c>.
 ///     </para>
 ///     <para>
@@ -306,8 +306,8 @@ internal sealed partial class ClassParser
             case "set":
                 ReadSet(statement);
                 return index;
-            case "json":
-                throw Unsupported("'json' blocks are not drawn", statement.Location);
+            case "json" when IsDeclaration(text, word):
+                return ReadJson(index);
             case "allowmixing" or "allow_mixing":
                 throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
             case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe":
@@ -441,19 +441,22 @@ internal sealed partial class ClassParser
     /// <param name="statement">The statement.</param>
     /// <returns>The entity.</returns>
     /// <exception cref="PlantUmlException">
-    ///     Thrown when the name is a package or a note, a circle or a diamond has the name of another element, or a limit
-    ///     is exceeded.
+    ///     Thrown when the name is a package or a note, a circle or a diamond has the name of another element, a JSON
+    ///     table has the name of a declared one, or a limit is exceeded.
     /// </exception>
     private ClassEntity Declare(SvekName name, ClassKind kind, string? display, SourceStatement statement)
     {
         CheckLabel(display, statement.Location);
         var entity = Lookup(name, shortNames: false) switch
         {
+            ClassEntity { Kind: ClassKind.Json } table => throw NameUsed(name, table, statement),
+            ClassEntity existing when kind == ClassKind.Json && (existing.IsDeclared || existing.Body.Count > 0) => throw NameUsed(name, existing, statement),
             ClassEntity existing when !existing.IsShape && kind is not (ClassKind.Circle or ClassKind.Diamond) => existing,
             null => Create(name, kind, statement),
             var other => throw NameUsed(name, other, statement),
         };
         entity.Kind = kind;
+        entity.IsDeclared = true;
         entity.Display = display ?? entity.Display;
         _lastEntity = entity;
         return entity;

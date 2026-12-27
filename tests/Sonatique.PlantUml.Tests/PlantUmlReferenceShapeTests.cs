@@ -548,9 +548,10 @@ public partial class PlantUmlReferenceShapeTests
         Assert.Equal(Color(StyleOf(rect, "stroke")!), box.Stroke!.Color);
         Assert.Equal(double.Parse(StyleOf(rect, "stroke-width")!, CultureInfo.InvariantCulture), box.Stroke.Width);
 
-        // Every text at its offset from the box, matched by content in order (the spot letter is a path in PlantUML)
+        // Every text at its offset from the box, matched by content in order (the spot letter is a path in PlantUML, and
+        // an empty text of a JSON table is a blank that Texts leaves out)
         var texts = Texts(items).Where(t => t.Role != "class-spot-text").ToList();
-        foreach (var expected in group.Descendants(Svg + "text"))
+        foreach (var expected in group.Descendants(Svg + "text").Where(t => !string.IsNullOrWhiteSpace(t.Value)))
         {
             var match = texts.FirstOrDefault(t => TextOf(t) == expected.Value);
             Assert.True(match is not null, $"{id}: no text '{expected.Value}'");
@@ -564,8 +565,30 @@ public partial class PlantUmlReferenceShapeTests
         // The same primitives: spots, visibility icons, and lines (separators, and the branches and rules of members)
         Assert.Equal(group.Elements(Svg + "ellipse").Count(), items.Count(i => i.Role == "class-spot"));
         Assert.Equal(group.Elements(Svg + "g").Count(g => g.Attribute("data-visibility-modifier") is not null), items.Count(i => i.Role == "class-icon"));
-        Assert.Equal(group.Elements(Svg + "line").Count(), items.Count(i => i.Role is "class-separator" or "map-separator" || i is ScenePath { Role: "class-member", Segments.Count: 2 }));
+        Assert.Equal(group.Elements(Svg + "line").Count(HasLength), items.Count(i => i.Role is "class-separator" or "map-separator" or "json-separator" || i is ScenePath { Role: "class-member", Segments.Count: 2 }));
+
+        // The rules of a JSON table: each from the same place to the same place
+        var rules = items.OfType<ScenePath>().Where(p => p.Role == "json-separator").ToList();
+        foreach (var (line, rule) in group.Elements(Svg + "line").Where(HasLength).Zip(rules))
+        {
+            var drawn = Scene.BoundsOf([rule])!.Value;
+            AssertClose(Number(line, "x1") - x, drawn.X - bounds.X, $"{id} rule x");
+            AssertClose(Number(line, "y1") - y, drawn.Y - bounds.Y, $"{id} rule y");
+            AssertClose(Number(line, "x2") - x, drawn.X + drawn.Width - bounds.X, $"{id} rule right");
+            AssertClose(Number(line, "y2") - y, drawn.Y + drawn.Height - bounds.Y, $"{id} rule bottom");
+            Assert.Equal(Color(StyleOf(line, "stroke")!), rule.Stroke!.Color);
+            Assert.Equal(double.Parse(StyleOf(line, "stroke-width")!, CultureInfo.InvariantCulture), rule.Stroke.Width);
+        }
     }
+
+    /// <summary>
+    ///     Decides whether a golden line can be seen: PlantUML writes a line from a point to itself for an empty object of
+    ///     a JSON table.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>True when its ends differ.</returns>
+    private static bool HasLength(XElement line) =>
+        Number(line, "x1") != Number(line, "x2") || Number(line, "y1") != Number(line, "y2");
 
     /// <summary>
     ///     Compares one link with PlantUML's: dashed or solid, its color and width, the decorations, and the labels.

@@ -113,7 +113,7 @@ internal enum SkinElement
     /// <summary>The stereotypes and the generic parameters of a class.</summary>
     ClassStereotype,
 
-    /// <summary>The stereotypes of an object or a map.</summary>
+    /// <summary>The stereotypes of an object, a map, or a JSON box.</summary>
     ObjectStereotype,
 
     /// <summary>The members (fields and methods) of a class, and the titles of its separators.</summary>
