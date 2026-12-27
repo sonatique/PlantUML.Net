@@ -560,6 +560,16 @@ public class SvekNoteTests
     [InlineData("description", "node F {\n[A]\n}\nnode X {\n[B]\n[C]\n[D]\n[E]\n[G]\n}\nF -> X\nnote left of X : t")]
     [InlineData("state", "state F {\nstate A\n}\nstate X {\nstate B\nstate C\nstate D\nstate E\nB --> G\n}\nF -> X\nnote left of X : t")]
     [InlineData("state", "state F {\nstate A\nstate B\nstate C\nstate D\nA --> E\n}\nstate X\nF -> X : go\nnote right of F : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nA [key] -> B : go\nnote right of A : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nB \"1\" <|-0- \"many\" [key] A : go\nnote right of B : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nA [key] *-(0)-> [other] B : go\nnote left of B : t")]
+    [InlineData("class", "class A\nclass B {\nWIDE\n}\nA \"1\" -[norank]-> \"many\" [key] B : go\nnote right of A : t")]
+    [InlineData("class", "left to right direction\nclass A\nclass B {\nWIDE\nWIDE\nWIDE\nWIDE\n}\nA [key] o-0)-> B : go\nnote bottom of A : t")]
+    [InlineData("class", "left to right direction\nclass A\nclass B {\nWIDE\nWIDE\nWIDE\nWIDE\n}\nA \"1\" -> [key] B : go\nnote on link : on the link\nnote top of B : t")]
+    [InlineData("class", "package F {\nclass A\n}\npackage X {\nclass B {\nWIDE\n}\nclass C {\nWIDE\n}\n}\nF [key] -0-> X : go\nnote left of X : t")]
+    [InlineData("description", "node F {\n[A]\n}\nnode X {\n[B]\n[C]\n[D]\n[E]\n[G]\n}\nF \"1\" 0-(0-> \"many\" X : go\nnote left of X : t")]
+    [InlineData("description", "node F {\n[A]\n}\nnode X {\n[B]\n[C]\n[D]\n[E]\n[G]\n}\nF -[norank]-> X : go\nnote left of X : t")]
+    [InlineData("state", "state F {\nstate A\n}\nstate X {\nstate B\nstate C\nstate D\nstate E\nB --> G\n}\nF -[norank]-> X : go\nnote left of X : t")]
     public void PlantUmlSvekNotes_LinkPastANote_EndsOnTheOutline(string type, string body)
     {
         // Act
@@ -573,8 +583,16 @@ public class SvekNoteTests
         var beside = placement.Notes.Single(n => n.Note.Text == "t").Box;
         Assert.DoesNotContain(curve, p => SvekGeometry.Contains(ClipShape.Rectangle, beside, p));
         Assert.DoesNotContain(placement.Notes, n => n.Note.Text != "t" && Overlap(beside, n.Box));
+        Assert.Null(SvekLayoutRandomTests.HiddenEnd(link));
+        var boxes = placement.Entities.Select(e => e.Box).Concat(placement.Notes.Select(n => n.Box)).ToList();
+
+        // (half the outline of a qualifier is on its element)
+        var qualifiers = new[] { link.TailQualifier, link.HeadQualifier }.OfType<PlacedLabel>()
+            .Select(q => new SceneRect(q.Box.X + 1, q.Box.Y + 1, q.Box.Width - 2, q.Box.Height - 2)).ToList();
+        Assert.All(qualifiers, q => Assert.DoesNotContain(boxes, b => Overlap(q, b)));
         if (link.Label is { } label)
         {
+            Assert.All(qualifiers, q => Assert.False(Overlap(label.Box, q)));
             Assert.All(placement.Entities, e => Assert.False(Overlap(label.Box, e.Box)));
             Assert.All(placement.Notes, n => Assert.False(Overlap(label.Box, n.Box)));
         }
@@ -605,8 +623,24 @@ public class SvekNoteTests
     }
 
     /// <summary>
+    ///     Validates that every link without a rank to a package reaches it from outside, also when it goes round others.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekNotes_LinksWithoutRankToAPackage_ComeFromOutside()
+    {
+        // Act
+        var placement = Place(Lower("class", "class A {\n+aRatherLongNameOfAMember : Text\n}\nclass B {\n+aRatherLongNameOfAMember : Text\n}\npackage P {\nclass C\nclass D\n}\nA --> C\nB --> D\nA -[norank]-> P\nA -[norank]-> P\nA -[norank]-> P"));
+
+        // Assert
+        var links = placement.Links.Where(l => l.Link.NoRank).ToList();
+        Assert.Equal(3, links.Count);
+        Assert.All(links, l => AssertEndsOutside(placement, l));
+    }
+
+    /// <summary>
     ///     Validates on random diagrams that no link ends inside the outline of the element, frame or note it goes to, and
-    ///     that it comes from outside there.
+    ///     that it comes from outside there: with every shape at its ends, signs in its middle and qualifiers too, and
+    ///     without a rank (<c>norank</c>).
     /// </summary>
     /// <param name="seed">The seed of the diagrams.</param>
     [Theory]
@@ -643,7 +677,12 @@ public class SvekNoteTests
                 {
                     Length = random.Next(1, 4),
                     Label = random.Next(3) == 0 ? "go" : null,
-                    HeadDecor = LinkDecor.Arrow,
+                    HeadDecor = random.Next(2) == 0 ? LinkDecor.Arrow : (LinkDecor)random.Next((int)LinkDecor.HalfArrowDown + 1),
+                    TailDecor = random.Next(2) == 0 ? LinkDecor.None : (LinkDecor)random.Next((int)LinkDecor.HalfArrowDown + 1),
+                    Middle = random.Next(3) == 0 ? (LinkMiddle)random.Next((int)LinkMiddle.CircleBoth + 1) : LinkMiddle.None,
+                    TailQualifier = random.Next(4) == 0 ? "a key" : null,
+                    HeadQualifier = random.Next(4) == 0 ? "a key" : null,
+                    NoRank = random.Next(5) == 0,
                 })
                 .Where(l => l.From.Parent != l.To && l.To.Parent != l.From)
                 .ToList();

@@ -618,7 +618,7 @@ internal sealed partial class SvekLayout
         var all = work.Units.Select(u => u.Box).Append(new SceneRect(a.X, a.Y, 0, 0)).Append(new SceneRect(b.X, b.Y, 0, 0)).Aggregate((r, s) => r.Union(s));
 
         // An arc that bends near one of its own nodes may go back into it, or lie flat on its side
-        var own = new[] { OutlineOf(work, edge.RepFrom), OutlineOf(work, edge.RepTo) }.Where(o => o is not null).Select(o => (o!.Value.Shape, Box: Grow(o.Value.Box, 2))).ToList();
+        var own = new[] { edge.RepFrom, edge.RepTo }.Select(n => EndOutline(work, n)).Select(o => (o.Shape, Box: Grow(o.Box, 2))).ToList();
 
         // The middles of the other links between the two nodes: no link may lie on another one
         var twins = work.Edges
@@ -1174,7 +1174,7 @@ internal sealed partial class SvekLayout
 
         foreach (var (edge, route) in before)
         {
-            FollowEnds(edge, route);
+            FollowEnds(work, edge, route);
         }
 
         // (twice: what is done at one end of a short link may bend its other end)
@@ -1185,17 +1185,28 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Moves the inner points of an arc and of a loop with their ends, so that they keep their form.
+    ///     Moves the inner points of an arc and of a loop with their ends, so that they keep their form; an arc still
+    ///     reaches both ends from outside.
     /// </summary>
+    /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge; its ends are where they stay.</param>
     /// <param name="before">Its route before the ends were moved.</param>
-    private static void FollowEnds(EdgeWork edge, List<SvekPoint> before)
+    private static void FollowEnds(ScopeWork work, EdgeWork edge, List<SvekPoint> before)
     {
         var route = edge.Placed!.Route;
         if (edge.Straight && route.Count == 3)
         {
             var (dx, dy) = ((route[0].X + route[2].X - before[0].X - before[2].X) / 2, (route[0].Y + route[2].Y - before[0].Y - before[2].Y) / 2);
-            route[1] = new SvekPoint(route[1].X + dx, route[1].Y + dy);
+            var control = new SvekPoint(route[1].X + dx, route[1].Y + dy);
+
+            // From a point inside one of its nodes the arc would come from there: it bends midway between the ends instead,
+            // in the direction in which they are farther apart if it can
+            var (width, height) = (Math.Abs(route[0].X - route[2].X), Math.Abs(route[0].Y - route[2].Y));
+            var middle = new SvekPoint((route[0].X + route[2].X) / 2, (route[0].Y + route[2].Y) / 2);
+            var (byX, byY) = (control with { X = middle.X }, control with { Y = middle.Y });
+            var nodes = new[] { EndOutline(work, edge.RepFrom), EndOutline(work, edge.RepTo) };
+            SvekPoint[] places = width > height ? [control, byX, byY, middle] : [control, byY, byX, middle];
+            route[1] = places.FirstOrDefault(p => !nodes.Any(n => SvekGeometry.Contains(n.Shape, Grow(n.Box, 1), p)), control);
         }
         else if (ReferenceEquals(edge.RepFrom, edge.RepTo) && route.Count == 5)
         {
@@ -1262,7 +1273,15 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     /// <param name="node">The node.</param>
     /// <returns>The box.</returns>
-    private static SceneRect EndBox(ScopeWork work, SvekNode node) => OutlineOf(work, node)?.Box ?? BoxOf(work, node);
+    private static SceneRect EndBox(ScopeWork work, SvekNode node) => EndOutline(work, node).Box;
+
+    /// <summary>
+    ///     Gets the outline that a link to a node ends on, also to a compound cluster.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The outline.</returns>
+    private static (ClipShape Shape, SceneRect Box) EndOutline(ScopeWork work, SvekNode node) => OutlineOf(work, node) ?? (ClipShape.Rectangle, BoxOf(work, node));
 
     /// <summary>
     ///     Gets the side of a node that a link comes from: for a link that dagre routes to a unit, the one that faces the
