@@ -93,7 +93,7 @@ internal static partial class SkinParams
     [
         SkinElement.Participant, SkinElement.Actor, SkinElement.Boundary, SkinElement.Control, SkinElement.Entity,
         SkinElement.Database, SkinElement.Collections, SkinElement.Queue, SkinElement.Legend, SkinElement.Caption,
-        SkinElement.Class, SkinElement.ClassAttribute, SkinElement.Object, SkinElement.Map, SkinElement.Package, SkinElement.Container,
+        SkinElement.Class, SkinElement.ClassAttribute, SkinElement.Object, SkinElement.Map, SkinElement.Json, SkinElement.Package, SkinElement.Container,
         SkinElement.State, SkinElement.StateAttribute, SkinElement.StatePseudo, SkinElement.Component, SkinElement.Interface,
         SkinElement.Node, SkinElement.Rectangle, SkinElement.Folder, SkinElement.Frame, SkinElement.Cloud, SkinElement.Card,
         SkinElement.Artifact, SkinElement.Storage, SkinElement.File, SkinElement.Stack, SkinElement.Agent,

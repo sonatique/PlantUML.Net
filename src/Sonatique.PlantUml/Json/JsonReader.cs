@@ -1,0 +1,476 @@
+// Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Globalization;
+using System.Text;
+using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
+
+namespace Sonatique.PlantUml.Json;
+
+/// <summary>
+///     Reads JSON (RFC 8259) from the statements of a diagram and refuses what is not JSON at its line and column.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The statements are read as one text without line ends, as PlantUML joins them: a text or a number may go on
+///         in the next line. The comments and the variables of the preprocessor are gone already.
+///     </para>
+///     <para>
+///         The length of a text is bounded by <see cref="PlantUmlLimits.MaxLabelLength"/>, and the values inside each
+///         other by <see cref="PlantUmlLimits.MaxNestingDepth"/>, which also bounds the recursion. An instance reads one
+///         value on one thread; the static methods are thread-safe.
+///     </para>
+/// </remarks>
+internal sealed class JsonReader
+{
+    /// <summary>The statements.</summary>
+    private readonly IReadOnlyList<SourceStatement> _statements;
+
+    /// <summary>The limits of the call.</summary>
+    private readonly PlantUmlLimits _limits;
+
+    /// <summary>The statement that opened the block, or null outside a block.</summary>
+    private readonly SourceStatement? _opener;
+
+    /// <summary>The place of the next character: the index of its statement, and its index in the statement.</summary>
+    private (int Statement, int Column) _next;
+
+    /// <summary>The place after the character taken last.</summary>
+    private (int Statement, int Column) _end;
+
+    /// <summary>
+    ///     Initializes a reader.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="first">The index of the statement to start at.</param>
+    /// <param name="limits">The limits.</param>
+    /// <param name="opener">The statement that opened the block, or null outside a block.</param>
+    private JsonReader(IReadOnlyList<SourceStatement> statements, int first, PlantUmlLimits limits, SourceStatement? opener = null)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        ArgumentNullException.ThrowIfNull(limits);
+        (_statements, _limits, _opener, _next) = (statements, limits, opener, (first, 0));
+    }
+
+    /// <summary>
+    ///     Reads the value that starts at the start of a statement.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="index">The index of the statement; advanced to the statement that the value ends in.</param>
+    /// <param name="limits">The limits of the call.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="PlantUmlException">Thrown when there is no value, something follows it in its last statement, or a limit is exceeded.</exception>
+    public static JsonValue Read(IReadOnlyList<SourceStatement> statements, ref int index, PlantUmlLimits limits)
+    {
+        var reader = new JsonReader(statements, index, limits);
+        var value = reader.ReadValue(0);
+        index = reader._end.Statement;
+        var last = statements[index];
+        var rest = last.Text.AsSpan(reader._end.Column).TrimStart();
+        if (rest.Length > 0)
+        {
+            throw SvekSyntax.Error(
+                $"'{DiagramDetector.Shorten(rest.ToString())}' cannot follow the JSON value",
+                last.Locate(last.Text.Length - rest.Length),
+                "write one value: an object { }, an array [ ], a text in double quotes, a number, true, false, or null");
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    ///     Reads the lines of a block: the members of an object, or one whole value, for which PlantUML passes over the
+    ///     braces of the block. The brace that closes the block stands alone on its line.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="index">The index of the statement that ends with the opening brace; advanced to the closing brace.</param>
+    /// <param name="limits">The limits of the call.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the block is not closed or does not hold JSON, or a limit is exceeded.</exception>
+    public static JsonValue ReadBlock(IReadOnlyList<SourceStatement> statements, ref int index, PlantUmlLimits limits)
+    {
+        var reader = new JsonReader(statements, index + 1, limits, statements[index]);
+        var value = reader.ReadBlockContent();
+        index = reader._end.Statement;
+        if (statements[index].Text != "}")
+        {
+            throw SvekSyntax.Error(
+                "the '}' that closes the block must stand alone on its line",
+                statements[index].Locate(reader._end.Column - 1),
+                "write the '}' on the next line");
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    ///     Reads what the braces of a block hold, and the closing brace.
+    /// </summary>
+    /// <returns>The value.</returns>
+    private JsonValue ReadBlockContent()
+    {
+        var first = SkipSpaces();
+        var start = _next;
+        JsonValue? value = first switch
+        {
+            '}' => null,
+            '"' => ReadString(),
+            _ => ReadValue(0),
+        };
+        if (value is null || (first == '"' && SkipSpaces() == ':'))
+        {
+            _next = start;
+            return ReadMembers(0);
+        }
+
+        if (SkipSpaces() != '}')
+        {
+            throw Missing("'}'");
+        }
+
+        Take();
+        return value;
+    }
+
+    /// <summary>
+    ///     Reads a value.
+    /// </summary>
+    /// <param name="depth">The number of objects and arrays around it.</param>
+    /// <returns>The value.</returns>
+    private JsonValue ReadValue(int depth)
+    {
+        var c = SkipSpaces();
+        switch (c)
+        {
+            case '{' or '[':
+                if (depth >= _limits.MaxNestingDepth)
+                {
+                    throw new PlantUmlException(
+                        PlantUmlDiagnosticCodes.LimitExceeded,
+                        string.Create(CultureInfo.InvariantCulture, $"the JSON values nest more than {_limits.MaxNestingDepth} deep"),
+                        Location,
+                        "nest fewer values, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
+                }
+
+                Take();
+                return c == '{' ? ReadMembers(depth) : ReadItems(depth);
+            case '"':
+                return ReadString();
+            case '-' or (>= '0' and <= '9'):
+                return ReadNumber();
+            default:
+                return ReadWord();
+        }
+    }
+
+    /// <summary>
+    ///     Reads the members of an object and its closing brace.
+    /// </summary>
+    /// <param name="depth">The number of objects and arrays around the object.</param>
+    /// <returns>The object.</returns>
+    private JsonObject ReadMembers(int depth)
+    {
+        var members = new List<(JsonScalar Key, JsonValue Value)>();
+        if (SkipSpaces() == '}')
+        {
+            Take();
+            return new JsonObject(members);
+        }
+
+        do
+        {
+            if (SkipSpaces() != '"')
+            {
+                throw Missing("a key in double quotes");
+            }
+
+            var key = ReadString();
+            if (SkipSpaces() != ':')
+            {
+                throw Missing("':'");
+            }
+
+            Take();
+            members.Add((key, ReadValue(depth + 1)));
+        }
+        while (ReadComma('}'));
+
+        return new JsonObject(members);
+    }
+
+    /// <summary>
+    ///     Reads the values of an array and its closing bracket.
+    /// </summary>
+    /// <param name="depth">The number of objects and arrays around the array.</param>
+    /// <returns>The array.</returns>
+    private JsonArray ReadItems(int depth)
+    {
+        var items = new List<JsonValue>();
+        if (SkipSpaces() == ']')
+        {
+            Take();
+            return new JsonArray(items);
+        }
+
+        do
+        {
+            items.Add(ReadValue(depth + 1));
+        }
+        while (ReadComma(']'));
+
+        return new JsonArray(items);
+    }
+
+    /// <summary>
+    ///     Reads what follows a value inside an object or an array: a comma, or the end.
+    /// </summary>
+    /// <param name="close">The bracket that ends the object or the array.</param>
+    /// <returns>True after a comma.</returns>
+    private bool ReadComma(char close)
+    {
+        var c = SkipSpaces();
+        if (c != ',' && c != close)
+        {
+            throw Missing($"',' or '{close}'");
+        }
+
+        Take();
+        return c == ',';
+    }
+
+    /// <summary>
+    ///     Reads a text in double quotes and undoes its escapes.
+    /// </summary>
+    /// <returns>The text.</returns>
+    private JsonScalar ReadString()
+    {
+        var location = Location;
+        var text = new StringBuilder();
+        Take();
+        while (Peek() is var c && c != '"')
+        {
+            if (c is null or < ' ')
+            {
+                throw c is null ? Missing("'\"'") : Error("a control character cannot stand in a JSON text", "write a tab as \\t");
+            }
+
+            text.Append(c == '\\' ? ReadEscape() : Take());
+        }
+
+        Take();
+        return Scalar(text, true, location);
+    }
+
+    /// <summary>
+    ///     Reads an escape: a backslash and a character, or <c>\u</c> and four hexadecimal digits.
+    /// </summary>
+    /// <returns>The character it stands for (one half of a pair for a character beyond U+FFFF).</returns>
+    private char ReadEscape()
+    {
+        var start = _next;
+        Take();
+        switch (Peek())
+        {
+            case '"' or '\\' or '/':
+                return Take();
+            case 'b':
+                Take();
+                return '\b';
+            case 'f':
+                Take();
+                return '\f';
+            case 'n':
+                Take();
+                return '\n';
+            case 'r':
+                Take();
+                return '\r';
+            case 't':
+                Take();
+                return '\t';
+            case 'u':
+                Take();
+                var code = 0;
+                var digits = 0;
+                while (digits < 4 && Peek() is { } digit && char.IsAsciiHexDigit(digit))
+                {
+                    code = (code << 4) | Convert.ToInt32(Take().ToString(), 16);
+                    digits++;
+                }
+
+                if (digits == 4)
+                {
+                    return (char)code;
+                }
+
+                break;
+        }
+
+        _next = start;
+        throw Error("the backslash starts no escape of JSON", "write \\\\ for a backslash, and \\u and four hexadecimal digits for a character");
+    }
+
+    /// <summary>
+    ///     Reads a number.
+    /// </summary>
+    /// <returns>The number as written.</returns>
+    private JsonScalar ReadNumber()
+    {
+        var location = Location;
+        var text = new StringBuilder();
+        if (Peek() == '-')
+        {
+            text.Append(Take());
+        }
+
+        // No digit follows a zero at the start
+        if (Peek() == '0')
+        {
+            text.Append(Take());
+        }
+        else
+        {
+            ReadDigits(text);
+        }
+
+        if (Peek() == '.')
+        {
+            text.Append(Take());
+            ReadDigits(text);
+        }
+
+        if (Peek() is 'e' or 'E')
+        {
+            text.Append(Take());
+            if (Peek() is '+' or '-')
+            {
+                text.Append(Take());
+            }
+
+            ReadDigits(text);
+        }
+
+        return Scalar(text, false, location);
+    }
+
+    /// <summary>
+    ///     Creates a single value of a length within the limit.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="isString">Whether it was written in quotes.</param>
+    /// <param name="location">The location.</param>
+    /// <returns>The value.</returns>
+    private JsonScalar Scalar(StringBuilder text, bool isString, PlantUmlLocation location)
+    {
+        var value = new JsonScalar(text.ToString(), isString, location);
+        SvekSyntax.CheckLabel(value.Text, location, _limits);
+        return value;
+    }
+
+    /// <summary>
+    ///     Reads the digits of a number, at least one.
+    /// </summary>
+    /// <param name="text">The number so far; receives the digits.</param>
+    private void ReadDigits(StringBuilder text)
+    {
+        if (Peek() is not (>= '0' and <= '9'))
+        {
+            throw Missing("a digit");
+        }
+
+        while (Peek() is >= '0' and <= '9')
+        {
+            text.Append(Take());
+        }
+    }
+
+    /// <summary>
+    ///     Reads <c>true</c>, <c>false</c>, or <c>null</c>.
+    /// </summary>
+    /// <returns>The word.</returns>
+    private JsonScalar ReadWord()
+    {
+        var start = _next;
+        var location = Location;
+        foreach (var word in new[] { "true", "false", "null" })
+        {
+            _next = start;
+            if (word.All(c => Peek() == c && Take() == c))
+            {
+                return new JsonScalar(word, false, location);
+            }
+        }
+
+        _next = start;
+        throw Missing("a value");
+    }
+
+    /// <summary>Gets the location of the next character (at the end, of the end of the last statement).</summary>
+    private PlantUmlLocation Location => _next.Statement < _statements.Count
+        ? _statements[_next.Statement].Locate(_next.Column)
+        : _statements[^1].Locate(_statements[^1].Text.Length);
+
+    /// <summary>
+    ///     Gets the next character, which may be in a later statement.
+    /// </summary>
+    /// <returns>The character, or null at the end of the statements.</returns>
+    private char? Peek()
+    {
+        while (_next.Statement < _statements.Count && _next.Column >= _statements[_next.Statement].Text.Length)
+        {
+            _next = (_next.Statement + 1, 0);
+        }
+
+        return _next.Statement < _statements.Count ? _statements[_next.Statement].Text[_next.Column] : null;
+    }
+
+    /// <summary>
+    ///     Takes the next character, which <see cref="Peek"/> has found.
+    /// </summary>
+    /// <returns>The character.</returns>
+    private char Take()
+    {
+        var c = _statements[_next.Statement].Text[_next.Column];
+        _next.Column++;
+        _end = _next;
+        return c;
+    }
+
+    /// <summary>
+    ///     Skips the blanks, tabs, and ends of statements.
+    /// </summary>
+    /// <returns>The next character, or null at the end.</returns>
+    private char? SkipSpaces()
+    {
+        while (Peek() is ' ' or '\t')
+        {
+            _next.Column++;
+        }
+
+        return Peek();
+    }
+
+    /// <summary>
+    ///     Creates the error of something that must come next and does not.
+    /// </summary>
+    /// <param name="what">What must come next.</param>
+    /// <returns>The error.</returns>
+    private PlantUmlException Missing(string what)
+    {
+        var atEnd = Peek() is null;
+        if (atEnd && _opener is not null)
+        {
+            return SvekSyntax.Error("the json block is not closed", _opener.Location, "close it with '}' alone on its line");
+        }
+
+        var place = atEnd ? "at the end" : $"before '{DiagramDetector.Shorten(_statements[_next.Statement].Text[_next.Column..])}'";
+        return Error($"{what} is missing {place}", "write the JSON as in { \"key\": \"text\", \"list\": [1, true, null] }");
+    }
+
+    /// <summary>
+    ///     Creates an error at the next character.
+    /// </summary>
+    /// <param name="description">The description.</param>
+    /// <param name="hint">The hint.</param>
+    /// <returns>The error.</returns>
+    private PlantUmlException Error(string description, string hint) => SvekSyntax.Error(description, Location, hint);
+}

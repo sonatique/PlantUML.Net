@@ -112,8 +112,8 @@ internal sealed class PlantUmlLimits
 
     /// <summary>
     ///     Gets the maximum nesting depth of blocks of a diagram (groups inside groups of a sequence diagram; ifs,
-    ///     loops, forks, splits and partitions inside each other in an activity diagram; blocks of <c>skinparam</c>);
-    ///     32 by default.
+    ///     loops, forks, splits and partitions inside each other in an activity diagram; the values of a JSON table; blocks
+    ///     of <c>skinparam</c>); 32 by default.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is outside 1 to 256.</exception>
     public int MaxNestingDepth
