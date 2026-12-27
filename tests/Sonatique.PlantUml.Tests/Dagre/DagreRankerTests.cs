@@ -247,10 +247,10 @@ public class DagreRankerTests
     }
 
     /// <summary>
-    ///     Validates the cut value of the Gansner example's tree edge g-h.
+    ///     Validates the cut values of the Gansner example.
     /// </summary>
     [Fact]
-    public void DagreRanker_CalcCutValue_GansnerTree_MatchesPaper()
+    public void DagreRanker_InitCutValues_GansnerTree_MatchesPaper()
     {
         // Arrange
         var g = NewLayoutGraph(multigraph: false);
@@ -259,10 +259,9 @@ public class DagreRankerTests
             .SetDefaultNodeLabel(_ => new DagreRanker.TreeNode())
             .SetDefaultEdgeLabel((_, _, _) => new DagreRanker.TreeEdge());
         t.SetPath(["a", "b", "c", "d", "h", "g", "e"]).SetEdge("g", "f");
-        DagreRanker.InitLowLimValues(t);
 
         // Act
-        DagreRanker.InitCutValues(t, g, Meter());
+        DagreRanker.InitCutValues(t, g, DagreRanker.InitLowLimValues(t), DagreRanker.Surpluses(g), Meter());
 
         // Assert
         Assert.Equal(3.0, t.Edge("a", "b")!.CutValue);
@@ -272,6 +271,45 @@ public class DagreRankerTests
         Assert.Equal(-1.0, t.Edge("g", "h")!.CutValue);
         Assert.Equal(0.0, t.Edge("e", "g")!.CutValue);
         Assert.Equal(0.0, t.Edge("f", "g")!.CutValue);
+    }
+
+    /// <summary>
+    ///     Validates the cut values of random graphs against their definition: what the edges across the cut weigh, those
+    ///     the other way counted as negative.
+    /// </summary>
+    [Fact]
+    public void DagreRanker_InitCutValues_RandomGraphs_WeighTheEdgesAcrossTheCut()
+    {
+        var random = new Random(7);
+        for (var round = 0; round < 200; round++)
+        {
+            // Arrange
+            var g = NewLayoutGraph(multigraph: false);
+            var count = random.Next(2, 20);
+            for (var w = 1; w < count; w++)
+            {
+                for (var links = random.Next(1, 4); links > 0; links--)
+                {
+                    g.SetEdge($"n{random.Next(w)}", $"n{w}", new LayoutEdge { Weight = random.Next(5), MinLen = random.Next(1, 3) });
+                }
+            }
+
+            DagreRanker.LongestPath(g, Meter());
+            var t = DagreRanker.FeasibleTree(g, Meter());
+
+            // Act
+            DagreRanker.InitCutValues(t, g, DagreRanker.InitLowLimValues(t), DagreRanker.Surpluses(g), Meter());
+
+            // Assert
+            foreach (var e in t.Edges())
+            {
+                var (tail, head) = g.HasEdge(e.V, e.W) ? (e.V, e.W) : (e.W, e.V);
+                var child = t.Node(tail)!.Parent == head ? tail : head;
+                var below = t.Node(child)!;
+                bool IsWithTail(string v) => (below.Low <= t.Node(v)!.Lim && t.Node(v)!.Lim <= below.Lim) == (child == tail);
+                Assert.Equal(g.Edges().Sum(c => (IsWithTail(c.V) ? g.Edge(c)!.Weight : 0) - (IsWithTail(c.W) ? g.Edge(c)!.Weight : 0)), t.Edge(e)!.CutValue);
+            }
+        }
     }
 
     /// <summary>

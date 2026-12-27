@@ -33,12 +33,12 @@ internal static partial class DagreRanker
         RoundWeights(g);
         LongestPath(g, meter);
         var t = FeasibleTree(g, meter);
-        InitLowLimValues(t);
-        InitCutValues(t, g, meter);
+        var surpluses = Surpluses(g);
+        InitCutValues(t, g, InitLowLimValues(t), surpluses, meter);
         while (LeaveEdge(t, meter) is { } e)
         {
             var f = EnterEdge(t, g, e, meter);
-            ExchangeEdges(t, g, e, f, meter);
+            ExchangeEdges(t, g, surpluses, e, f, meter);
         }
     }
 
@@ -53,8 +53,8 @@ internal static partial class DagreRanker
     /// <param name="g">The simplified graph, whose edge labels are its own.</param>
     private static void RoundWeights(LayoutGraph g)
     {
-        // The sum for one node: its weights, and the cut values of its child edges. An edge crosses at most two of these
-        // cuts, so no part of the sum is above three times the total weight
+        // A cut value is a sum of the surpluses of nodes, and each edge counts in two of them, so no part of the sum is
+        // above twice the total weight
         var labels = g.Edges().Select(e => g.Edge(e)!).ToList();
         var most = 4 * (labels.Sum(label => label.Weight) + 1);
         var unit = Math.ScaleB(1, Math.ILogB(most) - 51);
@@ -65,63 +65,51 @@ internal static partial class DagreRanker
     }
 
     /// <summary>
-    ///     Computes the cut value of every tree edge, children before parents.
+    ///     Gets for each node what its edges out of it weigh, less what its edges into it weigh.
     /// </summary>
-    /// <param name="t">The tree, with postorder numbers and parents.</param>
-    /// <param name="g">The graph.</param>
-    /// <param name="meter">The work meter.</param>
-    public static void InitCutValues(TreeGraph t, LayoutGraph g, LayoutWorkMeter meter)
+    /// <param name="g">The simplified graph.</param>
+    /// <returns>The surplus by node.</returns>
+    public static Dictionary<string, double> Surpluses(LayoutGraph g)
     {
-        meter.Charge(t.NodeCount + g.EdgeCount);
-        var vs = GraphAlgorithms.Postorder(t, t.Nodes());
-        vs.RemoveAt(vs.Count - 1);
-        foreach (var child in vs)
+        var surpluses = g.Nodes().ToDictionary(v => v, _ => 0.0, StringComparer.Ordinal);
+        foreach (var e in g.Edges())
         {
-            var parent = t.Node(child)!.Parent!;
-            t.Edge(child, parent)!.CutValue = CalcCutValue(t, g, child);
+            var weight = g.Edge(e)!.Weight;
+            surpluses[e.V] += weight;
+            surpluses[e.W] -= weight;
         }
+
+        return surpluses;
     }
 
     /// <summary>
-    ///     Computes the cut value of the tree edge from a node to its parent, from the cut values of its child edges
-    ///     (dagre's <c>calcCutValue</c>).
+    ///     Sets the cut value of every tree edge: the weight of the graph edges that cross its cut in its direction, less
+    ///     that of the edges that cross it the other way.
     /// </summary>
-    /// <param name="t">The tree.</param>
+    /// <remarks>
+    ///     dagre's <c>initCutValues</c> gets it from all edges of the nodes below the tree edge. It is also the sum of the
+    ///     surpluses of these nodes, as an edge between two of them counts for one and against the other. The weights are
+    ///     rounded so that both sums are exact, so they are the same number.
+    /// </remarks>
+    /// <param name="t">The spanning tree.</param>
     /// <param name="g">The graph.</param>
-    /// <param name="child">The node.</param>
-    /// <returns>The cut value.</returns>
-    public static double CalcCutValue(TreeGraph t, LayoutGraph g, string child)
+    /// <param name="postorder">The nodes of the tree in postorder (<see cref="InitLowLimValues"/>).</param>
+    /// <param name="surpluses">The surpluses of the nodes (<see cref="Surpluses"/>).</param>
+    /// <param name="meter">The work meter.</param>
+    public static void InitCutValues(TreeGraph t, LayoutGraph g, List<string> postorder, Dictionary<string, double> surpluses, LayoutWorkMeter meter)
     {
-        var parent = t.Node(child)!.Parent!;
+        meter.Charge(postorder.Count);
+        var sums = new double[postorder.Count + 1];
 
-        // The graph edge of the tree edge, and whether the child is its tail
-        var childIsTail = true;
-        var graphEdge = g.Edge(child, parent);
-        if (graphEdge is null)
+        // The last node is the root, which has no edge above it
+        foreach (var child in postorder.SkipLast(1))
         {
-            childIsTail = false;
-            graphEdge = g.Edge(parent, child)!;
+            var label = t.Node(child)!;
+            var parent = label.Parent!;
+            var sum = sums[label.Lim] + surpluses[child];
+            sums[t.Node(parent)!.Lim] += sum;
+            t.Edge(child, parent)!.CutValue = g.HasEdge(child, parent) ? sum : -sum;
         }
-
-        var cutValue = graphEdge.Weight;
-        foreach (var e in g.NodeEdges(child)!)
-        {
-            var isOutEdge = e.V == child;
-            var other = isOutEdge ? e.W : e.V;
-            if (other != parent)
-            {
-                var pointsToHead = isOutEdge == childIsTail;
-                var otherWeight = g.Edge(e)!.Weight;
-                cutValue += pointsToHead ? otherWeight : -otherWeight;
-                if (t.HasEdge(child, other))
-                {
-                    var otherCutValue = t.Edge(child, other)!.CutValue;
-                    cutValue += pointsToHead ? -otherCutValue : otherCutValue;
-                }
-            }
-        }
-
-        return cutValue;
     }
 
     /// <summary>
@@ -130,11 +118,13 @@ internal static partial class DagreRanker
     /// </summary>
     /// <param name="tree">The tree.</param>
     /// <param name="root">The root, or null for the first node.</param>
-    public static void InitLowLimValues(TreeGraph tree, string? root = null)
+    /// <returns>The nodes in postorder: each after its children, the root last.</returns>
+    public static List<string> InitLowLimValues(TreeGraph tree, string? root = null)
     {
         root ??= tree.Nodes()[0];
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        DfsAssignLowLim(tree, visited, 1, root, null);
+        var postorder = new List<string>(tree.NodeCount);
+        DfsAssignLowLim(tree, new HashSet<string>(tree.NodeCount, StringComparer.Ordinal), postorder, root, null);
+        return postorder;
     }
 
     /// <summary>
@@ -199,17 +189,18 @@ internal static partial class DagreRanker
     /// </summary>
     /// <param name="t">The tree.</param>
     /// <param name="g">The graph.</param>
+    /// <param name="surpluses">The surpluses of its nodes.</param>
     /// <param name="e">The leaving tree edge.</param>
     /// <param name="f">The entering graph edge.</param>
     /// <param name="meter">The work meter.</param>
-    public static void ExchangeEdges(TreeGraph t, LayoutGraph g, GraphEdge e, GraphEdge f, LayoutWorkMeter meter)
+    public static void ExchangeEdges(TreeGraph t, LayoutGraph g, Dictionary<string, double> surpluses, GraphEdge e, GraphEdge f, LayoutWorkMeter meter)
     {
         t.RemoveEdge(e.V, e.W);
         t.SetEdge(f.V, f.W, new TreeEdge());
         meter.Charge(2L * t.NodeCount);
-        InitLowLimValues(t);
-        InitCutValues(t, g, meter);
-        UpdateRanks(t, g);
+        var postorder = InitLowLimValues(t);
+        InitCutValues(t, g, postorder, surpluses, meter);
+        UpdateRanks(t, g, postorder);
     }
 
     /// <summary>
@@ -221,12 +212,12 @@ internal static partial class DagreRanker
     /// </remarks>
     /// <param name="t">The tree.</param>
     /// <param name="g">The graph.</param>
-    private static void UpdateRanks(TreeGraph t, LayoutGraph g)
+    /// <param name="postorder">The nodes of the tree in postorder.</param>
+    private static void UpdateRanks(TreeGraph t, LayoutGraph g, List<string> postorder)
     {
-        var root = t.Nodes()[0];
-        var vs = GraphAlgorithms.Preorder(t, [root]);
-        foreach (var v in vs.Skip(1))
+        for (var i = postorder.Count - 2; i >= 0; i--)
         {
+            var v = postorder[i];
             var parent = t.Node(v)!.Parent!;
             var edge = g.Edge(v, parent);
             var flipped = false;
@@ -245,25 +236,23 @@ internal static partial class DagreRanker
     /// </summary>
     /// <param name="tree">The tree.</param>
     /// <param name="visited">The nodes numbered so far.</param>
-    /// <param name="nextLim">The next number.</param>
+    /// <param name="postorder">These nodes in the order of their numbers; gets those of the subtree.</param>
     /// <param name="v">The subtree root.</param>
     /// <param name="parent">Its parent, or null.</param>
-    /// <returns>The next number after the subtree.</returns>
-    private static int DfsAssignLowLim(TreeGraph tree, HashSet<string> visited, int nextLim, string v, string? parent)
+    private static void DfsAssignLowLim(TreeGraph tree, HashSet<string> visited, List<string> postorder, string v, string? parent)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
-        var low = nextLim;
         var label = tree.Node(v)!;
+        label.Low = postorder.Count + 1;
         visited.Add(v);
         foreach (var w in tree.Neighbors(v)!.Where(w => !visited.Contains(w)))
         {
-            nextLim = DfsAssignLowLim(tree, visited, nextLim, w, v);
+            DfsAssignLowLim(tree, visited, postorder, w, v);
         }
 
-        label.Low = low;
-        label.Lim = nextLim++;
+        postorder.Add(v);
+        label.Lim = postorder.Count;
         label.Parent = string.IsNullOrEmpty(parent) ? null : parent;
-        return nextLim;
     }
 
     /// <summary>
