@@ -532,7 +532,7 @@ internal sealed partial class SequenceLayout
             return new ParticipantText(name, null);
         }
 
-        var labels = string.Join('\n', stereotype.Labels.Select(l => "\u00AB" + l.Trim() + "\u00BB"));
+        var labels = string.Join('\n', stereotype.Labels.Select(l => "\u00AB" + l + "\u00BB"));
         var lines = labels.Length == 0 ? [] : Text(labels, style with { Italic = style.Italic || !style.Bold }, participant.Location).Lines;
 
         // (PlantUML fails on a circle without a color here, so it gets the one of a class)

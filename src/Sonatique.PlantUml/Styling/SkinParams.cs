@@ -448,7 +448,8 @@ internal static partial class SkinParams
             return Number(value, 0, 100) is { } iconSize ? theme with { ClassAttributeIconSize = iconSize } : null;
         }
 
-        if (graph && name.Equals("circledCharacterRadius", StringComparison.OrdinalIgnoreCase))
+        // (A participant with a stereotype may have a circle too)
+        if ((graph || sequence) && name.Equals("circledCharacterRadius", StringComparison.OrdinalIgnoreCase))
         {
             return Number(value, 1, 100) is { } radius ? theme with { CircledCharacterRadius = radius } : null;
         }

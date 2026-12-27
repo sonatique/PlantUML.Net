@@ -469,13 +469,24 @@ internal static partial class SvekSyntax
     /// <param name="statement">The statement.</param>
     /// <param name="exists">Decides whether an element has a name.</param>
     /// <returns>True when the statement is one.</returns>
-    /// <exception cref="PlantUmlException">Thrown when there is no element of that name, as in PlantUML.</exception>
+    /// <exception cref="PlantUmlException">Thrown when there is no element of that name, as in PlantUML, or no whole address.</exception>
     public static bool TryReadUrl(SourceStatement statement, Func<SvekName, bool> exists)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(exists);
         if (!IsUrl(statement.Text, out var name))
         {
+            // (A sequence diagram with this mistake is read as a class diagram, so the reason must hold for both)
+            var i = 0;
+            if (TryKeyword(statement.Text, ref i, "url"))
+            {
+                SkipSpaces(statement.Text, ref i);
+                if (TryKeyword(statement.Text, ref i, "of") || TryKeyword(statement.Text, ref i, "for"))
+                {
+                    throw Error($"'{DiagramDetector.Shorten(statement.Text)}' gives no address", statement.Location, "write for example 'url of A is [[http://a.b]]'");
+                }
+            }
+
             return false;
         }
 

@@ -301,7 +301,6 @@ public class PlantUmlDiagramTests
     }
 
     [Theory]
-    [InlineData("start\n:a; <<LineColor:blue;FontColor:red>>", 3, "'<<LineColor:blue;FontColor:red>>' is not drawn")]
     [InlineData("start\npartition A <<x>> {\n:a;\n}", 3, "stereotypes of groups are not drawn")]
     [InlineData("start\n-[#red,#blue]->\n:a;", 3, "arrows with several colors are not supported")]
     [InlineData("start\n-[wavy]->\n:a;", 3, "the arrow option 'wavy' is not drawn")]
@@ -415,8 +414,28 @@ public class PlantUmlDiagramTests
     [InlineData("#red <<abc>> <<def>>:b;\nstop", "#red:b;\nstop")]
     [InlineData("(A)\n<<abc>> :b;", "(A)\n:b;")]
     [InlineData("<<input>> :a;\n<<#red>> <<#nocolor>> :b;\n<<LineColor:red;>> :c;", ":a;\n:b;\n:c;")]
+    [InlineData("<<a>> <<input>> :a; <<output>>\n<<##red>> :b; <<#yellow>>", ":a; <<output>>\n:b; <<#yellow>>")]
+    [InlineData(":a; <<x:y;z>>\n:b; <<###nope>>\n:c; <<LineColor:red;FontColor:blue>>", ":a;\n:b;\n:c;")]
+    [InlineData("state A <<##nope>>\nstate B <<LineColor:red;FontColor:blue>>\nstate C <<a:b;c>>\nstate D <<##[wat]blue>>", "state A\nstate B\nstate C\nstate D <<##blue>>")]
+    [InlineData("participant A\nparticipant A <<b>>\nA -> C : x\nparticipant C <<d>>", "participant A\nA -> C : x")]
+    [InlineData("participant A <<O-O>>\nactor B <<o-o>>\nA -> B", "participant A\nactor B\nA -> B")]
     public void ToSvg_WhatPlantUmlDoesNotShow_ChangesNothing(string body, string without) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{without}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+
+    // The sizes are those of PlantUML's pictures
+    [Theory]
+    [InlineData("<<(C,red) a>>", "0 0 107 169", 5)]
+    [InlineData("<<(C,red) a>>", "0 0 137 179", 20)]
+    [InlineData("<<   >>", "0 0 87 169", 11)]
+    [InlineData("<<  a  >>", "0 0 99 169", 11)]
+    [InlineData("<< a >>", "0 0 91 169", 11)]
+    [InlineData("<< O-O >>", "0 0 110 169", 11)]
+    public void ToSvg_StereotypeOfAParticipant_TakesTheRoomPlantUmlGivesIt(string stereotype, string viewBox, int radius)
+    {
+        var svg = PlantUmlDiagram.ToSvg($"@startuml\nskinparam circledCharacterRadius {radius}\nparticipant A {stereotype}\nA -> B : x\n@enduml");
+
+        Assert.Equal(viewBox, XDocument.Parse(svg).Root!.Attribute("viewBox")!.Value);
+    }
 
     [Theory]
     [InlineData("participant A #red <<s>>", 2, 20, "'<<s>>' is not expected in a participant declaration")]
@@ -430,13 +449,21 @@ public class PlantUmlDiagramTests
     [InlineData("start\n:a; [[http://a.b]] <<s>>", 3, 1, "'[[http://a.b]] <<s>>' is not expected after an action")]
     [InlineData("start\n:a\nb; [[]]", 4, 1, "'[[]]' is not expected after an action")]
     [InlineData("start\n:a; <<>>", 3, 1, "'<<>>' is not expected after an action")]
-    [InlineData("start\n:a\nb; <<#nocolor>>", 4, 1, "'nocolor' is not a color")]
-    [InlineData("start\n:a; [[http://a.b", 3, 1, "the action is not closed")]
+    [InlineData("start\n:a\nb; <<x>> <<#nocolor>>", 4, 12, "'nocolor' is not a color")]
+    [InlineData("start\n:#nope; <<#nope>>", 3, 11, "'nope' is not a color")]
+    [InlineData("state A <<#pink;x>>", 2, 11, "'x' is not a color")]
+    [InlineData("start\n:a; [[http://a.b", 3, 5, "the address is not closed")]
+    [InlineData("start\n:a\nb; <<x>> [[http://a.b", 4, 10, "the address is not closed")]
+    [InlineData("start\n:a [[http://a.b", 3, 1, "the action is not closed")]
     [InlineData("start\n<<s>> :a\n:b;", 3, 1, "the action is not closed")]
     [InlineData("class A [[http://a.b", 2, 9, "'[[http://a.b' cannot follow the declaration of 'A'")]
     [InlineData("class A [[http://a.b]] <<s>>", 2, 24, "'<<s>>' cannot follow the declaration of 'A'")]
     [InlineData("class A\nurl of B is [[http://a.b]]", 3, 1, "'B' does not exist")]
-    [InlineData("class A\nurl of A is [[http://a.b", 3, 1, "'url of A is [[http://a.b' is not a class diagram statement")]
+    [InlineData("class A\nurl of A is [[http://a.b", 3, 1, "'url of A is [[http://a.b' gives no address")]
+    [InlineData("A -> B\nurl for A is http://a.b", 3, 1, "'url for A is http://a.b' gives no address")]
+    [InlineData("participant A\nurl of A [[http://a.b]] x", 3, 1, "'url of A [[http://a.b]] x' is not a statement of a sequence diagram")]
+    [InlineData("state A\nurl of A is", 3, 1, "'url of A is' gives no address")]
+    [InlineData("component A\nurl of A is http://a.b", 3, 1, "'url of A is http://a.b' gives no address")]
     [InlineData("class A\nA --> B [[http://a.b", 3, 1, "'A --> B [[http://a.b' is not a class diagram statement")]
     [InlineData("class A\nA --> B <<st", 3, 1, "'A --> B <<st' is not a class diagram statement")]
     [InlineData("component A\nurl of B is [[http://a.b]]", 3, 1, "'B' does not exist")]

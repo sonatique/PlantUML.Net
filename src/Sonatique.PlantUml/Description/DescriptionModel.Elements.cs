@@ -173,7 +173,7 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     public DescriptionSymbol Symbol { get; set; } = symbol;
 
     /// <summary>
-    ///     Gets the stereotypes, in order.
+    ///     Gets or sets the stereotypes, in order.
     /// </summary>
     public IReadOnlyList<string> Stereotypes { get; set; } = [];
 

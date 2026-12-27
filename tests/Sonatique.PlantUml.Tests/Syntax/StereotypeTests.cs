@@ -1,5 +1,6 @@
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
+using Sonatique.PlantUml.Tests.Svek;
 
 namespace Sonatique.PlantUml.Tests.Syntax;
 
@@ -99,7 +100,7 @@ public class StereotypeTests
 
     /// <summary>
     ///     Validates which colors win at a state or an action: part by part, a stereotype over the colors beside it, and a
-    ///     later stereotype over an earlier one.
+    ///     later stereotype over an earlier one. An unknown line, text color or line style, and a style, change nothing.
     /// </summary>
     /// <param name="names">The stereotypes, with a bar between them.</param>
     /// <param name="written">The colors beside the element, or null.</param>
@@ -114,6 +115,9 @@ public class StereotypeTests
     [InlineData("##red", "#blue", "blue red ")]
     [InlineData("###red", "#blue", "blue  red")]
     [InlineData("#red;line:blue;text:blue", null, "red blue blue")]
+    [InlineData("##nocolor|###nocolor|##[dashed|###|LineColor:blue;FontColor:red|a:b;c", null, "  ")]
+    [InlineData("##nocolor|###nocolor", "#red;line:red;text:red", "red red red")]
+    [InlineData("##[wat]blue", "#red", "red blue ")]
     public void ReadColors_StereotypesAndColors_AreCombined(string names, string? written, string expected)
     {
         // Arrange
@@ -121,31 +125,29 @@ public class StereotypeTests
         var beside = written is null ? null : ElementColors.Read(written, ref index, default);
 
         // Act
-        var colors = Stereotype.ReadColors(names.Split('|'), beside, default);
+        var colors = Stereotype.ReadColors(names.Split('|'), beside, SvekTestHelpers.Statement("state A <<" + names.Replace("|", ">> <<", StringComparison.Ordinal) + ">>"), 8);
 
         // Assert
         Assert.Equal(expected, colors is null ? "" : $"{NameOf(colors.Back)} {NameOf(colors.Line)} {NameOf(colors.Text)}");
     }
 
     /// <summary>
-    ///     Validates that a stereotype with a hash that is no color, and a list of style settings, are refused.
+    ///     Validates that a stereotype with one hash that is no color is refused, with its own place.
     /// </summary>
     /// <param name="name">The stereotype.</param>
-    /// <param name="code">The code.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("#nocolor", PlantUmlDiagnosticCodes.SyntaxError, "'nocolor' is not a color")]
-    [InlineData("# red", PlantUmlDiagnosticCodes.SyntaxError, "'#' is not a color")]
-    [InlineData("#red x", PlantUmlDiagnosticCodes.SyntaxError, "'#red x' is not a color")]
-    [InlineData("###nocolor", PlantUmlDiagnosticCodes.SyntaxError, "'###nocolor' is not a color")]
-    [InlineData("LineColor:blue;FontColor:red", PlantUmlDiagnosticCodes.StatementUnsupported, "'<<LineColor:blue;FontColor:red>>' is not drawn")]
-    public void ReadColors_NoColor_IsRefused(string name, string code, string reason)
+    [InlineData("#nocolor", "'nocolor' is not a color")]
+    [InlineData("# red", "'#' is not a color")]
+    [InlineData("#red x", "'#red x' is not a color")]
+    public void ReadColors_NoColor_IsRefused(string name, string reason)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Stereotype.ReadColors([name], null, new PlantUmlLocation(3, 4)));
+        var statement = SvekTestHelpers.Statement($"state A <<a>> << {name}>>");
+        var ex = Assert.Throws<PlantUmlException>(() => Stereotype.ReadColors(["a", name], null, statement, 8));
 
         // Assert
-        Assert.Equal((code, 3, 4, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, statement.Location.Line, 18, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
     }
 
     /// <summary>

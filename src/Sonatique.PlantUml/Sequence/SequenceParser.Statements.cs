@@ -123,14 +123,14 @@ internal sealed partial class SequenceParser
             }
         }
 
-        var stereotype = names.Count == 0 ? null : Stereotype.From(names, statement.Location);
+        var stereotype = names.Count == 0 ? null : Stereotype.From(names, statement.Location, isParticipant: true);
         var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order, Stereotype = stereotype };
         if (_byCode.TryGetValue(code, out var existing))
         {
             CheckLabel(display, statement.Location);
 
-            // (as in PlantUML, a participant keeps its first stereotypes)
-            _participants[existing] = participant with { Stereotype = _participants[existing].Stereotype ?? stereotype };
+            // (as in PlantUML, only the first declaration or use gives a participant its stereotypes)
+            _participants[existing] = participant with { Stereotype = _participants[existing].Stereotype };
             return;
         }
 
@@ -1055,8 +1055,8 @@ internal sealed partial class SequenceParser
         /// <summary>
         ///     Reads stereotypes when they are next.
         /// </summary>
-        /// <returns>The texts between the brackets.</returns>
-        public IReadOnlyList<string> ReadStereotypes() => Stereotype.ReadNames(_text, ref _pos);
+        /// <returns>The texts between the brackets, not trimmed.</returns>
+        public IReadOnlyList<string> ReadStereotypes() => Stereotype.ReadNames(_text, ref _pos, trim: false);
 
         /// <summary>
         ///     Passes over an address when one is next.

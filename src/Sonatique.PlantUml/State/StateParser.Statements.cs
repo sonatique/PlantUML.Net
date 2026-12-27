@@ -223,6 +223,7 @@ internal sealed partial class StateParser
         var element = StateAt(place, statement.Location, declares: true);
 
         // Stereotypes: a pseudo-state kind, a border symbol (not drawn), colors, or a label (not drawn by PlantUML either)
+        var start = i;
         var stereotypes = Stereotype.ReadNames(text, ref i);
         foreach (var stereotype in stereotypes)
         {
@@ -231,7 +232,7 @@ internal sealed partial class StateParser
 
         // What follows the colors: nothing, a block opener, or a description
         SvekSyntax.SkipAddress(text, ref i);
-        var colors = Stereotype.ReadColors(stereotypes, ElementColors.Read(text, ref i, statement.Locate(i)), statement.Location);
+        var colors = Stereotype.ReadColors(stereotypes, ElementColors.Read(text, ref i, statement.Locate(i)), statement, start);
         var rest = text[i..].Trim();
 
         // As in PlantUML, a later reading gives the shown name and the stereotypes of a declaration without a block only to

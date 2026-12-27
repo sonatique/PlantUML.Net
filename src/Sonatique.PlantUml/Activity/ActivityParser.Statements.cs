@@ -241,9 +241,11 @@ internal sealed partial class ActivityParser
         var statement = _statements[index];
         var first = statement.Text[(colon + 1)..];
         string label;
+        var end = 0;
         if (TryEndAction(first, statement.Location, out var single, out var stereotypes))
         {
             label = single;
+            end = colon + 1 + single.Length;
         }
         else
         {
@@ -253,11 +255,12 @@ internal sealed partial class ActivityParser
             {
                 if (i >= _statements.Count || oneLine)
                 {
-                    throw Error("the action is not closed", statement.Location, "end the action with ';'");
+                    throw NotClosed(index, i);
                 }
 
                 if (TryEndAction(_statements[i].Text, _statements[i].Location, out last, out stereotypes))
                 {
+                    end = last.Length;
                     break;
                 }
 
@@ -276,9 +279,30 @@ internal sealed partial class ActivityParser
 
         // (PlantUML draws no line style at an action. It ignores the color before the action, with a warning; here that
         // is drawn)
-        colors = Stereotype.ReadColors(stereotypes, colors, _statements[index].Location);
+        colors = Stereotype.ReadColors(stereotypes, colors, _statements[index], end);
         Add(new ActivityAction(label, colors is null ? null : colors with { Pattern = null }, _lane, TakeNext(), statement.Location) { Shape = ShapeOf(stereotypes) });
         return index;
+    }
+
+    /// <summary>
+    ///     Creates the exception of an action without an end: at an address without its own, when one follows a semicolon.
+    /// </summary>
+    /// <param name="index">The index of the statement that starts the action.</param>
+    /// <param name="stop">The index after the last statement it may hold.</param>
+    /// <returns>The exception.</returns>
+    private PlantUmlException NotClosed(int index, int stop)
+    {
+        foreach (var statement in _statements.Skip(index).Take(stop - index))
+        {
+            var text = statement.Text;
+            var address = text.LastIndexOf("[[", StringComparison.Ordinal);
+            if (address > 0 && !text[address..].Contains("]]", StringComparison.Ordinal) && text.AsSpan(0, address).TrimEnd() is [.., ';' or '>'])
+            {
+                return Error("the address is not closed", statement.Locate(address), "close it with ']]'");
+            }
+        }
+
+        return Error("the action is not closed", _statements[index].Location, "end the action with ';'");
     }
 
     /// <summary>

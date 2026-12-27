@@ -102,6 +102,23 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
         : new(other.Back ?? Back, other.Line ?? Line, other.Text ?? Text, other.Header ?? Header, other.Pattern ?? Pattern);
 
     /// <summary>
+    ///     Finds a line style by its name.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The line style, or null when there is none of that name.</returns>
+    public static LinePattern? PatternOf(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.ToLowerInvariant() switch
+        {
+            "dashed" => LinePattern.Dashed,
+            "dotted" => LinePattern.Dotted,
+            "bold" => LinePattern.Bold,
+            _ => null,
+        };
+    }
+
+    /// <summary>
     ///     Applies the colors and the line style to a style, which the drawing then uses as if the skin had set it.
     /// </summary>
     /// <param name="style">The style of the element.</param>
@@ -207,13 +224,8 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
     /// <param name="name">The name.</param>
     /// <param name="location">The location for the error.</param>
     /// <returns>The line style.</returns>
-    private static LinePattern ReadPattern(string name, PlantUmlLocation location) => name.ToLowerInvariant() switch
-    {
-        "dashed" => LinePattern.Dashed,
-        "dotted" => LinePattern.Dotted,
-        "bold" => LinePattern.Bold,
-        _ => throw SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' is not a line style", location, "write dashed, dotted or bold"),
-    };
+    private static LinePattern ReadPattern(string name, PlantUmlLocation location) =>
+        PatternOf(name) ?? throw SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' is not a line style", location, "write dashed, dotted or bold");
 
     /// <summary>
     ///     Reads one color, with or without its hash.

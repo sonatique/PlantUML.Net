@@ -344,7 +344,7 @@ public class SequenceParserTests
 
     /// <summary>
     ///     Validates the stereotypes of a participant: every label, the spot, one written before the order, the address
-    ///     and the color, and the first ones of a participant that is declared again.
+    ///     and the color, and only those of the first declaration of a participant.
     /// </summary>
     [Fact]
     public void PlantUmlSequenceParser_Stereotypes_AreRead()
@@ -361,7 +361,7 @@ public class SequenceParserTests
         Assert.Equal(["a", "b"], stereotype.Labels);
         Assert.Equal(('C', new Rgba32(255, 0, 0, 255)), (stereotype.Spot, stereotype.SpotColor));
         Assert.Equal(["x"], Of("U").Stereotype!.Labels);
-        Assert.Equal(["z"], Of("P").Stereotype!.Labels);
+        Assert.Null(Of("P").Stereotype);
         Assert.Equal(["U", "P", "\"N n\"", "M", "L"], model.Participants.Select(p => p.Code));
         Assert.Null(Of("M").Stereotype);
     }
