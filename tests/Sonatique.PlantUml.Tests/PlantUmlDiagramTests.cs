@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(183, sources.Length);
+        Assert.Equal(184, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -246,7 +246,6 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nreturn #zz x", 3, "'#zz' is not a color")]
     [InlineData("switch (a)\ncase (b)\n-> x;\n:c;\nendswitch", 4, "an arrow has room for one text: 'x' comes after 'b'")]
     [InlineData("switch (a)\ncase (b)\n:c;\nstop\n-> x;\ncase (d)\nendswitch", 6, "no arrow is drawn for the text 'x'")]
-    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (b)\n|B|\n:c;\nendswitch", 6, "no arrow is drawn for the text 'b'")]
     [InlineData("start\nstop\n-> x;\n:a;", 4, "no arrow is drawn for the text 'x'")]
     [InlineData("floating note left: a\n-> x;\n:b;", 3, "no arrow is drawn for the text 'x'")]
     [InlineData(":a;\n-> x;\nlabel b", 3, "no arrow is drawn for the text 'x'")]
@@ -267,7 +266,6 @@ public class PlantUmlDiagramTests
     [InlineData("while (a)\n:b;\nendwhile\n-> x;\ndetach", 5, "no arrow is drawn for the text 'x'")]
     [InlineData("while (a)\n:b;\nendwhile (no)\n-> x;\nstop", 5, "no arrow is drawn for the text 'x'")]
     [InlineData("while (a)\n:b;\nstop\n(x) backward :c;\nendwhile", 5, "no arrow is drawn for the text 'x'")]
-    [InlineData("|A|\n|B|\n|A|\nwhile (a)\n|B|\n:b;\n(x) backward :c;\nendwhile", 8, "no arrow is drawn for the text 'x'")]
     [InlineData("if (a) then (yes)\n-> x;\n:b;\nendif", 3, "an arrow has room for one text: 'x' comes after 'yes'")]
     [InlineData("if (a) then (yes)\n:b;\nelse (no)\n-> x;\n:c;\nendif", 5, "an arrow has room for one text: 'x' comes after 'no'")]
     [InlineData("while (a) is (yes)\n-> x;\n:b;\nendwhile", 3, "an arrow has room for one text: 'x' comes after 'yes'")]

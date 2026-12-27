@@ -399,24 +399,29 @@ internal sealed class WhileTile : Tile
     /// </summary>
     /// <param name="link">The color.</param>
     /// <returns>The connection.</returns>
-    private DelegateConnection BackBackward1(ActivityLink link) =>
-        new(_body, _backward, (canvas, x, y) =>
+    private DelegateConnection BackBackward1(ActivityLink link)
+    {
+        void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
             if (!_body.Geometry.HasOut)
             {
                 return;
             }
 
-            var x1 = BodyOffset.X + _body.Geometry.Left;
+            var x1 = dx1 + BodyOffset.X + _body.Geometry.Left;
             var y1 = BodyOffset.Y + _body.Geometry.OutY;
             var back = _backward!.Geometry;
-            var x2 = BackwardOffset.X + back.Left;
+            var x2 = dx2 + BackwardOffset.X + back.Left;
             var y2 = BackwardOffset.Y + back.OutY;
             var y1bis = Math.Max(y1, BodyBottom) + ActivityLayout.HexagonHalfSize;
             canvas.Add(new Snake(link, ArrowDirection.Up) { Label = _back1, LabelPlace = SnakeLabelPlace.Bottom }
                 .Add(x + x1, y + y1).Add(x + x1, y + y1bis).Add(x + x2, y + y1bis).Add(x + x2, y + y2));
             canvas.Empty(x + x1, y + y1bis, 5, ActivityLayout.HexagonHalfSize);
-        });
+        }
+
+        // (PlantUML loses the arrow from another swimlane)
+        return new DelegateConnection(_body, _backward, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw);
+    }
 
     /// <summary>
     ///     Creates the arrow from the backward action to the hexagon.

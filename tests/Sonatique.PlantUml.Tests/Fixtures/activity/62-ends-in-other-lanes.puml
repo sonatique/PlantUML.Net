@@ -1,0 +1,44 @@
+@startuml
+|A|
+|B|
+:first;
+fork
+|A|
+:one;
+fork again
+if (ready?) then (yes)
+|B|
+stop
+else (no)
+|A|
+:late;
+kill
+endif
+fork again
+if (which?) then (left)
+|B|
+(C)
+else (right)
+|A|
+(D)
+endif
+fork again
+if (done?) then (yes)
+|B|
+end
+else (no)
+|B|
+:never;
+detach
+endif
+end merge
+|A|
+:last;
+if (more?) then (yes)
+|B|
+stop
+else (no)
+|A|
+stop
+endif
+@enduml

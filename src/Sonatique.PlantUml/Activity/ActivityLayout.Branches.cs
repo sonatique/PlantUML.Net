@@ -47,6 +47,13 @@ internal sealed partial class ActivityLayout
     {
         bool EmptyOrStop(ActivityBranch b) => b.IsEmpty || IsBeside(block, b);
         var twoOuts = branch1.Tile.Geometry.HasOut && branch2.Tile.Geometry.HasOut;
+
+        // Two ends stand on both sides of the hexagon, whatever their swimlanes
+        if (branch1.Branch.List.IsOnlySingleStopOrSpot && branch2.Branch.List.IsOnlySingleStopOrSpot)
+        {
+            return IfWithLinksTile.Create(this, block, branch1, branch2, fill, twoOuts);
+        }
+
         if ((EmptyOrStop(branch2.Branch) && !EmptyOrStop(branch1.Branch)) || (branch1.Branch.IsEmpty && IsBeside(block, branch2.Branch)))
         {
             return CreateDown(block, branch1, branch2, fill, twoOuts);

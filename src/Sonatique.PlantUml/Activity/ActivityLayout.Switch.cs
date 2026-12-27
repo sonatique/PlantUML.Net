@@ -300,12 +300,7 @@ internal sealed class SwitchTile : Tile
             }
         }
 
-        if (lastOut < 0)
-        {
-            return new ConnectedTile(tile, connections);
-        }
-
-        if (firstOut < last)
+        if (lastOut >= 0 && firstOut < last)
         {
             connections.Add(tile.OutToSide(firstOut));
         }
@@ -325,9 +320,19 @@ internal sealed class SwitchTile : Tile
 
         for (var i = 0; i <= last; i++)
         {
-            if (cases[i].Geometry.HasOut && IsAway(cases[i].LaneOut))
+            if (!cases[i].Geometry.HasOut)
+            {
+                continue;
+            }
+
+            if (IsAway(cases[i].LaneOut))
             {
                 connections.Add(tile.OutToOtherLane(i));
+            }
+            else if (i < firstOut || i > lastOut)
+            {
+                // (PlantUML loses the arrow of a case that starts in another swimlane and comes back)
+                connections.Add(tile.OutToSide(i));
             }
         }
 
@@ -396,24 +401,51 @@ internal sealed class SwitchTile : Tile
     /// </summary>
     /// <returns>The connection.</returns>
     private DelegateConnection InStraight() =>
-        new(_diamond1, _cases[0], (canvas, x, y) =>
-        {
-            var from = At(x, y, Offset1, _diamond1.Geometry.PointOut);
-            var to = At(x, y, (_lefts[0], _top), _cases[0].Geometry.PointIn);
-            canvas.Add(Arrow(ArrowDirection.Down, _cases[0].TextIn).Add(to.X, from.Y).Add(to.X, to.Y));
-        });
+        new(
+            _diamond1,
+            _cases[0],
+            (canvas, x, y) =>
+            {
+                var from = At(x, y, Offset1, _diamond1.Geometry.PointOut);
+                var to = At(x, y, (_lefts[0], _top), _cases[0].Geometry.PointIn);
+                canvas.Add(Arrow(ArrowDirection.Down, _cases[0].TextIn).Add(to.X, from.Y).Add(to.X, to.Y));
+            },
+            (canvas, x, y, dx1, dx2) => canvas.Add(BetweenLanes(
+                At(x + dx1, y, Offset1, _diamond1.Geometry.PointOut),
+                At(x + dx2, y, (_lefts[0], _top), _cases[0].Geometry.PointIn),
+                _cases[0].TextIn)));
 
     /// <summary>
     ///     Creates the arrow out of the only case.
     /// </summary>
     /// <returns>The connection.</returns>
     private DelegateConnection OutStraight() =>
-        new(_cases[0], _diamond2, (canvas, x, y) =>
-        {
-            var from = At(x, y, (_lefts[0], _top), _cases[0].Geometry.PointOut);
-            var to = At(x, y, Offset2, _diamond2.Geometry.PointIn);
-            canvas.Add(Arrow(ArrowDirection.Down, _cases[0].TextOut, SnakeLabelPlace.Center).Add(to.X, from.Y).Add(to.X, to.Y));
-        });
+        new(
+            _cases[0],
+            _diamond2,
+            (canvas, x, y) =>
+            {
+                var from = At(x, y, (_lefts[0], _top), _cases[0].Geometry.PointOut);
+                var to = At(x, y, Offset2, _diamond2.Geometry.PointIn);
+                canvas.Add(Arrow(ArrowDirection.Down, _cases[0].TextOut, SnakeLabelPlace.Center).Add(to.X, from.Y).Add(to.X, to.Y));
+            },
+            (canvas, x, y, dx1, dx2) => canvas.Add(BetweenLanes(
+                At(x + dx1, y, (_lefts[0], _top), _cases[0].Geometry.PointOut),
+                At(x + dx2, y, Offset2, _diamond2.Geometry.PointIn),
+                _cases[0].TextOut)));
+
+    /// <summary>
+    ///     Creates the arrow into or out of the only case when it is in another swimlane, where PlantUML loses it.
+    /// </summary>
+    /// <param name="from">The start.</param>
+    /// <param name="to">The end.</param>
+    /// <param name="label">The text, or null.</param>
+    /// <returns>The arrow.</returns>
+    private Snake BetweenLanes((double X, double Y) from, (double X, double Y) to, TextBlock? label)
+    {
+        var middle = (from.Y + to.Y) / 2;
+        return Arrow(ArrowDirection.Down, label).Add(from.X, from.Y).Add(from.X, middle).Add(to.X, middle).Add(to.X, to.Y);
+    }
 
     /// <summary>
     ///     Creates the arrow from a side of the hexagon into the first or the last case.

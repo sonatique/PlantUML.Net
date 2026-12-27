@@ -355,6 +355,48 @@ public class ActivityParserTests
     }
 
     /// <summary>
+    ///     Validates the texts of a repeat while that hold parentheses: the form with the most labels counts.
+    /// </summary>
+    /// <param name="statement">What follows <c>repeat while</c>.</param>
+    /// <param name="test">The test.</param>
+    /// <param name="yes">The text of the arrow back, or null.</param>
+    /// <param name="exit">The text of the arrow out, or null.</param>
+    /// <param name="back">The text after an arrow at the end, or null.</param>
+    [Theory]
+    [InlineData("(a) is (b (c))", "a", "b (c)", null, null)]
+    [InlineData("(a (b)) is (c (d)) not (e (f))", "a (b)", "c (d)", "e (f)", null)]
+    [InlineData("(a) not (b (c)) -> d (e)", "a", null, "b (c)", "d (e)")]
+    [InlineData("(a) not (b) is (c)", "a", null, "b) is (c", null)]
+    [InlineData("(a) not (b) is (c) not (d)", "a) not (b", "c", "d", null)]
+    [InlineData("(a) is (b) (c)", "a", "b) (c", null, null)]
+    [InlineData("(a) is ()", "a) is (", null, null, null)]
+    [InlineData("(a) -> (b)", "a) -> (b", null, null, null)]
+    [InlineData("(a (b)) -> c", "a (b)", null, null, "c")]
+    public void PlantUmlActivityParser_RepeatWhile_ReadsParenthesesAsInPlantUml(string statement, string test, string? yes, string? exit, string? back)
+    {
+        // Act
+        var model = ActivityTestHelpers.Parse($"repeat\n:x;\nrepeat while {statement}");
+
+        // Assert
+        var repeat = Assert.IsType<ActivityRepeat>(Assert.Single(model.Root.Items));
+        Assert.Equal((test, yes, exit, back), (repeat.Test, repeat.Yes, repeat.Out, repeat.Incoming1.Label));
+    }
+
+    /// <summary>
+    ///     Validates that the text before a backward or an elseif may hold parentheses.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_TextBeforeAKeyword_MayHoldParentheses()
+    {
+        // Act
+        var items = ActivityTestHelpers.Parse("repeat\n:x;\n(a (b))backward :c;\nrepeat while (d)\nif (e) then\n(f (g)) elseif (h) then\n(i (j)) else if (k) then\nendif").Root.Items;
+
+        // Assert
+        Assert.Equal("a (b)", ((ActivityRepeat)items[0]).Incoming1.Label);
+        Assert.Equal(["f (g)", "i (j)"], ((ActivityIf)items[1]).Thens.Skip(1).Select(t => t.InLabel.Label));
+    }
+
+    /// <summary>
     ///     Validates that a color in a stereotype after a test, a loop or an end colors that part.
     /// </summary>
     [Fact]

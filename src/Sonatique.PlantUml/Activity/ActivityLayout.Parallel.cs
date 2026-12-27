@@ -19,10 +19,14 @@ internal sealed partial class ActivityLayout
     {
         var branches = DecorateParallel(fork.Branches.Select(b => BuildList(b)).ToList());
         var inner = new ParallelTile(this, branches);
-        var step1 = WithBar(inner, branches, fork.Lane);
-        if (fork.Style == ActivityForkStyle.Merge)
+        var isMerge = fork.Style == ActivityForkStyle.Merge;
+
+        // As in PlantUML, the bar of a fork that ends in a merge is in the swimlane of the first branch, and its diamond
+        // in that of the last one. PlantUML loses them when that branch is empty and so has none
+        var step1 = WithBar(inner, branches, isMerge ? branches[0].LaneIn ?? fork.Lane : fork.Lane);
+        if (isMerge)
         {
-            return WithMerge(step1, branches);
+            return WithMerge(step1, branches, branches[^1].LaneOut ?? fork.LaneOut);
         }
 
         var bar = new BarTile(this, fork.LaneOut) { Width = step1.Geometry.Width };
@@ -186,11 +190,12 @@ internal sealed partial class ActivityLayout
     /// </summary>
     /// <param name="step1">The bar and the branches.</param>
     /// <param name="branches">The branches.</param>
+    /// <param name="lane">The swimlane of the diamond.</param>
     /// <returns>The tile.</returns>
-    private ConnectedTile WithMerge(AssemblyTile step1, List<Tile> branches)
+    private ConnectedTile WithMerge(AssemblyTile step1, List<Tile> branches, ActivityLane? lane)
     {
         var style = Theme[SkinElement.Activity];
-        var diamond = new DiamondTile(this, style.Fill, branches[^1].LaneOut);
+        var diamond = new DiamondTile(this, style.Fill, lane);
         var result = new AssemblyTile(this, step1, diamond);
         var diamondOffset = result.Offset2;
         var connections = new List<TileConnection>();
@@ -313,12 +318,12 @@ internal sealed partial class ActivityLayout
     {
         var link = Rainbow(branch.OutLink);
         var label = Label(branch.OutLink);
-        return new DelegateConnection(branch, diamond, (canvas, ox, oy) =>
+        void Draw(TileCanvas canvas, double ox, double oy, double dx1, double dx2)
         {
             var geometry = branch.Geometry;
             var d = diamond.Geometry;
-            var (x1, y1) = (x + geometry.Left, BarHeight + geometry.OutY);
-            var diamondOut = (X: diamondOffset.X + d.Left, Y: diamondOffset.Y + d.OutY);
+            var (x1, y1) = (dx1 + x + geometry.Left, BarHeight + geometry.OutY);
+            var diamondOut = (X: dx2 + diamondOffset.X + d.Left, Y: diamondOffset.Y + d.OutY);
             double ax, ay;
             ArrowDirection head;
             if (x1 < diamondOut.X - (d.Width / 2))
@@ -336,7 +341,10 @@ internal sealed partial class ActivityLayout
 
             var (x2, y2) = (diamondOut.X + ax, diamondOut.Y + ay);
             canvas.Add(new Snake(link, head) { Label = label }.Add(ox + x1, oy + y1).Add(ox + x1, oy + y2).Add(ox + x2, oy + y2));
-        });
+        }
+
+        // (PlantUML loses the arrow from another swimlane)
+        return new DelegateConnection(branch, diamond, (canvas, ox, oy) => Draw(canvas, ox, oy, 0, 0), Draw);
     }
 }
 

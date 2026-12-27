@@ -371,13 +371,14 @@ internal sealed partial class ActivityParser
 
     /// <summary>
     ///     Adds a stop or an end node; right after a while loop without a break at the top level it becomes the loop's
-    ///     exit (PlantUML's <c>manageSpecialStopEndAfterEndWhile</c>).
+    ///     exit (PlantUML's <c>manageSpecialStopEndAfterEndWhile</c>). In another swimlane, where PlantUML loses the line
+    ///     to it, it is a node of its own.
     /// </summary>
     /// <param name="node">The node.</param>
     private void AddStopOrEnd(ActivityInstruction node)
     {
         Started();
-        if (Current is ActivityList list && list.Last is ActivityWhile { HasBreak: false } loop)
+        if (Current is ActivityList list && list.Last is ActivityWhile { HasBreak: false } loop && loop.Lane == _lane)
         {
             CountNode(node);
             loop.SpecialOut = node;
@@ -993,7 +994,7 @@ internal sealed partial class ActivityParser
         }
         else if (i < rest.Length && rest[i] == '(')
         {
-            test = ReadParenthesized(rest, i, after => TryRepeatRest(after, statement.Location, out yes, out exit, out back)) ??
+            test = ReadRepeatTest(rest, i, statement.Location, out yes, out exit, out back) ??
                 throw Error($"'{Shorten(statement.Text)}' is not a valid repeat while", statement.Location, "write for example 'repeat while (more?) is (yes) not (no)'");
         }
         else if (!TryArrowEnd(rest.AsSpan(i), statement.Location, out back))
@@ -1070,69 +1071,72 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads what follows the test of a repeat loop: <c>is (yes)</c>, <c>not (no)</c>, both, or neither, then an
-    ///     optional arrow back.
+    ///     Reads the test of a repeat loop and what follows it: <c>is (yes)</c>, <c>not (no)</c>, both, or neither, then
+    ///     an optional arrow back. As in PlantUML, the form with the most labels counts, with the shortest texts that
+    ///     fit; without a label, the test is as long as it can be.
     /// </summary>
-    /// <param name="rest">The text after the closing parenthesis of the test.</param>
+    /// <param name="text">The text after <c>repeat while</c>.</param>
+    /// <param name="open">The index of the opening parenthesis of the test.</param>
     /// <param name="location">The location for the exception.</param>
     /// <param name="yes">Receives the label of the arrow back.</param>
     /// <param name="exit">Receives the label of the exit arrow.</param>
     /// <param name="back">Receives the arrow back.</param>
-    /// <returns>True when the text is valid.</returns>
-    private static bool TryRepeatRest(ReadOnlySpan<char> rest, PlantUmlLocation location, out string? yes, out string? exit, out ActivityLink back)
+    /// <returns>The test, or null when the text is not valid.</returns>
+    private string? ReadRepeatTest(string text, int open, PlantUmlLocation location, out string? yes, out string? exit, out ActivityLink back)
     {
-        yes = null;
-        exit = null;
-        back = ActivityLink.None;
-        var i = 0;
-        SkipSpace(rest, ref i);
-        if (TryIs(rest, ref i))
+        foreach (var (withYes, withExit) in ((bool, bool)[])[(true, true), (false, true), (true, false)])
         {
-            SkipSpace(rest, ref i);
-            if (!TryReadGroup(rest, ref i, out yes))
+            string? when = null;
+            string? not = null;
+            var link = ActivityLink.None;
+            var (noWhenEnd, noNotEnd) = (false, false);
+            bool IsBack(ReadOnlySpan<char> rest) => TryArrowEnd(rest, location, out link);
+            bool IsExit(ReadOnlySpan<char> rest)
             {
-                return false;
+                var i = 0;
+                SkipSpace(rest, ref i);
+                if (!TryWord(rest, ref i, "not"))
+                {
+                    return false;
+                }
+
+                SkipSpace(rest, ref i);
+                not = ReadLabel(rest, i, IsBack, ref noNotEnd);
+                return not is { Length: > 0 };
             }
 
-            SkipSpace(rest, ref i);
-        }
-
-        if (TryWord(rest, ref i, "not"))
-        {
-            SkipSpace(rest, ref i);
-            if (!TryReadGroup(rest, ref i, out exit))
+            bool IsYes(ReadOnlySpan<char> rest)
             {
-                return false;
+                var i = 0;
+                SkipSpace(rest, ref i);
+                if (!TryIs(rest, ref i))
+                {
+                    return false;
+                }
+
+                SkipSpace(rest, ref i);
+                when = ReadLabel(rest, i, withExit ? IsExit : IsBack, ref noWhenEnd);
+                return when is { Length: > 0 };
+            }
+
+            if (ReadParenthesized(text, open, withYes ? IsYes : IsExit) is { } test)
+            {
+                (yes, exit, back) = (when, not, link);
+                return test;
             }
         }
 
-        return TryArrowEnd(rest[i..], location, out back);
-    }
-
-    /// <summary>
-    ///     Reads a non-empty text in parentheses (without nested parentheses) at an index.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="index">The index of the opening parenthesis; advanced past the closing one.</param>
-    /// <param name="value">Receives the text inside.</param>
-    /// <returns>True when a non-empty group is read.</returns>
-    private static bool TryReadGroup(ReadOnlySpan<char> text, ref int index, out string? value)
-    {
-        value = null;
-        if (index >= text.Length || text[index] != '(')
+        (yes, exit, back) = (null, null, ActivityLink.None);
+        for (var close = text.LastIndexOf(')'); close > open; close = text.LastIndexOf(')', close - 1))
         {
-            return false;
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (TryArrowEnd(text.AsSpan(close + 1), location, out back))
+            {
+                return text[(open + 1)..close];
+            }
         }
 
-        var length = text[(index + 1)..].IndexOf(')');
-        if (length <= 0)
-        {
-            return false;
-        }
-
-        value = text.Slice(index + 1, length).ToString();
-        index += length + 2;
-        return true;
+        return null;
     }
 
     /// <summary>
@@ -1440,38 +1444,49 @@ internal sealed partial class ActivityParser
     {
         var statement = _statements[index];
         var text = statement.Text;
-        var close = text.IndexOf(')', start);
-        if (close > 0)
+
+        // The label ends at the first parenthesis with one of the words after it
+        for (var close = text.IndexOf(')', start); close > 0; close = text.IndexOf(')', close + 1))
         {
             var i = close + 1;
             SkipSpace(text, ref i);
+            var isBackward = TryWord(text, ref i, "backward");
+            if (!isBackward && !TryElseIf(text, ref i))
+            {
+                continue;
+            }
+
             var inLabel = ArrowLabel(text[(start + 1)..close], statement.Location);
             CheckLabel(inLabel.Label, statement.Location);
-            if (TryWord(text, ref i, "elseif"))
-            {
-                ReadElseIf(statement, i, inLabel, color);
-                return index;
-            }
-
-            var j = i;
-            if (TryWord(text, ref j, "else"))
-            {
-                SkipSpace(text, ref j);
-                if (TryWord(text, ref j, "if"))
-                {
-                    ReadElseIf(statement, j, inLabel, color);
-                    return index;
-                }
-            }
-
-            if (TryWord(text, ref i, "backward"))
+            if (isBackward)
             {
                 return ReadBackward(index, i, inLabel);
             }
+
+            ReadElseIf(statement, i, inLabel, color);
+            return index;
         }
 
         ReadSpot(statement, start, color);
         return index;
+
+        static bool TryElseIf(string text, ref int index)
+        {
+            var i = index;
+            if (TryWord(text, ref index, "elseif"))
+            {
+                return true;
+            }
+
+            if (!TryWord(text, ref i, "else"))
+            {
+                return false;
+            }
+
+            SkipSpace(text, ref i);
+            index = i;
+            return TryWord(text, ref index, "if");
+        }
     }
 
     /// <summary>

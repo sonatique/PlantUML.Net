@@ -234,6 +234,12 @@ public class ActivityLayoutTests
     [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase ()\n:c;\n|B|\n:d;\n-> t;\ncase ()\nendswitch")]
     [InlineData("fork\n:a;\n-> t;\nfork again\n:b;\nend merge\n:c;")]
     [InlineData(":a;\n-> t;\n-[#red]->\n:b;")]
+    [InlineData("|A|\n|B|\n|A|\nwhile (a)\n|B|\n:b;\n(t) backward :c;\nendwhile")]
+    [InlineData("|A|\n|B|\n|A|\nfork\n:a;\n-> t;\nfork again\n|B|\n:b;\nend merge")]
+    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (t)\n|B|\n:b;\nendswitch")]
+    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (b)\n|B|\n:c;\n-> t;\nendswitch")]
+    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (b)\n|B|\n:c;\n-> t;\ncase (d)\n|A|\n:e;\nstop\nendswitch")]
+    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (b)\nstop\ncase (d)\n|B|\n:c;\n|A|\n:e;\n-> t;\nendswitch")]
     [InlineData("if (a) then (t)\n-[#green]->\n:b;\nendif")]
     [InlineData("while (a) is (t)\n-[#green]->\n:b;\nendwhile")]
     public void PlantUmlActivityLayout_ArrowText_IsDrawnOnce(string body)
@@ -281,7 +287,24 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
-    ///     Validates that the end after a while is drawn when it is alone in its swimlane, where PlantUML loses it.
+    ///     Validates that a fork with an empty branch has its bar and its diamond, which PlantUML loses with swimlanes.
+    /// </summary>
+    /// <param name="branches">The branches.</param>
+    [Theory]
+    [InlineData("fork again\n:a;")]
+    [InlineData(":a;\nfork again")]
+    public void PlantUmlActivityLayout_Swimlanes_MergeOfAnEmptyBranch_IsDrawn(string branches)
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout($"|A|\n|B|\nfork\n{branches}\nend merge");
+
+        // Assert
+        Assert.Single(ActivityTestHelpers.Shapes(geometry, "bar"));
+        Assert.Single(ActivityTestHelpers.Shapes(geometry, "diamond"));
+    }
+
+    /// <summary>
+    ///     Validates that the end after a while in another swimlane, which PlantUML loses, is drawn with the arrow to it.
     /// </summary>
     /// <param name="end">The end.</param>
     [Theory]
@@ -294,7 +317,9 @@ public class ActivityLayoutTests
 
         // Assert
         var x = BoxOf(geometry, "x");
-        Assert.Contains(ActivityTestHelpers.Shapes(geometry, end), s => s.X > x.X + x.Width);
+        var node = ActivityTestHelpers.Box(ActivityTestHelpers.Shapes(geometry, end)[0]);
+        Assert.True(node.X > x.X + x.Width);
+        Assert.Contains(ActivityTestHelpers.Shapes(geometry, "arrow-head"), h => Math.Abs(h.X - (node.X + (node.Width / 2))) < 1 && Math.Abs(h.Y - node.Y) < 1);
     }
 
     /// <summary>
