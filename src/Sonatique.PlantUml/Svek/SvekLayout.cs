@@ -298,7 +298,7 @@ internal sealed partial class SvekLayout
     /// <param name="meter">The work meter of the call.</param>
     /// <returns>The placement.</returns>
     /// <exception cref="ArgumentException">Thrown when the diagram is not consistent.</exception>
-    /// <exception cref="PlantUmlException">Thrown, located, when the layout needs more work than the meter allows or fails.</exception>
+    /// <exception cref="PlantUmlException">Thrown, located, when a link has two notes, or the layout needs more work than the meter allows or fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     public static SvekPlacement Run(SvekDiagram diagram, DiagramRenderContext context, PlantUmlLayoutWorkMeter meter)
     {
@@ -362,9 +362,10 @@ internal sealed partial class SvekLayout
 
                 list.Add(note);
             }
-            else if (note.Link is { } link)
+            else if (note.Link is { } link && !_linkNotes.TryAdd(link, note))
             {
-                _linkNotes.TryAdd(link, note);
+                // PlantUML draws the last one only
+                throw SvekSyntax.Unsupported("a second note on the same link is not drawn", note.Location);
             }
         }
 

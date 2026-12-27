@@ -111,6 +111,9 @@ public class SvekNoteTests
     [InlineData("state A {\nstate B\n}\nnote right of C : t", 5, 1, "the note is on 'C', but nothing has this name")]
     [InlineData("state A\nnote right of A::x\nt\nend note", 3, 1, "the elements of this diagram have no member 'x'")]
     [InlineData("state S {\nstate A\n--\nstate B\nnote right of A : t\n}", 6, 1, "the note and 'A' are in different concurrent regions")]
+    [InlineData("class A\nA --> B\nnote on link : t\nnote \"n\" as N\nN .. A\nnote on link : u", 7, 1, "a second note on the same link is not drawn")]
+    [InlineData("[A] --> [B]\nnote on link : t\nnote left on link : u", 4, 1, "a second note on the same link is not drawn")]
+    [InlineData("state A\nA --> B\nnote on link : t\nnote on link : u", 5, 1, "a second note on the same link is not drawn")]
     public void PlantUmlSvekNotes_NotDrawn_AreRefusedAtTheirPlace(string body, int line, int column, string reason)
     {
         // Act
