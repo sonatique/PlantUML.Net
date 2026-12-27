@@ -442,6 +442,48 @@ public class PlantUmlDiagramTests
     [InlineData("partition p #1: x {\n:a;\n}")]
     public void ToSvg_WhatIsNearIt_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
 
+    /// <summary>Each kind of diagram with each form of a sprite, before and after its first statements.</summary>
+    public static TheoryData<string, string> EachKindWithSprite()
+    {
+        string[] sprites =
+        [
+            "sprite $foo {\n0F0F\nF0F0\n}", "sprite foo [4x2/16] {\n0F\nF0\nend sprite", "Sprite  $foo.a-b [4x4/16z] abcDEF012", "sprite foo x.png",
+            "sprite foo <svg viewBox=\"0 0 8 8\"><path d=\"M0 0h8v8z\"/></svg>", "sprite $foo <svg viewBox=\"0 0 8 8\">\n<path d=\"M0 0h8v8z\"/>\n<path d=\"M0 0v8z\"/></svg>",
+            "sprite $foo #lib#one", "sprite foo :lib:one", "sprite foo data:image/png;base64,AAAA",
+        ];
+        var data = new TheoryData<string, string>();
+        foreach (var body in new[] { "A -> B : x", "start\n:a;", "class A\nA --> B", "object A", "state A\nA --> [*]", "actor A\nA --> (B)", ":Guest: --> (Buy)", "package P {\n[A]\n}\n[A] --> [B]", "node N" })
+        {
+            foreach (var sprite in sprites)
+            {
+                data.Add(body, sprite);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EachKindWithSprite))]
+    public void ToSvg_Sprite_IsRefusedAtItsLine(string body, string sprite)
+    {
+        var first = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{sprite}\n{body}\n@enduml"));
+        var last = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n{sprite}\n@enduml"));
+
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, 1, "sprites are not supported"), (first.Code, first.Line, first.Column, first.Message));
+        Assert.Equal((body.Split('\n').Length + 2, 1, "sprites are not supported"), (last.Line, last.Column, last.Message));
+    }
+
+    [Theory]
+    [InlineData("sprite -> B : x")]
+    [InlineData("class sprite\nsprite o-- A\nsprite x-- B\nsprite 0-- C\nsprite -- D\nsprite o-left- E\nsprite : text")]
+    [InlineData("class Game {\nSprite player\nSprite foo {\n}\nGame --> B")]
+    [InlineData("class Game\nnote left of Game\nsprite foo x.png\nend note")]
+    [InlineData("actor sprite\nsprite --> (B)\nsprite as \"S x\"")]
+    [InlineData("component C [\nsprite foo x.png\n]\n[D] --> C")]
+    [InlineData("start\n:a\nsprite foo {\nb;\n:sprite foo x;")]
+    public void ToSvg_SpriteAsNameOrText_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
     [Theory]
     [InlineData("A -> B : x", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide empty description|show empty members|hide circle|hide A methods|set namespaceSeparator none|show footbox|footbox on|show stereotype")]
     [InlineData("start\n:a;", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent light|hide footbox|hide empty description|hide empty members|hide stereotype|hide circle|set separator ::")]

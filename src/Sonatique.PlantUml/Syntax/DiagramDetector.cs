@@ -75,6 +75,9 @@ internal static partial class DiagramDetector
     /// <summary>The closer of a note at the statement before it, which <c>end hnote</c> does not close.</summary>
     internal const string NoteAtStatementCloser = "endnote";
 
+    /// <summary>The closer of a sprite in SVG (<c>sprite s &lt;svg ...&gt;</c> up to a line that ends the element).</summary>
+    private const string SvgCloser = "</svg>";
+
     /// <summary>The closer of a test over several lines.</summary>
     private const string TestCloser = "test )";
 
@@ -559,9 +562,9 @@ internal static partial class DiagramDetector
             else if (ClosesBlock(text, closer, ref depth))
             {
                 // The last line of a multi-line action is text too, and the brace that closes a skin parameter block
-                // or a note is part of its statement (every type accepts it), as is the bracket after the text of a
-                // participant; the closer of other blocks is a statement
-                if (closer is not (ActionCloser or SkinParamCloser or NoteBraceCloser or BracketCloser or QuoteCloser or ParticipantCloser))
+                // or a note is part of its statement (every type accepts it), as are the bracket after the text of a
+                // participant and the end of a picture; the closer of other blocks is a statement
+                if (closer is not (ActionCloser or SkinParamCloser or NoteBraceCloser or BracketCloser or QuoteCloser or ParticipantCloser or SvgCloser))
                 {
                     outer.Add(statement);
                 }
@@ -822,6 +825,10 @@ internal static partial class DiagramDetector
                 return ParticipantCloser;
             case "skinparam" when SkinParams.IsSkinParam(text):
                 return text.TrimEnd().EndsWith('{') ? SkinParamCloser : null;
+            case "sprite" when CommonStatements.IsSprite(text):
+                // (its picture is no statement; the parser refuses the sprite)
+                return text.EndsWith('{') ? NoteBraceCloser
+                    : text.Contains("<svg", StringComparison.OrdinalIgnoreCase) && !IsCloser(text, SvgCloser) ? SvgCloser : null;
             default:
                 return text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ? "</style>" : null;
         }
@@ -1032,6 +1039,7 @@ internal static partial class DiagramDetector
             ParticipantCloser => text.EndsWith(']') && text.AsSpan(0, text.Length - 1).IndexOfAny('[', ']') < 0,
             TestCloser => EndsTest(text),
             ArrowTextCloser => text.EndsWith(';'),
+            SvgCloser => text.EndsWith("</svg>", StringComparison.OrdinalIgnoreCase),
             _ => compact == closer || (closer.StartsWith("end", StringComparison.Ordinal) && compact == "end " + closer[3..]),
         };
     }
@@ -1112,7 +1120,7 @@ internal static partial class DiagramDetector
         }
 
         if (IsPageBreak(text) || IsCommon(text, word) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
-            text.StartsWith("</style", StringComparison.OrdinalIgnoreCase) || text.StartsWith('!'))
+            text.StartsWith("</style", StringComparison.OrdinalIgnoreCase) || text.StartsWith('!') || CommonStatements.IsSprite(text))
         {
             return StatementFamily.Common;
         }

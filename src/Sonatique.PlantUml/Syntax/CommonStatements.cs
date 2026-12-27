@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -9,7 +10,8 @@ namespace Sonatique.PlantUml.Syntax;
 /// <summary>
 ///     Reads the statements that every kind of diagram has: the page texts (<c>title</c>, <c>header</c>, <c>footer</c>,
 ///     <c>caption</c>, <c>legend</c>, <c>mainframe</c>), <c>scale</c>, and those that change nothing in the drawing
-///     (<c>skin</c>, <c>minwidth</c>, <c>page</c>, <c>rotate</c>, and <c>hide</c> of what only another kind has).
+///     (<c>skin</c>, <c>minwidth</c>, <c>page</c>, <c>rotate</c>, and <c>hide</c> of what only another kind has). It
+///     refuses a <c>sprite</c>.
 /// </summary>
 /// <remarks>
 ///     A parser asks it for each statement outside its own blocks. A statement in another form than PlantUML's is not
@@ -17,7 +19,7 @@ namespace Sonatique.PlantUml.Syntax;
 ///     <see cref="Mistake"/> then says what is wrong.
 /// </remarks>
 /// <param name="limits">The limits of the call (the label length).</param>
-internal sealed class CommonStatements(PlantUmlLimits limits)
+internal sealed partial class CommonStatements(PlantUmlLimits limits)
 {
     /// <summary>
     ///     Gets the page texts read so far.
@@ -35,7 +37,7 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="index">The index of the statement; advanced to the last statement read.</param>
     /// <returns>True when the statement was read.</returns>
-    /// <exception cref="PlantUmlException">Thrown, located, when a block is not closed, a text is too long, or a scale is zero.</exception>
+    /// <exception cref="PlantUmlException">Thrown, located, when a block is not closed, a text is too long, or a scale is zero, and for a sprite.</exception>
     public bool TryRead(IReadOnlyList<SourceStatement> statements, ref int index)
     {
         ArgumentNullException.ThrowIfNull(statements);
@@ -51,6 +53,8 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
                     ? throw SvekSyntax.Error("the scale must be above zero", statement.Location, "write for example 'scale 1.5'")
                     : scale with { Location = statement.Location };
                 return true;
+            case "sprite" when IsSprite(text):
+                throw SvekSyntax.Unsupported("sprites are not supported", statement.Location);
             default:
                 return ChangesNothing(text);
         }
@@ -64,6 +68,20 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
     /// <returns>True when it is a setting.</returns>
     public static bool IsSetting(string text) =>
         ReadScale(text) is not null || SetsSeparator(text) || ChangesNothing(text) || SvekSyntax.Compact(text) is "footbox on" or "footbox off" || HidesPortion(text, out _);
+
+    /// <summary>
+    ///     Decides whether a statement defines a sprite: a name and its picture (lines in braces, a file, <c>&lt;svg</c>,
+    ///     a name in a library, ...). Without them, or in a link such as <c>sprite o-- B</c>, the word is a name.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    public static bool IsSprite(string text) => Sprite().IsMatch(text);
+
+    /// <summary>Matches the first line of the forms of PlantUML's <c>CommandFactorySprite</c> and <c>CommandSprite*</c>.</summary>
+    [GeneratedRegex(
+        """\Asprite\s+\$?[\p{L}\p{N}_](?:[-.\p{L}\p{N}_]*[\p{L}\p{N}_])?(?>\s*)(?:(?:\[[^\]]*\]\s*)?\{|#[^#]+#\S+|:[^:]+:\S+|<svg\b.*|(?<=\s)[^<>"#]+)\z""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Sprite();
 
     /// <summary>
     ///     Decides whether the word of a page text ends at an index: a blank, a colon or nothing follows it.
