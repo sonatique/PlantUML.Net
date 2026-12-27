@@ -391,6 +391,25 @@ public class ClassParserTests
         Assert.Equal(title, Parse(statements + "\nclass A").Packages.Single().Title);
 
     /// <summary>
+    ///     Validates the title of a package and a namespace in another one: as in PlantUML, a namespace that opens and closes
+    ///     in one line shows its whole name, and such a package its name as it is written.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="titles">The expected titles, in the order of the packages.</param>
+    [Theory]
+    [InlineData("namespace A {\nnamespace R { }\n}", "A|A.R")]
+    [InlineData("package A {\nnamespace B {\nnamespace R <<s>> #red {}\n}\n}", "A|B|A.B.R")]
+    [InlineData("package A {\nnamespace R {\n}\n}", "A|R")]
+    [InlineData("namespace A {\nnamespace R { }\n}\nclass A.R.K", "A|A.R")]
+    [InlineData("set separator ::\npackage A {\nnamespace R { }\n}", "A|A::R")]
+    [InlineData("package A {\npackage R { }\n}", "A|R")]
+    [InlineData("package A {\npackage X.R { }\n}", "A|X|X.R")]
+    [InlineData("package A {\npackage \"X.R\" { }\n}", "A|X|X.R")]
+    [InlineData("package A {\npackage X.R {\n}\n}", "A|X|R")]
+    public void PlantUmlClassParser_PackageInOneLine_ShowsMoreThanItsName(string statements, string titles) =>
+        Assert.Equal(titles, string.Join('|', Parse(statements + "\nclass Z").Packages.Select(p => p.Title)));
+
+    /// <summary>
     ///     Validates that a stereotype that names a symbol only changes the shape of a package that is there already, as in
     ///     PlantUML: the stereotypes that the package or the class had are still drawn.
     /// </summary>

@@ -605,13 +605,16 @@ internal sealed partial class ClassParser
         SvekSyntax.SkipSpaces(text, ref i);
         var start = i;
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
-        if (display is null && keyword == "package" && SvekSyntax.IsQuote(text[start]) && text[^1] == '}')
+        var place = PlaceOf(name, reuse: false, statement);
+        if (display is null && text[^1] == '}')
         {
-            // As in PlantUML, a package that opens and closes in one line shows its name with the marks ("[Name]")
-            display = text[(start + 1)..i].TrimEnd()[..^1];
+            // As in PlantUML, a namespace that opens and closes in one line shows its whole name (A.Name), and a package its
+            // name as it is written (a.Name, "[Name]")
+            var written = text[start..i].TrimEnd();
+            written = SvekSyntax.IsQuote(written[0]) ? written[1..^1] : written;
+            display = keyword == "namespace" ? place.KnownName : written;
         }
 
-        var place = PlaceOf(name, reuse: false, statement);
         var package = DeclarePackage(place, display, statement.Location);
 
         // (a namespace has no tags)

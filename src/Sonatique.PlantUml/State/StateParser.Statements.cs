@@ -254,14 +254,13 @@ internal sealed partial class StateParser
         var colors = Stereotype.ReadColors(stereotypes, ElementColors.Read(text, ref i, statement.Locate(i)), statement, start);
         var rest = text[i..].Trim();
 
-        // As in PlantUML, a later reading gives the shown name and the stereotypes of a declaration without a block only to
-        // a state that it makes, and no colors, tags or description. The opener of a block gives all that it has in each
-        // reading, so it wins over the declarations after it
+        // As in PlantUML, a later reading gives the shown name and the kind of a declaration without a block only to a state
+        // that it makes, and no stereotypes, colors, tags or description: hide and remove do not find it by them. The opener
+        // of a block gives all that it has in each reading, so it wins over the declarations after it
         var opens = IsOpener(rest);
         if (opens || isNew || !_isReadAgain)
         {
             element.Display = display ?? (opens ? element.Display : place.Name);
-            element.Stereotypes = stereotypes;
             if (stereotypes.Count > 0)
             {
                 ApplyStereotype(element, stereotypes[0], statement, isNew);
@@ -270,6 +269,7 @@ internal sealed partial class StateParser
 
         if (opens || !_isReadAgain)
         {
+            element.Stereotypes = stereotypes;
             element.Colors = colors;
             element.Tags.AddRange(tags);
         }
