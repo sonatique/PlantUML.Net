@@ -8,7 +8,11 @@ A -> B : $tea $teapot $teapots
 A -> B : x$tea 5$tea _$tea $tea-$tea
 A -> B : CUP xCUP CUPS 5CUP CUP5 (CUP)
 A -> B : one\nCUP two\n$tea \\nCUP
-' Letters of every language, _ and emoji (V11)
+' Letters of every language, _ and emoji, and digits after the first (V11)
+!$cup = "one"
+!$cup2 = "two"
+!define tea4two service
+A -> B : $cup $cup2 $cup23 $2cup tea4two tea4 2tea4two
 !$größe = 3
 !$_low = "under"
 !$😀 = "smile"

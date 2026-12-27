@@ -1,6 +1,7 @@
 // Expands every .puml in a folder with the preprocessor, to compare the text with that of PlantUML (-preproc).
 // Beside each file goes <name>.ours with its statements, or <name>.refused with "line:column reason". An error that is no
-// refusal goes to <name>.failed.
+// refusal goes to <name>.failed. started.log has the names in the order in which they began: after an error that ends the
+// program, such as a stack overflow, it is one of those without a result.
 // Usage: dotnet run tools/expand.cs -- <folder>
 #:project ../src/Sonatique.PlantUml/Sonatique.PlantUml.csproj
 // The library shows its internal types to the assembly with this name
@@ -18,6 +19,8 @@ if (args.Length != 1)
 // Java writes half an emoji as a question mark
 var utf8 = Encoding.GetEncoding("utf-8", new EncoderReplacementFallback("?"), DecoderFallback.ReplacementFallback);
 
+using var started = TextWriter.Synchronized(new StreamWriter(Path.Join(args[0], "started.log")) { AutoFlush = true });
+
 Parallel.ForEach(Directory.GetFiles(args[0], "*.puml"), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, file =>
 {
     // A result of an earlier run must not stand for this one
@@ -25,6 +28,8 @@ Parallel.ForEach(Directory.GetFiles(args[0], "*.puml"), new ParallelOptions { Ma
     {
         File.Delete(Path.ChangeExtension(file, ending));
     }
+
+    started.WriteLine(Path.GetFileNameWithoutExtension(file));
 
     try
     {
