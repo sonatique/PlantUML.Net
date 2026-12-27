@@ -114,6 +114,45 @@ public class PlantUmlHardeningTests
     }
 
     /// <summary>
+    ///     Validates that a number too large to compute with is treated like any other number out of range: refused at its
+    ///     line, or not used.
+    /// </summary>
+    /// <param name="text">The text, with # for the number.</param>
+    /// <param name="line">The line of the error, or 0 for a drawing.</param>
+    /// <param name="digits">How many digits the number has.</param>
+    [Theory]
+    [InlineData("class A\n@# A --> B", 3)]
+    [InlineData("class A\n@# A --> B", 3, 308)]
+    [InlineData("class A\n@# A --> B\n@# A -> B", 0, 100)]
+    [InlineData("class A\n@# A -() C", 0)]
+    [InlineData("[A]\n@# [A] --> [B]", 3)]
+    [InlineData("[A]\n@# A -() C", 3)]
+    [InlineData("(U)\n@# A --> (U)", 3)]
+    [InlineData("state A\n@# A --> B", 3)]
+    [InlineData("class A\nA -[thickness=#]-> B", 3)]
+    [InlineData("[A]\n[A] -[thickness=#]-> [B]", 3)]
+    [InlineData("state A\nA -[thickness=#]-> B", 3)]
+    [InlineData("class A\nA -[len=#]-> B", 3)]
+    [InlineData("skinparam nodesep #\nskinparam ranksep #\nclass A\nA -> B\nA --> C", 0)]
+    [InlineData("skinparam arrowThickness #\nskinparam padding #\nclass A\nA --> B", 0)]
+    [InlineData("scale #\nclass A", 0)]
+    [InlineData("scale 1/#\nclass A", 2)]
+    public void PlantUml_Hardening_HugeNumber_IsRefusedAtItsLineOrNotUsed(string text, int line, int digits = 400)
+    {
+        // Arrange
+        text = "@startuml\n" + text.Replace("#", new string('9', digits), StringComparison.Ordinal) + "\n@enduml\n";
+
+        // Act
+        var svg = string.Empty;
+        var ex = Record.Exception(() => svg = PlantUmlDiagram.ToSvg(text));
+
+        // Assert
+        Assert.Equal(line, ex is null ? 0 : Assert.IsType<PlantUmlException>(ex).Line);
+        Assert.Equal(line == 0, svg.Length > 0);
+        Assert.DoesNotContain("NaN", svg, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Validates that a text over the size limit is refused before any work, and that a macro that grows the text
     ///     past the limit is refused after preprocessing.
     /// </summary>

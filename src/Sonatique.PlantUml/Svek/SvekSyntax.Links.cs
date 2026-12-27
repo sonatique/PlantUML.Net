@@ -290,8 +290,7 @@ internal static partial class SvekSyntax
                 j++;
             }
 
-            if (j > 1 && j < text.Length && char.IsWhiteSpace(text[j])
-                && double.TryParse(text.AsSpan(1, j - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out var w) && w > 0)
+            if (j > 1 && j < text.Length && char.IsWhiteSpace(text[j]) && ReadWeight(text.AsSpan(1, j - 1)) is { } w)
             {
                 weight = w;
                 i = j;
@@ -345,6 +344,15 @@ internal static partial class SvekSyntax
             ? ends
             : ends.Concat(IdentifierEndsLongestFirst(text, start, MaxLinkEndParts).Select(e => new SvekNameCandidate(text, start, e, SvekNameKind.Plain, false, e)));
     }
+
+    /// <summary>
+    ///     Reads the weight of a link.
+    /// </summary>
+    /// <param name="text">The digits and points as written.</param>
+    /// <returns>The weight, or null when it is not a number above zero or is too large to compute with.</returns>
+    private static double? ReadWeight(ReadOnlySpan<char> text) =>
+        // The layout adds up products of two weights, which stay finite up to here
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var weight) && weight is > 0 and <= 1e100 ? weight : null;
 
     /// <summary>The style in the brackets of an arrow (PlantUML's <c>CommandLinkElement.LINE_STYLE</c>).</summary>
     private const string LineStyle = @"\[(?:#\w+|dotted|dashed|plain|bold|hidden|norank|single|node|nonode|thickness=\d+)(?:,(?:#\w+|dotted|dashed|plain|bold|hidden|norank|single|node|nonode|thickness=\d+))*\]";

@@ -1,5 +1,4 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Syntax;
 
@@ -109,7 +108,7 @@ internal static partial class SvekSyntax
             TailLabel = label1 ?? tail,
             HeadLabel = label2 ?? head,
             Label = label,
-            Weight = double.TryParse(Part("weight"), NumberStyles.Float, CultureInfo.InvariantCulture, out var weight) && weight > 0 ? weight : null,
+            Weight = ReadWeight(Part("weight")),
             StereotypeAt = stereotype.Success ? stereotype.Index : null,
         };
         return true;
