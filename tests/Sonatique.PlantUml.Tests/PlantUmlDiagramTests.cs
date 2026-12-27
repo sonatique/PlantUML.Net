@@ -19,10 +19,13 @@ public class PlantUmlDiagramTests
 
     private const string Frames = "@startuml\nTOGETHER {\nCLASS I\nINTERFACE i\n}\nARTIFACT Ice <<I>> {\nCLASS A\n}\npackage P <<FILE>> {\nCLASS B\n}\nFILE Empty {\n}\nI --> i\n@enduml";
 
+    private const string StateFrames = "@startuml\n[*] --> I\nFRAME I BEGIN\nSTATE i\n}\nSTATE Ice {\n}\n@enduml";
+
     [Theory]
     [InlineData(Source)]
     [InlineData(Symbols)]
     [InlineData(Frames)]
+    [InlineData(StateFrames)]
     public void ToSvg_WindowsLineEnds_SameDrawing(string source) =>
         Assert.Equal(PlantUmlDiagram.ToSvg(source), PlantUmlDiagram.ToSvg(source.Replace("\n", "\r\n")));
 
@@ -32,6 +35,7 @@ public class PlantUmlDiagramTests
     [InlineData("tr-TR", Source)]
     [InlineData("tr-TR", Symbols)]
     [InlineData("tr-TR", Frames)]
+    [InlineData("tr-TR", StateFrames)]
     public void ToSvg_OtherLanguageOfTheComputer_SameDrawing(string culture, string source)
     {
         var before = CultureInfo.CurrentCulture;
@@ -68,7 +72,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(149, sources.Length);
+        Assert.Equal(150, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];

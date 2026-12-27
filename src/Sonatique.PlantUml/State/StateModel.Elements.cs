@@ -54,11 +54,22 @@ internal abstract class StateNode(string id, PlantUmlLocation location)
     /// <summary>
     ///     Gets or sets the region of a composite state the node is in, or null at the top of the diagram.
     /// </summary>
-    public StateRegion? Region { get; set; }
+    public StateRegion? Region
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is not null)
+            {
+                value.Owner.HasMembers = true;
+            }
+        }
+    }
 }
 
 /// <summary>
-///     A state or a pseudo-state of a state diagram; a state with regions is a composite state.
+///     A state, a pseudo-state, or a frame of a state diagram; a state or a frame with regions is a composite state.
 /// </summary>
 /// <param name="id">The id.</param>
 /// <param name="display">The name that is drawn.</param>
@@ -93,6 +104,16 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public bool IsImplied { get; set; }
 
     /// <summary>
+    ///     Gets or sets a value indicating whether it is a frame (<c>frame F {</c>).
+    /// </summary>
+    public bool IsFrame { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the stereotypes, which only a frame shows.
+    /// </summary>
+    public IReadOnlyList<string> Stereotypes { get; set; } = [];
+
+    /// <summary>
     ///     Gets the regions of a composite state, in order (empty for a simple state); the first region holds what is
     ///     written before the first <c>--</c> or <c>||</c>.
     /// </summary>
@@ -105,9 +126,20 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public ClusterConcurrency Concurrency { get; set; }
 
     /// <summary>
-    ///     Gets a value indicating whether the state is a composite state.
+    ///     Gets a value indicating whether the state is a composite state: a block of it was opened.
     /// </summary>
     public bool IsComposite => Regions.Count > 0;
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether it holds something.
+    /// </summary>
+    public bool HasMembers { get; set; }
+
+    /// <summary>
+    ///     Gets a value indicating whether it is drawn around its members or regions; an empty composite state is drawn
+    ///     as a state.
+    /// </summary>
+    public bool IsCluster => HasMembers || Regions.Count > 1;
 
     /// <summary>
     ///     Gets the nesting depth: zero at the top of the diagram, one inside a composite state, and so on.

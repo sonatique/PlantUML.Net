@@ -1,0 +1,39 @@
+@startuml
+[*] --> Frame
+frame Frame {
+  [*] --> Working
+  Working --> [H]
+}
+frame "Long name" as L <<st>> [[http://a.example]] #pink ##[dashed]blue {
+  state Inside
+}
+frame Twice as "Two stereotypes" <<a>> <<b>> begin
+  state Outer {
+    state Deep
+  }
+  frame Small {
+    state Tiny
+  }
+}
+state Holder {
+  frame Held {
+    state H1
+  }
+}
+state Late
+Working --> Late
+frame Late {
+  state L1
+  --
+  state L2
+}
+frame Hollow <<none>> {
+}
+state Empty {
+}
+state "With text" as WithText #lightblue {
+}
+WithText : a line
+Frame --> Empty
+Hollow --> Empty
+@enduml

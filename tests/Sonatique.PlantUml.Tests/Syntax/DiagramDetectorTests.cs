@@ -247,6 +247,10 @@ public class DiagramDetectorTests
     [InlineData("class Action\nAction : run()", "class")]
     [InlineData("Process <|-- Action", "class")]
     [InlineData("state process\nprocess --> [*]", "state")]
+    [InlineData("frame F {\nstate B\n}", "state")]
+    [InlineData("Frame F Begin\n[*] --> B\nend state", "state")]
+    [InlineData("frame F {\n[B]\n}", "component")]
+    [InlineData("frame F {\nclass B\n}", "class")]
     [InlineData("start\n:one\nprocess two\naction three;", "activity")]
     public void PlantUmlDiagramDetector_Detect_LinksAlone_FollowTheirArrow(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);

@@ -105,6 +105,9 @@ internal sealed partial class StateParser
             case "state" when text.Length > 5 && (char.IsWhiteSpace(text[5]) || SvekSyntax.IsQuote(text[5])):
                 ReadState(statement);
                 return index;
+            case "frame" when OpensFrame(text):
+                ReadFrame(statement);
+                return index;
             case "note":
                 return ReadNote(index);
             case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow):
@@ -229,20 +232,24 @@ internal sealed partial class StateParser
         if (stereotypes.Count > 0)
         {
             ApplyStereotype(element, stereotypes[0], statement);
+            element.Stereotypes = stereotypes;
         }
 
-        // (as in PlantUML, a later declaration takes the colors of an earlier one away, but not those of a composite state)
+        // What follows the colors: nothing, a block opener, or a description
         var colors = ElementColors.Read(text, ref i, statement.Locate(i));
-        if (colors is not null || !element.IsComposite)
+        var rest = text[i..].Trim();
+
+        // (as in PlantUML, a later declaration takes the colors of an earlier one away, but not those of a composite
+        // state; those of a frame change only with a block)
+        if (element.IsFrame ? IsOpener(rest) : colors is not null || !element.IsComposite)
         {
             element.Colors = colors;
         }
 
-        // What follows: nothing, a block opener, or a description
-        var rest = text[i..].Trim();
-        if (rest == "{" || rest.Equals("begin", StringComparison.OrdinalIgnoreCase))
+        if (IsOpener(rest))
         {
             element.IsImplied = false;
+            element.IsFrame = false;
             EnsureComposite(element, statement.Location);
             _declaredComposites.Add(element);
             _open.Add((element, place, statement.Location));
@@ -286,6 +293,79 @@ internal sealed partial class StateParser
             parent.IsImplied = false;
             _declaredComposites.Add(parent);
         }
+    }
+
+    /// <summary>
+    ///     Decides whether what follows a declaration opens its block.
+    /// </summary>
+    /// <param name="rest">What follows, without the white space around it.</param>
+    /// <returns>True for <c>{</c> and <c>begin</c>.</returns>
+    private static bool IsOpener(string rest) => rest == "{" || rest.Equals("begin", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     Decides whether a statement opens a frame: the word, a name, and <c>{</c> or <c>begin</c> at the end (else
+    ///     <c>frame</c> is the name of a state).
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <returns>True when it does.</returns>
+    internal static bool OpensFrame(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var i = 0;
+        if (!SvekSyntax.TryKeyword(text, ref i, "frame") || i == text.Length || !char.IsWhiteSpace(text[i]))
+        {
+            return false;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        return SvekSyntax.TryReadName(text, ref i, out var name) && name.Kind is SvekNameKind.Plain or SvekNameKind.Quoted
+            && (text.EndsWith('{') || IsOpener(text[(text.LastIndexOfAny([' ', '\t']) + 1)..]));
+    }
+
+    /// <summary>
+    ///     Reads the opener of a frame (PlantUML's <c>CommandCreatePackage2</c>): <c>frame Name [&lt;&lt;S&gt;&gt;]
+    ///     [[[address]]] [#back] [##line] {</c>, also with <c>"Display" as Name</c> or <c>Name as "Display"</c>, and with
+    ///     <c>begin</c> for the brace. The address is not drawn. A state that has the name becomes the frame and keeps
+    ///     what is written in it.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <exception cref="PlantUmlException">Thrown when the statement cannot be read, or a part of it is not drawn.</exception>
+    private void ReadFrame(SourceStatement statement)
+    {
+        var text = statement.Text;
+        var i = "frame".Length;
+        SvekSyntax.SkipSpaces(text, ref i);
+        var (name, display) = ReadStateName(statement, ref i);
+        CheckLabel(display, statement.Location);
+        var place = PlaceOf(name, reuse: true, statement.Location);
+        var takesTitle = place.Data is null or StateElement { IsImplied: true };
+        var frame = StateAt(place, statement.Location, declares: true);
+        frame.Display = takesTitle ? display ?? place.Name : frame.Display;
+        frame.IsImplied = false;
+        var stereotypes = SvekSyntax.ReadStereotypes(text, ref i);
+        foreach (var stereotype in stereotypes)
+        {
+            CheckLabel(stereotype, statement.Location);
+        }
+
+        SvekSyntax.SkipAddress(text, ref i);
+        frame.Colors = ElementColors.Read(text, ref i, statement.Locate(i));
+        var rest = text[i..].Trim();
+        if (!IsOpener(rest))
+        {
+            throw Error($"'{Shorten(rest)}' cannot follow the frame '{Shorten(frame.Display)}'", statement.Locate(i), "open the frame with '{' at the end of the line, and close it with '}'");
+        }
+
+        EnsureComposite(frame, statement.Location);
+        _declaredComposites.Add(frame);
+        frame.IsFrame = true;
+        frame.Stereotypes = stereotypes.Count > 0 ? stereotypes : frame.Stereotypes;
+        if (frame.Descriptions.Count > 0)
+        {
+            throw Unsupported($"the description of the {Called(frame)} is not drawn", statement.Location);
+        }
+
+        _open.Add((frame, place, statement.Location));
     }
 
     /// <summary>
@@ -341,7 +421,7 @@ internal sealed partial class StateParser
         {
             if (element.IsComposite)
             {
-                throw Error($"the composite state '{Shorten(element.Display)}' cannot have the stereotype <<{stereotype}>>", statement.Location, "give the pseudo-state another name");
+                throw Error($"the {Called(element)} cannot have the stereotype <<{stereotype}>>", statement.Location, "give the pseudo-state another name");
             }
 
             element.Kind = kind;
@@ -363,6 +443,11 @@ internal sealed partial class StateParser
     private void AddDescription(StateElement element, string line, PlantUmlLocation location)
     {
         CheckLabel(line, location);
+        if (element.IsFrame)
+        {
+            throw Unsupported($"the description of the {Called(element)} is not drawn", location);
+        }
+
         if (element.Kind != StateKind.State)
         {
             throw Unsupported($"the description of the pseudo-state '{NameOf(element)}' is not drawn", location);
@@ -573,7 +658,13 @@ internal sealed partial class StateParser
             return index;
         }
 
-        var note = new StateNote(NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Position = read.Position ?? NotePosition.Right };
+        // (a note on a link lies beside the link, not in the block)
+        var note = new StateNote(NextNoteId(), read.Text, read.Location)
+        {
+            Colors = read.Colors,
+            Position = read.Position ?? NotePosition.Right,
+            Region = read.OnLink ? null : CurrentRegion,
+        };
         if (read.OnLink)
         {
             note.OnLink = _lastTransition ?? throw Error("'note on link' needs a transition before it", statement.Location, "write the note after the transition it describes");

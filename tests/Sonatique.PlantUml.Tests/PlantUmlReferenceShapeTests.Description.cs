@@ -116,29 +116,37 @@ public partial class PlantUmlReferenceShapeTests
         var clusters = Groups(golden, "cluster").ToList();
         var ids = scene.Items.Where(i => i.Role == "cluster").Select(i => i.Id!).Distinct().Order(StringComparer.Ordinal).ToList();
         Assert.Equal(clusters.Select(QualifiedName).Order(StringComparer.Ordinal), ids);
-        foreach (var group in clusters)
+        Assert.All(clusters, group => AssertCluster(group, scene, QualifiedName(group)));
+    }
+
+    /// <summary>
+    ///     Compares a cluster with PlantUML's: its outline and colors, and the place of every title and stereotype
+    ///     relative to the outline.
+    /// </summary>
+    /// <param name="group">The golden group.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="id">The id of the cluster.</param>
+    private static void AssertCluster(XElement group, Scene scene, string id)
+    {
+        var (left, top) = OutlineCorner(group);
+        var path = scene.Items.OfType<ScenePath>().First(i => i.Role == "cluster" && i.Id == id);
+        var outline = Bounds(path);
+        AssertOutline(FirstShape(group)!, path, id);
+
+        // (the bubbles of a cloud, the only outline of so many parts, end some pixels beside its box, elsewhere for
+        // every size of the box)
+        var tolerance = path.Segments.Count > 20 ? 4 : Tolerance;
+        var drawn = Texts(scene.Items).Where(t => t.Role is "cluster-title" or "cluster-stereotype" && t.Id == id).ToList();
+        foreach (var expected in group.Elements(Svg + "text"))
         {
-            var id = QualifiedName(group);
-            var (left, top) = OutlineCorner(group);
-            var path = scene.Items.OfType<ScenePath>().First(i => i.Role == "cluster" && i.Id == id);
-            var outline = Bounds(path);
-            AssertOutline(FirstShape(group)!, path, id);
-
-            // (the bubbles of a cloud, the only outline of so many parts, end some pixels beside its box, elsewhere for
-            // every size of the box)
-            var tolerance = path.Segments.Count > 20 ? 4 : Tolerance;
-            var drawn = Texts(scene.Items).Where(t => t.Role is "cluster-title" or "cluster-stereotype" && t.Id == id).ToList();
-            foreach (var expected in group.Elements(Svg + "text"))
-            {
-                var match = drawn.FirstOrDefault(t => TextOf(t) == expected.Value);
-                Assert.True(match is not null, $"{id}: no text '{expected.Value}'");
-                drawn.Remove(match);
-                AssertTitleX(Number(expected, "x") - left, OutlineWidth(group), match, outline, id, tolerance);
-                AssertClose(Number(expected, "y") - top, match.Baseline - outline.Y, $"{id} '{expected.Value}' y");
-            }
-
-            Assert.Empty(drawn);
+            var match = drawn.FirstOrDefault(t => TextOf(t) == expected.Value);
+            Assert.True(match is not null, $"{id}: no text '{expected.Value}'");
+            drawn.Remove(match);
+            AssertTitleX(Number(expected, "x") - left, OutlineWidth(group), match, outline, id, tolerance);
+            AssertClose(Number(expected, "y") - top, match.Baseline - outline.Y, $"{id} '{expected.Value}' y");
         }
+
+        Assert.Empty(drawn);
     }
 
     /// <summary>

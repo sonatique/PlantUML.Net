@@ -113,6 +113,93 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates the forms of a frame: the names, stereotypes, an address, colors, and the two openers.
+    /// </summary>
+    /// <param name="opener">The opening statement.</param>
+    /// <param name="display">The expected text.</param>
+    /// <param name="stereotypes">The expected stereotypes, joined with commas.</param>
+    [Theory]
+    [InlineData("frame F {", "F", "")]
+    [InlineData("frame F{", "F", "")]
+    [InlineData("FRAME F Begin", "F", "")]
+    [InlineData("frame \"Long name\" as F <<a>> <<b>> [[http://a.example]] #pink ##[dashed]blue {", "Long name", "a,b")]
+    [InlineData("frame F as \"Long name\" <<a>> {", "Long name", "a")]
+    public void PlantUmlStateParser_Parse_Frame_ReadsItsParts(string opener, string display, string stereotypes)
+    {
+        // Act
+        var model = Parse(opener + "\nstate B\n}\nB --> F");
+
+        // Assert
+        var frame = model.Elements[0];
+        Assert.Equal(("F", display, true), (frame.Id, frame.Display, frame.IsFrame));
+        Assert.Equal(stereotypes, string.Join(',', frame.Stereotypes));
+        Assert.Equal(opener.Contains('#', StringComparison.Ordinal), frame.Colors is { Back: not null, Line: not null, Pattern: LinePattern.Dashed });
+        Assert.Equal(["F", "F.B"], model.Elements.Select(e => e.Id));
+        Assert.Same(frame, model.Transitions.Single().To);
+    }
+
+    /// <summary>
+    ///     Validates that the last block of a name decides whether it is a frame or a state, as in PlantUML; that it
+    ///     keeps its first text, its place, and its stereotypes, and takes the colors of the last block; and that a
+    ///     declaration without a block changes no frame.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_FrameAgain_IsTheSameElement()
+    {
+        // Act
+        var model = Parse("state F <<s>> #red\nX --> F\nframe F as \"Second\" #pink {\nstate A\n}\nstate F #blue\nframe G #pink {\nstate B\n}\nstate G {\nstate C\n}");
+
+        // Assert
+        var (f, g) = (ElementOf(model, "F"), ElementOf(model, "G"));
+        Assert.Equal((true, "F", "s"), (f.IsFrame, f.Display, f.Stereotypes.Single()));
+        Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), f.Colors!.Back);
+        Assert.False(g.IsFrame);
+        Assert.Null(g.Colors);
+        Assert.Equal(["F", "X", "F.A", "G", "G.B", "G.C"], model.Elements.Select(e => e.Id));
+    }
+
+    /// <summary>
+    ///     Validates the names of frames, as in PlantUML: a frame or a state in a frame of the same name is another one,
+    ///     the parts before a dot are composite states, and what only a dotted name made takes the first title.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="elements">The expected ids, each with its text, joined with commas.</param>
+    /// <param name="frames">The expected ids of the frames, joined with commas.</param>
+    [Theory]
+    [InlineData("frame F {\nstate F\n}", "F F,F.F F", "F")]
+    [InlineData("state F {\nstate F\n}", "F F,F.F F", "")]
+    [InlineData("frame F {\nframe F {\nstate G\n}\n}", "F F,F.F F,F.F.G G", "F,F.F")]
+    [InlineData("frame F {\nframe F {\nstate F\n}\n}", "F F,F.F F,F.F.F F", "F,F.F")]
+    [InlineData("frame \"Title\" as A.B {\nstate X\n}", "A A,A.B Title,A.B.X X", "A.B")]
+    [InlineData("state O {\nframe A.B {\nstate X\n}\n}", "O O,O.A A,O.A.B B,O.A.B.X X", "O.A.B")]
+    [InlineData("A.B : text\nframe \"Title\" as A {\nstate X\n}\nframe \"Late\" as A {\n}", "A Title,A.B B,A.X X", "A")]
+    [InlineData("state O {\nstate \"First\" as F\n}\nframe \"Second\" as F {\nstate X\n}", "O O,O.F First,O.F.X X", "O.F")]
+    [InlineData("set separator none\nframe A.B {\nstate X\n}", "A.B A.B,A.B.X X", "A.B")]
+    public void PlantUmlStateParser_Parse_NameOfAFrame_IsFound(string body, string elements, string frames)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(elements, string.Join(',', model.Elements.Select(e => $"{e.Id} {e.Display}")));
+        Assert.Equal(frames, string.Join(',', model.Elements.Where(e => e.IsFrame).Select(e => e.Id)));
+    }
+
+    /// <summary>
+    ///     Validates that the word <c>frame</c> stays the name of a state where PlantUML reads a name.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_StateNamedFrame_IsAState()
+    {
+        // Act
+        var model = Parse("state frame\nframe --> B : go {\nframe : more {\nframe: begin");
+
+        // Assert
+        Assert.Equal(["frame", "B"], model.Elements.Select(e => e.Id));
+        Assert.Equal(["more {", "begin"], model.Elements[0].Descriptions);
+    }
+
+    /// <summary>
     ///     Validates the stereotypes that make a state a pseudo-state, and that another stereotype leaves it a state.
     /// </summary>
     /// <param name="stereotype">The stereotype.</param>
@@ -254,8 +341,9 @@ public class StateParserTests
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a cross at the start of a transition, a
     ///     stereotype of a transition, a concurrent separator outside a composite state, a <c>json</c> block,
-    ///     <c>remove</c>, a <c>hide</c> of another thing, a description of a pseudo-state, a note on a composite state, a
-    ///     transition that leaves a concurrent state, and the symbols without a drawing.
+    ///     <c>remove</c>, a <c>hide</c> of another thing, a description of a pseudo-state and of a frame (which PlantUML
+    ///     leaves out), a note on a composite state and on a frame, a transition that
+    ///     leaves a concurrent state, and the symbols without a drawing.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -269,6 +357,9 @@ public class StateParserTests
     [InlineData("hide stereotype", 3, "'hide stereotype' is not supported; only 'hide empty description' is")]
     [InlineData("state J <<join>>\nJ : text", 4, "the description of the pseudo-state 'J' is not drawn")]
     [InlineData("state C {\nstate X\n}\nnote top of C : on composite", 6, "a note on the composite state 'C' is not supported")]
+    [InlineData("frame F {\nstate X\n}\nF : text", 6, "the description of the frame 'F' is not drawn")]
+    [InlineData("F : text\nframe F {\nstate X\n}", 4, "the description of the frame 'F' is not drawn")]
+    [InlineData("frame F {\n}\nnote top of F : on a frame\nframe F {\nstate X\n}", 5, "a note on the frame 'F' is not supported")]
     [InlineData("state C {\nstate X\n--\nstate Y\n}\nX --> D", 8, "the transition from 'X' to 'D' leaves the concurrent state 'C', which is not supported")]
     [InlineData("state P <<entryPoint>>", 3, "the <<entryPoint>> symbol is not drawn")]
     [InlineData("state P <<exitPoint>>", 3, "the <<exitPoint>> symbol is not drawn")]
@@ -288,7 +379,8 @@ public class StateParserTests
     ///     Validates the located syntax errors: an arrow that is not a transition, an unclosed composite state, a
     ///     closing brace without a composite state, a transition between concurrent regions, a pseudo-state made
     ///     composite, a statement of another diagram, a bad color, a state without a name, a state named like a
-    ///     floating note, and a floating note named like a state.
+    ///     floating note, a floating note named like a state, a frame that is not closed, one with something else before
+    ///     its brace, and one with the name of a pseudo-state or a note.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="line">The line of the error.</param>
@@ -314,6 +406,12 @@ public class StateParserTests
     [InlineData("state A.", 2)]
     [InlineData("state A\nset separator ab", 3)]
     [InlineData("state A {\nstate B\n--\nstate B\n}", 5)]
+    [InlineData("A --> B\nframe F {\nstate C", 3)]
+    [InlineData("A --> B\nframe F $tag {\n}", 3)]
+    [InlineData("A --> B\nframe begin", 3)]
+    [InlineData("state J <<join>>\nframe J {\n}", 3)]
+    [InlineData("note \"x\" as N\nframe N {\n}", 3)]
+    [InlineData("state A\ntogether {\nstate B\n}", 3)]
     public void PlantUmlStateParser_Parse_Errors_AreLocated(string body, int line)
     {
         // Act
@@ -370,9 +468,11 @@ public class StateParserTests
     [InlineData("MaxNodes", "state A\nstate B\nnote \"n\" as N", 4)]
     [InlineData("MaxEdges", "A --> B\nB --> A\nA --> A", 4)]
     [InlineData("MaxLabelLength", "state A\nA : a description far too long", 3)]
+    [InlineData("MaxLabelLength", "state A\nframe F <<a stereotype far too long>> {\n}", 3)]
     [InlineData("MaxNestingDepth", "state A {\nstate B {\nstate C {\n}\n}\n}", 4)]
     [InlineData("MaxNestingDepth", "state X\nstate A.B.C.D", 3)]
     [InlineData("MaxNestingDepth", "state X\nX --> A.B.C.D.E", 3)]
+    [InlineData("MaxNestingDepth", "frame A {\nstate B {\nframe C {\n}\n}\n}", 4)]
     public void PlantUmlStateParser_Limits_FailClosedAtTheLine(string limit, string body, int line)
     {
         // Arrange

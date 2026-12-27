@@ -19,8 +19,8 @@ namespace Sonatique.PlantUml.State;
 ///         styles in brackets), the start and end pseudo-states <c>[*]</c> of the current composite state, the history
 ///         pseudo-states <c>[H]</c>, <c>[H*]</c>, <c>X[H]</c>, and <c>X[H*]</c>, the stereotypes that make a state a
 ///         choice, a fork, a join, a junction, an end, or a history, composite states (<c>state X {</c> ...
-///         <c>}</c>) with concurrent regions (<c>--</c> and <c>||</c>), notes, <c>hide empty description</c>, page
-///         texts, the direction, <c>scale</c>, and <c>skinparam</c>.
+///         <c>}</c>) with concurrent regions (<c>--</c> and <c>||</c>), frames (<c>frame F {</c>), notes, <c>hide empty
+///         description</c>, page texts, the direction, <c>scale</c>, and <c>skinparam</c>.
 ///     </para>
 ///     <para>
 ///         Names are resolved as PlantUML resolves them (see <see cref="NameTree{T}.Find"/>): a name that only one
@@ -160,7 +160,7 @@ internal sealed partial class StateParser
         if (_open.Count > 0)
         {
             var (composite, _, location) = _open[^1];
-            throw Error($"the composite state '{Shorten(composite.Display)}' is not closed", location, "close it with '}'");
+            throw Error($"the {Called(composite)} is not closed", location, "close it with '}'");
         }
     }
 
@@ -186,13 +186,13 @@ internal sealed partial class StateParser
         CheckConcurrentTransitions();
 
         // The engine attaches notes to simple elements; a state can become a composite state after its note
-        if (_notes.Find(n => n.Target is { IsComposite: true }) is { } note)
+        if (_notes.Find(n => n.Target is { IsCluster: true }) is { } note)
         {
-            throw Unsupported($"a note on the composite state '{Shorten(note.Target!.Display)}' is not supported", note.Location);
+            throw Unsupported($"a note on the {Called(note.Target!)} is not supported", note.Location);
         }
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
-        var theme = SkinParams.Apply(SkinTheme.Default, _skin, graph: true);
+        var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
         return new StateModel(_elements, _notes, _transitions, _page, theme, keywordLocation)
         {
             RankDir = _rankDir,
@@ -281,6 +281,13 @@ internal sealed partial class StateParser
         StateElement { Kind: StateKind.DeepHistory } => "[H*]",
         _ => Shorten(node.Id),
     };
+
+    /// <summary>
+    ///     Gets what a composite state is called in a reason.
+    /// </summary>
+    /// <param name="element">The composite state or the frame.</param>
+    /// <returns>The kind and the name.</returns>
+    private static string Called(StateElement element) => $"{(element.IsFrame ? "frame" : "composite state")} '{Shorten(element.Display)}'";
 
     /// <summary>
     ///     Creates the exception of a statement that is not drawn.

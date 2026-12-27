@@ -229,7 +229,7 @@ public partial class PlantUmlReferenceShapeTests
     /// <summary>
     ///     Validates that the states, pseudo-states, composite states, and notes of a state fixture are PlantUML's, and
     ///     that each has PlantUML's shape: the size, colors, line, and text offsets of a state box; the header line,
-    ///     title offset, and region separators of a composite state; the radii and colors of the start and end circles;
+    ///     title offset, and region separators of a composite state; the outline and the texts of a frame; the radii and colors of the start and end circles;
     ///     and the size and colors of a choice diamond.
     /// </summary>
     /// <param name="name">The fixture name.</param>
@@ -262,7 +262,19 @@ public partial class PlantUmlReferenceShapeTests
         {
             var id = QualifiedName(group);
             var element = model.Elements.Single(e => e.Id == id);
-            if (element.IsComposite)
+            if (element.IsFrame && element.IsCluster)
+            {
+                AssertCluster(group, scene, id);
+                continue;
+            }
+
+            if (element.IsFrame)
+            {
+                AssertDescriptionElement(group, scene, id);
+                continue;
+            }
+
+            if (element.IsCluster)
             {
                 AssertComposite(group, scene, id);
                 continue;

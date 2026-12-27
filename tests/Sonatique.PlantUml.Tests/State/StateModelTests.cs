@@ -1,5 +1,6 @@
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.State;
+using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using static Sonatique.PlantUml.Tests.State.StateTestHelpers;
 
@@ -74,6 +75,81 @@ public class StateModelTests
         Assert.Same(diagram.Clusters[2], diagram.Entities.Single(e => e.Id == "P.CONC1.R").Parent);
         Assert.Equal("P\"region1", StateModel.RegionClusterId(ElementOf(model, "P").Regions[1]));
         diagram.Validate();
+    }
+
+    /// <summary>
+    ///     Validates that a composite state and a frame that hold nothing are elements, which may have a note, and are not
+    ///     counted as subgraphs; and that one with only a note on another state in it stays a composite state.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateModel_Lower_EmptyCompositeStatesAreElements()
+    {
+        // Arrange
+        var model = Parse("state A {\n}\nframe F {\n}\nstate C {\nnote left of A : x\n}\nnote right of A : y\nnote right of F : z");
+
+        // Act
+        var diagram = model.Lower(Context());
+
+        // Assert
+        Assert.Equal((2, 1), (model.NodeCount, model.SubgraphCount));
+        Assert.Equal(["A", "F"], diagram.Entities.Select(e => e.Id));
+        Assert.Equal(["C"], diagram.Clusters.Select(c => c.Id));
+        Assert.Equal(["A", "A", "F"], diagram.Notes.Select(n => n.Target!.Id));
+        diagram.Validate();
+    }
+
+    /// <summary>
+    ///     Validates that a composite state that holds nothing is a normal state, also after <c>hide empty
+    ///     description</c>, which changes only a state without a block, as in PlantUML.
+    /// </summary>
+    /// <param name="setting">The statement before the states.</param>
+    /// <param name="height">The expected height of the state without a block.</param>
+    /// <param name="lines">The expected number of its lines.</param>
+    [Theory]
+    [InlineData("", 50, 1)]
+    [InlineData("hide empty description\n", 40, 0)]
+    public void PlantUmlStateModel_Layout_EmptyCompositeStateIsAState(string setting, double height, int lines)
+    {
+        // Act
+        var items = Parse(setting + "state A {\n}\nstate B").Layout(Context()).Items;
+
+        // Assert
+        foreach (var (id, expected, count) in new[] { ("A", 50.0, 1), ("B", height, lines) })
+        {
+            var box = Scene.BoundsOf([items.Single(i => i.Role == "state" && i.Id == id)])!.Value;
+            Assert.Equal((50, expected), (box.Width, box.Height));
+            Assert.Equal(count, items.Count(i => i.Role == "state-separator" && i.Id == id));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a frame has the line of a state, a fill only from a skin parameter or its own colors, and no
+    ///     line between its regions, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateModel_Layout_FrameHasTheLineOfAState()
+    {
+        // Arrange
+        const string Body = "frame F {\nstate A\n--\nstate B\n}\nframe G #pink {\nstate C\n}";
+
+        // Act
+        var plain = Parse(Body).Layout(Context()).Items;
+        var skinned = Parse("skinparam stateBackgroundColor lime\nskinparam stateBorderColor red\n" + Body).Layout(Context()).Items;
+
+        // Assert
+        static (Rgba32? Fill, Rgba32 Line, double Width) Outline(IReadOnlyList<SceneItem> items, string id)
+        {
+            var path = items.OfType<ScenePath>().First(p => p.Role == "cluster" && p.Id == id);
+            return (path.Fill, path.Stroke!.Color, path.Stroke.Width);
+        }
+
+        var pink = new Rgba32(0xFF, 0xC0, 0xCB, 255);
+        Assert.Equal((null, SkinTheme.LineColor, 0.5), Outline(plain, "F"));
+        Assert.Equal((pink, SkinTheme.LineColor, 0.5), Outline(plain, "G"));
+        Assert.Equal((new Rgba32(0, 0xFF, 0, 255), new Rgba32(0xFF, 0, 0, 255), 0.5), Outline(skinned, "F"));
+        Assert.Equal((pink, new Rgba32(0xFF, 0, 0, 255), 0.5), Outline(skinned, "G"));
+        Assert.DoesNotContain(plain, i => i.Role == "cluster-separator");
+        Assert.Contains(plain, i => i is SceneText { Role: "cluster-title", Text: "F" });
     }
 
     /// <summary>

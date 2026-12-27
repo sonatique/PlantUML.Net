@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.State;
 using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Syntax;
@@ -509,7 +510,7 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a state diagram accepts a statement: a common statement, a state declaration, a closing
+    ///     Decides whether a state diagram accepts a statement: a common statement, a state declaration, a frame, a closing
     ///     brace, a concurrent region separator, a direction, a description (<c>Name : text</c>), or a transition.
     /// </summary>
     /// <param name="statement">The statement.</param>
@@ -518,7 +519,8 @@ internal static partial class DiagramDetector
     {
         var text = statement.Text;
         if (Classify(text) == StatementFamily.Common || text == "}" || text is "--" or "||" || SvekSyntax.TryReadDirection(text, out _)
-            || DeclarationWord(text).Equals("state", StringComparison.OrdinalIgnoreCase))
+            || DeclarationWord(text).Equals("state", StringComparison.OrdinalIgnoreCase) || StateParser.OpensFrame(text)
+            || FirstWord(text).Equals("set", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }

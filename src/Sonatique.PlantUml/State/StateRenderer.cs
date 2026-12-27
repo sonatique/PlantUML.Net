@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -130,6 +131,10 @@ internal sealed class StateCompositeImage : ISvekClusterImage
 ///         circle of 22 filled <c>#F1F1F1</c> with <c>H</c> (or <c>H*</c>) centered in it.
 ///     </para>
 ///     <para>
+///         <b>Frame.</b> The container of a description diagram with the line and the corners of a state; one without
+///         members is the element <c>frame</c> of a description diagram, with its roles.
+///     </para>
+///     <para>
 ///         Every item carries the element's id and one of the roles <c>state</c>, <c>state-separator</c>,
 ///         <c>state-name</c>, <c>state-description</c>, <c>state-rule</c>, <c>state-start</c>, <c>state-end</c>,
 ///         <c>state-junction</c>, <c>state-choice</c>, <c>state-bar</c>, <c>state-history</c>, and
@@ -221,6 +226,45 @@ internal static class StateRenderer
         var name = Layout(text, element.Display, element.IsImplied ? style with { Bold = true } : style, element.Location);
         var description = Describe(element, theme, text);
         return new StateCompositeImage(element, name, description, style);
+    }
+
+    /// <summary>
+    ///     Builds the image of a frame around its members.
+    /// </summary>
+    /// <param name="element">The frame.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The image.</returns>
+    public static SvekClusterImage FrameImage(StateElement element, SkinTheme theme, TextLayout text)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(theme);
+
+        // The fill of a state only where a skin parameter sets it
+        var state = theme[SkinElement.State];
+        var look = theme.With(SkinElement.Container, s => s with
+        {
+            Fill = state.Fill == SkinTheme.Default[SkinElement.State].Fill ? s.Fill : state.Fill,
+            Line = state.Line,
+            LineWidth = state.LineWidth,
+            RoundCorner = state.RoundCorner,
+        });
+        return SvekRenderer.ClusterImage(ClusterSymbol.Frame, element.Id, element.Display, element.Stereotypes, look, text, element.Location, element.Colors);
+    }
+
+    /// <summary>
+    ///     Builds the image of a frame without members.
+    /// </summary>
+    /// <param name="element">The frame.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The image.</returns>
+    public static ISvekEntityImage EmptyFrameImage(StateElement element, SkinTheme theme, TextLayout text)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        var frame = new DescriptionElement(element.Id, element.Display, DescriptionSymbol.Frame, element.Location) { Colors = element.Colors };
+        frame.Stereotypes.AddRange(element.Stereotypes);
+        return DescriptionRenderer.Image(frame, theme, text);
     }
 
     /// <summary>
