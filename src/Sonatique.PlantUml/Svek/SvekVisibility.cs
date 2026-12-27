@@ -192,7 +192,13 @@ internal sealed class SvekVisibilityJudge
     /// <summary>The members of each group.</summary>
     private readonly Dictionary<SvekNode, List<SvekNode>> _members = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The clusters of the regions of each composite state that has concurrent ones.</summary>
+    /// <summary>
+    ///     What lies directly in each cluster that is no group: the first region of a composite state, or a <c>together</c>
+    ///     block.
+    /// </summary>
+    private readonly Dictionary<SvekNode, List<SvekNode>> _inside = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The clusters of the regions of each composite state that is drawn region by region.</summary>
     private readonly Dictionary<SvekNode, List<SvekNode>> _regions = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The turn of each composite state and each region that is a picture of its own.</summary>
@@ -230,7 +236,12 @@ internal sealed class SvekVisibilityJudge
             Add(_members, GroupOf(node)!, node);
         }
 
-        foreach (var region in diagram.Clusters.Where(IsRegion))
+        foreach (var node in Nodes.Where(n => n.Parent is { Handle: null }))
+        {
+            Add(_inside, node.Parent!, node);
+        }
+
+        foreach (var region in diagram.Clusters.Where(IsStacked))
         {
             Add(_regions, region.Parent!, region);
         }
@@ -251,14 +262,14 @@ internal sealed class SvekVisibilityJudge
             crossed.UnionWith(around);
         }
 
-        // The deepest pictures first, each level in the order of the text
-        var levels = new List<List<SvekNode>> { diagram.Clusters.Where(c => c.IsState && c.Handle is not null && GroupOf(c) is null).ToList<SvekNode>() };
+        // The deepest pictures first, each level in the order of the text. A region is always one, a frame never
+        var levels = new List<List<SvekCluster>> { diagram.Clusters.Where(c => c.Handle is not null && GroupOf(c) is null).ToList() };
         while (levels[^1].Count > 0)
         {
-            levels.Add(levels[^1].SelectMany(g => _members.GetValueOrDefault(g, [])).Where(m => m is SvekCluster).ToList());
+            levels.Add(levels[^1].SelectMany(g => _members.GetValueOrDefault(g, [])).OfType<SvekCluster>().ToList());
         }
 
-        foreach (var picture in Enumerable.Reverse(levels).SelectMany(l => l).Where(g => IsRegion(g) || (_members.ContainsKey(g) && !crossed.Contains(g))))
+        foreach (var picture in Enumerable.Reverse(levels).SelectMany(l => l).Where(g => g.IsRegion || (g.IsState && _members.ContainsKey(g) && !crossed.Contains(g))))
         {
             _turns.Add(picture, _turns.Count);
         }
@@ -298,9 +309,9 @@ internal sealed class SvekVisibilityJudge
             return known;
         }
 
-        // A region stays as long as its composite state does: only what is in it goes
+        // A region that its composite state draws stays as long as that does: only what is in it goes
         var picture = PictureOf(node);
-        var removed = IsRegion(node)
+        var removed = IsStacked(node)
             ? IsRemoved(node.Parent!)
             : Groups(node).Prepend(node).Any(n => Finds(n, removes: true, TurnOf(picture))) || (picture is not null && IsRemoved(picture));
         _removed.Add(node, removed);
@@ -322,13 +333,16 @@ internal sealed class SvekVisibilityJudge
         foreach (var cluster in _diagram.Clusters.Reverse().Where(c => !gone.Contains(c)))
         {
             var members = MembersOf(cluster);
-            if (members.Count == 0 || !members.TrueForAll(m => gone.Contains(m) || (IsRegion(m) && emptied.Contains(m))))
+            if (members.Count == 0 || !members.TrueForAll(m => gone.Contains(m) || (IsStacked(m) && emptied.Contains(m))))
             {
                 continue;
             }
 
-            // PlantUML draws nothing of a composite state that links crossed when nothing of it is left
-            if (cluster.IsState && !IsRegion(cluster) && !_turns.ContainsKey(cluster) && !linked.Contains(cluster))
+            // PlantUML draws nothing of a composite state that links crossed when nothing of it is left, nor of a frame that
+            // had only such states. A 'together' block draws nothing anyway
+            var isTogether = cluster is { Handle: null, IsRegion: false };
+            var draws = !cluster.IsState && members.TrueForAll(IsRemoved);
+            if (isTogether || !(draws || IsStacked(cluster) || _turns.ContainsKey(cluster) || linked.Contains(cluster)))
             {
                 gone.Add(cluster);
             }
@@ -400,14 +414,16 @@ internal sealed class SvekVisibilityJudge
     }
 
     /// <summary>
-    ///     Decides whether a node is one of the regions of a composite state.
+    ///     Decides whether a node is a region of a composite state that is drawn region by region. A frame and a composite
+    ///     state that links cross are one box, in which a region is a node like others.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>True when it is.</returns>
-    private static bool IsRegion(SvekNode node) => node.Parent is { Concurrency: not ClusterConcurrency.None };
+    private static bool IsStacked(SvekNode node) => node.Parent is { Concurrency: not ClusterConcurrency.None };
 
     /// <summary>
-    ///     Gets the groups around a node, the nearest first. The first region of a composite state is no group in PlantUML.
+    ///     Gets the groups around a node, the nearest first. The first region of a composite state is no group in PlantUML,
+    ///     and neither is a <c>together</c> block.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The groups.</returns>
@@ -437,7 +453,7 @@ internal sealed class SvekVisibilityJudge
     private List<SvekNode> MembersOf(SvekCluster cluster) => cluster switch
     {
         { Concurrency: not ClusterConcurrency.None } => _regions.GetValueOrDefault(cluster, []),
-        { Handle: null } => _members.GetValueOrDefault(cluster.Parent!, []).Where(m => m.Parent == cluster).ToList(),
+        { Handle: null } => _inside.GetValueOrDefault(cluster, []),
         _ => _members.GetValueOrDefault(cluster, []),
     };
 
@@ -567,7 +583,7 @@ internal sealed class SvekVisibilityJudge
             return alone;
         }
 
-        var isGroup = node is SvekCluster group && !IsSimple(group, turn);
+        var isGroup = !IsSimple(node, turn);
         var near = isGroup ? _members.GetValueOrDefault(node, []) : OthersOf(node, turn);
         _meter.Charge(near.Count);
         alone = near.TrueForAll(isGroup ? m => IsAlone(m, turn) : IsRemovedByName);
@@ -576,15 +592,19 @@ internal sealed class SvekVisibilityJudge
     }
 
     /// <summary>
-    ///     Decides whether PlantUML takes a group for a simple element in a turn: a picture that was drawn before, a
-    ///     composite state without states, and, when everything is laid out, a package or a container that is empty.
+    ///     Decides whether PlantUML takes a node for a simple element in a turn. Of the groups those are a picture that was
+    ///     drawn before, a composite state without states, and, when everything is laid out, an empty package, container or
+    ///     frame.
     /// </summary>
-    /// <param name="group">The group.</param>
+    /// <param name="node">The node.</param>
     /// <param name="turn">The turn.</param>
     /// <returns>True when it does.</returns>
-    private bool IsSimple(SvekCluster group, int turn) => group.IsState
-        ? !_members.ContainsKey(group) || (_turns.TryGetValue(group, out var own) && own < turn)
-        : turn == DrawingTurn && !IsRemoved(group) && _members.GetValueOrDefault(group, []).TrueForAll(IsRemoved);
+    private bool IsSimple(SvekNode node, int turn) => node switch
+    {
+        SvekCluster { IsState: true } => !_members.ContainsKey(node) || (_turns.TryGetValue(node, out var own) && own < turn),
+        SvekCluster or SvekEntity { IsEmptyGroup: true } => turn == DrawingTurn && !IsRemoved(node) && _members.GetValueOrDefault(node, []).TrueForAll(IsRemoved),
+        _ => true,
+    };
 
     /// <summary>
     ///     Decides whether a node itself is removed when <c>@unlinked</c> does not count.

@@ -215,6 +215,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
                 {
                     Parent = ParentOf(package),
                     Handle = HandleOf(package, package.Stereotypes),
+                    IsEmptyGroup = true,
                 };
                 nodes[package] = box;
                 entities.Add(box);
@@ -226,6 +227,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
                 Parent = ParentOf(package),
                 Handle = HandleOf(package, package.Stereotypes),
                 Image = ClassRenderer.PackageImage(package, Theme, context.Text),
+                EmptiedImage = () => new EmptiedContainerImage(ClassRenderer.EmptyPackageImage(package, Theme, context.Text)),
             };
             nodes[package] = cluster;
             clusters.Add(cluster);
@@ -276,6 +278,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
                 TailQualifier = link.TailQualifier,
                 HeadQualifier = link.HeadQualifier,
                 Weight = link.Weight,
+                Stereotypes = link.Stereotypes,
                 Location = link.Location,
             };
         }

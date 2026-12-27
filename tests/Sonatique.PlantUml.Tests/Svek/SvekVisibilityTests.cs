@@ -163,6 +163,146 @@ public class SvekVisibilityTests
         Assert.Equal(expected, TextsOf(Draw(statements)));
 
     /// <summary>
+    ///     Validates what is left of a class diagram whose elements are in packages, in frames and in <c>together</c> blocks: groups have names,
+    ///     tags and stereotypes too, an emptied one is still drawn, and a dotted name finds its element from everywhere.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="expected">The texts of PlantUML's drawing, in the order of their signs.</param>
+    [Theory]
+    [InlineData("class A\ntogether {\nclass B\nclass C\n}\nA --> B\nremove B", "A C")]
+    [InlineData("class A\ntogether {\nclass B\nclass C\n}\nA --> D\nremove B\nremove C", "A D")]
+    [InlineData("package p {\ntogether {\nclass B\nclass C\n}\n}\nclass A\nA --> p\nremove p.B\nremove p.C", "A p")]
+    [InlineData("node N {\ntogether {\nclass B\nclass C\n}\nclass D\n}\nhide N.B", "C D N")]
+    [InlineData("class A\ntogether {\ntogether {\nclass B\nclass C\n}\nclass D\nclass E\n}\nremove B\nremove C\nremove D\nremove E", "A")]
+    [InlineData("together {\nclass B\nclass C\n}\nclass A\nB --> A\nremove @unlinked", "A B")]
+    [InlineData("node N $x {\nclass A\n}\nclass B\nA --> B\nhide $x", "B")]
+    [InlineData("frame F <<s>> $x {\nclass A\n}\nclass B\nremove $x", "B")]
+    [InlineData("frame F <<s>> {\nclass A\n}\nclass B\nremove <<s>>", "B")]
+    [InlineData("node N {\nclass A\n}\nclass B\nB --> N\nremove N.A", "B N")]
+    [InlineData("package empty $kept {\nclass Paper\n}\nclass B\nremove empty.Paper", "B empty")]
+    [InlineData("package empty $kept {\nclass Paper\n}\nclass B\nremove *\nrestore B\nrestore empty", "B empty")]
+    [InlineData("node {\nclass A\n}\nclass B\nhide *.A", "B")]
+    [InlineData("node {\nclass A\n}\nclass B\nremove #*", "B")]
+    [InlineData("node N {\nframe F {\nclass A\n}\n}\nclass B\nA --> B\nremove N.F", "B N")]
+    [InlineData("node N $x $y {\nclass A\n}\nremove $y\nclass B", "B")]
+    [InlineData("package p {\n}\nclass A\nA --> p\nclass B\nremove @unlinked", "A")]
+    [InlineData("package p {\n}\nclass A\nA --> p\nclass B\nhide @unlinked", "A p")]
+    [InlineData("package p {\nclass A\n}\npackage p {\nclass B\n}\nclass C\nB --> C\nremove p", "C")]
+    [InlineData("package p {\nclass A\n}\npackage p $x {\nclass B\n}\nclass C\nhide $x", "C")]
+    [InlineData("p.A --> B\nhide p", "B")]
+    [InlineData("p.A --> B\nremove p", "B")]
+    [InlineData("package p {\nclass A\n}\nclass B\nhide A", "A B p")]
+    [InlineData("package p {\nclass A\n}\npackage q {\nclass A\n}\np.A --> q.A\nhide q.A", "A p q")]
+    [InlineData("package p {\nclass A\n}\npackage q {\nclass A\n}\nremove *.A", "p q")]
+    [InlineData("set separator ::\npackage p {\nclass A\n}\npackage q {\nclass A\n}\nhide p::A", "A p q")]
+    [InlineData("set separator none\npackage p {\nclass A\n}\nclass p.B\nhide p.B", "A p")]
+    [InlineData("package p {\nclass A\n}\nset separator ::\nclass p::B\nhide p::B", "A p")]
+    [InlineData("package p {\nclass A\n}\nset separator ::\nclass p::B\nhide p.A", "B p")]
+    [InlineData("class a.b.c.D\nclass E\nD --> E\nremove a.b", "E a")]
+    [InlineData("set separator none\npackage a.b {\nset separator .\nclass C\n}\nclass D\nhide a.b.C", "D a.b")]
+    [InlineData("class A\nclass B\nA --> B <<s>> : l\nremove <<s>>", "A B")]
+    [InlineData("class A\nclass B\nA --> B <<s>> : l\nhide <<s>>", "A B l")]
+    [InlineData("class A\nclass B\nA --> B <<s>> : l\nremove <<s>>\nrestore <<s*>>", "A B l")]
+    public void PlantUmlSvekVisibility_ClassGroups_DrawsWhatPlantUmlDraws(string statements, string expected) =>
+        Assert.Equal(expected, TextsOf(Draw(statements)));
+
+    /// <summary>
+    ///     Validates what is left of a description diagram whose elements are in containers and in <c>together</c> blocks.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="expected">The texts of PlantUML's drawing, in the order of their signs.</param>
+    [Theory]
+    [InlineData("[A]\ntogether {\n[B]\n[C]\n}\n[A] --> [B]\nremove B\nremove C", "A")]
+    [InlineData("node N {\ntogether {\n[B]\n[C]\n}\n}\n[A] --> N\nremove B\nremove C", "A N")]
+    [InlineData("node N {\n}\n[A] --> N\n[B]\nremove @unlinked", "A")]
+    [InlineData("node N {\n}\n[A] --> N\n[B]\nhide @unlinked", "A N")]
+    [InlineData("node N\n[A] --> N\n[B]\nremove @unlinked", "A N")]
+    [InlineData("node p {\n[A]\n}\nnode q {\n[A]\n}\nhide A", "p q")]
+    [InlineData("set separator .\nnode p {\n[A]\n}\nnode q {\n[A]\n}\nhide q.A", "A p q")]
+    [InlineData("set separator .\n[p.A] --> [B]\nremove p", "B")]
+    [InlineData("set separator .\ncomponent p.A\n[B]\nhide p.A", "B p")]
+    [InlineData("[A]\n[B]\nA --> B <<s>> : l\nremove <<s*>>\nrestore <<t>>", "A B")]
+    public void PlantUmlSvekVisibility_DescriptionGroups_DrawsWhatPlantUmlDraws(string statements, string expected) =>
+        Assert.Equal(expected, TextsOf(Draw(statements)));
+
+    /// <summary>
+    ///     Validates what is left of a state diagram whose states are in composite states, in regions and in frames, where a composite state that a
+    ///     transition crosses is gone with its last state.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="expected">The texts of PlantUML's drawing, in the order of their signs.</param>
+    [Theory]
+    [InlineData("state p.A\nstate B\np.A --> B\nhide p.A", "B p")]
+    [InlineData("state p.A\nstate p.C\nstate B\np.A --> B\nremove p.A", "B C p")]
+    [InlineData("state p {\nstate A\n}\nstate q {\nstate A\n}\nhide q.A", "A p q")]
+    [InlineData("state p {\nstate A\nstate B\nhide A\n}\nstate A", "B p")]
+    [InlineData("state p {\nstate X\nstate Z\n--\nstate Y\n}\np --> X\nremove p.X", "Y Z p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n}\np --> X\nremove p.CONC*.Y", "X p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\nremove p.X", "Y a p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\nremove p.X\nremove p.CONC*.Y", "a p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\nremove @unlinked", "X a p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\nhide @unlinked", "X a p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\nhide p", "a")]
+    [InlineData("state p {\nstate X\n--\nstate Y\nstate W\n}\nstate a\na --> X\nhide p.CONC*.Y", "W X a p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n}\nremove p.CONC*.Y", "X p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\nstate W\nY --> W\n}\nstate a\na --> X\nremove @unlinked", "X a p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\nstate W\nY --> W\n}\nstate a\nX --> a\nhide p.CONC*.W", "X Y a p")]
+    [InlineData("state p {\nstate X\n--\nstate Y\n--\nstate W\n}\nstate a\nX --> a\nremove p.CONC*.Y", "W X a p")]
+    [InlineData("state o {\nstate p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\n}\nhide o.p.*Y", "X a o p")]
+    [InlineData("state o {\nstate p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\n}\nremove @unlinked", "")]
+    [InlineData("state p {\nstate X $t\n--\nstate Y $t\n}\nstate a\na --> X\nhide $t", "a p")]
+    [InlineData("frame F {\nstate A\n}\nstate B\nB --> A\nhide F", "B")]
+    [InlineData("frame F {\nstate A\n}\nstate B\nB --> F\nremove F.A", "B F")]
+    [InlineData("state p {\nframe F {\nstate A\n}\nstate C\n}\nremove p.F.A", "C F p")]
+    [InlineData("frame F {\nstate A\n}\nstate B\nstate C\nB --> C\nremove @unlinked", "B C")]
+    [InlineData("frame F {\n}\nstate B\nB --> F\nremove @unlinked", "B")]
+    [InlineData("frame F {\nstate A\n--\nstate C\n}\nstate B\nremove F.*C", "A B F")]
+    [InlineData("frame F {\nstate A\n--\nstate C\n}\nstate B\nA --> B\nremove @unlinked", "A B F")]
+    [InlineData("frame F {\nstate p {\nstate A\n}\n}\nstate B\nremove F.p.A", "B F p")]
+    [InlineData("frame F {\nstate p {\nstate A\nstate C\nA --> C\n}\n}\nstate B\nremove @unlinked", "")]
+    [InlineData("state p $x {\nstate A\n}\nstate B\nremove $x", "B")]
+    [InlineData("state p $x {\nstate A\n}\nstate p {\nstate C\n}\nstate B\nB --> p\nhide $x", "B p")]
+    [InlineData("state p <<s>> {\nstate A\n}\nstate p {\nstate C\n}\nstate B\nB --> p\nhide <<s>>", "A B C p")]
+    [InlineData("state B\nB --> p.X\nstate p {\nstate X $x\n}\nhide $x", "B p")]
+    [InlineData("state p {\nstate A\nnote left of A : hello\nnote right of A : world\n}\nstate B\nremove p.A", "B p")]
+    [InlineData("state p {\nstate A\nnote left of A : hello\n}\nstate B\nhide p.GMN*", "A B p")]
+    [InlineData("state A\nnote left of A $t : hello\nhide $t", "A hello")]
+    [InlineData("B --> p.X\nstate p {\nstate X\n}\nremove p.X", "B")]
+    [InlineData("frame p0 {\nstate p5 {\nstate C21\n--\nstate C44\n--\nstate C45\nstate C46\nC45 --> C46\n}\n}\nnote left of p0.p5.C21 : ta0\nstate Z\n[*] --> Z\nremove @unlinked", "C21 Z p0 p5 ta0")]
+    [InlineData("state p5 {\nstate C21\n--\nstate C44\n}\nstate Z\nC21 --> Z\nremove p5.*", "Z")]
+    [InlineData("frame p1 {\nstate p2 {\nstate C2\n}\n}\nstate C0\nC0 --> C2\nremove p1.p2.C2", "C0")]
+    public void PlantUmlSvekVisibility_StateGroups_DrawsWhatPlantUmlDraws(string statements, string expected) =>
+        Assert.Equal(expected, TextsOf(Draw(statements)));
+
+    /// <summary>
+    ///     Validates that a group whose last element is removed is drawn as one that is written without elements, and a link
+    ///     to it ends at the same place.
+    /// </summary>
+    /// <param name="group">The group, whose name is <c>F</c>.</param>
+    /// <param name="element">The element.</param>
+    [Theory]
+    [InlineData("package F <<s>> #pink", "class A")]
+    [InlineData("node F", "class A")]
+    [InlineData("cloud F", "class A")]
+    [InlineData("database F", "class A")]
+    [InlineData("package F", "[A]")]
+    [InlineData("frame F #pink", "[A]")]
+    [InlineData("folder F", "[A]")]
+    [InlineData("frame F <<s>>", "state A")]
+    public void PlantUmlSvekVisibility_EmptiedGroup_IsAnEmptyGroup(string group, string element)
+    {
+        // Arrange
+        var other = element.Replace("A", "B", StringComparison.Ordinal);
+
+        // Act
+        var emptied = Draw($"{group} {{\n{element}\n}}\n{other}\nB --> F : l\nremove *A");
+        var empty = Draw($"{group} {{\n}}\n{other}\nB --> F : l");
+
+        // Assert
+        Assert.Equal(PlantUmlTestHelpers.Describe(empty), PlantUmlTestHelpers.Describe(emptied));
+    }
+
+    /// <summary>
     ///     Validates that a diagram of which nothing is left is an empty picture of PlantUML's size, with its title when it
     ///     has one, and no error.
     /// </summary>

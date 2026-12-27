@@ -546,7 +546,7 @@ internal sealed partial class ClassParser
     /// <summary>
     ///     Reads a package or namespace declaration: <c>package Name [as Alias] [$tag] [&lt;&lt;S&gt;&gt;] [$tag]
     ///     [[[address]]] [#color] [{]</c> (a namespace without tags; the brace of a package also alone on the next line).
-    ///     Tags and the address are not drawn. One stereotype that names a symbol (<c>&lt;&lt;Rectangle&gt;&gt;</c>,
+    ///     The address is not drawn. One stereotype that names a symbol (<c>&lt;&lt;Rectangle&gt;&gt;</c>,
     ///     <c>&lt;&lt;Node&gt;&gt;</c>, ...) chooses the outline.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
@@ -630,7 +630,7 @@ internal sealed partial class ClassParser
     /// <summary>
     ///     Reads the opener of a frame in the shape of an element (PlantUML's <c>CommandPackageWithUSymbol</c>):
     ///     <c>node [Name] [$tag] [&lt;&lt;S&gt;&gt;] [$tag] [[[address]]] [#color] {</c>, with <c>"Title" as Name</c>,
-    ///     <c>Name as "Title"</c>, or <c>Title as Name</c> for the name. Tags and the address are not drawn.
+    ///     <c>Name as "Title"</c>, or <c>Title as Name</c> for the name. The address is not drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="keyword">The keyword of the symbol.</param>
@@ -675,13 +675,13 @@ internal sealed partial class ClassParser
         }
 
         var place = title is { Length: 0 }
-            ? _names.Child(CurrentPlace, "frame\n" + (++_anonymousCount).ToString(CultureInfo.InvariantCulture))
+            ? _names.Child(CurrentPlace, "frame\n" + (++_anonymousCount).ToString(CultureInfo.InvariantCulture), found: "##")
             : PlaceOf(name with { Text = SvekSyntax.CleanName(name.Text) }, reuse: false, statement);
         var frame = DeclarePackage(place, title, statement.Location);
         SvekSyntax.SkipSpaces(text, ref i);
-        SvekSyntax.SkipTags(text, ref i);
+        var tagged = SvekSyntax.ReadTags(text, ref i, frame.Tags);
         var after = Stereotype.ReadNames(text, ref i);
-        SvekSyntax.SkipTags(text, ref i);
+        SvekSyntax.ReadTags(text, ref i, tagged ? [] : frame.Tags);
         SvekSyntax.SkipAddress(text, ref i);
         frame.Symbol = symbol;
         var colorsAt = i;
@@ -818,7 +818,8 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the roles that are not drawn. A stereotype changes nothing.
+    ///     Builds a link from a link statement, refusing the roles that are not drawn. A stereotype is not drawn either: only
+    ///     <c>remove</c> uses it.
     /// </summary>
     /// <param name="read">The link statement.</param>
     /// <param name="from">The first end.</param>
@@ -858,6 +859,7 @@ internal sealed partial class ClassParser
             TailQualifier = read.TailQualifier,
             HeadQualifier = read.HeadQualifier,
             Weight = read.Weight ?? 1,
+            Stereotypes = read.Stereotypes,
         };
     }
 

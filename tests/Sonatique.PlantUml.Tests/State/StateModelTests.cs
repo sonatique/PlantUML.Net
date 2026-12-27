@@ -253,6 +253,25 @@ public class StateModelTests
     }
 
     /// <summary>
+    ///     Validates that the line of a note that stands outside a composite state with concurrent regions crosses it like a
+    ///     transition, as in PlantUML, and that of a note inside does not.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="separators">The number of separators.</param>
+    [Theory]
+    [InlineData("state Order {\nstate Idle\n--\nstate Done\n}\nnote left of Order.Idle : memo", 0)]
+    [InlineData("state Order {\nstate Idle\nnote left of Idle : memo\n--\nstate Done\n}", 1)]
+    public void PlantUmlStateModel_Layout_NoteAtAConcurrentState_IsLikeATransition(string body, int separators)
+    {
+        // Act
+        var items = Parse(body).Layout(Context()).Items;
+
+        // Assert
+        Assert.Contains(items, i => i is SceneText { Text: "memo" });
+        Assert.Equal(separators, items.Count(i => i.Role == "cluster-separator"));
+    }
+
+    /// <summary>
     ///     Validates that the only transition of a note is drawn with its label, not as the pointer of the note, when its
     ///     other end is a composite state that a transition enters, as in PlantUML.
     /// </summary>

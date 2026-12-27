@@ -138,8 +138,8 @@ internal sealed class StateModel : IPlantUmlDiagram
         SvekCluster? ClusterOf(StateNode node) => node.Region is { } region ? regions[region] : null;
         static SvekHandle HandleOf(StateNode node) => new(node.KnownName, node.Tags, node is StateElement element ? element.Stereotypes : []);
 
-        // As in PlantUML, a composite state that a transition enters or leaves is one box with all its regions, also when
-        // it is the line of a note outside to something in it
+        // As in PlantUML, a composite state that a transition or the line of a note enters or leaves is one box with all
+        // its regions
         static IEnumerable<StateElement> Around(StateNode node)
         {
             for (var region = node.Region; region is not null; region = region.Owner.Region)
@@ -166,12 +166,14 @@ internal sealed class StateModel : IPlantUmlDiagram
             {
                 Parent = ClusterOf(composite),
                 Handle = HandleOf(composite),
-                IsState = true,
+                IsState = !composite.IsFrame,
                 TakesPointers = !composite.IsFrame,
                 Image = composite.IsFrame
                     ? StateRenderer.FrameImage(composite, Theme, context.Text)
                     : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text),
-                EmptiedImage = () => StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text, emptied: true),
+                EmptiedImage = () => composite.IsFrame
+                    ? new EmptiedContainerImage(StateRenderer.EmptyFrameImage(composite, Theme, context.Text))
+                    : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text, emptied: true),
                 Concurrency = concurrent && !composite.IsFrame && !crossed.Contains(composite) ? composite.Concurrency : ClusterConcurrency.None,
             };
             nodes[composite] = cluster;
@@ -189,6 +191,7 @@ internal sealed class StateModel : IPlantUmlDiagram
                     Parent = cluster,
                     Handle = region.KnownName is { } name ? new SvekHandle(name, [], []) : null,
                     IsState = true,
+                    IsRegion = true,
                     EmptiedImage = () => EmptiedRegionImage.Instance,
                 };
                 regions[region] = regionCluster;
@@ -209,6 +212,7 @@ internal sealed class StateModel : IPlantUmlDiagram
             {
                 Parent = ClusterOf(element),
                 Handle = HandleOf(element),
+                IsEmptyGroup = element.IsFrame,
             };
             nodes[element] = entity;
             entities.Add(entity);

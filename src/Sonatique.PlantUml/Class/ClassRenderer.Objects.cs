@@ -136,12 +136,13 @@ internal static partial class ClassRenderer
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
+    /// <param name="minHeight">The least height.</param>
     /// <returns>The image.</returns>
-    private static ClassImage JsonImage(Painter painter, ClassPortions portions)
+    private static ClassImage JsonImage(Painter painter, ClassPortions portions, double minHeight)
     {
         var (name, stereotype, titleWidth, titleHeight) = MeasureObjectTitle(painter, portions);
         var table = new JsonTable(painter.Entity.Json!, painter.Id, painter.Style, titleWidth + (2 * ObjectMarginX), painter.Text);
-        var height = titleHeight + (table.Height > 0 ? table.Height : EmptyJsonHeight);
+        var height = Math.Max(minHeight, titleHeight + (table.Height > 0 ? table.Height : EmptyJsonHeight));
         return new ClassImage(table.Width, height, (x, y) =>
         [
             painter.Path(SceneShapes.Rect(x, y, table.Width, height, painter.Style.RoundCorner / 2), "class", painter.Fill, painter.Stroke(painter.Style.LineWidth, painter.Style.Dash)),

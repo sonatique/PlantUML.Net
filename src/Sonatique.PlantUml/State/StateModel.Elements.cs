@@ -69,9 +69,9 @@ internal abstract class StateNode(string id, PlantUmlLocation location)
     }
 
     /// <summary>
-    ///     Gets the name that <c>hide</c> and <c>remove</c> find the node by.
+    ///     Gets or sets the name that <c>hide</c> and <c>remove</c> find the node by.
     /// </summary>
-    public string KnownName { get; init; } = id;
+    public string KnownName { get; set; } = id;
 
     /// <summary>
     ///     Gets the tags, without their <c>$</c>.

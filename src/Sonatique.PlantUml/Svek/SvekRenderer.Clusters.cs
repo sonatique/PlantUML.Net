@@ -189,6 +189,26 @@ internal sealed class SvekClusterImage : ISvekClusterImage
 }
 
 /// <summary>
+///     The image of a package, a container or a frame that <c>remove</c> left empty: PlantUML then draws it as one without
+///     members.
+/// </summary>
+/// <param name="image">The image without members.</param>
+internal sealed class EmptiedContainerImage(ISvekEntityImage image) : ISvekClusterImage
+{
+    /// <inheritdoc/>
+    public double HeaderHeight => image.Height;
+
+    /// <inheritdoc/>
+    public double MinWidth => image.Width;
+
+    /// <inheritdoc/>
+    public double Padding => 0;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SceneItem> Draw(SceneRect box) => image.Draw(box.X, box.Y);
+}
+
+/// <summary>
 ///     The cluster outlines of <see cref="SvekRenderer"/>.
 /// </summary>
 internal static partial class SvekRenderer

@@ -219,10 +219,11 @@ public class PlantUmlClassIntegrationTests
     [InlineData("object", "", "->")]
     [InlineData("class", "left to right direction\n", "-->")]
     [InlineData("map", "left to right direction\n", "-->")]
+    [InlineData("json", "left to right direction\n", "-->")]
     public void PlantUml_Class_QualifiersBeside_StandAtTheEntity(string keyword, string direction, string arrow)
     {
         // Arrange
-        var declared = keyword + " A" + (keyword == "map" ? " {\n}" : string.Empty) + "\n";
+        var declared = keyword + " A" + (keyword switch { "map" => " {\n}", "json" => " {\n\"a\": 1\n}", _ => string.Empty }) + "\n";
         var links = string.Concat(Enumerable.Range(1, 5).Select(k => $"A [key {k}] {arrow} B{k}\n"));
 
         // Act

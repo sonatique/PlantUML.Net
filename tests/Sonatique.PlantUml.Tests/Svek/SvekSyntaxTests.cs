@@ -614,7 +614,7 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
-    ///     Validates that tags and an address are passed over with the white space around them, and that a dollar sign
+    ///     Validates that tags and an address are read with the white space around them, and that a dollar sign
     ///     alone is no tag.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -629,13 +629,13 @@ public class SvekSyntaxTests
     [InlineData("$a [[http://a.b]] {", "{")]
     [InlineData("[[[http://a.b]]] {", "[[[http://a.b]]] {")]
     [InlineData("{", "{")]
-    public void PlantUmlSvekSyntax_SkipTagsAndAddress_LeaveTheRest(string text, string rest)
+    public void PlantUmlSvekSyntax_TagsAndAddress_LeaveTheRest(string text, string rest)
     {
         // Arrange
         var i = 0;
 
         // Act
-        SvekSyntax.SkipTags(text, ref i);
+        SvekSyntax.ReadTags(text, ref i, []);
         SvekSyntax.SkipAddress(text, ref i);
 
         // Assert

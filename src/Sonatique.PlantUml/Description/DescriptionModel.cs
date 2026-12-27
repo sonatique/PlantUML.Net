@@ -153,6 +153,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             {
                 Parent = ClusterOf(element),
                 Handle = HandleOf(element),
+                IsEmptyGroup = element.IsContainer,
             };
             nodes[element] = entity;
             entities.Add(entity);
@@ -224,23 +225,4 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             Location = KeywordLocation,
         }, context);
     }
-}
-
-/// <summary>
-///     The image of a container that <c>remove</c> left empty: PlantUML then draws it as an element without members.
-/// </summary>
-/// <param name="image">The image of the element.</param>
-internal sealed class EmptiedContainerImage(ISvekEntityImage image) : ISvekClusterImage
-{
-    /// <inheritdoc/>
-    public double HeaderHeight => image.Height;
-
-    /// <inheritdoc/>
-    public double MinWidth => image.Width;
-
-    /// <inheritdoc/>
-    public double Padding => 0;
-
-    /// <inheritdoc/>
-    public IReadOnlyList<SceneItem> Draw(SceneRect box) => image.Draw(box.X, box.Y);
 }

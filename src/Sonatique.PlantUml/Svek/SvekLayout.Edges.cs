@@ -604,14 +604,17 @@ internal sealed partial class SvekLayout
     /// <returns>The route.</returns>
     private List<SvekPoint> FreeRoute(ScopeWork work, EdgeWork edge, SvekPoint a, SvekPoint b)
     {
-        // What it costs to cross every box: the other nodes, and the places dagre keeps for labels
+        // What it costs to cross every box: the other nodes, the clusters around neither end, and the places dagre keeps
+        // for labels
         var places = work.Edges.Where(e => e is { LabelCenter: not null, Slot: not null })
             .Select(e => new SceneRect(e.LabelCenter!.Value.X - (e.Slot!.Width / 2), e.LabelCenter.Value.Y - (e.Slot.Height / 2), e.Slot.Width, e.Slot.Height)).ToList();
         (SceneRect Box, double Cost)[] boxes =
         [
             .. work.Units.Where(u => !ReferenceEquals(u.Node, edge.RepFrom) && !ReferenceEquals(u.Node, edge.RepTo)).Select(u => (Grow(u.Box, LabelClearance), CrossedNode)),
+            .. FrameBoxes(work, edge, whole: true).Select(b => (Grow(b, LabelClearance), CrossedFrame)),
             .. places.Select(p => (p, CrossedLabel)),
         ];
+        List<SceneRect> taken = [.. places, .. FrameBoxes(work, edge, whole: false)];
         var all = work.Units.Select(u => u.Box).Append(new SceneRect(a.X, a.Y, 0, 0)).Append(new SceneRect(b.X, b.Y, 0, 0)).Aggregate((r, s) => r.Union(s));
 
         // An arc that bends near one of its own nodes may go back into it, or lie flat on its side
@@ -630,7 +633,7 @@ internal sealed partial class SvekLayout
         var least = double.PositiveInfinity;
 
         // An even arc first; one that leans to one of its ends passes some gaps between two nodes that no even one does
-        foreach (var lean in new[] { 0, -0.4, 0.4 }.TakeWhile(l => l == 0 || least >= CrossedNode))
+        foreach (var lean in new[] { 0, -0.4, 0.4 }.TakeWhile(l => l == 0 || least >= CrossedFrame))
         {
             // (the curve goes out half as far as its control point)
             var inside = true;
@@ -659,7 +662,7 @@ internal sealed partial class SvekLayout
 
                     if (cost < least && edge.Slot is { } slot)
                     {
-                        cost += FreePlace(work, slot, drawn, [curve], lines, places).Cost;
+                        cost += FreePlace(work, slot, drawn, [curve], lines, taken).Cost;
                     }
 
                     if (cost < least)
@@ -671,6 +674,39 @@ internal sealed partial class SvekLayout
         }
 
         return best;
+    }
+
+    /// <summary>
+    ///     Gets the boxes of what the compound clusters draw that is in the way of a link without a rank.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge.</param>
+    /// <param name="whole">
+    ///     Whether to give only the clusters around neither end. Else, for a label, a cluster around one of them gives its
+    ///     border and its header too.
+    /// </param>
+    /// <returns>The boxes.</returns>
+    private IEnumerable<SceneRect> FrameBoxes(ScopeWork work, EdgeWork edge, bool whole)
+    {
+        _meter.Charge(work.Compounds.Count);
+        foreach (var (cluster, box) in work.Compounds.Where(c => c.Cluster.Image is { Padding: > 0 }).Select(c => (c.Cluster, c.Box)))
+        {
+            if (!IsAround(cluster, edge.RepFrom) && !IsAround(cluster, edge.RepTo))
+            {
+                if (!whole || !(ReferenceEquals(cluster, edge.RepFrom) || ReferenceEquals(cluster, edge.RepTo)))
+                {
+                    yield return box;
+                }
+            }
+            else if (!whole)
+            {
+                var (header, border) = (cluster.Image!.HeaderHeight + FrameBorder, FrameBorder);
+                yield return box with { Height = header };
+                yield return box with { Y = box.Bottom - border, Height = border };
+                yield return box with { Width = border };
+                yield return box with { X = box.Right - border, Width = border };
+            }
+        }
     }
 
     /// <summary>
@@ -1294,7 +1330,7 @@ internal sealed partial class SvekLayout
             return null;
         }
 
-        var center = IsFree(edge) ? FreePlace(work, slot, placed.Route, own, others, blocked).Center : edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
+        var center = IsFree(edge) ? FreePlace(work, slot, placed.Route, own, others, [.. blocked, .. FrameBoxes(work, edge, whole: false)]).Center : edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
         var (x, y) = (center.X - (slot.Width / 2), center.Y - (slot.Height / 2));
         SceneRect? placedBox = null;
         if (slot.Text is { } text)

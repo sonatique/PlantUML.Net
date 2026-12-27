@@ -17,13 +17,16 @@ public class SvekLayoutRandomTests
     ///     Validates that the box of a qualifier hides nothing of its link: neither the line nor the shapes at its ends go
     ///     into a box, beside a note, beside a taller class, in both directions, in packages.
     /// </summary>
-    [Fact]
-    public void PlantUmlSvekLayout_Run_RandomQualifiers_HideNoEnd()
+    /// <param name="framed">Whether some classes are in a frame or a package.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlantUmlSvekLayout_Run_RandomQualifiers_HideNoEnd(bool framed)
     {
         for (var seed = 0; seed < 400; seed++)
         {
             // Arrange
-            var text = Qualified(seed);
+            var text = Qualified(seed, framed);
 
             // Act
             var placement = PlaceText(text);
@@ -73,6 +76,58 @@ public class SvekLayoutRandomTests
 
         Assert.True(free[0] <= ranked[0], $"{free[0]} labels are nearer to another line, {ranked[0]} with a rank");
         Assert.True(free[1] <= ranked[1], $"{free[1]} lines go through an entity, {ranked[1]} with a rank");
+    }
+
+    /// <summary>
+    ///     Validates that packages and frames are in the way of a link without a rank (<c>norank</c>) like entities: its
+    ///     label is on no border and no title, and neither its label nor its line is on a package that holds none of its ends
+    ///     more often than those of the links with a rank, for which dagre keeps room.
+    /// </summary>
+    /// <param name="direction">The direction line, or none.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("left to right direction\n")]
+    public void PlantUmlSvekLayout_Run_RandomLinksWithoutRank_KeepClearOfFrames(string direction)
+    {
+        // Arrange
+        var (free, ranked) = (new int[3], new int[3]);
+
+        // Act
+        for (var seed = 0; seed < 120; seed++)
+        {
+            CountFrames(PlaceText(Framed(seed, direction, "-[norank]->")), free);
+            CountFrames(PlaceText(Framed(seed, direction, "-->")), ranked);
+        }
+
+        // Assert
+        Assert.True(free[0] <= ranked[0], $"{free[0]} labels are on a border or a title, {ranked[0]} with a rank");
+        Assert.True(free[1] <= ranked[1], $"{free[1]} labels are on another package, {ranked[1]} with a rank");
+        Assert.True(free[2] <= 3 * ranked[2], $"{free[2]} lines go through another package, {ranked[2]} with a rank");
+    }
+
+    /// <summary>
+    ///     Counts the labels that are on a border or a title of a package, the labels that are on a package that holds no
+    ///     end of their link, and the lines that go through such a package.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <param name="counts">The three counts.</param>
+    private static void CountFrames(SvekPlacement placement, int[] counts)
+    {
+        static bool Holds(SvekCluster cluster, SvekNode node) => node.Parent is { } parent && (parent == cluster || Holds(cluster, parent));
+        foreach (var link in placement.Links.Where(l => l.Label is not null))
+        {
+            var (label, points) = (link.Label!.Box, Points(link));
+            foreach (var (cluster, box) in placement.Clusters.Select(c => (c.Cluster, c.Box)))
+            {
+                var inner = new SceneRect(box.X, box.Y + cluster.Image!.HeaderHeight, box.Width, box.Height - cluster.Image.HeaderHeight);
+                counts[0] += Overlap(box, label) && !(label.X >= inner.X && label.Right <= inner.Right && label.Y >= inner.Y && label.Bottom <= inner.Bottom) ? 1 : 0;
+                if (!Holds(cluster, link.Link.From) && !Holds(cluster, link.Link.To))
+                {
+                    counts[1] += Overlap(box, label) ? 1 : 0;
+                    counts[2] += points.Exists(p => p.X > box.X && p.X < box.Right && p.Y > box.Y && p.Y < box.Bottom) ? 1 : 0;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -148,8 +203,9 @@ public class SvekLayoutRandomTests
     ///     Writes a diagram of classes, objects and notes with qualifiers at links of every kind.
     /// </summary>
     /// <param name="seed">The number of the diagram.</param>
+    /// <param name="framed">Whether some classes are in a frame or a package.</param>
     /// <returns>The text.</returns>
-    private static string Qualified(int seed)
+    private static string Qualified(int seed, bool framed)
     {
         var random = new Random(seed);
         string Pick(params string[] values) => values[random.Next(values.Length)];
@@ -157,11 +213,15 @@ public class SvekLayoutRandomTests
         var count = random.Next(2, 7);
         for (var k = 0; k < count; k++)
         {
+            var frame = framed ? random.Next(4) : 0;
+            text.Append(frame == 0 ? string.Empty : $"{(frame == 1 ? "node" : "package")} F{frame} {{\n");
             text.Append(random.Next(5) == 0 ? $"object C{k}\n" : $"class C{k}{Members(random)}\n");
             if (random.Next(4) == 0)
             {
                 text.Append($"note {Pick("left", "right", "top", "bottom")} of C{k}\n{string.Concat(Enumerable.Repeat("line\n", random.Next(1, 6)))}end note\n");
             }
+
+            text.Append(frame == 0 ? string.Empty : "}\n");
         }
 
         string Key() => random.Next(2) == 0 ? string.Empty : $"[{Pick("k", "key", "a long key", "x\\ny")}] ";
@@ -188,6 +248,26 @@ public class SvekLayoutRandomTests
         var tree = Enumerable.Range(1, count - 1).Select(k => $"C{random.Next(k)} {(random.Next(4) == 0 ? "->" : "-->")} C{k}\n").ToList();
         var links = Enumerable.Range(0, random.Next(1, 5)).Select(_ => (From: random.Next(count), Step: random.Next(1, count))).Select((l, k) => $"C{l.From} {arrow} C{(l.From + l.Step) % count} : label {k}\n").ToList();
         return "@startuml\n" + direction + string.Concat(classes.Concat(tree).Concat(links)) + "@enduml\n";
+    }
+
+    /// <summary>
+    ///     Writes a tree of classes in packages and frames, with links that have a label between any two of them.
+    /// </summary>
+    /// <param name="seed">The number of the diagram.</param>
+    /// <param name="direction">The direction line, or none.</param>
+    /// <param name="arrow">The arrow of the links with a label.</param>
+    /// <returns>The text.</returns>
+    private static string Framed(int seed, string direction, string arrow)
+    {
+        var random = new Random(seed);
+        var count = random.Next(4, 10);
+        var classes = Enumerable.Range(0, count).Select(k => (Text: $"class C{k}{Members(random)}\n", Frame: random.Next(4))).ToList();
+        var frames = classes.GroupBy(c => c.Frame).OrderBy(g => g.Key)
+            .Select(g => g.Key == 0 ? string.Concat(g.Select(c => c.Text)) : $"{(g.Key == 1 ? "node" : "package")} F{g.Key} {{\n{string.Concat(g.Select(c => c.Text))}}}\n").ToList();
+        var tree = Enumerable.Range(1, count - 1).Select(k => $"C{random.Next(k)} {(random.Next(4) == 0 ? "->" : "-->")} C{k}\n").ToList();
+        string End(int k) => classes[k].Frame > 0 && random.Next(5) == 0 ? $"F{classes[k].Frame}" : $"C{k}";
+        var links = Enumerable.Range(0, random.Next(1, 5)).Select(_ => (From: random.Next(count), Step: random.Next(1, count))).Select((l, k) => $"{End(l.From)} {arrow} {End((l.From + l.Step) % count)} : label {k}\n").ToList();
+        return "@startuml\n" + direction + string.Concat(frames.Concat(tree).Concat(links)) + "@enduml\n";
     }
 
     /// <summary>

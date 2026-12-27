@@ -425,6 +425,12 @@ internal sealed class SvekEntity(string id, ISvekEntityImage image) : SvekNode(i
     ///     Gets the drawing of the entity.
     /// </summary>
     public ISvekEntityImage Image { get; } = image ?? throw new ArgumentNullException(nameof(image));
+
+    /// <summary>
+    ///     Gets a value indicating whether the entity is a package, a container or a frame without members. PlantUML knows
+    ///     it as a group until it is drawn.
+    /// </summary>
+    public bool IsEmptyGroup { get; init; }
 }
 
 /// <summary>
@@ -447,10 +453,15 @@ internal sealed class SvekCluster(string id) : SvekNode(id)
     public Func<ISvekClusterImage>? EmptiedImage { get; init; }
 
     /// <summary>
-    ///     Gets a value indicating whether the cluster is a composite state or one of its regions. PlantUML draws one that
-    ///     no link crosses first, as a picture of its own, and knows it as a simple state from then on.
+    ///     Gets a value indicating whether the cluster is a composite state or a region. PlantUML draws one that no link
+    ///     crosses first, as a picture of its own, and knows it as a simple state from then on.
     /// </summary>
     public bool IsState { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the cluster is one of the concurrent regions of a composite state or a frame.
+    /// </summary>
+    public bool IsRegion { get; init; }
 
     /// <summary>
     ///     Gets how the regions of the cluster are arranged; <see cref="ClusterConcurrency.None"/> by default. A cluster

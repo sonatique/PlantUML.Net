@@ -255,8 +255,14 @@ internal sealed partial class SvekLayout
     /// <summary>What it costs such a link to cross a node, in pixels of a wider arc: any arc near the nodes is better.</summary>
     private const double CrossedNode = 1e6;
 
+    /// <summary>What it costs such a link to cross a cluster around neither of its ends.</summary>
+    private const double CrossedFrame = CrossedNode / 2;
+
     /// <summary>What it costs such a link to cross the label of another link.</summary>
     private const double CrossedLabel = 100;
+
+    /// <summary>The width of the border of a cluster, for a label: the side of a node symbol is as deep.</summary>
+    private const double FrameBorder = 10;
 
     /// <summary>The number of points each cubic piece of a curve is measured at when a label is kept clear of it.</summary>
     private const int CurveSteps = 16;

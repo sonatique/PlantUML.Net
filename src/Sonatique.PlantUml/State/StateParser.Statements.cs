@@ -237,10 +237,11 @@ internal sealed partial class StateParser
         var element = StateAt(place, statement.Location, declares: true);
 
         // Stereotypes: a pseudo-state kind, a border symbol (not drawn), colors, or a label (not drawn by PlantUML either)
-        var tagged = SvekSyntax.ReadTags(text, ref i, element.Tags);
+        var tags = new List<string>();
+        var tagged = SvekSyntax.ReadTags(text, ref i, tags);
         var start = i;
         var stereotypes = Stereotype.ReadNames(text, ref i);
-        SvekSyntax.ReadTags(text, ref i, tagged ? [] : element.Tags);
+        SvekSyntax.ReadTags(text, ref i, tagged ? [] : tags);
         foreach (var stereotype in stereotypes)
         {
             CheckLabel(stereotype, statement.Location);
@@ -252,7 +253,7 @@ internal sealed partial class StateParser
         var rest = text[i..].Trim();
 
         // As in PlantUML, a later reading gives the shown name and the stereotypes of a declaration without a block only to
-        // a state that it makes, and no colors or description. The opener of a block gives all that it has in each
+        // a state that it makes, and no colors, tags or description. The opener of a block gives all that it has in each
         // reading, so it wins over the declarations after it
         var opens = IsOpener(rest);
         if (opens || isNew || !_isReadAgain)
@@ -268,6 +269,7 @@ internal sealed partial class StateParser
         if (opens || !_isReadAgain)
         {
             element.Colors = colors;
+            element.Tags.AddRange(tags);
         }
 
         if (opens)
@@ -696,6 +698,7 @@ internal sealed partial class StateParser
             var whole = _names.Get(CurrentPlace, read.WholeName);
             SvekSyntax.RefuseMember(read, whole);
             note.Region = CurrentRegion;
+            note.KnownName = UnnamedNote();
             note.Target = whole ?? (read.Target is { } target ? TargetOfNote(target, statement, CurrentPlace) : _lastNode)
                 ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
             _lastNode = note;

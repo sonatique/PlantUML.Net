@@ -119,7 +119,7 @@ internal static partial class ClassRenderer
             ClassKind.Diamond => DiamondImage(context),
             ClassKind.Object => ObjectImage(context, portions, least.Height),
             ClassKind.Map => MapImage(context, portions, least.Height),
-            ClassKind.Json => JsonImage(context, portions),
+            ClassKind.Json => JsonImage(context, portions, least.Height),
             _ => ClassBoxImage(context, portions, least),
         };
     }

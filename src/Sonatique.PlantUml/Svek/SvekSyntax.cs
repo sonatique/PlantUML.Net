@@ -443,28 +443,6 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Passes over tags (<c>$one $two</c>), which only <c>hide</c> and <c>remove</c> use.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="index">The index; advanced past the tags and the white space after them.</param>
-    public static void SkipTags(string text, ref int index)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        while (index + 1 < text.Length && text[index] == '$' && !IsTagEnd(text[index + 1]))
-        {
-            index++;
-            while (index < text.Length && !IsTagEnd(text[index]))
-            {
-                index++;
-            }
-
-            SkipSpaces(text, ref index);
-        }
-
-        static bool IsTagEnd(char c) => char.IsWhiteSpace(c) || c is '{' or '}' or '%' or '"' or '<' or '>' or '$';
-    }
-
-    /// <summary>
     ///     Decides whether a statement opens a <c>together</c> block: the word, in any case, and the brace alone, as
     ///     PlantUML's <c>CommandTogether</c> reads it (anything else is an element of that name).
     /// </summary>

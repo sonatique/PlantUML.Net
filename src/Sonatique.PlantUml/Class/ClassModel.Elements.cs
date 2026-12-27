@@ -671,6 +671,9 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
     /// <summary>Gets or sets the weight; 1 by default.</summary>
     public double Weight { get; set; } = 1;
 
+    /// <summary>Gets the labels of the stereotypes, which <c>remove</c> finds the link by.</summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
+
     /// <summary>Gets a value indicating whether the link touches a note.</summary>
     public bool TouchesNote => From is ClassNote || To is ClassNote;
 }
