@@ -868,6 +868,7 @@ public class PlantUmlDiagramTests
         "autonumber \"" + new string('<', 44_000) + "\"\n" + string.Concat(Enumerable.Repeat("A->B\n", 499)),
         "class A\nnote left of A " + string.Concat(Enumerable.Repeat("[[{", 16_000)),
         "class A\nnote left of A " + string.Concat(Enumerable.Repeat("[[a ", 12_000)),
+        "class A\nnote left of A [[" + string.Concat(Enumerable.Repeat("a{", 24_000)),
         "class A\nnote left of A::" + string.Concat(Enumerable.Repeat("\"[[", 16_000)),
         "class A\nnote left of A::" + new string(':', 48_000),
         "class A\nnote left of A " + string.Concat(Enumerable.Repeat("<<", 24_000)),

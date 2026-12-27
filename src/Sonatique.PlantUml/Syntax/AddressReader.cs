@@ -68,7 +68,6 @@ internal static class AddressReader
         {
             var run = text.AsSpan(at).IndexOfAny(Blanks + Quotes + "[]{");
             at = run < 0 ? text.Length : at + run;
-            address = text[start..at];
             var tip = SkipBlanks(text, at);
 
             // A tip with braces or brackets in it ends at the first }]]. PlantUML goes on to the last one in the line,
@@ -76,12 +75,14 @@ internal static class AddressReader
             if (isFirst && tip < text.Length && text[tip] == '{' && text.IndexOf("]]", tip, StringComparison.Ordinal) is var close and > 0 &&
                 text.AsSpan(0, close).TrimEnd(Blanks)[^1] == '}')
             {
+                address = text[start..at];
                 at = close + 2;
                 return true;
             }
 
             if (TipEnd(text, tip) is var after and > 0 && TryReadEnd(text, ref after, at > start, out label))
             {
+                address = text[start..at];
                 at = after;
                 return true;
             }
@@ -89,6 +90,7 @@ internal static class AddressReader
             // Any other brace is a part of the address
             if (at == text.Length || text[at] != '{')
             {
+                address = text[start..at];
                 return at > start && TryReadEnd(text, ref at, true, out label);
             }
         }
