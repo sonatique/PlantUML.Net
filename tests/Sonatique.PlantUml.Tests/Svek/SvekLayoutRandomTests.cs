@@ -3,6 +3,7 @@ using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Tests.Description;
 using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
 
 namespace Sonatique.PlantUml.Tests.Svek;
@@ -159,6 +160,55 @@ public class SvekLayoutRandomTests
     }
 
     /// <summary>
+    ///     Validates the space between two nested containers with ports, one below the other from left to right: the names
+    ///     of the ports, which stand out of the row of ports there, have their room too.
+    /// </summary>
+    /// <param name="kind">The kind of the containers.</param>
+    /// <param name="depth">How deep they are nested.</param>
+    /// <param name="name">The name of the ports.</param>
+    /// <param name="space">The expected space.</param>
+    [Theory]
+    [InlineData("component", 1, "port", 9)]
+    [InlineData("component", 2, "port", 10)]
+    [InlineData("component", 2, "port\\nof two", 10)]
+    [InlineData("component", 4, "port", 10)]
+    [InlineData("node", 2, "port", 13)]
+    public void PlantUmlSvekLayout_Run_NestedClustersWithPorts_StayApart(string kind, int depth, string name, double space)
+    {
+        // Arrange
+        string Nested(string id) =>
+            string.Concat(Enumerable.Range(0, depth).Select(i => $"{kind} {id}{i} {{\n")) + $"portin \"{name}\" as {id}x\nportin \"{name}\" as {id}y\n" + string.Concat(Enumerable.Repeat("}\n", depth));
+        var text = "left to right direction\n" + Nested("A") + Nested("B") + "[C]\nC --> Ax\nC --> By\n";
+
+        // Act
+        var boxes = Place(DescriptionTestHelpers.Parse(text).Lower(Context())).Clusters.Where(c => c.Cluster.Parent is null).Select(c => c.Box).OrderBy(b => b.Y).ToList();
+
+        // Assert
+        Assert.Equal(space, boxes[1].Y - boxes[0].Bottom, 1);
+    }
+
+    /// <summary>
+    ///     Validates that no container with ports lies on another one, or on an element or a name of a port that is not its
+    ///     own, however deep they are nested.
+    /// </summary>
+    /// <param name="direction">The direction line, or none.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("left to right direction\n")]
+    public void PlantUmlSvekLayout_Run_RandomNestedPorts_StayApart(string direction)
+    {
+        // Without room for the names, containers lie on others in 42 and 49
+        for (var seed = 40; seed < 60; seed++)
+        {
+            // Act
+            var placement = Place(DescriptionTestHelpers.Parse(NestedPorts(seed, direction)).Lower(Context()));
+
+            // Assert
+            AssertApart(placement, seed);
+        }
+    }
+
+    /// <summary>
     ///     Validates that no container lies on another one or on a class that it does not hold, however deep they are nested.
     /// </summary>
     /// <param name="direction">The direction line, or none.</param>
@@ -167,19 +217,30 @@ public class SvekLayoutRandomTests
     [InlineData("left to right direction\n")]
     public void PlantUmlSvekLayout_Run_RandomNestedPackages_StayApart(string direction)
     {
-        static bool Holds(SvekCluster cluster, SvekNode node) => node.Parent is { } parent && (parent == cluster || Holds(cluster, parent));
         for (var seed = 0; seed < 60; seed++)
         {
             // Act
             var placement = PlaceText(NestedPackages(seed, direction));
 
             // Assert
-            var boxes = placement.Clusters.Select(c => (Node: (SvekNode)c.Cluster, c.Box)).Concat(placement.Entities.Select(e => (Node: (SvekNode)e.Entity, e.Box))).ToList();
-            foreach (var (cluster, box) in placement.Clusters.Select(c => (c.Cluster, c.Box)))
-            {
-                var on = boxes.FirstOrDefault(b => b.Node != cluster && !Holds(cluster, b.Node) && !(b.Node is SvekCluster outer && Holds(outer, cluster)) && Overlap(b.Box, box)).Node;
-                Assert.True(on is null, $"{seed}: {cluster.Id} lies on {on?.Id}");
-            }
+            AssertApart(placement, seed);
+        }
+    }
+
+    /// <summary>
+    ///     Asserts that no container lies on another one, or on an element or a name beside one that it does not hold.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <param name="seed">The number of the diagram.</param>
+    private static void AssertApart(SvekPlacement placement, int seed)
+    {
+        static bool Holds(SvekCluster cluster, SvekNode node) => node.Parent is { } parent && (parent == cluster || Holds(cluster, parent));
+        var boxes = placement.Clusters.Select(c => (Node: (SvekNode)c.Cluster, c.Box))
+            .Concat(placement.Entities.SelectMany(e => new[] { (Node: (SvekNode)e.Entity, e.Box), (e.Entity, e.Name ?? e.Box) })).ToList();
+        foreach (var (cluster, box) in placement.Clusters.Select(c => (c.Cluster, c.Box)))
+        {
+            var on = boxes.FirstOrDefault(b => b.Node != cluster && !Holds(cluster, b.Node) && !(b.Node is SvekCluster outer && Holds(outer, cluster)) && Overlap(b.Box, box)).Node;
+            Assert.True(on is null, $"{seed}: {cluster.Id} lies on {on?.Id}");
         }
     }
 
@@ -380,6 +441,40 @@ public class SvekLayoutRandomTests
         }
 
         return text.Append("@enduml\n").ToString();
+    }
+
+    /// <summary>
+    ///     Writes components and nodes side by side, each with up to three others nested in it, with ports and elements in
+    ///     any of them, and with links between any two.
+    /// </summary>
+    /// <param name="seed">The number of the diagram.</param>
+    /// <param name="direction">The direction line, or none.</param>
+    /// <returns>The text.</returns>
+    private static string NestedPorts(int seed, string direction)
+    {
+        var random = new Random(seed);
+        var (text, count) = (new StringBuilder(direction), 0);
+        for (var i = random.Next(2, 6); i > 0; i--)
+        {
+            var depth = random.Next(1, 4);
+            for (var level = 0; level < depth; level++)
+            {
+                text.Append($"{(random.Next(3) == 0 ? "node" : "component")} P{i}{level} {{\n");
+                for (var k = level == depth - 1 ? random.Next(1, 5) : random.Next(3) / 2; k > 0; k--)
+                {
+                    text.Append($"{(random.Next(4) switch { 0 => "rectangle", 1 => "portout", _ => "portin" })} \"name{(random.Next(3) == 0 ? "\\nmore" : string.Empty)}\" as e{count++}\n");
+                }
+            }
+
+            text.Append(string.Concat(Enumerable.Repeat("}\n", depth)));
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            text.Append($"e{random.Next(count)} {(random.Next(2) == 0 ? "->" : "-->")} e{random.Next(count)}\n");
+        }
+
+        return text.ToString();
     }
 
     /// <summary>

@@ -56,6 +56,25 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
+    ///     Gets how far a cluster can reach out of the unit of an entity on its border, across the ranks: as far as the
+    ///     corners, and from left to right as far as the name above or below the entity.
+    /// </summary>
+    /// <param name="unit">The unit.</param>
+    /// <returns>The distances before and after the unit.</returns>
+    private (double Before, double After) ReachOf(Unit unit)
+    {
+        var image = unit.Port!.Image;
+        if (_diagram.RankDir != SvekRankDir.LeftToRight)
+        {
+            return (BorderReach - (unit.Width / 2), BorderReach - (unit.Width / 2));
+        }
+
+        var name = unit.Port.Name?.Height ?? 0;
+        var (corner, free) = (BorderReach - (unit.Height / 2), (unit.Height - image.Height) / 2);
+        return (Math.Max(corner, (2 * BorderRadius) + name - free), Math.Max(corner, name - free));
+    }
+
+    /// <summary>
     ///     Turns the edges of a scope so that no edge leads from the members of a cluster to its inputs or from its outputs
     ///     to its members, and adds the hidden edges that keep every member between them. Outside the cluster its inputs
     ///     come after what they are linked to, and its outputs before it, where no other edge is against it.

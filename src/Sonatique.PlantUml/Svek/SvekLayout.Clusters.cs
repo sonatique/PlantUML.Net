@@ -164,28 +164,43 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Gets the space dagre keeps between links and between the sides of clusters: <see cref="EdgeSep"/>, or as much
-    ///     more as nested clusters need whose paddings do not fit in.
+    ///     more as nested clusters need whose paddings, or the names of the entities on their borders, do not fit in.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <returns>The space.</returns>
     private double EdgeSepFor(ScopeWork work)
     {
-        // dagre keeps this space for each level, and half a NodeSep around the innermost member. Where the paddings do not
-        // fit in, they get room, with an EdgeSep left between two neighbors
-        var space = EdgeSep;
+        // How far clusters reach out of their members on each side, by the number of levels
+        var ports = work.Units.Where(u => u.Port is not null).ToLookup(u => u.Parent);
+        var reaches = new (double Before, double After)[work.Compounds.Select(c => c.Depth + 1).DefaultIfEmpty(0).Max()];
         foreach (var compound in work.Compounds)
         {
-            var padding = 0.0;
+            static (double Before, double After) Most((double Before, double After) a, (double Before, double After) b) =>
+                (Math.Max(a.Before, b.Before), Math.Max(a.After, b.After));
             var cluster = compound.Cluster;
-            for (var levels = 1; levels <= compound.Depth + 1; levels++)
+            var padding = cluster.Image?.Padding ?? 0;
+            var reach = ports[compound.Id].Select(ReachOf).Aggregate((Before: padding, After: padding), Most);
+            for (var level = 0; level <= compound.Depth; level++)
             {
-                padding += cluster.Image?.Padding ?? 0;
-                if (padding >= (NodeSep / 2) + (levels * EdgeSep))
-                {
-                    space = Math.Max(space, (padding - ((NodeSep - EdgeSep) / 2)) / levels);
-                }
+                reaches[level] = Most(reaches[level], reach);
+                cluster = cluster?.Parent;
+                padding = cluster?.Image?.Padding ?? 0;
+                reach = (reach.Before + padding, reach.After + padding);
+            }
+        }
 
-                cluster = cluster.Parent!;
+        // dagre keeps this space for each level, and a NodeSep between the innermost members. Where two neighbors do not
+        // fit in, they get room, with an EdgeSep left between them
+        var space = EdgeSep;
+        for (var i = 0; i < reaches.Length; i++)
+        {
+            for (var k = 0; k < reaches.Length; k++)
+            {
+                var (reach, levels) = (reaches[i].After + reaches[k].Before, i + k + 2);
+                if (reach >= NodeSep + (levels * EdgeSep))
+                {
+                    space = Math.Max(space, (reach + EdgeSep - NodeSep) / levels);
+                }
             }
         }
 
