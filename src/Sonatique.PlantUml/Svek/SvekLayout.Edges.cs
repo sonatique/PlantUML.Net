@@ -1248,7 +1248,8 @@ internal sealed partial class SvekLayout
         bool Hidden()
         {
             _meter.Charge(route.Count);
-            return SvekGeometry.Flatten(route, 2 * CurveSteps).Any(p => Behind(p.X, p.Y)) || (!over && ShapeBehind(SvekGeometry.ArrivalAngle(route, atEnd)));
+            var line = route.Count == 2 ? Crosses(route, Grow(box, -1)) : SvekGeometry.Flatten(route, 2 * CurveSteps).Any(p => Behind(p.X, p.Y));
+            return line || (!over && ShapeBehind(SvekGeometry.ArrivalAngle(route, atEnd)));
         }
 
         // The border of the entity's row may be behind the box: from there the line would turn back
@@ -1258,8 +1259,10 @@ internal sealed partial class SvekLayout
             route.RemoveAt(atEnd ? route.Count - 2 : 1);
         }
 
-        // A line that goes along the box or back to the entity begins straight out, and then goes round the corner
+        // A line that goes along the box or back to the entity begins straight out, and then goes round the corner; a
+        // short straight one goes only half the way to its other end
         var next = route[atEnd ? ^2 : 1];
+        reach = route.Count == 2 && Outward(next) > 0 ? Math.Min(reach, Outward(next) / 2) : reach;
         double[] asides = [0, Math.CopySign(half + QualifierGap, Aside(next))];
         for (var k = 0; k < asides.Length && Hidden(); k++)
         {

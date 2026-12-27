@@ -694,7 +694,9 @@ public class SvekNoteTests
             // Assert
             foreach (var link in placement.Links.Where(l => l.Drawn && !ReferenceEquals(l.Link.From, l.Link.To)))
             {
-                AssertEndsOutside(placement, link, $"seed {seed}, round {round}, {link.Link.Id}");
+                var what = $"seed {seed}, round {round}, {link.Link.Id}";
+                AssertEndsOutside(placement, link, what);
+                Assert.False(SvekLayoutRandomTests.HiddenEnd(link) == "the line", $"{what} is behind a qualifier");
             }
         }
     }
