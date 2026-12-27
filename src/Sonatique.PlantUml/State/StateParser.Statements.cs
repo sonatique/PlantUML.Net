@@ -393,13 +393,29 @@ internal sealed partial class StateParser
         var i = "frame".Length;
         SvekSyntax.SkipSpaces(text, ref i);
         var (name, display) = ReadStateName(statement, ref i);
+
+        // Title <<S>> as Name
+        IReadOnlyList<string> beforeAs = [];
+        if (display is null)
+        {
+            var at = i;
+            var read = Stereotype.ReadNames(text, ref at);
+            var isNamed = read.Count > 0 && SvekSyntax.TryKeyword(text, ref at, "as");
+            SvekSyntax.SkipSpaces(text, ref at);
+            if (isNamed && SvekSyntax.TryReadName(text, ref at, out var second) && second.Kind == SvekNameKind.Plain)
+            {
+                SvekSyntax.SkipSpaces(text, ref at);
+                (name, display, i, beforeAs) = (second.Text, name, at, read);
+            }
+        }
+
         CheckLabel(display, statement.Location);
         var place = PlaceOf(CurrentPlace, name, reuse: true, statement.Location);
         var takesTitle = place.Data is null or StateElement { IsImplied: true };
         var frame = StateAt(place, statement.Location, declares: true);
         frame.Display = takesTitle ? display ?? place.Name : frame.Display;
         frame.IsImplied = false;
-        var stereotypes = Stereotype.ReadNames(text, ref i);
+        IReadOnlyList<string> stereotypes = [.. beforeAs, .. Stereotype.ReadNames(text, ref i)];
         foreach (var stereotype in stereotypes)
         {
             CheckLabel(stereotype, statement.Location);

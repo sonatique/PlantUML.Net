@@ -47,6 +47,8 @@ public class NameFormTests
     [InlineData("package (H) as x {\nclass A\n}", "A|H")]
     [InlineData("package :a.b: #red {\nclass A\n}", "A|a|b")]
     [InlineData("package a:b {\nclass A\n}", "A|a:b")]
+    [InlineData("package H <<s>> as Q <<t>> {\nclass A\n}\nQ --> B", "A|B|H|«s»|«t»")]
+    [InlineData("package \"H i\" <<s>> as Q #red {\nclass A\n}\nQ --> B", "A|B|H i|«s»")]
     [InlineData("package a--b {\nclass A\n}", "A|a--b")]
     [InlineData("package a* {\nclass A\n}", "A|a*")]
     [InlineData("card c {\nclass A\n}\nhide \"c.A\"", "A|c")]
@@ -187,6 +189,8 @@ public class NameFormTests
     [InlineData("state A $x:y #red f", "A|y #red f")]
     [InlineData("state A $x: <<s>> f", "A|«s» f")]
     [InlineData("state A $x:$y f", "$y f|A")]
+    [InlineData("frame X <<e>> as Y <<s>> {\nstate A\n}\nB --> Y", "A|B|X|«e»|«s»")]
+    [InlineData("frame X <<e>> <<f>> as Y #red {\nstate A\n}\nB --> Y", "A|B|X|«e»|«f»")]
     public void PlantUml_NamesOfStates_AreReadAsInPlantUml(string text, string words) => Check(text, words, "state");
 
     /// <summary>

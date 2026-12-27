@@ -684,7 +684,8 @@ internal sealed partial class ClassParser
 
     /// <summary>
     ///     Decides whether a package opens with a name that only a frame can have: one in brackets (<c>package [P] {</c>),
-    ///     or one with other signs than those of a package (<c>package a:b {</c>).
+    ///     one with other signs than those of a package (<c>package a:b {</c>), or one with stereotypes before its
+    ///     <c>as</c> (<c>package Title &lt;&lt;S&gt;&gt; as P {</c>).
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it does.</returns>
@@ -697,8 +698,23 @@ internal sealed partial class ClassParser
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
-        return text[i] is '[' or '(' or ':'
-            || (SvekSyntax.TryReadName(text, ref i, out var name) && name.Kind == SvekNameKind.Plain && !char.IsWhiteSpace(text[i]) && text[i] is not ('#' or '<' or '[' or '{' or '$'));
+        if (text[i] is '[' or '(' or ':')
+        {
+            return true;
+        }
+
+        if (!SvekSyntax.TryReadName(text, ref i, out var name))
+        {
+            return false;
+        }
+
+        if (name.Kind == SvekNameKind.Plain && !char.IsWhiteSpace(text[i]) && text[i] is not ('#' or '<' or '[' or '{' or '$'))
+        {
+            return true;
+        }
+
+        var hasStereotypes = Stereotype.ReadNames(text, ref i, trim: false).Count > 0;
+        return hasStereotypes && SvekSyntax.TryKeyword(text, ref i, "as");
     }
 
     /// <summary>
