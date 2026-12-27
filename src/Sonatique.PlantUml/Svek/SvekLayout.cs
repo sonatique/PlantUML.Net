@@ -276,6 +276,9 @@ internal sealed partial class SvekLayout
     /// <summary>The work meter.</summary>
     private readonly PlantUmlLayoutWorkMeter _meter;
 
+    /// <summary>The lines near the label that is being placed; one list, because they are collected for every arc tried.</summary>
+    private readonly List<(SvekPoint A, SvekPoint B)> _nearLines = [];
+
     /// <summary>The graph id of every node.</summary>
     private readonly Dictionary<SvekNode, string> _ids = new(ReferenceEqualityComparer.Instance);
 

@@ -173,6 +173,28 @@ public class PlantUmlHardeningTests
     }
 
     /// <summary>
+    ///     Validates that the search for the ways and labels of links without a rank is counted as what it costs, every
+    ///     line that a label is compared with, so that a hostile text is refused soon: 250 of them between 150 classes
+    ///     are more than 30,000,000 units of work, and the default budget lays them out.
+    /// </summary>
+    [Fact]
+    public void PlantUml_Hardening_LinksWithoutRank_LayoutWorkCountsTheirSearch()
+    {
+        // Arrange
+        var tree = string.Concat(Enumerable.Range(1, 149).Select(i => $"C{(i - 1) / 2} --> C{i}\n"));
+        var links = string.Concat(Enumerable.Range(0, 250).Select(i => $"C{i % 150} -[norank]-> C{((i * 7) + 3) % 150} : label {i}\n"));
+        var text = "@startuml\nclass C0\n" + tree + links + "@enduml\n";
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = 30_000_000 }).LayoutScene());
+        var size = PlantUmlDocument.Parse(text).LayoutScene().ViewBox;
+
+        // Assert
+        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
+        Assert.True(size.Width >= 1 && size.Height >= 1);
+    }
+
+    /// <summary>
     ///     Validates that the layout work of a dense state diagram with nested composite states is bounded: a small budget
     ///     fails closed with a located plantuml-limit-exceeded error, and the default budget lays it out.
     /// </summary>

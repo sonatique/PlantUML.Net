@@ -662,7 +662,7 @@ internal sealed partial class SvekLayout
 
                     if (cost < least && edge.Slot is { } slot)
                     {
-                        cost += FreePlace(work, slot, drawn, [curve], lines, taken).Cost;
+                        cost += FreePlace(work, slot, drawn, [curve], lines, taken, least - cost).Cost;
                     }
 
                     if (cost < least)
@@ -744,7 +744,7 @@ internal sealed partial class SvekLayout
     /// <param name="box">The rectangle.</param>
     /// <returns>True when it does.</returns>
     private static bool IsNear(SvekPoint a, SvekPoint b, SceneRect box) =>
-        Math.Min(a.X, b.X) < box.Right && Math.Max(a.X, b.X) > box.X && Math.Min(a.Y, b.Y) < box.Bottom && Math.Max(a.Y, b.Y) > box.Y;
+        (a.X < box.Right || b.X < box.Right) && (a.X > box.X || b.X > box.X) && (a.Y < box.Bottom || b.Y < box.Bottom) && (a.Y > box.Y || b.Y > box.Y);
 
     /// <summary>
     ///     Makes a rectangle larger on every side.
@@ -1229,12 +1229,15 @@ internal sealed partial class SvekLayout
         double Outward(SvekPoint p) => ((p.X - end.X) * ox) + ((p.Y - end.Y) * oy);
         double Aside(SvekPoint p) => ox == 0 ? p.X - end.X : p.Y - end.Y;
         bool Behind(double x, double y) => x > box.X + 1 && x < box.Right - 1 && y > box.Y + 1 && y < box.Bottom - 1;
+        bool ShapeBehind(double angle) => (SvekGeometry.Extremity(decor, end, angle)?.Parts ?? [])
+            .SelectMany(p => p.Segments).Any(s => s.Kind != SceneSegmentKind.Close && Behind(s.X, s.Y));
+
+        // (a square or a socket goes over the end of the line, so it is behind the box whatever the line does)
+        var over = ShapeBehind(Math.Atan2(-oy, -ox));
         bool Hidden()
         {
             _meter.Charge(route.Count);
-            return SvekGeometry.Flatten(route, 2 * CurveSteps).Any(p => Behind(p.X, p.Y))
-                || (SvekGeometry.Extremity(decor, end, SvekGeometry.ArrivalAngle(route, atEnd))?.Parts ?? [])
-                    .SelectMany(p => p.Segments).Any(s => s.Kind != SceneSegmentKind.Close && Behind(s.X, s.Y));
+            return SvekGeometry.Flatten(route, 2 * CurveSteps).Any(p => Behind(p.X, p.Y)) || (!over && ShapeBehind(SvekGeometry.ArrivalAngle(route, atEnd)));
         }
 
         // The border of the entity's row may be behind the box: from there the line would turn back
@@ -1330,7 +1333,9 @@ internal sealed partial class SvekLayout
             return null;
         }
 
-        var center = IsFree(edge) ? FreePlace(work, slot, placed.Route, own, others, [.. blocked, .. FrameBoxes(work, edge, whole: false)]).Center : edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
+        var center = IsFree(edge)
+            ? FreePlace(work, slot, placed.Route, own, others, [.. blocked, .. FrameBoxes(work, edge, whole: false)], double.PositiveInfinity).Center
+            : edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
         var (x, y) = (center.X - (slot.Width / 2), center.Y - (slot.Height / 2));
         SceneRect? placedBox = null;
         if (slot.Text is { } text)
@@ -1369,15 +1374,17 @@ internal sealed partial class SvekLayout
     /// <param name="own">The lines of the link (<see cref="DrawnLines"/>).</param>
     /// <param name="others">The lines of the other drawn links of the scope.</param>
     /// <param name="blocked">The boxes of the other labels.</param>
-    /// <returns>The center of the slot, and the cost of what is in its way: 0 for a clear place.</returns>
-    private (SvekPoint Center, double Cost) FreePlace(ScopeWork work, LabelSlot slot, List<SvekPoint> route, List<List<SvekPoint>> own, List<List<SvekPoint>> others, List<SceneRect> blocked)
+    /// <param name="below">What the cost must be below: a dearer place is not searched for.</param>
+    /// <returns>The center of the slot, and the cost of what is in its way: 0 for a clear place, infinite for none.</returns>
+    private (SvekPoint Center, double Cost) FreePlace(ScopeWork work, LabelSlot slot, List<SvekPoint> route, List<List<SvekPoint>> own, List<List<SvekPoint>> others, List<SceneRect> blocked, double below)
     {
         var curve = PointsAlong(route);
         var reach = Grow(curve.Select(p => new SceneRect(p.X, p.Y, 0, 0)).Aggregate((r, s) => r.Union(s)), slot.Width + slot.Height + (8 * LabelClearance));
-        _meter.Charge(others.Count + work.Units.Count + blocked.Count);
+        _meter.Charge((others.Sum(l => l.Count) / 4) + work.Units.Count + blocked.Count);
         var units = work.Units.Select(u => u.Box).Where(u => Overlaps(u, reach)).ToList();
         var labels = blocked.Where(b => Overlaps(b, reach)).ToList();
-        var lines = new List<(SvekPoint A, SvekPoint B)>();
+        var lines = _nearLines;
+        lines.Clear();
         foreach (var line in others)
         {
             for (var k = 1; k < line.Count; k++)
@@ -1391,7 +1398,7 @@ internal sealed partial class SvekLayout
 
         var middle = curve.Count / 2;
         var best = BesideMiddle(route, slot);
-        var least = double.PositiveInfinity;
+        var least = below;
         foreach (var k in Enumerable.Range(1, curve.Count - 2).OrderBy(k => Math.Abs(k - middle)))
         {
             var (dx, dy, length) = (curve[k + 1].X - curve[k - 1].X, curve[k + 1].Y - curve[k - 1].Y, Distance(curve[k - 1], curve[k + 1]));
@@ -1408,8 +1415,7 @@ internal sealed partial class SvekLayout
                 // (a curve that bends towards the label pushes it off a little)
                 for (var push = LabelClearance; push <= 4 * LabelClearance; push += LabelClearance / 2)
                 {
-                    // (most of the lines only need the quick test)
-                    _meter.Charge(curve.Count + units.Count + labels.Count + (lines.Count / CurveSteps));
+                    _meter.Charge(curve.Count + units.Count + labels.Count);
                     var away = side * (((Math.Abs(nx) * slot.Width) + (Math.Abs(ny) * slot.Height)) / 2 + push);
                     var center = new SvekPoint(curve[k].X + (away * nx), curve[k].Y + (away * ny));
                     var box = new SceneRect(center.X - (slot.Width / 2), center.Y - (slot.Height / 2), slot.Width, slot.Height);
@@ -1421,12 +1427,15 @@ internal sealed partial class SvekLayout
 
                     var cost = (3000.0 * units.Count(u => Overlaps(u, box))) + (1000 * labels.Count(b => Overlaps(b, box)));
                     var near = Grow(box, distance);
-                    for (var i = 0; i < lines.Count && cost < least; i++)
+                    var i = 0;
+                    for (; i < lines.Count && cost < least; i++)
                     {
-                        var gap = IsNear(lines[i].A, lines[i].B, near) ? DistanceToCurve([lines[i].A, lines[i].B], box) : double.PositiveInfinity;
+                        var gap = IsNear(lines[i].A, lines[i].B, near) ? DistanceToBox(lines[i].A, lines[i].B, box) : double.PositiveInfinity;
                         cost += gap < LabelClearance ? 10 : gap < distance ? 3 : 0;
                     }
 
+                    // (most of the segments only need the quick test)
+                    _meter.Charge(i / 2);
                     if (cost < least)
                     {
                         (best, least) = (center, cost);
@@ -1442,7 +1451,7 @@ internal sealed partial class SvekLayout
             }
         }
 
-        return (best, least);
+        return (best, least < below ? least : double.PositiveInfinity);
     }
 
     /// <summary>
@@ -1534,7 +1543,8 @@ internal sealed partial class SvekLayout
         {
             _meter.Charge(points + work.Units.Count + blocked.Count + 1);
             var moved = new SceneRect(box.X + (ax * shift), box.Y + (ay * shift), box.Width, box.Height);
-            if (lines.Concat(others).All(l => DistanceToCurve(l, moved) >= LabelClearance - 1e-9)
+            var near = Grow(moved, LabelClearance);
+            if (lines.Concat(others).All(l => IsClear(l, moved, near))
                 && !work.Units.Any(u => Overlaps(u.Box, moved)) && !blocked.Any(b => Overlaps(b, moved)))
             {
                 return new SvekPoint(ax * shift, ay * shift);
@@ -1542,6 +1552,26 @@ internal sealed partial class SvekLayout
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Decides whether a polyline keeps <see cref="LabelClearance"/> from a rectangle.
+    /// </summary>
+    /// <param name="line">The points of the polyline.</param>
+    /// <param name="box">The rectangle.</param>
+    /// <param name="near">The rectangle with the clearance around it: a segment outside it needs no exact test.</param>
+    /// <returns>True when it does.</returns>
+    private static bool IsClear(List<SvekPoint> line, SceneRect box, SceneRect near)
+    {
+        for (var k = 1; k < line.Count; k++)
+        {
+            if (IsNear(line[k - 1], line[k], near) && DistanceToBox(line[k - 1], line[k], box) < LabelClearance - 1e-9)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -1553,20 +1583,33 @@ internal sealed partial class SvekLayout
     private static double DistanceToCurve(List<SvekPoint> curve, SceneRect box)
     {
         var best = double.PositiveInfinity;
-        SvekPoint[] corners = [new(box.X, box.Y), new(box.Right, box.Y), new(box.X, box.Bottom), new(box.Right, box.Bottom)];
-        for (var k = 1; k < curve.Count; k++)
+        for (var k = 1; k < curve.Count && best > 0; k++)
         {
-            var (a, b) = (curve[k - 1], curve[k]);
-            if (SegmentHitsRect(a, b, box))
-            {
-                return 0;
-            }
+            best = Math.Min(best, DistanceToBox(curve[k - 1], curve[k], box));
+        }
 
-            best = Math.Min(best, Math.Min(DistanceToRect(a, box), DistanceToRect(b, box)));
-            foreach (var corner in corners)
-            {
-                best = Math.Min(best, Distance(corner, NearestOnSegment(corner, a, b)));
-            }
+        return best;
+    }
+
+    /// <summary>
+    ///     Gets the distance from a rectangle to a segment (zero when they touch or cross).
+    /// </summary>
+    /// <param name="a">The start of the segment.</param>
+    /// <param name="b">The end of the segment.</param>
+    /// <param name="box">The rectangle.</param>
+    /// <returns>The distance.</returns>
+    private static double DistanceToBox(SvekPoint a, SvekPoint b, SceneRect box)
+    {
+        if (SegmentHitsRect(a, b, box))
+        {
+            return 0;
+        }
+
+        var best = Math.Min(DistanceToRect(a, box), DistanceToRect(b, box));
+        ReadOnlySpan<SvekPoint> corners = [new(box.X, box.Y), new(box.Right, box.Y), new(box.X, box.Bottom), new(box.Right, box.Bottom)];
+        foreach (var corner in corners)
+        {
+            best = Math.Min(best, Distance(corner, NearestOnSegment(corner, a, b)));
         }
 
         return best;
@@ -1772,7 +1815,8 @@ internal sealed partial class SvekLayout
     {
         var (t0, t1) = (0.0, 1.0);
         var (dx, dy) = (b.X - a.X, b.Y - a.Y);
-        foreach (var (p, q) in new[] { (-dx, a.X - box.X), (dx, box.Right - a.X), (-dy, a.Y - box.Y), (dy, box.Bottom - a.Y) })
+        ReadOnlySpan<(double P, double Q)> sides = [(-dx, a.X - box.X), (dx, box.Right - a.X), (-dy, a.Y - box.Y), (dy, box.Bottom - a.Y)];
+        foreach (var (p, q) in sides)
         {
             if (p == 0)
             {

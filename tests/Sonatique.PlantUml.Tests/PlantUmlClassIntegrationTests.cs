@@ -240,6 +240,25 @@ public class PlantUmlClassIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that a line between two qualifiers stays straight when the shapes at its ends always reach into the
+    ///     boxes (a square, a circle in a socket): no other way of the line would keep them out.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    [Theory]
+    [InlineData("A [k] #-# [k2] B")]
+    [InlineData("A [k] --# [k2] B")]
+    [InlineData("A [k] 0)-(0 [k2] B")]
+    public void PlantUml_Class_QualifiersAtShapesOverTheEnd_KeepTheLineStraight(string link)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\nclass A\nclass B\n{link}\n@enduml\n").LayoutScene();
+
+        // Assert
+        var line = ((ScenePath)Assert.Single(scene.Items, i => i.Role == "link")).Segments;
+        Assert.True(line.Max(s => s.X) - line.Min(s => s.X) < 0.01 || line.Max(s => s.Y) - line.Min(s => s.Y) < 0.01, string.Join(' ', line.Select(s => (s.X, s.Y))));
+    }
+
+    /// <summary>
     ///     Validates that the qualifiers of a narrow object are in the order of their lines, however wide they are
     ///     (<c>LineOfSegments</c> sorts them by the points where the links meet the object).
     /// </summary>
