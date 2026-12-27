@@ -1,0 +1,25 @@
+@startuml
+participant A <<user>> #red
+participant B <<(C,#ADD1B2) st>>
+participant "Long name" as L <<first>> <<second>> order 30 [[http://a.b x]] #lightblue
+actor User <<human>>
+database Store <<(D,orange) data>>
+queue Jobs <<jobs>> [[http://a.b{tip} x]]
+participant Last [[http://a.b]]
+url of A is [[http://a.b]]
+url for L is [[http://a.b{tip} x]]
+A -> B <<st>> : x
+A -> B [[http://a.b]] : y
+B --> L <<st>> [[http://a.b x]] : both
+L -> L <<st>> : self
+note over A <<st>> : text
+note over A [[http://a.b]] : text
+note left of B <<st>> #pink
+two lines
+of text
+end note
+hnote over B <<st>> : hexagon
+rnote over B [[http://a.b]] : box
+Store -> Jobs : z
+note right <<st>> #aqua [[http://a.b x]] : right
+@enduml

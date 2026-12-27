@@ -34,6 +34,55 @@ public class SequenceRendererTests
     }
 
     /// <summary>
+    ///     Validates the circled character of every participant kind: a circle of radius 11 at the top left of the texts,
+    ///     which start 28 right of its left side, with the outline that PlantUML gives it.
+    /// </summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="line">The width of the outline of the circle, or 0 for none.</param>
+    [Theory]
+    [InlineData("participant", 1)]
+    [InlineData("collections", 1)]
+    [InlineData("queue", 0.5)]
+    [InlineData("actor", 0)]
+    [InlineData("boundary", 0)]
+    [InlineData("control", 0)]
+    [InlineData("entity", 0)]
+    [InlineData("database", 0)]
+    public void PlantUmlSequenceRenderer_Spot_IsLeftOfTheStereotypes(string kind, double line)
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw($"hide footbox\n{kind} A <<(C,red) longer than the name>>\n{kind} B <<(D)>>");
+
+        // Assert
+        var circles = scene.Items.OfType<ScenePath>().Where(p => p.Role == "class-spot").ToList();
+        Assert.All(circles, c => Assert.Equal((22, 22), (Scene.BoundsOf([c])!.Value.Width, Scene.BoundsOf([c])!.Value.Height)));
+        Assert.Equal([("A", new Rgba32(255, 0, 0, 255), line), ("B", new Rgba32(0xAD, 0xD1, 0xB2, 255), line)], circles.Select(c => (c.Id!, c.Fill!.Value, c.Stroke?.Width ?? 0)));
+        var texts = scene.Items.OfType<SceneText>().Where(t => t.Role is "participant-head" or "class-spot-text").ToList();
+        Assert.Equal(["C", "\u00ABlonger than the name\u00BB", "A", "D", "B"], texts.Select(t => t.Text));
+        Assert.Equal([true, false], texts.Skip(1).Take(2).Select(t => t.Runs[0].Font.Italic));
+        var (first, second) = (Scene.BoundsOf([circles[0]])!.Value, Scene.BoundsOf([circles[1]])!.Value);
+        Assert.Equal((first.X + 28, first.Y), (texts[1].X, texts[1].Box.Y));
+        Assert.Equal((second.X + 28, second.Y), (texts[4].X, texts[4].Box.Y));
+        Assert.Equal(first.X + 11, texts[0].X + (texts[0].Box.Width / 2), 6);
+    }
+
+    /// <summary>
+    ///     Validates that a rule in the name of a participant with a circle goes from the space before the text to the
+    ///     right side of the box, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_RuleBesideASpot_StartsAtTheText()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw("hide footbox\nparticipant \"top\\n----\\nbottom\" as A <<(C,red) s>>");
+
+        // Assert
+        var paths = scene.Items.OfType<ScenePath>().Where(p => p.Role == "participant-head").Select(p => Scene.BoundsOf([p])!.Value).ToList();
+        var (box, rule) = (paths[0], paths.Single(b => b.Height == 0));
+        Assert.Equal((box.X + 28, box.Right), (rule.X, rule.Right));
+    }
+
+    /// <summary>
     ///     Validates the life lines (dashed 5,5, and dotted in a delay) and the activation boxes (white, outlined).
     /// </summary>
     [Fact]

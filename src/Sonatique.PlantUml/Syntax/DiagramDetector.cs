@@ -556,15 +556,18 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a note or a reference has a colon that starts its text, which the colons of a look
-    ///     (<c>#red;line:blue</c>) do not.
+    ///     (<c>#red;line:blue</c>), of a stereotype and of an address do not.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it has one.</returns>
     private static bool HasTextAfterColon(string text)
     {
-        var quoted = false;
+        // A note has one address at most, and no stereotype starts after the last end of one. Trying each bracket of a
+        // long line would take seconds.
+        var (quoted, mayHoldAddress, lastEnd) = (false, true, text.LastIndexOf(">>", StringComparison.Ordinal));
         for (var i = 0; i < text.Length; i++)
         {
+            var at = i;
             switch (text[i])
             {
                 case ':':
@@ -574,6 +577,13 @@ internal static partial class DiagramDetector
                     break;
                 case '#' when !quoted:
                     i = EndOfColor(text, i) - 1;
+                    break;
+                case '<' when !quoted && i < lastEnd && Stereotype.ReadNames(text, ref at).Count > 0:
+                    i = at - 1;
+                    break;
+                case '[' when !quoted && mayHoldAddress && string.CompareOrdinal(text, i, "[[", 0, 2) == 0:
+                    mayHoldAddress = false;
+                    i = SvekSyntax.SkipAddress(text, ref at) ? at - 1 : i;
                     break;
             }
         }
@@ -678,7 +688,7 @@ internal static partial class DiagramDetector
         }
 
         if (ParticipantKeywords.Contains(word) || SequenceKeywords.Contains(word) || IsSequenceArrow(text) ||
-            IsSequenceSeparator(text))
+            IsSequenceSeparator(text) || SvekSyntax.IsUrl(text, out _))
         {
             return StatementFamily.Sequence;
         }

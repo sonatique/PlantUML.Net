@@ -128,6 +128,9 @@ public class DiagramDetectorTests
     /// <param name="text">The statements.</param>
     [Theory]
     [InlineData("usecase Buy")]
+    [InlineData("actor A $tag\nA --> B")]
+    [InlineData("actor \"A b\" as A <<s>> $tag")]
+    [InlineData("actor A\nurl of A is [[http://a.b]]\n(Buy)")]
     [InlineData("(Buy) --> (Pay)")]
     [InlineData(":Guest:\n:Account Owner: as AO\nGuest --> (Pay)")]
     [InlineData("actor A\nrectangle R {\n(Pay) #back:white;line:green\n}")]

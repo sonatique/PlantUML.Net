@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Sequence;
@@ -76,7 +77,8 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads a participant declaration: <c>kind name [as alias] [#color] [order N]</c>.
+    ///     Reads a participant declaration: <c>kind name [as alias] [&lt;&lt;S&gt;&gt;] [order N] [[[address]]]
+    ///     [#color]</c>. The address is not drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="kind">The kind.</param>
@@ -97,6 +99,12 @@ internal sealed partial class SequenceParser
             }
         }
 
+        var names = reader.ReadStereotypes();
+        foreach (var name in names)
+        {
+            CheckLabel(name, statement.Location);
+        }
+
         Rgba32? fill = null;
         int? order = null;
         while (!reader.AtEnd)
@@ -109,25 +117,20 @@ internal sealed partial class SequenceParser
             {
                 order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'");
             }
-            else if (reader.Rest.StartsWith("<<", StringComparison.Ordinal))
+            else if (!reader.SkipAddress())
             {
-                throw Unsupported("stereotypes of participants are not drawn", statement.Location);
-            }
-            else if (reader.Rest.StartsWith("[[", StringComparison.Ordinal))
-            {
-                throw Unsupported("links of participants are not drawn", statement.Location);
-            }
-            else
-            {
-                throw Error($"'{Shorten(reader.Rest)}' is not expected in a participant declaration", reader.Location, "a declaration may hold 'as alias', '#color' and 'order N'");
+                throw Error($"'{Shorten(reader.Rest)}' is not expected in a participant declaration", reader.Location, "a declaration may hold 'as alias', '<<stereotype>>', 'order N', '[[address]]' and '#color', in this order");
             }
         }
 
-        var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order };
+        var stereotype = names.Count == 0 ? null : Stereotype.From(names, statement.Location);
+        var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order, Stereotype = stereotype };
         if (_byCode.TryGetValue(code, out var existing))
         {
             CheckLabel(display, statement.Location);
-            _participants[existing] = participant;
+
+            // (as in PlantUML, a participant keeps its first stereotypes)
+            _participants[existing] = participant with { Stereotype = _participants[existing].Stereotype ?? stereotype };
             return;
         }
 
@@ -135,7 +138,8 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads a message: <c>A arrow B [shorthands] [: label]</c>.
+    ///     Reads a message: <c>A arrow B [shorthands] [#color] [&lt;&lt;S&gt;&gt;] [[[address]]] [: label]</c>. The
+    ///     stereotypes and the address are not drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     private void ReadMessage(SourceStatement statement)
@@ -159,6 +163,8 @@ internal sealed partial class SequenceParser
             activationFill = color;
         }
 
+        reader.ReadStereotypes();
+        reader.SkipAddress();
         var label = reader.ReadLabel() ?? throw Error($"'{Shorten(reader.Rest)}' is not expected after the receiver", reader.Location, "write the label after a colon: 'A -> B : label'");
         CheckLabel(label, statement.Location);
 
@@ -410,7 +416,7 @@ internal sealed partial class SequenceParser
     /// <summary>
     ///     Reads a note: <c>note left|right [of X] [#color] : text</c>, <c>note over X[, Y] : text</c>,
     ///     <c>note across : text</c>, or the same without a colon and the text on the following lines up to
-    ///     <c>end note</c>.
+    ///     <c>end note</c>. Stereotypes before and after the position, and an address after the color, are not drawn.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
@@ -425,8 +431,11 @@ internal sealed partial class SequenceParser
             _ => NoteShape.Note,
         };
         var reader = new StatementReader(statement, word.Length);
+        reader.ReadStereotypes();
         var (position, first, last, onMessage) = ReadNotePlace(reader, statement);
+        reader.ReadStereotypes();
         var colors = reader.ReadColors();
+        reader.SkipAddress();
         string text;
         var label = reader.ReadLabel();
         if (label is not null && reader.ConsumedColon)
@@ -1042,6 +1051,18 @@ internal sealed partial class SequenceParser
             _pos = end;
             return true;
         }
+
+        /// <summary>
+        ///     Reads stereotypes when they are next.
+        /// </summary>
+        /// <returns>The texts between the brackets.</returns>
+        public IReadOnlyList<string> ReadStereotypes() => Stereotype.ReadNames(_text, ref _pos);
+
+        /// <summary>
+        ///     Passes over an address when one is next.
+        /// </summary>
+        /// <returns>True when there was one.</returns>
+        public bool SkipAddress() => SvekSyntax.SkipAddress(_text, ref _pos);
 
         /// <summary>
         ///     Reads the arrow of a message: the run of arrow characters after the sender.

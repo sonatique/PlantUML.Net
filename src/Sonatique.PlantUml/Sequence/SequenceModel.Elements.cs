@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Sequence;
 
@@ -46,6 +47,11 @@ internal sealed record SequenceParticipant(string Code, string Display, Particip
     ///     Gets the fill written after the declaration (<c>#color</c>), or null for the theme's.
     /// </summary>
     public Rgba32? Fill { get; init; }
+
+    /// <summary>
+    ///     Gets the stereotypes drawn above the name with their spot, or null.
+    /// </summary>
+    public Stereotype? Stereotype { get; init; }
 
     /// <summary>
     ///     Gets the <c>order</c> value of the declaration, or null.

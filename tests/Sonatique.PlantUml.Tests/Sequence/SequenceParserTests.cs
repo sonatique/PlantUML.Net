@@ -343,14 +343,49 @@ public class SequenceParserTests
     }
 
     /// <summary>
+    ///     Validates the stereotypes of a participant: every label, the spot, one written before the order, the address
+    ///     and the color, and the first ones of a participant that is declared again.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_Stereotypes_AreRead()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse(
+            "participant \"Long\" as L <<(C,red) a>> << b >> order 5 [[http://a.b x]] #blue\nactor U<<x>>\nactor U <<y>>\nactor U\n"
+            + "participant P\nparticipant P <<z>>\nurl of P is [[http://a.b]]\nurl for \"N n\" is [[http://a.b]]\nurl M [[http://a.b]]");
+
+        // Assert
+        SequenceParticipant Of(string code) => model.Participants.Single(p => p.Code == code);
+        var stereotype = Of("L").Stereotype!;
+        Assert.Equal((5, new Rgba32(0, 0, 255, 255), "Long"), (Of("L").Order, Of("L").Fill, Of("L").Display));
+        Assert.Equal(["a", "b"], stereotype.Labels);
+        Assert.Equal(('C', new Rgba32(255, 0, 0, 255)), (stereotype.Spot, stereotype.SpotColor));
+        Assert.Equal(["x"], Of("U").Stereotype!.Labels);
+        Assert.Equal(["z"], Of("P").Stereotype!.Labels);
+        Assert.Equal(["U", "P", "\"N n\"", "M", "L"], model.Participants.Select(p => p.Code));
+        Assert.Null(Of("M").Stereotype);
+    }
+
+    /// <summary>
+    ///     Validates that a stereotype is limited as every other text is.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_LongStereotype_IsRefused()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse($"participant A <<{new string('x', PlantUmlLimits.Default.MaxLabelLength + 1)}>>"));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 2), (ex.Code, ex.Line));
+    }
+
+    /// <summary>
     ///     Validates that a statement PlantUML accepts but this version does not draw is refused at its line.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("participant C <<stereo>>", 3, "stereotypes of participants are not drawn")]
-    [InlineData("participant C [[http://x]]", 3, "links of participants are not drawn")]
     [InlineData("A -> C ** : make", 3, "participant creation (**) is not drawn")]
     [InlineData("create C", 3, "participant creation (create) is not drawn")]
     [InlineData("ref over A, B : see other", 3, "references (ref over) are not drawn")]

@@ -14,8 +14,9 @@ namespace Sonatique.PlantUml.Sequence;
 ///         sections, dividers, delay texts, and destroy crosses). Every item carries a role (<c>participant-head</c>,
 ///         <c>participant-tail</c>, <c>lifeline</c>, <c>activation</c>, <c>message</c>, <c>message-head</c>,
 ///         <c>message-text</c>, <c>note</c>, <c>note-text</c>, <c>group</c>, <c>group-header</c>, <c>group-text</c>,
-///         <c>divider</c>, <c>divider-text</c>, <c>delay-text</c>, <c>destroy</c>, <c>box</c>, <c>box-text</c>) and,
-///         for participants, the participant's code as its id.
+///         <c>divider</c>, <c>divider-text</c>, <c>delay-text</c>, <c>destroy</c>, <c>box</c>, <c>box-text</c>, and
+///         <c>class-spot</c> and <c>class-spot-text</c> for the circle of a stereotype) and, for participants, the
+///         participant's code as its id.
 ///     </para>
 ///     <para>
 ///         The class is stateless and safe for concurrent use.

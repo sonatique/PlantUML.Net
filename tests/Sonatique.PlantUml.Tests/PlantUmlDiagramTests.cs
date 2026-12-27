@@ -76,7 +76,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(153, sources.Length);
+        Assert.Equal(154, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -400,10 +400,28 @@ public class PlantUmlDiagramTests
     [InlineData("state A [[http://a.b]] {\nstate B\n}\nurl of A is [[http://a.b]]\nurl of B is [[http://a.b]]", "state A {\nstate B\n}")]
     [InlineData("[*] --> A\nA --> B <<st>>", "[*] --> A\nA --> B")]
     [InlineData("state url\nurl --> B <<s:t>> : x : y", "state url\nurl --> B : x : y")]
+    [InlineData("participant A [[http://a.b x]] #red\nurl of A is [[http://a.b]]", "participant A #red")]
+    [InlineData("url of A is [[http://a.b]]\nA -> B", "A -> B")]
+    [InlineData("url -> A : x\nurl of url is [[http://a.b]]", "url -> A : x")]
+    [InlineData("A -> B <<st>> : x\nA -> B [[http://a.b]] : y", "A -> B : x\nA -> B : y")]
+    [InlineData("A -> B ++ #red <<s:t>> <<u>> [[http://a.b{c:d} x:y]] : x\nreturn", "A -> B ++ #red : x\nreturn")]
+    [InlineData("A -> A<<st>>: x", "A -> A : x")]
+    [InlineData("note over A <<st>> : text\nnote over A [[http://a.b]] : text", "note over A : text\nnote over A : text")]
+    [InlineData("A -> B\nnote <<s>> right <<t:u>> #red [[http://a.b x:y]] : a : b", "A -> B\nnote right #red : a : b")]
+    [InlineData("A -> B\nnote left [[http://a.b x:y]]\ntext\nend note", "A -> B\nnote left\ntext\nend note")]
+    [InlineData("A -> B\nhnote over A, B <<s:t>> #red\ntext\nend note\nrnote <<s>> across [[http://a.b]] : x", "A -> B\nhnote over A, B #red\ntext\nend note\nrnote across : x")]
     public void ToSvg_WhatPlantUmlDoesNotShow_ChangesNothing(string body, string without) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{without}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
 
     [Theory]
+    [InlineData("participant A #red <<s>>", 2, 20, "'<<s>>' is not expected in a participant declaration")]
+    [InlineData("participant A <<s", 2, 15, "'<<s' is not expected in a participant declaration")]
+    [InlineData("participant A [[http://a.b", 2, 15, "'[[http://a.b' is not expected in a participant declaration")]
+    [InlineData("participant A <<(C,nocolor) s>>", 2, 1, "'nocolor' is not a color")]
+    [InlineData("A -> B [[http://a.b]] <<s>> : x", 2, 23, "'<<s>> : x' is not expected after the receiver")]
+    [InlineData("A -> B <<s : x", 2, 8, "'<<s : x' is not expected after the receiver")]
+    [InlineData("note over A [[]] : x", 2, 13, "'[[]] : x' is not expected in a note")]
+    [InlineData("note over A [[http://a.b]] #red : x", 2, 28, "'#red : x' is not expected in a note")]
     [InlineData("class A [[http://a.b", 2, 9, "'[[http://a.b' cannot follow the declaration of 'A'")]
     [InlineData("class A [[http://a.b]] <<s>>", 2, 24, "'<<s>>' cannot follow the declaration of 'A'")]
     [InlineData("class A\nurl of B is [[http://a.b]]", 3, 1, "'B' does not exist")]
@@ -423,6 +441,8 @@ public class PlantUmlDiagramTests
     [Theory]
     [InlineData("class \"a <<b\" as A\nA : c [[d", "a <<b", "c [[d")]
     [InlineData("class A\nA --> B : a <<b", "a <<b", "A")]
+    [InlineData("participant \"a [[b\" as A\nA -> B : a <<b", "a [[b", "a <<b")]
+    [InlineData("note over A : a [[b", "a [[b", "A")]
     [InlineData("component \"a [[b\" as A", "a [[b", "a [[b")]
     [InlineData("state A : a <<b\nA : c [[d", "a <<b", "c [[d")]
     [InlineData("state A\nA --> B : a <<b", "a <<b", "A")]

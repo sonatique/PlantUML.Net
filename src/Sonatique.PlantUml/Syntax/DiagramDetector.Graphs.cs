@@ -258,6 +258,7 @@ internal static partial class DiagramDetector
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
+        Stereotype.ReadNames(text, ref i);
         if (SvekSyntax.TryKeyword(text, ref i, "over"))
         {
             return NoteForm.Participant;
@@ -280,6 +281,7 @@ internal static partial class DiagramDetector
             return side is "left" or "right" ? NoteForm.Participant : NoteForm.Graph;
         }
 
+        Stereotype.ReadNames(text, ref i);
         return SvekSyntax.TryKeyword(text, ref i, "on")
             || (i < text.Length && text[i] == '#' && text.AsSpan(i..EndOfColor(text, i)).ContainsAny(':', ';'))
             ? NoteForm.Graph

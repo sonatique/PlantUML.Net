@@ -31,6 +31,7 @@ public class PlantUmlReferenceColorTests
     [InlineData("component", "21-colors")]
     [InlineData("component", "22-stereotypes")]
     [InlineData("sequence", "41-note-colors")]
+    [InlineData("sequence", "42-stereotypes")]
     [InlineData("activity", "23-text-blocks")]
     [InlineData("activity", "24-text-sizes")]
     [InlineData("activity", "30-colors")]
@@ -66,7 +67,7 @@ public class PlantUmlReferenceColorTests
         Assert.Empty(looks.Except(ours));
         Assert.Empty(ours.Except(looks));
         var words = golden.Descendants(Svg + "text").SelectMany(t => Words(t.Value, Hex((string?)t.Attribute("fill")))).ToList();
-        var ourWords = scene.Items.OfType<SceneText>().Where(t => t.Role != "class-spot-text").SelectMany(t => t.Runs).SelectMany(r => Words(r.Text, Hex(r.Color))).ToList();
+        var ourWords = scene.Items.OfType<SceneText>().SelectMany(t => t.Runs).Where(r => r.Font.Family != "Monospaced").SelectMany(r => Words(r.Text, Hex(r.Color))).ToList();
         Assert.Empty(words.Except(ourWords));
         Assert.Empty(ourWords.Except(words));
     }

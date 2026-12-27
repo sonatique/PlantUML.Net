@@ -75,7 +75,7 @@ internal static partial class ClassRenderer
         var generic = entity.Generic is null ? null : painter.Layout(entity.Generic, painter.StereotypeStyle with { Fill = SkinTheme.White });
         var radius = painter.Theme.CircledCharacterRadius;
         var spot = portions.Circle
-            ? new ClassSpot(entity.SpotCharacter ?? SpotCharacter(entity.Kind), entity.SpotColor ?? SpotColor(entity.Kind), radius)
+            ? Spot(painter.Text, entity.SpotCharacter ?? SpotCharacter(entity.Kind), entity.SpotColor ?? SpotColor(entity.Kind), painter.Theme[SkinElement.Document], radius, painter.Location)
             : null;
         var iconSize = entity.Visibility == MemberVisibility.None ? 0 : painter.Theme.ClassAttributeIconSize;
         return new ClassHeader(name, stereotype, generic, spot, iconSize);
@@ -101,17 +101,9 @@ internal static partial class ClassRenderer
         {
             var cx = x + h1 + 4 + spot.Radius;
             var cy = y + ((header.Height - header.CircleHeight) / 2) + 5 + spot.Radius;
-            yield return painter.Path(SceneShapes.Ellipse(cx, cy, spot.Radius, spot.Radius), "class-spot", spot.Color, new SceneStroke(SkinTheme.LineColor, 1));
-            var font = new SceneFont(SpotFontFamily, SpotFontSize, true, false);
-            var letter = painter.Text.Layout(spot.Character.ToString(), font, (painter.Theme[SkinElement.Document] with { Fill = spot.Color }).FontColor, 0, painter.Location);
-            if (letter.Lines.Count == 1)
+            foreach (var item in spot.Draw(cx, cy, new SceneStroke(SkinTheme.LineColor, 1)))
             {
-                var line = letter.Lines[0];
-                var top = cy + (SpotBaseline * SpotFontSize) - (line.Height - line.Descent);
-                foreach (var item in painter.DrawText(letter, cx - (line.Width / 2), top, TextAlign.Left, "class-spot-text"))
-                {
-                    yield return item;
-                }
+                yield return item with { Id = painter.Id };
             }
         }
 
@@ -155,12 +147,47 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
-    ///     The circled character of a header.
+    ///     Lays out a circled character. A participant of a sequence diagram may have one too.
     /// </summary>
-    /// <param name="Character">The character.</param>
+    /// <param name="text">The text layout.</param>
+    /// <param name="character">The character.</param>
+    /// <param name="color">The fill of the circle.</param>
+    /// <param name="style">The style that has the color of the character.</param>
+    /// <param name="radius">The radius of the circle.</param>
+    /// <param name="location">The location for the error.</param>
+    /// <returns>The circled character.</returns>
+    internal static ClassSpot Spot(TextLayout text, char character, Rgba32 color, ElementStyle style, double radius, PlantUmlLocation location) =>
+        new(text.Layout(character.ToString(), new SceneFont(SpotFontFamily, SpotFontSize, true, false), (style with { Fill = color }).FontColor, 0, location), color, radius);
+
+    /// <summary>
+    ///     A circled character.
+    /// </summary>
+    /// <param name="Letter">The character, laid out.</param>
     /// <param name="Color">The fill of the circle.</param>
     /// <param name="Radius">The radius of the circle.</param>
-    private sealed record ClassSpot(char Character, Rgba32 Color, double Radius);
+    internal sealed record ClassSpot(TextBlock Letter, Rgba32 Color, double Radius)
+    {
+        /// <summary>
+        ///     Draws the circle and its character.
+        /// </summary>
+        /// <param name="cx">The x of the center.</param>
+        /// <param name="cy">The y of the center.</param>
+        /// <param name="stroke">The outline of the circle, or null.</param>
+        /// <returns>The items, without an id.</returns>
+        public IEnumerable<SceneItem> Draw(double cx, double cy, SceneStroke? stroke)
+        {
+            yield return new ScenePath(SceneShapes.Ellipse(cx, cy, Radius, Radius)) { Role = "class-spot", Fill = Color, Stroke = stroke };
+            if (Letter.Lines.Count == 1)
+            {
+                var line = Letter.Lines[0];
+                var top = cy + (SpotBaseline * SpotFontSize) - (line.Height - line.Descent);
+                foreach (var item in Letter.Draw(cx - (line.Width / 2), top, TextAlign.Left, "class-spot-text"))
+                {
+                    yield return item;
+                }
+            }
+        }
+    }
 
     /// <summary>
     ///     A measured header (PlantUML's <c>HeaderLayout</c>): the circle with its margins (4 left, 5 above and below),

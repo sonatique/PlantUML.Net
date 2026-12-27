@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 
@@ -13,7 +14,7 @@ namespace Sonatique.PlantUml.Sequence;
 /// <param name="PosC">The x of its life line.</param>
 /// <param name="Width">The width of its column.</param>
 /// <param name="PrefHeight">The height of its head (and tail), with the pixel below it.</param>
-/// <param name="Text">Its text.</param>
+/// <param name="Text">Its stereotypes and its name.</param>
 /// <param name="Style">Its style.</param>
 /// <param name="HeadBottom">The y where its head ends (the heads are aligned at the bottom).</param>
 /// <param name="TailTop">The y where its tail starts, or NaN when the foot box is hidden.</param>
@@ -23,10 +24,52 @@ internal sealed record PlacedParticipant(
     double PosC,
     double Width,
     double PrefHeight,
-    TextBlock Text,
+    ParticipantText Text,
     ElementStyle Style,
     double HeadBottom,
     double TailTop);
+
+/// <summary>
+///     The text of a participant: the stereotypes above the name, and the circled character left of both.
+/// </summary>
+/// <param name="Lines">The stereotypes and the name.</param>
+/// <param name="Spot">The circled character, or null.</param>
+internal sealed record ParticipantText(TextBlock Lines, ClassRenderer.ClassSpot? Spot)
+{
+    /// <summary>The space between the circle and the text.</summary>
+    private const double SpotGap = 6;
+
+    /// <summary>
+    ///     Gets the width.
+    /// </summary>
+    public double Width => TextLeft + Lines.Width;
+
+    /// <summary>
+    ///     Gets the height.
+    /// </summary>
+    public double Height => Math.Max(Lines.Height, Spot is null ? 0 : 2 * Spot.Radius);
+
+    /// <summary>
+    ///     Gets the left of the lines from the left of the whole.
+    /// </summary>
+    private double TextLeft => Spot is null ? 0 : (2 * Spot.Radius) + SpotGap;
+
+    /// <summary>
+    ///     Draws the text with its top left corner at a point. As in PlantUML, a rule in the name does not go below the
+    ///     circle.
+    /// </summary>
+    /// <param name="x">The left.</param>
+    /// <param name="top">The top, where the circle and the first line begin.</param>
+    /// <param name="spotStroke">The outline of the circle, or null.</param>
+    /// <param name="role">The role of the texts.</param>
+    /// <param name="width">The width of the box that holds the text, or null for the width of the text.</param>
+    /// <param name="line">The outline of the box, which gives the rules their color.</param>
+    /// <param name="margin">The space between the left of the box and the left of the text.</param>
+    /// <param name="fill">The fill of the box, or null.</param>
+    /// <returns>The items.</returns>
+    public IEnumerable<SceneItem> Draw(double x, double top, SceneStroke? spotStroke, string role, double? width = null, SceneStroke? line = null, double margin = 0, Rgba32? fill = null) =>
+        (Spot?.Draw(x + Spot.Radius, top + Spot.Radius, spotStroke) ?? []).Concat(Lines.Draw(x + TextLeft, top, TextAlign.Center, role, width - TextLeft, line, margin, fill));
+}
 
 /// <summary>
 ///     A part of a life line.
@@ -459,7 +502,7 @@ internal sealed partial class SequenceLayout
 
         // The name of a figure stands on the page, the others in their box
         var fill = participant.Kind is ParticipantKind.Participant or ParticipantKind.Collections or ParticipantKind.Queue ? participant.Fill ?? style.Fill : null;
-        var text = Text(participant.Display, style with { Fill = fill }, participant.Location);
+        var text = TextOf(participant, style with { Fill = fill });
         var (w, h) = (text.Width, text.Height);
         var pad = style.Padding;
         var (width, height) = participant.Kind switch
@@ -473,6 +516,30 @@ internal sealed partial class SequenceLayout
             _ => (w + (2 * pad), h + (2 * pad) + 1),
         };
         return new ColumnInfo(text, style, width, height, 0);
+    }
+
+    /// <summary>
+    ///     Lays out the stereotypes and the name of a participant.
+    /// </summary>
+    /// <param name="participant">The participant.</param>
+    /// <param name="style">The style of the name. The stereotypes have it too, in italics unless it is bold.</param>
+    /// <returns>The text.</returns>
+    private ParticipantText TextOf(SequenceParticipant participant, ElementStyle style)
+    {
+        var name = Text(participant.Display, style, participant.Location);
+        if (participant.Stereotype is not { } stereotype)
+        {
+            return new ParticipantText(name, null);
+        }
+
+        var labels = string.Join('\n', stereotype.Labels.Select(l => "\u00AB" + l.Trim() + "\u00BB"));
+        var lines = labels.Length == 0 ? [] : Text(labels, style with { Italic = style.Italic || !style.Bold }, participant.Location).Lines;
+
+        // (PlantUML fails on a circle without a color here, so it gets the one of a class)
+        var spot = stereotype.Spot is { } character
+            ? ClassRenderer.Spot(_context.Text, character, stereotype.SpotColor ?? ClassRenderer.SpotColor(ClassKind.Class), style, Theme.CircledCharacterRadius, participant.Location)
+            : null;
+        return new ParticipantText(name with { Lines = [.. lines, .. name.Lines] }, spot);
     }
 
     /// <summary>
@@ -654,7 +721,7 @@ internal sealed partial class SequenceLayout
     /// <param name="Width">The width of the column.</param>
     /// <param name="Height">The height of the head and tail.</param>
     /// <param name="MaxLevel">The deepest activation level.</param>
-    private sealed record ColumnInfo(TextBlock Text, ElementStyle Style, double Width, double Height, int MaxLevel)
+    private sealed record ColumnInfo(ParticipantText Text, ElementStyle Style, double Width, double Height, int MaxLevel)
     {
         /// <summary>
         ///     Gets how far right of the life line the participant's self messages reach; zero without any.

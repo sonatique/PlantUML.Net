@@ -2,6 +2,7 @@
 using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Sequence;
@@ -12,14 +13,15 @@ namespace Sonatique.PlantUml.Sequence;
 /// <remarks>
 ///     <para>
 ///         The parser reads PlantUML's sequence statements one by one, by their leading keywords and arrows, without
-///         regular expressions: participant declarations (eight kinds, with <c>as</c>, quoted names, <c>order</c> and a
-///         color), messages with their arrows, activation shorthands and labels, <c>activate</c>, <c>deactivate</c>,
+///         regular expressions: participant declarations (eight kinds, with <c>as</c>, quoted names, stereotypes,
+///         <c>order</c> and a color), messages with their arrows, activation shorthands and labels, addresses and
+///         stereotypes that change nothing in the drawing, <c>activate</c>, <c>deactivate</c>,
 ///         <c>destroy</c>, <c>return</c>, <c>autonumber</c>, notes (on one line or up to <c>end note</c>), groups,
 ///         dividers, delays, spaces, boxes, page texts, <c>hide footbox</c>, <c>skinparam</c>, and <c>scale</c>.
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (<c>ref over</c>, <c>newpage</c>,
-///         <c>create</c>, gates such as <c>[-&gt;</c>, stereotypes, ...) is refused as
+///         <c>create</c>, gates such as <c>[-&gt;</c>, ...) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not valid PlantUML as
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The participants, messages, label lengths and
 ///         group nesting are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
@@ -257,6 +259,10 @@ internal sealed partial class SequenceParser
                 return index;
             case "scale":
                 ReadScale(statement);
+                return index;
+            case "url" when SvekSyntax.IsUrl(text, out var name):
+                // As in PlantUML, this declares a new participant, and the quotes are a part of the name
+                Participant(name.Kind == SvekNameKind.Quoted ? $"\"{name.Text}\"" : name.Text, statement.Location);
                 return index;
         }
 

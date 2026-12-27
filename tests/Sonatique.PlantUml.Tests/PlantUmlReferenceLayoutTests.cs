@@ -156,7 +156,7 @@ public class PlantUmlReferenceLayoutTests
         foreach (var path in golden.Descendants(Svg + "path"))
         {
             // The outline has five corners: down the left side, along the bottom, and up to the fold of 10 by 10
-            var points = path.Attribute("d")!.Value.Split(' ')
+            var points = path.Attribute("d")!.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Where(p => p[0] is 'M' or 'L')
                 .Select(p => p[1..].Split(','))
                 .Where(p => p.Length == 2)
@@ -210,8 +210,8 @@ public class PlantUmlReferenceLayoutTests
                 (content, font.Size, font.Bold, font.Italic));
         }
 
-        // PlantUML draws the letter of a connector as a shape
-        Assert.DoesNotContain(ours, t => t.Role != "connector-text");
+        // PlantUML draws the letter of a connector and of a spot as a shape
+        Assert.DoesNotContain(ours, t => t.Role is not ("connector-text" or "class-spot-text"));
     }
 
     /// <summary>

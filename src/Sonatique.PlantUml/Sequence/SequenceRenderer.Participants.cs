@@ -33,42 +33,50 @@ internal static partial class SequenceRenderer
         var code = participant.Participant.Code;
         var (x, c, w) = (participant.PosB, participant.PosC, participant.Width);
         var symbolTextX = x + ((w - text.Width) / 2) - 3;
+
+        // PlantUML draws the circle beside a name with the pen of the shape around it, and with none below a symbol
+        var spotStroke = participant.Participant.Kind switch
+        {
+            ParticipantKind.Participant or ParticipantKind.Collections when stroke is not null => new SceneStroke(stroke.Color, 1),
+            ParticipantKind.Queue => stroke,
+            _ => null,
+        };
         var parts = new List<SceneItem>();
         switch (participant.Participant.Kind)
         {
             case ParticipantKind.Actor:
                 var figure = head ? top : top + text.Height;
                 parts.AddRange(StickFigure(c, figure, fill, stroke));
-                parts.AddRange(text.Draw(symbolTextX, head ? top + 60 : top, TextAlign.Center, role, line: TextRule.Hidden));
+                parts.AddRange(text.Draw(symbolTextX, head ? top + 60 : top, spotStroke, role, line: TextRule.Hidden));
                 break;
             case ParticipantKind.Boundary or ParticipantKind.Control or ParticipantKind.Entity:
                 var symbol = head ? top : top + text.Height + 4;
                 parts.AddRange(Symbol(participant.Participant.Kind, c, symbol, fill, stroke));
-                parts.AddRange(text.Draw(symbolTextX, head ? top + 28 : top, TextAlign.Center, role, line: TextRule.Hidden));
+                parts.AddRange(text.Draw(symbolTextX, head ? top + 28 : top, spotStroke, role, line: TextRule.Hidden));
                 break;
             case ParticipantKind.Database:
                 var cylinder = head ? top : top + text.Height;
                 parts.AddRange(Cylinder(c, cylinder, fill, stroke));
-                parts.AddRange(text.Draw(symbolTextX, head ? top + 46 : top, TextAlign.Center, role, line: TextRule.Hidden));
+                parts.AddRange(text.Draw(symbolTextX, head ? top + 46 : top, spotStroke, role, line: TextRule.Hidden));
                 break;
             case ParticipantKind.Collections:
                 var boxHeight = participant.PrefHeight - 5;
                 var front = top + 4;
                 parts.Add(new ScenePath(SceneShapes.Rect(x + 4, front - 4, w - 4, boxHeight)) { Role = "participant", Fill = fill, Stroke = stroke });
                 parts.Add(new ScenePath(SceneShapes.Rect(x, front, w - 4, boxHeight)) { Role = "participant", Fill = fill, Stroke = stroke });
-                parts.AddRange(text.Draw(x + style.Padding, front + style.Padding, TextAlign.Center, role, w - 4, rule, style.Padding, fill));
+                parts.AddRange(text.Draw(x + style.Padding, front + style.Padding, spotStroke, role, w - 4, rule, style.Padding, fill));
                 break;
             case ParticipantKind.Queue:
                 parts.AddRange(Queue(x, top, text.Width + 10, participant.PrefHeight, fill, stroke));
-                parts.AddRange(text.Draw(x + 5, top + 5, TextAlign.Center, role, text.Width + 6, stroke, 3, fill));
+                parts.AddRange(text.Draw(x + 5, top + 5, spotStroke, role, text.Width + 6, stroke, 3, fill));
                 break;
             default:
                 parts.Add(new ScenePath(SceneShapes.Rect(x, top, w, participant.PrefHeight - 1, style.RoundCorner / 2)) { Role = "participant", Fill = fill, Stroke = stroke });
-                parts.AddRange(text.Draw(x + style.Padding, top + style.Padding, TextAlign.Center, role, w, rule, style.Padding, fill));
+                parts.AddRange(text.Draw(x + style.Padding, top + style.Padding, spotStroke, role, w, rule, style.Padding, fill));
                 break;
         }
 
-        items.AddRange(parts.Select(p => p with { Role = role, Id = code }));
+        items.AddRange(parts.Select(p => p with { Role = p.Role is "class-spot" or "class-spot-text" ? p.Role : role, Id = code }));
     }
 
     /// <summary>
