@@ -234,6 +234,23 @@ public class PlantUmlHardeningTests
     }
 
     /// <summary>
+    ///     Validates that a class diagram with 300 links between 60 classes, each with a label and a cardinality at both
+    ///     ends, is drawn within the default budget: a label is compared only with the lines that it can reach.
+    /// </summary>
+    [Fact]
+    public void PlantUml_Hardening_ManyLabelledLinks_AreDrawn()
+    {
+        // Arrange
+        var links = string.Concat(Enumerable.Range(0, 300).Select(i => $"C{i % 60} \"1\" --> \"0..*\" C{((i * 7) + 3 + (i / 60)) % 60} : label {i}\n"));
+
+        // Act
+        var size = PlantUmlDocument.Parse("@startuml\nscale 0.5\n" + links + "@enduml\n").LayoutScene().ViewBox;
+
+        // Assert
+        Assert.True(size.Width >= 1 && size.Height >= 1);
+    }
+
+    /// <summary>
     ///     Validates that the layout work of a dense state diagram with nested composite states is bounded: a small budget
     ///     fails closed with a located plantuml-limit-exceeded error, and the default budget lays it out.
     /// </summary>

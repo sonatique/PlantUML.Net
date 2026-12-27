@@ -1600,19 +1600,7 @@ internal sealed partial class SvekLayout
         _meter.Charge((others.Sum(l => l.Count) / 4) + work.Units.Count + blocked.Count);
         var units = work.Units.Select(u => u.Whole).Where(u => Overlaps(u, reach)).ToList();
         var labels = blocked.Where(b => Overlaps(b, reach)).ToList();
-        var lines = _nearLines;
-        lines.Clear();
-        foreach (var line in others)
-        {
-            for (var k = 1; k < line.Count; k++)
-            {
-                if (IsNear(line[k - 1], line[k], reach))
-                {
-                    lines.Add((line[k - 1], line[k]));
-                }
-            }
-        }
-
+        var lines = LinesNear(others, reach);
         var middle = curve.Count / 2;
         var best = BesideMiddle(route, slot);
         var least = below;
@@ -1756,47 +1744,65 @@ internal sealed partial class SvekLayout
         }
 
         (ax, ay) = (ax / length, ay / length);
-        var points = lines.Sum(l => l.Count) + others.Sum(l => l.Count);
-        bool IsPlace(SvekPoint shift)
-        {
-            // (nearly all of them only need the quick test)
-            _meter.Charge(((points + work.Units.Count + blocked.Count) / 4) + 1);
-            var moved = new SceneRect(box.X + shift.X, box.Y + shift.Y, box.Width, box.Height);
-            var near = Grow(moved, LabelClearance);
-            return lines.Concat(others).All(l => IsClear(l, moved, near))
-                && !work.Units.Any(u => Overlaps(u.Box, moved) || (u.NameBox is { } name && Overlaps(name, moved))) && !blocked.Any(b => Overlaps(b, moved));
-        }
-
-        for (var shift = 0; shift <= LabelClearSteps; shift++)
-        {
-            if (IsPlace(new SvekPoint(ax * shift, ay * shift)))
-            {
-                return new SvekPoint(ax * shift, ay * shift);
-            }
-        }
+        List<List<SvekPoint>> all = [.. lines, .. others];
 
         // (a line with corners can have a clear place beside another piece of it)
-        return _diagram.LineType == LineType.Curve ? null : PlacesAlong(lines[0], box).Where(IsPlace).Cast<SvekPoint?>().FirstOrDefault();
+        return FirstClear(work, all, blocked, box, Enumerable.Range(0, LabelClearSteps + 1).Select(s => new SvekPoint(ax * s, ay * s)))
+            ?? (_diagram.LineType == LineType.Curve ? null : FirstClear(work, all, blocked, box, PlacesAlong(lines[0], box)));
     }
 
     /// <summary>
-    ///     Decides whether a polyline keeps <see cref="LabelClearance"/> from a rectangle.
+    ///     Gets the first place where a label keeps <see cref="LabelClearance"/> from all lines and is on no unit, no name
+    ///     of a port and no other label.
     /// </summary>
-    /// <param name="line">The points of the polyline.</param>
-    /// <param name="box">The rectangle.</param>
-    /// <param name="near">The rectangle with the clearance around it: a segment outside it needs no exact test.</param>
-    /// <returns>True when it does.</returns>
-    private static bool IsClear(List<SvekPoint> line, SceneRect box, SceneRect near)
+    /// <param name="work">The scope's work.</param>
+    /// <param name="lines">The lines.</param>
+    /// <param name="blocked">The boxes of the other labels.</param>
+    /// <param name="box">The box of the label.</param>
+    /// <param name="shifts">How far it moves to each place.</param>
+    /// <returns>The shift, or null when no place is clear.</returns>
+    private SvekPoint? FirstClear(ScopeWork work, List<List<SvekPoint>> lines, List<SceneRect> blocked, SceneRect box, IEnumerable<SvekPoint> shifts)
     {
-        for (var k = 1; k < line.Count; k++)
+        // Only what is near the places is measured again at each of them
+        var places = shifts.Select(s => (Shift: s, Box: new SceneRect(box.X + s.X, box.Y + s.Y, box.Width, box.Height))).ToList();
+        var reach = Grow(places.Aggregate(box, (r, p) => r.Union(p.Box)), LabelClearance);
+        _meter.Charge((lines.Sum(l => l.Count) / 4) + work.Units.Count + blocked.Count);
+        var near = LinesNear(lines, reach);
+        var taken = work.Units.SelectMany(u => new[] { u.Box, u.NameBox }).OfType<SceneRect>().Concat(blocked).Where(b => Overlaps(b, reach)).ToList();
+        foreach (var (shift, place) in places)
         {
-            if (IsNear(line[k - 1], line[k], near) && DistanceToBox(line[k - 1], line[k], box) < LabelClearance - 1e-9)
+            _meter.Charge(near.Count + taken.Count + 1);
+            var around = Grow(place, LabelClearance);
+            if (!taken.Exists(b => Overlaps(b, place)) && !near.Exists(l => IsNear(l.A, l.B, around) && DistanceToBox(l.A, l.B, place) < LabelClearance - 1e-9))
             {
-                return false;
+                return shift;
             }
         }
 
-        return true;
+        return null;
+    }
+
+    /// <summary>
+    ///     Collects the pieces of polylines that are near a rectangle, in the one list of the layout.
+    /// </summary>
+    /// <param name="lines">The polylines.</param>
+    /// <param name="reach">The rectangle.</param>
+    /// <returns>The pieces, until the next call.</returns>
+    private List<(SvekPoint A, SvekPoint B)> LinesNear(List<List<SvekPoint>> lines, SceneRect reach)
+    {
+        _nearLines.Clear();
+        foreach (var line in lines)
+        {
+            for (var k = 1; k < line.Count; k++)
+            {
+                if (IsNear(line[k - 1], line[k], reach))
+                {
+                    _nearLines.Add((line[k - 1], line[k]));
+                }
+            }
+        }
+
+        return _nearLines;
     }
 
     /// <summary>
