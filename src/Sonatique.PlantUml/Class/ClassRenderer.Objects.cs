@@ -71,7 +71,7 @@ internal static partial class ClassRenderer
             }
 
             return items;
-        });
+        }, rowOf: member => MemberRowOf(member, painter.Entity.Body, fields, titleHeight));
     }
 
     /// <summary>
@@ -118,7 +118,9 @@ internal static partial class ClassRenderer
             }
 
             return items;
-        });
+        }, rowOf: key => painter.Entity.Entries.FindIndex(e => e.Key == key) is var row and >= 0
+            ? new SceneRect(0, titleHeight + rowHeights.Take(row).Sum(), width, rowHeights[row])
+            : null);
     }
 
     /// <summary>
@@ -138,7 +140,7 @@ internal static partial class ClassRenderer
             .. DrawHeader(painter, x, y, table.Width, titleHeight),
             .. DrawObjectTitle(painter, name, stereotype, x, y, table.Width),
             .. table.Draw(x, y + titleHeight),
-        ]);
+        ], rowOf: key => table.RowOf(key) is { } row ? row with { Y = row.Y + titleHeight } : null);
     }
 
     /// <summary>

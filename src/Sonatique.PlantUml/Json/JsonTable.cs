@@ -15,13 +15,16 @@ namespace Sonatique.PlantUml.Json;
 ///     id of the entity and one of the roles <c>json-separator</c>, <c>json-key</c>, and <c>json-value</c>. The outline
 ///     and the title are drawn by the owner of the table.
 /// </remarks>
-internal sealed class JsonTable : ISvekEntityImage
+internal sealed class JsonTable : ISvekEntityImage, ISvekRows
 {
     /// <summary>The space beside the text of a cell.</summary>
     private const double CellMarginX = 5;
 
     /// <summary>The space above and below the text of a cell.</summary>
     private const double CellMarginY = 2;
+
+    /// <summary>The value.</summary>
+    private readonly JsonValue _value;
 
     /// <summary>The measured value.</summary>
     private readonly Cell _root;
@@ -49,7 +52,7 @@ internal sealed class JsonTable : ISvekEntityImage
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(style);
         ArgumentNullException.ThrowIfNull(text);
-        _id = id;
+        (_value, _id) = (value, id);
         _stroke = new SceneStroke(style.Line ?? default, 1);
         _fill = style.Fill;
         _root = Measure(value, style, text);
@@ -72,6 +75,12 @@ internal sealed class JsonTable : ISvekEntityImage
         Draw(_root, x, y, Width, items);
         return items;
     }
+
+    /// <inheritdoc/>
+    public SceneRect? RowOf(string member) =>
+        _value is JsonObject o && o.Members.Select(m => m.Key.Text).ToList().IndexOf(member) is var row and >= 0
+            ? new SceneRect(0, _root.Rows.Take(row).Sum(r => r.Height), Width, _root.Rows[row].Height)
+            : null;
 
     /// <summary>
     ///     Measures a value and the values inside it.

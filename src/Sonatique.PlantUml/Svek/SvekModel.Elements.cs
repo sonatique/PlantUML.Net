@@ -282,6 +282,37 @@ internal interface ISvekEntityImage
 }
 
 /// <summary>
+///     The rows of an entity that a statement can name: the members of a class, the fields of an object, and the keys of
+///     a map and of a JSON object. An <see cref="ISvekEntityImage"/> with such rows implements it.
+/// </summary>
+internal interface ISvekRows
+{
+    /// <summary>
+    ///     Finds the row that a member names.
+    /// </summary>
+    /// <param name="member">The member as written in the statement.</param>
+    /// <returns>
+    ///     The box of the row, as wide as its text with its icon, relative to the top-left corner of the entity; or null
+    ///     when no drawn row has the name.
+    /// </returns>
+    SceneRect? RowOf(string member);
+
+    /// <summary>
+    ///     Finds the height of the row that a member names.
+    /// </summary>
+    /// <param name="member">The member as written in the statement.</param>
+    /// <param name="top">Receives the top of the row, from the top of the entity.</param>
+    /// <param name="bottom">Receives the bottom of the row, from the top of the entity.</param>
+    /// <returns>True when a drawn row has the name.</returns>
+    bool TryGetRow(string member, out double top, out double bottom)
+    {
+        var row = RowOf(member);
+        (top, bottom) = (row?.Y ?? 0, row?.Bottom ?? 0);
+        return row is not null;
+    }
+}
+
+/// <summary>
 ///     The drawing of one cluster (a package, a container, a composite state): the space its header needs and the
 ///     painter of its outline and title.
 /// </summary>
@@ -383,15 +414,23 @@ internal sealed class SvekCluster(string id) : SvekNode(id)
     ///     links is.
     /// </summary>
     public bool Autonomous { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether a note points at the cluster as at an entity while no link crosses its border
+    ///     (a composite state); false by default, when a note has a line to its border.
+    /// </summary>
+    public bool TakesPointers { get; init; }
 }
 
 /// <summary>
-///     A note of a diagram: attached to a side of an entity, attached to the label of a link, or floating.
+///     A note of a diagram: attached to a side of an entity, a cluster or another note, attached to the label of a link,
+///     or floating.
 /// </summary>
 /// <remarks>
-///     An attached note is placed by its target (its <see cref="SvekNode.Parent"/> is not used) and points at it; a
-///     floating note is a node of its own that links may connect, and a floating note with exactly one link to an
-///     entity points at that entity instead of drawing the link, as PlantUML does.
+///     A note attached to an entity is placed by it and points at it. The layout ties a note to a cluster, to another
+///     note, and to an entity that is not in the note's own cluster (<see cref="SvekNode.Parent"/>) with a link. A
+///     floating note is a node of its own that links may connect. A floating or a tied note with exactly one link, to an
+///     entity, points at that entity instead of drawing the link, as PlantUML does.
 /// </remarks>
 /// <param name="id">The id.</param>
 /// <param name="text">The text (creole markup and <c>\n</c> allowed).</param>
@@ -408,9 +447,15 @@ internal sealed class SvekNote(string id, string text) : SvekNode(id)
     public ElementColors? Colors { get; init; }
 
     /// <summary>
-    ///     Gets the entity the note is attached to, or null.
+    ///     Gets the entity, the cluster, or the note the note is attached to, or null.
     /// </summary>
-    public SvekEntity? Target { get; init; }
+    public SvekNode? Target { get; init; }
+
+    /// <summary>
+    ///     Gets the row of the target that the note points at, relative to the top-left corner of the target
+    ///     (<see cref="ISvekRows"/>), or null for a note on the whole target.
+    /// </summary>
+    public SceneRect? Row { get; init; }
 
     /// <summary>
     ///     Gets the link whose label the note is attached to, or null.

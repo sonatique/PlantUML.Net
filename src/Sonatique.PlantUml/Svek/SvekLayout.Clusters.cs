@@ -173,13 +173,25 @@ internal sealed partial class SvekLayout
             work.Units.Add(unit);
             work.UnitsByNode[member] = unit;
 
-            // The notes attached to an entity are nodes of their own beside it, joined to it by a hidden edge
+            // The notes attached to an entity are nodes of their own beside it, joined to it by a hidden edge; those of a
+            // side where one points at a row are one node, so that no note is between another one and its row
             if (member is SvekEntity owner && _attached.TryGetValue(owner, out var notes))
             {
+                var stacks = new Dictionary<NotePosition, Unit>();
+                foreach (var side in notes.Where(n => n.Row is not null).Select(n => n.Position).Distinct())
+                {
+                    stacks[side] = NoteUnit(notes.Where(n => n.Position == side).ToArray());
+                }
+
                 foreach (var note in notes)
                 {
                     _meter.Charge(1);
-                    var noteUnit = NoteUnit(note);
+                    var noteUnit = stacks.GetValueOrDefault(note.Position) ?? NoteUnit(note);
+                    if (!ReferenceEquals(noteUnit.Node, note))
+                    {
+                        continue;
+                    }
+
                     noteUnit.Parent = parent;
                     work.Units.Add(noteUnit);
                     work.UnitsByNode[note] = noteUnit;
@@ -203,15 +215,23 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Builds the unit of a note (floating, or attached to an entity).
+    ///     Builds the unit of a note (floating, or attached to an entity), or of the notes stacked on one side of an
+    ///     entity, against that side.
     /// </summary>
-    /// <param name="note">The note.</param>
-    /// <returns>The unit.</returns>
-    private Unit NoteUnit(SvekNote note)
+    /// <param name="notes">The notes from the top; at least one.</param>
+    /// <returns>The unit, which stands for the first note in the graph.</returns>
+    private Unit NoteUnit(params SvekNote[] notes)
     {
-        var text = MeasureNote(note);
-        var unit = new Unit(note, _ids[note]) { NoteText = text };
-        (unit.Width, unit.Height) = (text.Width + NoteMarginLeft + NoteMarginRight, text.Height + (2 * NoteMarginY));
+        var unit = new Unit(notes[0], _ids[notes[0]]);
+        foreach (var note in notes)
+        {
+            var text = MeasureNote(note);
+            var top = unit.Notes.Count == 0 ? 0 : unit.Height + NoteStackGap;
+            var box = new SceneRect(0, top, text.Width + NoteMarginLeft + NoteMarginRight, text.Height + (2 * NoteMarginY));
+            unit.Notes.Add((note, text, box));
+            (unit.Width, unit.Height) = (Math.Max(unit.Width, box.Width), box.Bottom);
+        }
+
         return unit;
     }
 
@@ -434,11 +454,16 @@ internal sealed partial class SvekLayout
                 case SvekEntity entity:
                     frame.Entities.Add(new WEntity(entity, main));
                     break;
-                case SvekNote { Target: { } target } note:
-                    frame.Notes.Add(AttachedNote(note, unit.NoteText!, main, work.UnitsByNode[target].MainBox));
+                case SvekNote { Target: { } target }:
+                    foreach (var (note, text, box) in unit.Notes)
+                    {
+                        var x = note.Position == NotePosition.Left ? main.X + (unit.Width - box.Width) : main.X;
+                        frame.Notes.Add(AttachedNote(note, text, box with { X = x, Y = main.Y + box.Y }, work.UnitsByNode[target].MainBox));
+                    }
+
                     break;
-                case SvekNote note:
-                    frame.Notes.Add(new WNote(note, unit.NoteText!, main));
+                case SvekNote:
+                    frame.Notes.Add(new WNote(unit.Notes[0].Note, unit.Notes[0].Text, main));
                     break;
                 case SvekCluster cluster:
                     var inner = unit.Inner!;
@@ -464,7 +489,7 @@ internal sealed partial class SvekLayout
             frame.Notes.Add(note);
         }
 
-        PointNotes(frame);
+        PointNotes(work, frame);
     }
 
     /// <summary>
@@ -485,7 +510,7 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Places a note attached to an entity, with its pointer from the side of the note that faces the entity (where
     ///     the layout put it: the side with the widest gap between the two boxes, the note's own position on a tie) to the
-    ///     entity's border.
+    ///     entity's border, or to its row.
     /// </summary>
     /// <param name="note">The note.</param>
     /// <param name="text">The laid-out text.</param>
@@ -494,6 +519,13 @@ internal sealed partial class SvekLayout
     /// <returns>The placed note.</returns>
     private static WNote AttachedNote(SvekNote note, TextBlock text, SceneRect box, SceneRect target)
     {
+        if (note.Row is { } row)
+        {
+            var placed = new WNote(note, text, box);
+            PointAtRow(placed, target, row);
+            return placed;
+        }
+
         // The entity's side of the note: where the gap between them is the widest
         var gaps = new[]
         {
@@ -576,8 +608,8 @@ internal sealed partial class SvekLayout
         /// <summary>Gets or sets the height of the unit.</summary>
         public double Height { get; set; }
 
-        /// <summary>Gets or sets the text of a note.</summary>
-        public TextBlock? NoteText { get; set; }
+        /// <summary>Gets the notes of a note unit with their texts and their boxes in it.</summary>
+        public List<(SvekNote Note, TextBlock Text, SceneRect Box)> Notes { get; } = [];
 
         /// <summary>Gets or sets the content of a cluster laid out on its own.</summary>
         public Frame? Inner { get; set; }

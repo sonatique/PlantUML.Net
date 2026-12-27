@@ -147,9 +147,10 @@ internal sealed record SvekPlacement(
 ///         <b>Notes.</b> A note attached to an entity is a node of its own, joined to the entity by a hidden edge as
 ///         PlantUML joins them for Graphviz: a note left or right of the entity (top or bottom in a left to right
 ///         diagram) shares its rank, <see cref="NoteGap"/> away, and the others are one rank before or after it, so
-///         the routes of the links keep clear of the notes. A floating note is a node of its own, and one with a
-///         single link to an entity points at it instead of drawing the link. A note on a link enlarges the label of
-///         the link.
+///         the routes of the links keep clear of the notes. The notes on one side of an entity are stacked when one of
+///         them points at a row of it. A floating note is a node of its own, and one with a single link to an entity
+///         points at it instead of drawing the link; a note on a cluster or on another note is laid out as one
+///         (<see cref="TieNotes"/>). A note on a link enlarges the label of the link.
 ///     </para>
 ///     <para>
 ///         <b>Routes.</b> dagre gives no route through the rank for an edge whose ends share a rank; such a link is
@@ -242,13 +243,13 @@ internal sealed partial class SvekLayout
     private readonly HashSet<SvekCluster> _autonomous = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The notes attached to each entity, in the order of the diagram.</summary>
-    private readonly Dictionary<SvekEntity, List<SvekNote>> _attached = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<SvekNode, List<SvekNote>> _attached = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The note on each link.</summary>
     private readonly Dictionary<SvekLink, SvekNote> _linkNotes = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The floating notes drawn as pointers to the other end of their single link.</summary>
-    private readonly Dictionary<SvekNote, SvekLink> _pointerNotes = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The floating notes drawn as pointers to the other end of their single link, by that link.</summary>
+    private readonly Dictionary<SvekLink, SvekNote> _pointerNotes = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     ///     Initializes a layout.
@@ -306,7 +307,7 @@ internal sealed partial class SvekLayout
         ArgumentNullException.ThrowIfNull(meter);
         diagram.Validate();
         context.CancellationToken.ThrowIfCancellationRequested();
-        return new SvekLayout(diagram, context, meter).Execute();
+        return new SvekLayout(TieNotes(diagram), context, meter).Execute();
     }
 
     /// <summary>
@@ -370,23 +371,6 @@ internal sealed partial class SvekLayout
         FindAutonomousClusters();
         FindPointerNotes();
         SetSpacing();
-    }
-
-    /// <summary>
-    ///     Finds the floating notes that have exactly one link, to a node that is not a note: PlantUML draws them with a
-    ///     pointer to that node instead of the link. A cluster is such a node only when it is laid out on its own.
-    /// </summary>
-    private void FindPointerNotes()
-    {
-        foreach (var note in _diagram.Notes.Where(n => n.Target is null && n.Link is null))
-        {
-            var links = _diagram.Links.Where(l => ReferenceEquals(l.From, note) || ReferenceEquals(l.To, note)).Take(2).ToList();
-            if (links.Count == 1 && ((links[0].From is not SvekNote) ^ (links[0].To is not SvekNote)) && !ReferenceEquals(links[0].From, links[0].To)
-                && new[] { links[0].From, links[0].To }.OfType<SvekCluster>().All(_autonomous.Contains))
-            {
-                _pointerNotes[note] = links[0];
-            }
-        }
     }
 
     /// <summary>

@@ -67,22 +67,17 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Builds the hidden edge between an attached note and its entity, as PlantUML links them for Graphviz: a note
-    ///     beside the entity across the ranks (left or right, top or bottom in a left to right diagram) shares its rank,
-    ///     the others are one rank before (left, top) or after (right, bottom) it.
+    ///     Builds the hidden edge between an attached note and its entity, as PlantUML links them for Graphviz
+    ///     (<see cref="NoteEnds"/>).
     /// </summary>
     /// <param name="note">The note.</param>
     /// <param name="owner">The entity it is attached to.</param>
     /// <returns>The edge; it is laid out but never drawn.</returns>
     private EdgeWork NoteEdge(SvekNote note, SvekEntity owner)
     {
-        var across = _diagram.RankDir == SvekRankDir.LeftToRight
-            ? note.Position is NotePosition.Top or NotePosition.Bottom
-            : note.Position is NotePosition.Left or NotePosition.Right;
-        var before = note.Position is NotePosition.Left or NotePosition.Top;
-        var (from, to) = before ? ((SvekNode)note, (SvekNode)owner) : (owner, note);
-        var minLen = across ? 0 : 1;
-        var link = new SvekLink("~" + note.Id, from, to) { Style = LinkStyle.Hidden, Length = minLen + 1 };
+        var (from, to, length) = NoteEnds(_diagram.RankDir, note.Position, note, owner);
+        var minLen = length - 1;
+        var link = new SvekLink("~" + note.Id, from, to) { Style = LinkStyle.Hidden, Length = length };
         var label = new DagreEdge { MinLen = minLen, Weight = 1, LabelPos = "c" };
         return new EdgeWork(link, label, false, from, to) { MinLen = minLen, Synthetic = true, Name = "s" + _ids[note][1..] };
     }
@@ -1051,31 +1046,6 @@ internal sealed partial class SvekLayout
         }
 
         return new WLabel(block, box);
-    }
-
-    /// <summary>
-    ///     Draws the floating notes with a single link as pointers to the other end of the link, when the link is a
-    ///     short direct route in this placement, and hides those links.
-    /// </summary>
-    /// <param name="frame">The placement of the scope.</param>
-    private void PointNotes(Frame frame)
-    {
-        foreach (var (note, link) in _pointerNotes)
-        {
-            var placedLink = frame.Links.FirstOrDefault(l => ReferenceEquals(l.Link, link));
-            var placedNote = frame.Notes.FirstOrDefault(n => ReferenceEquals(n.Note, note));
-            if (placedLink is null || placedNote is null || placedLink.Route.Count is < 2 or > 3)
-            {
-                continue;
-            }
-
-            var noteAtStart = ReferenceEquals(link.From, note);
-            var pointerBase = noteAtStart ? placedLink.Route[0] : placedLink.Route[^1];
-            var tip = noteAtStart ? placedLink.Route[^1] : placedLink.Route[0];
-            placedNote.Side = NearestSide(placedNote.Box, pointerBase);
-            (placedNote.Base, placedNote.Tip) = (pointerBase, tip);
-            placedLink.Drawn = false;
-        }
     }
 
     /// <summary>

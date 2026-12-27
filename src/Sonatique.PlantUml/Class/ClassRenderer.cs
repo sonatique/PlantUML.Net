@@ -17,7 +17,13 @@ namespace Sonatique.PlantUml.Class;
 /// <param name="height">The height.</param>
 /// <param name="draw">The painter: the items with the top-left corner at a point.</param>
 /// <param name="clip">The shape that links end at.</param>
-internal sealed class ClassImage(double width, double height, Func<double, double, IReadOnlyList<SceneItem>> draw, ClipShape clip = ClipShape.Rectangle) : ISvekEntityImage
+/// <param name="rowOf">Finds the row that a member names (<see cref="ISvekRows"/>), or null for an image without rows.</param>
+internal sealed class ClassImage(
+    double width,
+    double height,
+    Func<double, double, IReadOnlyList<SceneItem>> draw,
+    ClipShape clip = ClipShape.Rectangle,
+    Func<string, SceneRect?>? rowOf = null) : ISvekEntityImage, ISvekRows
 {
     /// <inheritdoc/>
     public double Width { get; } = width;
@@ -30,6 +36,9 @@ internal sealed class ClassImage(double width, double height, Func<double, doubl
 
     /// <inheritdoc/>
     public IReadOnlyList<SceneItem> Draw(double x, double y) => draw(x, y);
+
+    /// <inheritdoc/>
+    public SceneRect? RowOf(string member) => rowOf?.Invoke(member);
 }
 
 /// <summary>

@@ -69,7 +69,7 @@ internal static partial class ClassRenderer
                 var text = tree.Select(l => l.StartsWith(indent, StringComparison.Ordinal) ? l[indent.Length..] : l);
                 var block = painter.Layout(SourceStatement.JoinLines(text), painter.TreeStyle);
                 var isTable = TextLayout.IsTable(line);
-                result.Add(new Compartment(separator, null, [new MemberRow(MemberVisibility.None, false, block)], 0, 0) { MarginX = isTable ? 10 : 0, Below = isTable ? 5 : 0 });
+                result.Add(new Compartment(separator, null, [new MemberRow(null, MemberVisibility.None, false, block)], 0, 0) { MarginX = isTable ? 10 : 0, Below = isTable ? 5 : 0 });
                 i += tree.Count - 1;
                 continue;
             }
@@ -106,7 +106,7 @@ internal static partial class ClassRenderer
             var member = ClassMember.Parse(line);
             var shown = iconSize == 0 ? ClassMember.CharacterOf(member.Visibility) + member.Text : member.Text;
             var text = painter.Layout(shown, painter.MemberStyle, member.IsAbstract, TextMode.NoUnderscores);
-            rows.Add(new MemberRow(member.Visibility, isMethod, member.IsStatic ? Underlined(text) : text));
+            rows.Add(new MemberRow(line, member.Visibility, isMethod, member.IsStatic ? Underlined(text) : text));
         }
 
         var icons = iconSize > 0 && rows.Any(r => r.Visibility != MemberVisibility.None);
@@ -169,7 +169,7 @@ internal static partial class ClassRenderer
         }
 
         // The members, below the line's margin (half the title below it when there is a title)
-        var y = top + (compartment.Title is null ? compartment.MarginY : titleHeight);
+        var y = top + compartment.RowsTop;
         var areaX = x + compartment.MarginX;
         foreach (var row in compartment.Rows)
         {
@@ -187,6 +187,68 @@ internal static partial class ClassRenderer
 
             y += height;
         }
+    }
+
+    /// <summary>
+    ///     Finds the row of the member that a text names, with its icon: the line of the body that is most like the text
+    ///     (<c>BodierAbstract.getBestMatch</c>), when it is drawn.
+    /// </summary>
+    /// <param name="member">The text.</param>
+    /// <param name="body">The lines of the body.</param>
+    /// <param name="compartments">The compartments from the top.</param>
+    /// <param name="top">The top of the first compartment.</param>
+    /// <returns>The row, or null.</returns>
+    private static SceneRect? MemberRowOf(string member, List<string> body, List<Compartment> compartments, double top)
+    {
+        var line = body.MinBy(l => DistanceTo(l, member));
+        if (line is null || DistanceTo(line, member) == long.MaxValue)
+        {
+            return null;
+        }
+
+        foreach (var compartment in compartments)
+        {
+            var y = top + compartment.RowsTop;
+            foreach (var row in compartment.Rows)
+            {
+                var height = compartment.RowHeight(row);
+                if (row.Line == line)
+                {
+                    return new SceneRect(compartment.MarginX, y, compartment.IconColumn + row.Text.Width, height);
+                }
+
+                y += height;
+            }
+
+            top += compartment.Height;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Tells how much a line differs from a text in it, by PlantUML's weights: a letter before the text counts most,
+    ///     then a letter or digit that continues its last word, then what comes after, then any other character before it.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The sum, or <see cref="long.MaxValue"/> when the text is not in the line.</returns>
+    private static long DistanceTo(string line, string text)
+    {
+        var at = line.IndexOf(text, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return long.MaxValue;
+        }
+
+        var after = line.AsSpan(at + text.Length);
+        var letters = 0;
+        while (letters < after.Length && (char.IsLetterOrDigit(after[letters]) || after[letters] == '_'))
+        {
+            letters++;
+        }
+
+        return line.Take(at).Sum(c => char.IsLetter(c) ? 1_000_000_000L : 1) + (letters * 1_000_000L) + ((after.Length - letters) * 1_000L);
     }
 
     /// <summary>
@@ -231,10 +293,11 @@ internal static partial class ClassRenderer
     /// <summary>
     ///     One member row of a compartment.
     /// </summary>
+    /// <param name="Line">The line of the body, or null for a tree or a table.</param>
     /// <param name="Visibility">The visibility.</param>
     /// <param name="IsMethod">Whether the member is a method (its icon is filled).</param>
     /// <param name="Text">The laid-out text.</param>
-    private sealed record MemberRow(MemberVisibility Visibility, bool IsMethod, TextBlock Text);
+    private sealed record MemberRow(string? Line, MemberVisibility Visibility, bool IsMethod, TextBlock Text);
 
     /// <summary>
     ///     A measured compartment: its line kind, its title, its rows, and the icon column.
@@ -251,6 +314,9 @@ internal static partial class ClassRenderer
 
         /// <summary>Gets the space above and below the members, which only a line needs.</summary>
         public double MarginY => Separator == ' ' ? 0 : ClassRenderer.MarginY;
+
+        /// <summary>Gets the top of the first row in the compartment.</summary>
+        public double RowsTop => Title?.Height ?? MarginY;
 
         /// <summary>Gets the space below a table.</summary>
         public double Below { get; init; }

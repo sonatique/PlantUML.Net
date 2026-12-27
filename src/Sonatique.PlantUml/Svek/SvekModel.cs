@@ -162,10 +162,10 @@ internal sealed class SvekDiagram
             }
         }
 
-        // Notes attach to an entity or a link of the diagram
+        // Notes attach to a node or a link of the diagram, but not to a note on a link, which has no place of its own
         foreach (var note in Notes)
         {
-            if ((note.Target is { } target && !nodes.Contains(target)) || (note.Link is { } link && !Links.Contains(link)))
+            if ((note.Target is { } target && (!nodes.Contains(target) || target is SvekNote { Link: not null })) || (note.Link is { } link && !Links.Contains(link)))
             {
                 throw new ArgumentException($"The note '{note.Id}' is attached to an element that is not in the diagram.");
             }
