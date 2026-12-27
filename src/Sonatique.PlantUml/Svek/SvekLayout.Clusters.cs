@@ -107,30 +107,19 @@ internal sealed partial class SvekLayout
             return ArrangeRegions(scope);
         }
 
-        // The graph of the scope: units, compound clusters, anchors, and the edges routed here
-        var graph = new Graph<DagreGraph, DagreNode, DagreEdge>(multigraph: true, compound: true);
-        graph.SetGraph(new DagreGraph
-        {
-            RankDir = _diagram.RankDir == SvekRankDir.LeftToRight ? "LR" : "TB",
-            NodeSep = NodeSep,
-            RankSep = RankSep,
-            EdgeSep = EdgeSep,
-            MarginX = 0,
-            MarginY = 0,
-        });
-        var work = new ScopeWork(graph);
+        var work = new ScopeWork();
         AddMembers(work, scope, null, 0);
         AddEdges(work, scope);
-        FormRows(work);
-        AddGraphNodes(work);
-        HoldBorders(work);
-        AddGraphEdges(work);
 
         var frame = new Frame();
-        if (graph.NodeCount > 0)
+        if (work.Units.Count + work.Compounds.Count > 0)
         {
-            DagreLayout.Run(graph, _meter);
-            ReadBack(work);
+            RunDagre(work, sidesInRows: false);
+            if (!AreSidesInOneRank(work))
+            {
+                RunDagre(work, sidesInRows: true);
+            }
+
             TightenCompounds(work);
             InsertBands(work);
             SnapToBorders(work);
@@ -144,7 +133,41 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Adds the members of a cluster (or of the top) to the graph of a scope.
+    ///     Builds the graph of a scope (units, compound clusters, anchors, and the edges routed here), lays it out with
+    ///     dagre, and reads the results.
+    /// </summary>
+    /// <param name="work">The scope's work, with its members and edges.</param>
+    /// <param name="sidesInRows">Whether all entities on one side of a border share one node, not only those without a link.</param>
+    private void RunDagre(ScopeWork work, bool sidesInRows)
+    {
+        work.Graph = new Graph<DagreGraph, DagreNode, DagreEdge>(multigraph: true, compound: true);
+        work.Graph.SetGraph(new DagreGraph
+        {
+            RankDir = _diagram.RankDir == SvekRankDir.LeftToRight ? "LR" : "TB",
+            NodeSep = NodeSep,
+            RankSep = RankSep,
+            EdgeSep = EdgeSep,
+            MarginX = 0,
+            MarginY = 0,
+        });
+        work.Pairs.Clear();
+        foreach (var compound in work.Compounds)
+        {
+            compound.Anchor = null;
+            work.Graph.SetNode(compound.Id, new DagreNode());
+            work.Graph.SetParent(compound.Id, compound.Parent);
+        }
+
+        FormRows(work, sidesInRows);
+        AddGraphNodes(work);
+        HoldBorders(work);
+        AddGraphEdges(work);
+        DagreLayout.Run(work.Graph, _meter);
+        ReadBack(work);
+    }
+
+    /// <summary>
+    ///     Adds the members of a cluster (or of the top) to the work of a scope.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="cluster">The cluster whose members are added, or null for the top.</param>
@@ -159,8 +182,6 @@ internal sealed partial class SvekLayout
             {
                 // A cluster that links cross: a compound node with its members inside
                 var id = _ids[child];
-                work.Graph.SetNode(id, new DagreNode());
-                work.Graph.SetParent(id, parent);
                 work.Compounds.Add(new Compound(child, id, parent, depth));
                 AddMembers(work, child, id, depth + 1);
                 continue;
@@ -567,11 +588,10 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     The work of one scope: its graph, units, compound clusters, and edges.
     /// </summary>
-    /// <param name="graph">The graph.</param>
-    private sealed class ScopeWork(Graph<DagreGraph, DagreNode, DagreEdge> graph)
+    private sealed class ScopeWork
     {
-        /// <summary>Gets the graph.</summary>
-        public Graph<DagreGraph, DagreNode, DagreEdge> Graph { get; } = graph;
+        /// <summary>Gets or sets the graph.</summary>
+        public Graph<DagreGraph, DagreNode, DagreEdge> Graph { get; set; } = null!;
 
         /// <summary>Gets the units (the leaf nodes), in the order they were added.</summary>
         public List<Unit> Units { get; } = [];

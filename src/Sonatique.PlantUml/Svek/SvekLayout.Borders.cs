@@ -53,7 +53,7 @@ internal sealed partial class SvekLayout
     {
         var sides = work.Units.Where(u => u.Port is not null)
             .GroupBy(u => (Cluster: u.Parent!, Side: u.Port!.Border!.Value))
-            .ToDictionary(g => g.Key, g => g.ToList());
+            .ToDictionary(g => g.Key, g => g.DistinctBy(u => u.Row?.Id ?? u.Id).ToList());
         if (sides.Count == 0)
         {
             return;
@@ -61,13 +61,14 @@ internal sealed partial class SvekLayout
 
         // The leaves of the graph with the cluster each is in; the first entity of a side stands for all of it
         var ends = work.Edges.Where(e => !e.Straight).Select(e => (Edge: e, From: GraphNode(work, e.RepFrom).Id, To: GraphNode(work, e.RepTo).Id)).ToList();
-        var first = sides.Values.SelectMany(side => side.Select(u => (u.Id, First: side[0]))).ToDictionary(u => u.Id, u => u.First, StringComparer.Ordinal);
+        static string IdOf(Unit unit) => unit.Row?.Id ?? unit.Id;
+        var first = sides.Values.SelectMany(side => side.Select(u => (Id: IdOf(u), First: side[0]))).ToDictionary(u => u.Id, u => u.First, StringComparer.Ordinal);
         var around = work.Compounds.ToDictionary(c => c.Id, c => c.Parent, StringComparer.Ordinal);
-        var homes = work.Graph.Nodes().Where(id => !around.ContainsKey(id) && (!first.TryGetValue(id, out var unit) || unit.Id == id))
+        var homes = work.Graph.Nodes().Where(id => !around.ContainsKey(id) && (!first.TryGetValue(id, out var unit) || IdOf(unit) == id))
             .ToDictionary(id => id, work.Graph.Parent, StringComparer.Ordinal);
         _meter.Charge(((long)homes.Count + ends.Count) * (work.Compounds.Count == 0 ? 1 : work.Compounds.Max(c => c.Depth) + 1));
 
-        string LeafOf(string id) => first.TryGetValue(id, out var unit) ? unit.Id : id;
+        string LeafOf(string id) => first.TryGetValue(id, out var unit) ? IdOf(unit) : id;
         bool IsIn(string leaf, string cluster)
         {
             var at = homes[leaf];
@@ -83,9 +84,9 @@ internal sealed partial class SvekLayout
         {
             for (var at = homes[leaf]; at is not null; at = around[at])
             {
-                if (sides.TryGetValue((at, side), out var units) && units[0].Id != leaf)
+                if (sides.TryGetValue((at, side), out var units) && IdOf(units[0]) != leaf)
                 {
-                    return units[0].Id;
+                    return IdOf(units[0]);
                 }
             }
 
@@ -159,14 +160,28 @@ internal sealed partial class SvekLayout
         var heavy = 1 + hidden + work.Edges.Sum(e => e.Label.Weight ?? 1);
         foreach (var ((cluster, side), units) in sides.Where(s => s.Value.Count > 1))
         {
-            var node = "b" + units[0].Id;
+            var node = "b" + IdOf(units[0]);
             work.Graph.SetNode(node, new DagreNode { Width = 1, Height = 1 });
             work.Graph.SetParent(node, around[cluster]);
             foreach (var unit in units)
             {
-                Hold(side == BorderSide.In ? node : unit.Id, side == BorderSide.In ? unit.Id : node, heavy);
+                Hold(side == BorderSide.In ? node : IdOf(unit), side == BorderSide.In ? IdOf(unit) : node, heavy);
             }
         }
+    }
+
+    /// <summary>
+    ///     Decides whether the entities of every side of a border are in one rank. dagre gives that up when a cluster around
+    ///     them, whose weight is above that of every edge, can be smaller without it.
+    /// </summary>
+    /// <param name="work">The scope's work, after the layout.</param>
+    /// <returns>True when they are.</returns>
+    private bool AreSidesInOneRank(ScopeWork work)
+    {
+        var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
+        double PlaceOf(Unit unit) => leftToRight ? unit.Box.X + (unit.Box.Width / 2) : unit.Box.Y + (unit.Box.Height / 2);
+        return work.Units.Where(u => u.Port is not null).GroupBy(u => (u.Parent, u.Port!.Border))
+            .All(side => side.Max(PlaceOf) - side.Min(PlaceOf) < 1);
     }
 
     /// <summary>

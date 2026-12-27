@@ -1132,7 +1132,8 @@ public class SvekLayoutTests
     [InlineData("LeftToRight")]
     public void PlantUmlSvekLayout_Run_EntitiesOnBorders_StandOnTheirSide(string direction)
     {
-        for (var seed = 0; seed < 60; seed++)
+        // (in 489 dagre alone does not keep the entities of a side in one rank)
+        foreach (var seed in Enumerable.Range(0, 60).Append(489))
         {
             // Arrange
             var diagram = WithBorders(new Random(seed), Enum.Parse<SvekRankDir>(direction));
@@ -1163,8 +1164,12 @@ public class SvekLayoutTests
                 Assert.True(direction == "LeftToRight" || name.Y > box.Y == (side == BorderSide.Out), $"{seed}: the name of {entity.Id} is inside");
             }
 
-            var boxes = placement.Entities.Select(e => e.Box).ToList();
-            Assert.All(boxes.Index(), a => Assert.DoesNotContain(boxes.Skip(a.Index + 1), b => Overlap(a.Item, b)));
+            foreach (var (index, a) in placement.Entities.Index())
+            {
+                var other = placement.Entities.Skip(index + 1).FirstOrDefault(b => Overlap(a.Box, b.Box));
+                Assert.True(other is null, $"{seed}: {a.Entity.Id} is on {other?.Entity.Id}");
+            }
+
             foreach (var link in placement.Links)
             {
                 foreach (var (end, point) in new[] { (link.Link.From, link.Route[0]), (link.Link.To, link.Route[^1]) })
@@ -1226,6 +1231,26 @@ public class SvekLayoutTests
 
         // Assert
         Assert.All(all.Clusters, c => Assert.Equal(alone.Clusters[0].Box.Height, c.Box.Height, 6));
+    }
+
+    /// <summary>
+    ///     Validates that thousands of entities on the borders of a cluster, and in it, need little work: the time grows
+    ///     with the work, and a refusal of the drawing for its size must not take long.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_ThousandsOfEntitiesOnABorder_NeedLittleWork()
+    {
+        // Arrange
+        var package = new SvekCluster("P") { Image = new TestClusterImage(20, 10, 0) };
+        var entities = Enumerable.Range(0, 1800).Select(k => k % 3 == 2 ? Entity("E" + k, parent: package) : PortOf("p" + k, (BorderSide)(k % 3), package)).ToList();
+
+        // Act
+        var placement = SvekLayout.Run(new SvekDiagram { Entities = entities, Clusters = [package] }, Context(new PlantUmlLimits { MaxLayoutWork = 2_000_000 }));
+
+        // Assert
+        var box = placement.Clusters[0].Box;
+        Assert.All(placement.Entities.Where(e => e.Entity.Border is not null), e => Assert.Equal(e.Entity.Border == BorderSide.In ? box.Y : box.Bottom, e.Box.Y + 6, 6));
+        Assert.Equal(600, placement.Entities.Where(e => e.Entity.Border == BorderSide.Out).Select(e => e.Box.X).Distinct().Count());
     }
 
     /// <summary>

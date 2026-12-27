@@ -89,7 +89,7 @@ internal sealed partial class SvekLayout
     ///     Groups the units that links of length 1 keep in one rank into rows, ordered as Graphviz orders the ends of such
     ///     a link (the first end of the edge left of the second, above it from left to right), because dagre's ranking
     ///     raises every edge to a length of at least one rank. The notes stand next to what they are on
-    ///     (<see cref="PutNotesBeside"/>). An entity on a border is in no row: its rank is that of the border.
+    ///     (<see cref="PutNotesBeside"/>). The entities on a border have rows of their own.
     /// </summary>
     /// <remarks>
     ///     A row is one node of the graph, as wide as its units side by side with the space between neighbors (or the
@@ -97,8 +97,15 @@ internal sealed partial class SvekLayout
     ///     compound parent form a row.
     /// </remarks>
     /// <param name="work">The scope's work.</param>
-    private void FormRows(ScopeWork work)
+    /// <param name="sidesInRows">Whether all entities on one side of a border make a row, not only those without a link.</param>
+    private void FormRows(ScopeWork work, bool sidesInRows)
     {
+        work.Rows.Clear();
+        foreach (var unit in work.Units)
+        {
+            (unit.Row, unit.MarginX, unit.MarginY) = (null, 0, 0);
+        }
+
         // Union-find over the units joined by a one-rank link
         var index = new Dictionary<Unit, int>(ReferenceEqualityComparer.Instance);
         for (var k = 0; k < work.Units.Count; k++)
@@ -126,6 +133,16 @@ internal sealed partial class SvekLayout
                 var (left, right) = edge.Reversed ? (to, from) : (from, to);
                 flat.Add((left, right, edge));
                 root[Find(index[left])] = Find(index[right]);
+            }
+        }
+
+        // The entities of one side of a border that nothing is linked to need no node each: a cluster can have thousands
+        var linked = work.Edges.SelectMany(e => new[] { e.RepFrom, e.RepTo }).ToHashSet<SvekNode>(ReferenceEqualityComparer.Instance);
+        foreach (var side in work.Units.Where(u => u.Port is not null && (sidesInRows || !linked.Contains(u.Node))).GroupBy(u => (u.Parent, u.Port!.Border)))
+        {
+            foreach (var unit in side)
+            {
+                root[index[unit]] = index[side.First()];
             }
         }
 
