@@ -675,10 +675,10 @@ internal sealed partial class ClassParser
         var stereotypes = Stereotype.ReadNames(text, ref i, trim: false);
         if (stereotypes.Count > 0)
         {
-            // As in PlantUML, only a symbol that stands alone chooses the outline. Later labels do not change the outline,
-            // and a later symbol leaves the labels
+            // As in PlantUML, only a symbol that stands alone chooses the outline, and in a namespace that closes in its line
+            // it is a label. Later labels do not change the outline, and a later symbol leaves the labels
             CheckLabels(stereotypes, statement.Location);
-            var symbol = stereotypes.Count == 1 ? PackageSymbol(stereotypes[0].Trim()) : null;
+            var symbol = stereotypes.Count == 1 && (keyword == "package" || text[^1] != '}') ? PackageSymbol(stereotypes[0].Trim()) : null;
             package.Symbol = symbol ?? package.Symbol;
             package.Stereotypes = symbol is null ? stereotypes : package.Stereotypes;
         }

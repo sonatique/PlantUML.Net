@@ -430,6 +430,27 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates that a symbol is a label of a namespace that closes in its line, as in PlantUML, and the outline of any
+    ///     other.
+    /// </summary>
+    /// <param name="statements">The statements that make the namespace.</param>
+    /// <param name="symbol">The name of the symbol, or nothing.</param>
+    /// <param name="labels">The labels.</param>
+    [Theory]
+    [InlineData("namespace p <<node>> { }", "", "node")]
+    [InlineData("namespace p <<database>> #red {}", "", "database")]
+    [InlineData("namespace p <<node>> {\nclass A\n}", nameof(DescriptionSymbol.Node), "")]
+    [InlineData("package p <<node>> { }", nameof(DescriptionSymbol.Node), "")]
+    public void PlantUmlClassParser_SymbolOfANamespaceInOneLine_IsALabel(string statements, string symbol, string labels)
+    {
+        // Act
+        var package = Parse($"class Z\n{statements}").Packages.Single();
+
+        // Assert
+        Assert.Equal((symbol, labels), ($"{package.Symbol}", string.Join(',', package.Stereotypes)));
+    }
+
+    /// <summary>
     ///     Validates that a block with the name of a class makes this class the package, as in PlantUML: with its links,
     ///     its place, its text, and its stereotypes, and with the colors of the block, also none.
     /// </summary>
