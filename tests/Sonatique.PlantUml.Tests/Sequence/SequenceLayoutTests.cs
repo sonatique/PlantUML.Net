@@ -278,8 +278,9 @@ public class SequenceLayoutTests
 
     /// <summary>
     ///     Validates the bars against places of PlantUML: a statement after a message opens a bar at its arrow, the end of
-    ///     a bar that another change of the participant shares its y with is 5 pixels lower, and a bar that opens at a
-    ///     later message goes on from the arrow of that message.
+    ///     a bar that another change of the participant shares its y with is 5 pixels lower (also in a main frame), a bar
+    ///     that opens at a later message goes on from the arrow of that message, and beside a taller row a bar goes on
+    ///     below the life lines to the last change.
     /// </summary>
     /// <param name="body">The statements.</param>
     /// <param name="bars">The top and the bottom of every bar.</param>
@@ -288,6 +289,8 @@ public class SequenceLayoutTests
     [InlineData("A -> B : x\nB++\nB--\nA -> B", new[] { 72.96, 85.96 })]
     [InlineData("A -> B ++ : x\nA -> A : y\ndeactivate B\nactivate B\nA -> B : z", new[] { 72.96, 129.31, 146.66, 164.66 })]
     [InlineData("A -> B ++ : x\n...\nB --> A -- : y", new[] { 72.96, 80.96, 108.96, 131.31 })]
+    [InlineData("mainframe x\nBob -> C ++\n& A --> A\ndeactivate C", new[] { 59.11, 82.61 })]
+    [InlineData("C --> B ++ : a\npar2 x\nB -> B : l\nelse\n& B -> C : m\ngroup s\n& C <- C : n\nend\nactivate B\nend", new[] { 72.96, 276.72 })]
     public void PlantUmlSequenceLayout_Bars_AreWherePlantUmlDrawsThem(string body, double[] bars)
     {
         // Act

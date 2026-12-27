@@ -228,7 +228,7 @@ internal sealed partial class SequenceLayout
         var (last, position, row) = (double.NegativeInfinity, 0.0, -1);
         var (message, opened, closed) = (-1, false, false);
         MoveClosings(life.Steps);
-        foreach (var step in life.Steps.Append(new Step(end, -1, null, -1, -1, false, null, false, 0)))
+        foreach (var step in life.Steps)
         {
             Tick();
             var y = step.Y;
@@ -283,14 +283,21 @@ internal sealed partial class SequenceLayout
                 open.Push((step.Level, y, step.Fill));
             }
         }
+
+        // (beside a taller row the last step can be below the end of the life lines; as in PlantUML, the bars go on to it)
+        while (open.TryPop(out var bar))
+        {
+            AddBar(_model.Participants[p].Code, x + (LiveDelta * (bar.Level - 2)), bar.Y, Math.Max(end, last), bar.Fill, state);
+        }
     }
 
     /// <summary>
     ///     Moves the end of a bar 5 pixels down where something else happens to the participant at the same y.
     /// </summary>
     /// <remarks>
-    ///     PlantUML goes over the rows three times and asks each time whether the y is taken, also by the bar's own end of
-    ///     the time before: which of several ends at one y move follows from that.
+    ///     PlantUML goes over the rows three times, and once more to measure what stands in a main frame. It asks each time
+    ///     whether the y is taken, also by the bar's own end of the time before: which of several ends at one y move
+    ///     follows from that.
     /// </remarks>
     /// <param name="steps">The steps of the participant.</param>
     private void MoveClosings(List<Step> steps)
@@ -302,7 +309,8 @@ internal sealed partial class SequenceLayout
 
         var tops = steps.ConvertAll(s => s.Y);
         var taken = new Dictionary<double, int>();
-        for (var pass = 0; pass < 3; pass++)
+        var passes = _model.Page.MainFrame is null ? 3 : 4;
+        for (var pass = 0; pass < passes; pass++)
         {
             for (var i = 0; i < steps.Count; i++)
             {
