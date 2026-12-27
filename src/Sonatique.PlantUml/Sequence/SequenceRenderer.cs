@@ -10,8 +10,8 @@ namespace Sonatique.PlantUml.Sequence;
 /// <remarks>
 ///     <para>
 ///         The paint order follows PlantUML: boxes, group fills, life lines, activation boxes, heads, tails, and then
-///         the events in order (messages with their heads and texts, notes, group frames with their header tabs and
-///         sections, dividers, delay texts, and destroy crosses). Every item carries a role (<c>participant-head</c>,
+///         the events in order (heads of created participants, messages with their heads and texts, notes, group frames
+///         with their header tabs and sections, dividers, delay texts, and destroy crosses). Every item carries a role (<c>participant-head</c>,
 ///         <c>participant-tail</c>, <c>lifeline</c>, <c>activation</c>, <c>message</c>, <c>message-head</c>,
 ///         <c>message-text</c>, <c>note</c>, <c>note-text</c>, <c>group</c>, <c>group-header</c>, <c>group-text</c>,
 ///         <c>divider</c>, <c>divider-text</c>, <c>delay-text</c>, <c>destroy</c>, <c>box</c>, <c>box-text</c>, and
@@ -43,7 +43,7 @@ internal static partial class SequenceRenderer
         DrawGroupFills(geometry, items);
         DrawLifelines(geometry, theme, items);
         DrawActivations(geometry, theme, items);
-        foreach (var participant in geometry.Participants)
+        foreach (var participant in geometry.Participants.Where(p => !double.IsNaN(p.HeadBottom)))
         {
             DrawParticipant(participant, participant.HeadBottom - participant.PrefHeight, true, items);
         }
@@ -55,6 +55,12 @@ internal static partial class SequenceRenderer
 
         foreach (var item in geometry.Items)
         {
+            if (item is PlacedHead head)
+            {
+                var created = geometry.Participants[head.Participant];
+                DrawParticipant(created with { PosB = created.PosB + head.Shift, PosC = created.PosC + head.Shift }, head.Top, true, items);
+            }
+
             DrawItem(item, theme, items);
         }
 
@@ -164,7 +170,8 @@ internal static partial class SequenceRenderer
     }
 
     /// <summary>
-    ///     Draws the activation boxes.
+    ///     Draws the activation boxes. A box that a delay cuts has no line there: its fill has an outline in its own color,
+    ///     and the lines are drawn over it.
     /// </summary>
     /// <param name="geometry">The geometry.</param>
     /// <param name="theme">The theme.</param>
@@ -174,13 +181,33 @@ internal static partial class SequenceRenderer
         var style = theme[SkinElement.ActivationBox];
         foreach (var box in geometry.Activations)
         {
+            var fill = box.Fill ?? style.Fill;
+            var stroke = StrokeOf(style);
+            var cut = box.OpenTop || box.OpenBottom;
             items.Add(new ScenePath(SceneShapes.Rect(box.X, box.Y1, 10, box.Y2 - box.Y1))
             {
                 Role = "activation",
                 Id = box.Participant,
-                Fill = box.Fill ?? style.Fill,
-                Stroke = StrokeOf(style),
+                Fill = fill,
+                Stroke = !cut ? stroke : fill is { } color ? new SceneStroke(color, 1) : null,
             });
+            if (cut && stroke is not null)
+            {
+                var (right, segments) = (box.X + 10, new List<SceneSegment>());
+                segments.AddRange(SceneShapes.Line(box.X, box.Y1, box.X, box.Y2));
+                segments.AddRange(SceneShapes.Line(right, box.Y1, right, box.Y2));
+                if (!box.OpenTop)
+                {
+                    segments.AddRange(SceneShapes.Line(box.X, box.Y1, right, box.Y1));
+                }
+
+                if (!box.OpenBottom)
+                {
+                    segments.AddRange(SceneShapes.Line(box.X, box.Y2, right, box.Y2));
+                }
+
+                items.Add(new ScenePath(segments) { Role = "activation", Id = box.Participant, Stroke = stroke });
+            }
         }
     }
 

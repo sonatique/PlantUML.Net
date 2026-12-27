@@ -978,7 +978,7 @@ internal static partial class DiagramDetector
     internal static StatementFamily Classify(string text)
     {
         var word = FirstWord(text);
-        if (IsSequenceSeparator(text))
+        if (IsSequenceSeparator(text) || SequenceMessageSyntax.ReadActivation(text) is not null)
         {
             return StatementFamily.Sequence;
         }

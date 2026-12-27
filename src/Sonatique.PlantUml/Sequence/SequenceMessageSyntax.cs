@@ -25,6 +25,12 @@ internal sealed class SequenceMessageSyntax
     /// <summary>The largest slant that is read, so that no arrow makes a diagram of any height.</summary>
     private const int MaxSlant = 10_000;
 
+    /// <summary>The names that PlantUML reads as a statement and not as the participant of <c>X ++</c> when a space follows them.</summary>
+    private static readonly HashSet<string> KeywordsBeforeActivations = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "box", "alt", "else", "also", "opt", "loop", "par", "par2", "break", "critical", "group", "partition", "end",
+    };
+
     /// <summary>The statement.</summary>
     private readonly string _text;
 
@@ -146,6 +152,35 @@ internal sealed class SequenceMessageSyntax
         }
 
         return message.End == text.Length || message.Current == ':' || message.At("<<") || message.At("[[");
+    }
+
+    /// <summary>
+    ///     Reads a statement that opens or closes an activation bar by a shorthand alone: <c>Bob++</c>, <c>Bob --</c>, and
+    ///     with a color after it.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <returns>The name, whether the bar opens, and the index after the shorthand; or null for another statement.</returns>
+    public static (string Name, bool Opens, int End)? ReadActivation(string text)
+    {
+        var syntax = new SequenceMessageSyntax(text);
+        var name = syntax.ReadCode();
+        var spaced = char.IsWhiteSpace(syntax.Current);
+        syntax.SkipSpace();
+        var opens = syntax.At("++");
+        if (name.Length == 0 || (!opens && !syntax.At("--")))
+        {
+            return null;
+        }
+
+        // (a title needs a letter: 'title --' is none, and 'title ++ #red' is one)
+        var end = syntax.End + 2;
+        var rest = text.AsSpan(end).Trim();
+        if (spaced && (KeywordsBeforeActivations.Contains(name) || (rest.Length > 0 && DiagramDetector.PageKeywords.Contains(name))))
+        {
+            return null;
+        }
+
+        return rest.Length == 0 || (rest[0] == '#' && rest.IndexOfAny(' ', '\t') < 0) ? (name, opens, end) : null;
     }
 
     /// <summary>

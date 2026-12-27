@@ -125,10 +125,10 @@ public class SequenceParserTests
 
         // Assert
         Assert.IsType<SequenceLifeEvent>(model.Events[0]);
-        var messages = model.Events.OfType<SequenceMessage>().ToList();
-        Assert.Equal([new LifeChange(1, LifeAction.Activate, null)], messages[0].Changes);
-        Assert.Equal([new LifeChange(1, LifeAction.Deactivate, null), new LifeChange(0, LifeAction.Activate, null)], messages[1].Changes);
-        Assert.Equal([new LifeChange(1, LifeAction.Destroy, null), new LifeChange(0, LifeAction.Deactivate, null)], messages[2].Changes);
+        var changes = SequenceTestHelpers.ChangesAtMessages(model);
+        Assert.Equal([new LifeChange(1, LifeAction.Activate, null)], changes[0]);
+        Assert.Equal([new LifeChange(1, LifeAction.Deactivate, null), new LifeChange(0, LifeAction.Activate, null)], changes[1]);
+        Assert.Equal([new LifeChange(1, LifeAction.Destroy, null), new LifeChange(0, LifeAction.Deactivate, null)], changes[2]);
     }
 
     /// <summary>
@@ -147,9 +147,169 @@ public class SequenceParserTests
         Assert.Equal((1, 0), (reply.From, reply.To));
         Assert.True(reply.Arrow.Dotted);
         Assert.Equal("answer", reply.Label);
-        Assert.Contains(new LifeChange(1, LifeAction.Deactivate, null), reply.Changes);
+        Assert.Equal([new LifeChange(1, LifeAction.Deactivate, null)], SequenceTestHelpers.ChangesAtMessages(model)[1]);
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
         Assert.Equal(3, ex.Line);
+    }
+
+    /// <summary>
+    ///     Validates that the text of a return may start as a color: a color is a word with a text after it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_ReturnWithAColorAlone_HasItAsText()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("A -> B\nreturn #123\nreturn ## x\nreturn #112233 x");
+
+        // Assert
+        Assert.Equal(
+            [("#123", null), ("## x", null), ("x", new Rgba32(0x11, 0x22, 0x33, 255))],
+            model.Events.OfType<SequenceMessage>().Skip(1).Select(m => (m.Label, m.Arrow.Color)));
+    }
+
+    /// <summary>
+    ///     Validates that a note beside a loop is a sheet, whatever its keyword says, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_NoteBesideALoop_IsASheet()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("A -> A\nhnote right : x\nA -> B\nhnote right : y");
+
+        // Assert
+        Assert.Equal([NoteShape.Note, NoteShape.Hexagon], model.Events.OfType<SequenceNote>().Select(n => n.Shape));
+    }
+
+    /// <summary>
+    ///     Validates the ways to create a participant: the message that creates it, its kind, its name, and its color.
+    ///     A name alone comes before a kind, so a participant may be named <c>actor</c> or <c>create</c>.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="code">The code of the created participant.</param>
+    /// <param name="display">Its text.</param>
+    /// <param name="kind">Its kind.</param>
+    /// <param name="filled">Whether it has a color of its own.</param>
+    [Theory]
+    [InlineData("create C\nA -> C : new", "C", "C", "Participant", false)]
+    [InlineData("CREATE \"The C\"\nA -> \"The C\"", "The C", "The C", "Participant", false)]
+    [InlineData("create C #red #blue\nA -> C", "C", "C", "Participant", false)]
+    [InlineData("create C as \"The C\" #red\nA -> C", "C", "The C", "Participant", true)]
+    [InlineData("create participant C\nA -> C", "C", "C", "Participant", false)]
+    [InlineData("create Actor \"The C\" as C #red\nC <- A", "C", "The C", "Actor", true)]
+    [InlineData("create database database\nA -> database", "database", "database", "Database", false)]
+    [InlineData("create actor\nA -> actor", "actor", "actor", "Participant", false)]
+    [InlineData("create create\nA -> create", "create", "create", "Participant", false)]
+    [InlineData("A -> C ** : new", "C", "C", "Participant", false)]
+    [InlineData("C <- A ** #red", "C", "C", "Participant", false)]
+    [InlineData("actor C\nA ->> C **", "C", "C", "Actor", false)]
+    public void PlantUmlSequenceParser_Create_NextMessageCreatesTheParticipant(string body, string code, string display, string kind, bool filled)
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("A -> B\n" + body + "\nA -> B");
+
+        // Assert
+        var messages = model.Events.OfType<SequenceMessage>().ToList();
+        Assert.Equal([false, true, false], messages.Select(m => m.Creates));
+        var created = model.Participants[messages[1].To];
+        Assert.Equal((code, display, kind, filled), (created.Code, created.Display, created.Kind.ToString(), created.Fill is not null));
+        Assert.Equal(3, model.Participants.Count);
+    }
+
+    /// <summary>
+    ///     Validates what creates nothing, as in PlantUML: a declaration with <c>create</c> of a participant that exists
+    ///     only moves it to the last place, a message from the border and one right after a delay draw no head, and
+    ///     neither does a <c>create</c> without a message after it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_CreateWithoutEffect_CreatesNothing()
+    {
+        // Act
+        var moved = SequenceTestHelpers.Parse("box one\nparticipant A\nparticipant B\nend box\ncreate participant A\nB -> A");
+        var others = SequenceTestHelpers.Parse("A -> B\ncreate C\n[-> C\n...\nA -> D **\ncreate E");
+
+        // Assert
+        Assert.Equal(["B", "A"], moved.Participants.Select(p => p.Code));
+        Assert.Equal((0, 0), (moved.Boxes[0].First, moved.Boxes[0].Last));
+        Assert.Equal(["A", "B", "C", "D", "E"], others.Participants.Select(p => p.Code));
+        Assert.All(moved.Events.Concat(others.Events).OfType<SequenceMessage>(), m => Assert.False(m.Creates));
+    }
+
+    /// <summary>
+    ///     Validates the bars that a statement of its own opens and closes, with one or two colors. A word that starts
+    ///     another statement is a participant there too, except for the groups and texts with a space after the word.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_ShorthandsAlone_OpenAndCloseBars()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse(
+            "B++ #gold\nB ++\nB--\nactivate B #red #blue\nnote++\nalt++\nTitle --\ncreate ++\nref--\nalso++\ntitle ++ #red\ngroup --\nB -- #red\nend\n$a++");
+
+        // Assert
+        var gold = new Rgba32(0xFF, 0xD7, 0, 255);
+        var red = new Rgba32(0xFF, 0, 0, 255);
+        Assert.Equal(["B", "note", "alt", "Title", "create", "ref", "also", "$a"], model.Participants.Select(p => p.Code));
+        Assert.Equal(
+            [
+                new LifeChange(0, LifeAction.Activate, gold), new(0, LifeAction.Activate, null), new(0, LifeAction.Deactivate, null),
+                new(0, LifeAction.Activate, red), new(1, LifeAction.Activate, null), new(2, LifeAction.Activate, null),
+                new(3, LifeAction.Deactivate, null), new(4, LifeAction.Activate, null), new(5, LifeAction.Deactivate, null),
+                new(6, LifeAction.Activate, null), new(0, LifeAction.Deactivate, red), new(7, LifeAction.Activate, null),
+            ],
+            model.Events.OfType<SequenceLifeEvent>().Select(l => l.Change));
+        Assert.Equal("++ #red", model.Title);
+        Assert.Equal("--", model.Events.OfType<SequenceGroupStart>().Single().Keyword);
+    }
+
+    /// <summary>
+    ///     Validates that <c>deactivate</c> alone closes the bar of the last message that opened one, and that
+    ///     <c>autoactivate</c> opens a bar for every message and closes one for a dotted arrow without a shorthand.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_BarsWithoutAName_BelongToTheirMessages()
+    {
+        // Act
+        var alone = SequenceTestHelpers.Parse("A -> B ++\nB -> C ++\ndeactivate\nDeactivate");
+        var auto = SequenceTestHelpers.Parse(
+            "autoactivate on\nA -> B #gold : one\nB --> A\nA ->x B\nA -> B !!\nA --> B ++\nAutoActivate OFF\nA -> B\nB --> A");
+
+        // Assert
+        Assert.Equal(
+            [new LifeChange(1, LifeAction.Activate, null), new(2, LifeAction.Activate, null), new(2, LifeAction.Deactivate, null), new(1, LifeAction.Deactivate, null)],
+            alone.Events.OfType<SequenceLifeEvent>().Select(l => l.Change));
+        var changes = SequenceTestHelpers.ChangesAtMessages(auto).ConvertAll(c => c.ConvertAll(l => (l.Participant, l.Action)));
+        Assert.Equal(
+            [[(1, LifeAction.Activate)], [(1, LifeAction.Deactivate)], [], [(1, LifeAction.Destroy)], [(1, LifeAction.Activate)], [], []],
+            changes);
+    }
+
+    /// <summary>
+    ///     Validates that the new keywords in any case, with Windows line ends, and in a culture with other rules for the
+    ///     case of an I give the same drawing.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_LifeKeywords_DoNotDependOnTheCulture()
+    {
+        // Arrange
+        const string Source =
+            "@startuml\n{0} i\nA -> i\n{1} i\n{2}\n{3} on\nA -> i\n{3} off\n{4} 1.1\nA -> i : x\n{4} inc\n{4} inc b\nA -> i : %autonumber%\n{5} i\n@enduml\n";
+        string[] words = ["create", "activate", "deactivate", "autoactivate", "autonumber", "destroy"];
+        var expected = PlantUmlDiagram.ToSvg(string.Format(CultureInfo.InvariantCulture, Source, words));
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            // Act
+            var upper = string.Format(CultureInfo.InvariantCulture, Source, Array.ConvertAll(words, w => w.ToUpperInvariant()));
+            var svg = PlantUmlDiagram.ToSvg(upper.Replace("inc", "INC", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal));
+
+            // Assert
+            Assert.Equal(expected, svg);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 
     /// <summary>
@@ -441,12 +601,9 @@ public class SequenceParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("A -> C ** : make", 3, "participant creation (**) is not drawn")]
-    [InlineData("create C", 3, "participant creation (create) is not drawn")]
     [InlineData("ref over A, B : see other", 3, "references (ref over) are not drawn")]
     [InlineData("ref over A\nbody\nend ref", 3, "references (ref over) are not drawn")]
     [InlineData("newpage", 3, "page breaks (newpage) are not drawn")]
-    [InlineData("[-> C ** : make", 3, "participant creation (**) is not drawn")]
     [InlineData("hide unlinked", 3, "'hide unlinked' is not drawn")]
     [InlineData("skin debug", 3, "'skin debug' is not drawn")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
@@ -537,12 +694,13 @@ public class SequenceParserTests
 
         // Assert
         var messages = model.Events.OfType<SequenceBorderMessage>().ToList();
-        Assert.Equal([new LifeChange(0, LifeAction.Activate, new Rgba32(0, 0, 0xFF, 255))], messages[0].Changes);
-        Assert.Equal([new LifeChange(0, LifeAction.Deactivate, null)], messages[1].Changes);
+        var changes = SequenceTestHelpers.ChangesAtMessages(model);
+        Assert.Equal([new LifeChange(0, LifeAction.Activate, new Rgba32(0, 0, 0xFF, 255))], changes[1]);
+        Assert.Equal([new LifeChange(0, LifeAction.Deactivate, null)], changes[2]);
         Assert.Equal((false, true, false, true), (messages[1].FromBorder, messages[1].Left, messages[1].Short, messages[1].Arrow.Dotted));
         Assert.Equal((messages[0].Arrow.Color, ArrowHead.Open), (messages[1].Arrow.Color, messages[1].Arrow.ToHead));
-        Assert.Equal([new LifeChange(1, LifeAction.Deactivate, null)], messages[2].Changes);
-        Assert.Equal([new LifeChange(1, LifeAction.Destroy, null)], messages[3].Changes);
+        Assert.Equal([new LifeChange(1, LifeAction.Deactivate, null)], changes[3]);
+        Assert.Equal([new LifeChange(1, LifeAction.Destroy, null)], changes[4]);
         Assert.Equal(["<b>2", "<b>3", "<b>4", "<b>5"], messages.Select(m => m.Number));
 
         // (a note at such a message is on the side where the arrow is not)
@@ -680,8 +838,16 @@ public class SequenceParserTests
     [InlineData("A -> B\nparticipant X order", 3)]
     [InlineData("A -> B\nparticipant X #bogus", 3)]
     [InlineData("A -> B\nactivate", 3)]
+    [InlineData("A -> B\ndeactivate", 3)]
+    [InlineData("A -> B\nactivate A as B", 3)]
+    [InlineData("A -> B\nautoactivate yes", 3)]
     [InlineData("A -> B\nautonumber inc", 3)]
     [InlineData("autonumber 1.1\nautonumber inc C", 3)]
+    [InlineData("A -> B\ncreate", 3)]
+    [InlineData("A -> B\ncreate C\nA -> B", 4)]
+    [InlineData("A -> B\ncreate C\nC -> A", 4)]
+    [InlineData("A -> B\nA -> A **", 3)]
+    [InlineData("A -> B\nA -> C **++", 3)]
     [InlineData("participant A\nnote up of A : x", 3)]
     [InlineData("participant A\nnote left : x", 3)]
     [InlineData("participant A\nnote over A\ntext", 3)]

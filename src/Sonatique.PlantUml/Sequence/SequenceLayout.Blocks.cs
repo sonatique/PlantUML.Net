@@ -5,8 +5,8 @@ using Sonatique.PlantUml.Styling;
 namespace Sonatique.PlantUml.Sequence;
 
 /// <content>
-///     The columns (the horizontal constraints and their solution), the group frames, the dividers, the delays, the
-///     boxes, and the life lines.
+///     The columns (the horizontal constraints and their solution), the group frames, the dividers, the delays, and the
+///     boxes.
 /// </content>
 internal sealed partial class SequenceLayout
 {
@@ -84,13 +84,11 @@ internal sealed partial class SequenceLayout
             Tick();
             var info = _info[i];
             var group = groups.Count > 0 ? groups[^1] : null;
-            foreach (var (p, left, right) in info.LifeChanges)
-            {
-                group?.Add(p, -left, p, right, true);
-            }
-
             switch (_model.Events[i])
             {
+                case SequenceLifeEvent { Change.Participant: var p }:
+                    group?.Add(p, info.LevelFrom > 0 ? -LiveDelta : 0, p, LiveDelta * info.LevelFrom, true);
+                    break;
                 case SequenceArrow message:
                     AddMessageConstraint(message, info, constraints);
                     reach = ReachOf(message, info);
@@ -155,7 +153,7 @@ internal sealed partial class SequenceLayout
                 // (as in PlantUML, the activations of a sender on the left take no room of their own)
                 var toLeft = reach.First == message.Ends.To;
                 var levelRight = toLeft ? info.LevelFrom : info.LevelTo;
-                constraints.Add((reach.Last, reach.First, info.TextWidth + MessageMargin + (toLeft ? LiveDelta * info.LevelTo : 0) + (levelRight > 0 ? LiveDelta : 0)));
+                constraints.Add((reach.Last, reach.First, info.TextWidth + MessageMargin + (toLeft ? LiveDelta * info.LevelTo : 0) + (levelRight > 0 ? LiveDelta : 0) - reach.Left - reach.Right));
                 break;
         }
     }
@@ -358,40 +356,6 @@ internal sealed partial class SequenceLayout
         }
 
         state.Extent(x1, x2);
-    }
-
-    /// <summary>
-    ///     Builds the parts of the life lines: dashed, dotted in delays, and ending at a destroy.
-    /// </summary>
-    /// <param name="participants">The placed participants.</param>
-    /// <param name="state">The row state.</param>
-    /// <param name="start">The y where the life lines start.</param>
-    /// <param name="end">The y where the life lines end.</param>
-    /// <returns>The parts.</returns>
-    private static List<PlacedLifeline> BuildLifelines(List<PlacedParticipant> participants, RowState state, double start, double end)
-    {
-        var lines = new List<PlacedLifeline>();
-        for (var p = 0; p < participants.Count; p++)
-        {
-            var code = participants[p].Participant.Code;
-            var x = participants[p].PosC;
-            var stop = state.DestroyY[p] ?? end;
-            var y = start;
-            foreach (var (top, bottom) in state.Delays.Where(d => d.Top < stop))
-            {
-                lines.Add(new PlacedLifeline(code, x, y, top, false));
-                var delayEnd = Math.Min(bottom, stop);
-                lines.Add(new PlacedLifeline(code, x, top, delayEnd, true));
-                y = delayEnd;
-            }
-
-            if (stop > y)
-            {
-                lines.Add(new PlacedLifeline(code, x, y, stop, false));
-            }
-        }
-
-        return lines;
     }
 
     /// <summary>

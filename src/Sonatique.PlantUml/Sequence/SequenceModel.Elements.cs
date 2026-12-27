@@ -141,6 +141,9 @@ internal enum LifeAction
 
     /// <summary>The life line ends with a cross (<c>destroy</c>, <c>!!</c>).</summary>
     Destroy,
+
+    /// <summary>The next message starts the life line (<c>create</c>, <c>**</c>).</summary>
+    Create,
 }
 
 /// <summary>
@@ -163,7 +166,7 @@ internal abstract record SequenceEvent
 }
 
 /// <summary>
-///     A message of any kind: one arrow with its label, its number, and the life changes on it.
+///     A message of any kind: one arrow with its label and its number.
 /// </summary>
 /// <param name="Label">The label text (creole allowed), possibly empty.</param>
 /// <param name="Arrow">The look of the arrow.</param>
@@ -178,12 +181,6 @@ internal abstract record SequenceArrow(string Label, ArrowStyle Arrow) : Sequenc
     ///     Gets the number drawn before the label (<c>autonumber</c>), or null.
     /// </summary>
     public string? Number { get; init; }
-
-    /// <summary>
-    ///     Gets the life changes that happen on the arrow (<c>++</c>, <c>--</c>, <c>!!</c>, and <c>activate</c> or
-    ///     <c>deactivate</c> statements that follow the message).
-    /// </summary>
-    public IReadOnlyList<LifeChange> Changes { get; init; } = [];
 
     /// <summary>
     ///     Gets a value indicating whether the message keeps its row and is not drawn (<c>-[hidden]&gt;</c>).
@@ -217,6 +214,11 @@ internal sealed record SequenceMessage(int From, int To, string Label, ArrowStyl
     public bool HeadOnLeft { get; init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the message creates its receiver: the head stands in the row of the message.
+    /// </summary>
+    public bool Creates { get; init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the message goes from a participant to itself.
     /// </summary>
     public bool IsSelf => From == To;
@@ -241,10 +243,18 @@ internal sealed record SequenceBorderMessage(int Participant, bool FromBorder, b
 }
 
 /// <summary>
-///     A life change that is not on a message arrow (<c>activate X</c> before any message to it).
+///     A life change, at its place among the events: a statement of its own (<c>activate X</c>) or a shorthand of the
+///     message before it (<c>++</c>).
 /// </summary>
 /// <param name="Change">The change.</param>
-internal sealed record SequenceLifeEvent(LifeChange Change) : SequenceEvent;
+internal sealed record SequenceLifeEvent(LifeChange Change) : SequenceEvent
+{
+    /// <summary>
+    ///     Gets a value indicating whether the last message before it touches the participant: then the change happens at
+    ///     the arrow of that message, unless something else is drawn between them.
+    /// </summary>
+    public bool AtMessage { get; init; }
+}
 
 /// <summary>
 ///     Where a note is drawn.

@@ -5,7 +5,7 @@ using Sonatique.PlantUml.Styling;
 namespace Sonatique.PlantUml.Sequence;
 
 /// <content>
-///     The rows: messages, self messages, notes, and life changes, and the assembly of the geometry.
+///     The rows: messages, self messages, and notes, and the assembly of the geometry.
 /// </content>
 internal sealed partial class SequenceLayout
 {
@@ -34,7 +34,6 @@ internal sealed partial class SequenceLayout
         PlaceEvents(positions, state);
 
         var lifelineEnd = state.Y + LastRowGap;
-        CloseActivations(state, positions, lifelineEnd);
         FinishDividers(state);
 
         var footbox = Theme.Footbox;
@@ -50,7 +49,7 @@ internal sealed partial class SequenceLayout
                 column.Height,
                 column.Text,
                 column.Style,
-                headBottom,
+                state.Lives[p].CreatedY is null ? headBottom : double.NaN,
                 footbox ? lifelineEnd : double.NaN));
         }
 
@@ -66,13 +65,13 @@ internal sealed partial class SequenceLayout
         }
 
         FinishBorders(state);
-        var lifelines = BuildLifelines(participants, state, headBottom, lifelineEnd);
+        var lifelines = FinishLives(positions, state, headBottom, lifelineEnd);
         var minX = double.IsFinite(state.MinX) ? state.MinX : Margin;
         var maxX = double.IsFinite(state.MaxX) ? state.MaxX : minX;
         return new SequenceGeometry(
             participants,
             lifelines,
-            state.Activations,
+            [.. state.Activations.OrderBy(a => a.X)],
             state.Items,
             boxes,
             Margin - minX,
@@ -93,20 +92,19 @@ internal sealed partial class SequenceLayout
         {
             Tick();
             var info = _info[i];
-            foreach (var (p, left, right) in info.LifeChanges)
-            {
-                state.Extent(positions[p] - left, positions[p] + right);
-            }
-
+            state.Row += events[i] is SequenceLifeEvent ? 0 : 1;
             switch (events[i])
             {
                 case SequenceArrow message:
                     i = PlaceMessage(message, i, positions, state);
                     break;
                 case SequenceLifeEvent life:
-                    ApplyChange(life.Change, state.Y, positions, state);
+                    var x = positions[life.Change.Participant];
+                    state.Extent(x - (info.LevelFrom > 0 ? LiveDelta : 0), x + (LiveDelta * info.LevelFrom));
+                    PlaceLifeEvent(life, info, positions, state);
                     break;
                 case SequenceNote note:
+                    state.LastMessage = -1;
                     var height = PlaceNote(note, info, state.Y, positions, state);
                     state.Y += height;
                     break;
@@ -135,7 +133,7 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Places a message with its life changes and the notes on its row.
+    ///     Places a message with the notes on its row.
     /// </summary>
     /// <param name="message">The message.</param>
     /// <param name="index">Its event index.</param>
@@ -145,6 +143,7 @@ internal sealed partial class SequenceLayout
     private int PlaceMessage(SequenceArrow message, int index, double[] positions, RowState state)
     {
         var info = _info[index];
+        state.LastMessage = index;
         var reach = ReachOf(message, info);
         var (left, right) = (positions[reach.First], positions[reach.Last]);
         var top = state.Y;
@@ -164,43 +163,8 @@ internal sealed partial class SequenceLayout
         }
 
         state.Y += height;
-        PlaceChanges(message, changeY, positions, state);
+        AddSteps(message, info, top, changeY, state);
         return index;
-    }
-
-    /// <summary>
-    ///     Applies the life changes at a message.
-    /// </summary>
-    /// <remarks>
-    ///     As in PlantUML: where a participant is both activated and deactivated at one message, only the first of the two
-    ///     happens at the arrow, and the other one below the row (5 pixels lower for the end of an activation, which so
-    ///     is never empty).
-    /// </remarks>
-    /// <param name="message">The message.</param>
-    /// <param name="y">The y of the changes at its arrow.</param>
-    /// <param name="positions">The x of every life line.</param>
-    /// <param name="state">The row state, already at the next row.</param>
-    private void PlaceChanges(SequenceArrow message, double y, double[] positions, RowState state)
-    {
-        var first = new Dictionary<int, LifeAction>();
-        foreach (var change in message.Changes)
-        {
-            Tick();
-            if (change.Action != LifeAction.Destroy)
-            {
-                first.TryAdd(change.Participant, change.Action);
-            }
-
-            var changeY = (first.GetValueOrDefault(change.Participant, change.Action), change.Action) switch
-            {
-                (LifeAction.Activate, LifeAction.Deactivate) => state.Y + 5,
-                (LifeAction.Deactivate, LifeAction.Activate) => state.Y,
-                _ => y,
-            };
-
-            // (PlantUML ends a life line at a border message without a cross)
-            ApplyChange(change, changeY, positions, state, message is SequenceMessage);
-        }
     }
 
     /// <summary>
@@ -225,6 +189,11 @@ internal sealed partial class SequenceLayout
         var top = state.Y;
         var below = Theme.ResponseBelowArrow && message.Arrow.Dotted;
         var arrowY = below ? top + 6 : top + info.TextHeight + 4;
+        if (message is SequenceMessage { Creates: true })
+        {
+            state.Items.Add(new PlacedHead(to, toLeft ? LiveDelta * levelLeft : xRight - positions[to] - reach.Right, top));
+        }
+
         if (message.Hidden)
         {
             return arrowY + info.Slant.Right;
@@ -359,8 +328,7 @@ internal sealed partial class SequenceLayout
         }
 
         // An activation starts where the loop comes back, and one ends where it leaves
-        var ends = message.Changes.Any(c => c.Action == LifeAction.Deactivate) && message.Changes.All(c => c.Action != LifeAction.Activate);
-        return ends ? topY : bottomY;
+        return info.AheadFrom is { Closes: true, Opens: false } ? topY : bottomY;
     }
 
     /// <summary>
@@ -433,80 +401,6 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Applies a life change at a y: opens or closes an activation box, or destroys a life line.
-    /// </summary>
-    /// <param name="change">The change.</param>
-    /// <param name="y">The y.</param>
-    /// <param name="positions">The x of every life line.</param>
-    /// <param name="state">The row state.</param>
-    /// <param name="cross">Whether the end of a life line gets a cross.</param>
-    private void ApplyChange(LifeChange change, double y, double[] positions, RowState state, bool cross = true)
-    {
-        var p = change.Participant;
-        var open = state.Open[p];
-        switch (change.Action)
-        {
-            case LifeAction.Activate:
-                open.Add((y, change.Fill));
-                break;
-            case LifeAction.Deactivate when open.Count > 0:
-                CloseActivation(p, y, positions, state);
-                break;
-            case LifeAction.Destroy:
-                while (open.Count > 0)
-                {
-                    CloseActivation(p, y, positions, state);
-                }
-
-                // The life line ends with the row of the destroying message
-                state.DestroyY[p] ??= y + 8;
-                if (cross)
-                {
-                    state.Items.Add(new PlacedDestroy(positions[p], y));
-                }
-
-                break;
-        }
-    }
-
-    /// <summary>
-    ///     Closes the innermost open activation of a participant.
-    /// </summary>
-    /// <param name="p">The participant.</param>
-    /// <param name="y">The y where it ends.</param>
-    /// <param name="positions">The x of every life line.</param>
-    /// <param name="state">The row state.</param>
-    private void CloseActivation(int p, double y, double[] positions, RowState state)
-    {
-        var open = state.Open[p];
-        var level = open.Count;
-        var (start, fill) = open[^1];
-        open.RemoveAt(open.Count - 1);
-        var x = positions[p] - LiveDelta + (LiveDelta * (level - 1));
-        state.Activations.Add(new PlacedActivation(_model.Participants[p].Code, x, start, y, fill));
-    }
-
-    /// <summary>
-    ///     Closes every open activation at the end of its life line.
-    /// </summary>
-    /// <param name="state">The row state.</param>
-    /// <param name="positions">The x of every life line.</param>
-    /// <param name="lifelineEnd">The y where the life lines end.</param>
-    private void CloseActivations(RowState state, double[] positions, double lifelineEnd)
-    {
-        for (var p = 0; p < state.Open.Length; p++)
-        {
-            while (state.Open[p].Count > 0)
-            {
-                CloseActivation(p, state.DestroyY[p] ?? lifelineEnd, positions, state);
-            }
-        }
-
-        // Outer boxes first, so nested ones are drawn over them
-        state.Activations.Sort((a, b) => a.X.CompareTo(b.X));
-    }
-
-    /// <summary>
     ///     The state of the row placement.
     /// </summary>
     /// <param name="participants">The number of participants.</param>
@@ -518,14 +412,17 @@ internal sealed partial class SequenceLayout
         /// <summary>Gets the placed events.</summary>
         public List<PlacedItem> Items { get; } = [];
 
-        /// <summary>Gets the closed activation boxes.</summary>
+        /// <summary>Gets the activation boxes.</summary>
         public List<PlacedActivation> Activations { get; } = [];
 
-        /// <summary>Gets the open activations of every participant (start and fill), innermost last.</summary>
-        public List<(double Y, Rgba32? Fill)>[] Open { get; } = Enumerable.Range(0, participants).Select(_ => new List<(double, Rgba32?)>()).ToArray();
+        /// <summary>Gets the life of every participant.</summary>
+        public Life[] Lives { get; } = [.. Enumerable.Range(0, participants).Select(_ => new Life())];
 
-        /// <summary>Gets the y where every participant's life line is destroyed, or null.</summary>
-        public double?[] DestroyY { get; } = new double?[participants];
+        /// <summary>Gets or sets the number of the current row: life changes have none.</summary>
+        public int Row { get; set; }
+
+        /// <summary>Gets or sets the event index of the last message, or -1 when there is none or a note came after it.</summary>
+        public int LastMessage { get; set; } = -1;
 
         /// <summary>Gets the delays (top and bottom).</summary>
         public List<(double Top, double Bottom)> Delays { get; } = [];

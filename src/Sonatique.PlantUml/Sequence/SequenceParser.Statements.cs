@@ -24,6 +24,9 @@ internal sealed partial class SequenceParser
     /// <summary>The numbers of the messages.</summary>
     private readonly MessageNumber _number = new();
 
+    /// <summary>Whether a message opens an activation by itself, and a dotted one closes it (<c>autoactivate on</c>).</summary>
+    private bool _autoActivate;
+
     /// <summary>
     ///     Reads a divider, a delay, or a space.
     /// </summary>
@@ -74,10 +77,11 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="kind">The kind.</param>
-    /// <param name="keywordLength">The length of the keyword.</param>
-    private void ReadDeclaration(SourceStatement statement, ParticipantKind kind, int keywordLength)
+    /// <param name="keywordEnd">The index after the keyword.</param>
+    /// <param name="create">Whether the next message creates the participant.</param>
+    private void ReadDeclaration(SourceStatement statement, ParticipantKind kind, int keywordEnd, bool create = false)
     {
-        var reader = new StatementReader(statement, keywordLength);
+        var reader = new StatementReader(statement, keywordEnd);
         var first = reader.ReadName() ?? throw Error("a participant declaration needs a name", statement.Location, "write for example 'participant Alice'");
         var (code, display) = (first.Text, first.Text);
         if (reader.TryReadWord("as"))
@@ -119,6 +123,12 @@ internal sealed partial class SequenceParser
         var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order, Stereotype = stereotype };
         if (_byCode.TryGetValue(code, out var existing))
         {
+            if (create)
+            {
+                MoveToLastPlace(existing);
+                return;
+            }
+
             CheckLabel(display, statement.Location);
 
             // (as in PlantUML, only the first declaration or use gives a participant its stereotypes)
@@ -126,7 +136,49 @@ internal sealed partial class SequenceParser
             return;
         }
 
-        Declare(participant);
+        var index = Declare(participant);
+        if (create)
+        {
+            AddCreate(index, statement.Location);
+        }
+    }
+
+    /// <summary>
+    ///     Reads <c>create X</c> or <c>create actor X ...</c> with all that a declaration may hold.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    private void ReadCreate(SourceStatement statement)
+    {
+        // As in PlantUML, a name alone comes first ('create actor' creates a participant named actor), and colors after it
+        // are not those of the head
+        var keyword = "create".Length;
+        var reader = new StatementReader(statement, keyword);
+        var name = reader.ReadName();
+        if (name is not null)
+        {
+            ReadFill(reader);
+            if (reader.AtEnd)
+            {
+                AddCreate(Participant(name.Text, statement.Location), statement.Location);
+                return;
+            }
+        }
+
+        var word = name is { Quoted: false } ? name.Text : string.Empty;
+        var isKind = ParticipantKinds.TryGetValue(word, out var kind);
+        var keywordEnd = isKind ? statement.Text.IndexOf(word, keyword, StringComparison.Ordinal) + word.Length : keyword;
+        ReadDeclaration(statement, isKind ? kind : ParticipantKind.Participant, keywordEnd, create: true);
+    }
+
+    /// <summary>
+    ///     Lets the next message create a participant.
+    /// </summary>
+    /// <param name="participant">The participant.</param>
+    /// <param name="location">The location.</param>
+    private void AddCreate(int participant, PlantUmlLocation location)
+    {
+        _created = participant;
+        AddChange(new LifeChange(participant, LifeAction.Create, null), location);
     }
 
     /// <summary>
@@ -175,8 +227,47 @@ internal sealed partial class SequenceParser
             };
         }
 
+        var (sender, receiver) = message.Ends;
+        if (syntax.Shorthands.Contains("**"))
+        {
+            if (syntax.Shorthands.Count > 1)
+            {
+                throw Error("'**' does not stand with another shorthand", statement.Location, "write 'A -> B **', and 'activate B' on the next line");
+            }
+
+            // (as in PlantUML, it creates nothing right after a delay)
+            if (!_delayed)
+            {
+                AddCreate(receiver, statement.Location);
+            }
+        }
+
         message = message with { Number = _number.Next(), Hidden = syntax.Hidden, Location = statement.Location };
-        AddMessage(message is SequenceMessage ? message with { Label = WithNumber(label, statement.Location) } : message, syntax.Shorthands, activationFill);
+        AddMessage(message is SequenceMessage ? message with { Label = WithNumber(label, statement.Location) } : message);
+        foreach (var shorthand in syntax.Shorthands)
+        {
+            switch (shorthand)
+            {
+                case "++":
+                    AddChange(new LifeChange(receiver, LifeAction.Activate, activationFill), statement.Location);
+                    break;
+                case "--":
+                    AddChange(new LifeChange(sender, LifeAction.Deactivate, null), statement.Location);
+                    break;
+                case "!!":
+                    AddChange(new LifeChange(receiver, LifeAction.Destroy, null), statement.Location);
+                    break;
+            }
+        }
+
+        if (_autoActivate && syntax.Shorthands.Count == 0 && syntax.Arrow.ToHead != ArrowHead.Cross)
+        {
+            AddChange(
+                syntax.Arrow.Dotted && !syntax.Hidden
+                    ? new LifeChange(sender, LifeAction.Deactivate, null)
+                    : new LifeChange(receiver, LifeAction.Activate, activationFill),
+                statement.Location);
+        }
     }
 
     /// <summary>
@@ -193,12 +284,10 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Adds a message with its activation shorthands.
+    ///     Adds a message, which creates the participant of a <c>create</c> before it.
     /// </summary>
     /// <param name="message">The message.</param>
-    /// <param name="shorthands">The shorthands (<c>++</c>, <c>--</c>, <c>**</c>, <c>!!</c>) in order.</param>
-    /// <param name="activationFill">The fill of an activation, or null.</param>
-    private void AddMessage(SequenceArrow message, IReadOnlyList<string> shorthands, Rgba32? activationFill)
+    private void AddMessage(SequenceArrow message)
     {
         _arrowCount += message is SequenceMessage { MoreReceivers.Length: var more } ? 1 + more : 1;
         if (_arrowCount > _limits.MaxEdges)
@@ -210,105 +299,132 @@ internal sealed partial class SequenceParser
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
         }
 
-        var index = Add(message);
-        _lastMessage = index;
-        _previousMessage = index;
-        var (from, to) = message.Ends;
-        foreach (var shorthand in shorthands)
+        if (_created is { } created)
         {
-            switch (shorthand)
+            var (from, to) = message.Ends;
+            if (to != created || (message is SequenceMessage && from == created))
             {
-                case "++":
-                    Attach(index, new LifeChange(to, LifeAction.Activate, activationFill));
-                    _activating.Add(index);
-                    break;
-                case "--":
-                    Attach(index, new LifeChange(from, LifeAction.Deactivate, null));
-                    PopActivation();
-                    break;
-                case "!!":
-                    Attach(index, new LifeChange(to, LifeAction.Destroy, null));
-                    break;
-                default:
-                    throw Unsupported("participant creation (**) is not drawn", message.Location);
+                var name = Shorten(_participants[created].Code);
+                throw Error(
+                    $"after 'create {name}' the next message has to go from another participant to '{name}'",
+                    message.Location,
+                    $"write for example 'A -> {name} : new'");
             }
+
+            // (as in PlantUML, a message from the border creates nothing)
+            message = message is SequenceMessage between ? between with { Creates = true } : message;
+            _created = null;
         }
+
+        _events.Add(message);
+        _lastMessage = _previousMessage = _events.Count - 1;
+        _onRow = true;
+        _delayed = false;
     }
 
     /// <summary>
-    ///     Attaches a life change to a message.
+    ///     Adds a life change. It belongs to the last message when that touches the participant.
     /// </summary>
-    /// <param name="messageIndex">The event index of the message.</param>
     /// <param name="change">The change.</param>
-    private void Attach(int messageIndex, LifeChange change)
+    /// <param name="location">The location.</param>
+    private void AddChange(LifeChange change, PlantUmlLocation location)
     {
-        if (!_changes.TryGetValue(messageIndex, out var list))
+        var atMessage = false;
+        if (change.Action != LifeAction.Create && _lastMessage >= 0)
         {
-            list = [];
-            _changes[messageIndex] = list;
+            var (from, to) = ((SequenceArrow)_events[_lastMessage]).Ends;
+            atMessage = from == change.Participant || to == change.Participant;
         }
 
-        list.Add(change);
-    }
-
-    /// <summary>
-    ///     Forgets the innermost activating message.
-    /// </summary>
-    private void PopActivation()
-    {
-        if (_activating.Count > 0)
+        Add(new SequenceLifeEvent(change) { AtMessage = atMessage, Location = location });
+        if (atMessage && change.Action == LifeAction.Activate)
+        {
+            _activating.Add(_lastMessage);
+        }
+        else if (atMessage && change.Action == LifeAction.Deactivate && _activating.Count > 0)
         {
             _activating.RemoveAt(_activating.Count - 1);
         }
     }
 
     /// <summary>
-    ///     Reads <c>activate X [#color]</c>, <c>deactivate X</c>, or <c>destroy X</c>.
+    ///     Reads <c>X++ [#color]</c> or <c>X-- [#color]</c>.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="name">The name before the shorthand.</param>
+    /// <param name="opens">Whether it is <c>++</c>.</param>
+    /// <param name="end">The index after the shorthand.</param>
+    private void ReadActivation(SourceStatement statement, string name, bool opens, int end)
+    {
+        var fill = ReadFill(new StatementReader(statement, end));
+        AddChange(new LifeChange(Participant(name, statement.Location), opens ? LifeAction.Activate : LifeAction.Deactivate, fill), statement.Location);
+    }
+
+    /// <summary>
+    ///     Reads <c>activate X [#fill [#line]]</c>, <c>deactivate X</c>, <c>deactivate</c> (which closes the activation of the
+    ///     last message that opened one), or <c>destroy X</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="word">The keyword in lower case.</param>
     private void ReadLifeStatement(SourceStatement statement, string word)
     {
         var reader = new StatementReader(statement, word.Length);
-        var name = reader.ReadName() ?? throw Error($"'{word}' needs a participant", statement.Location, $"write for example '{word} Alice'");
-        Rgba32? fill = null;
-        if (reader.TryReadColor(out var color))
+        if (word == "deactivate" && reader.AtEnd)
         {
-            fill = color;
+            var open = _activating.Count > 0
+                ? _activating[^1]
+                : throw Error("'deactivate' has no activation to close", statement.Location, "name the participant: 'deactivate Alice'");
+            AddChange(new LifeChange(((SequenceArrow)_events[open]).Ends.To, LifeAction.Deactivate, null), statement.Location);
+            return;
         }
 
+        var name = reader.ReadName() ?? throw Error($"'{word}' needs a participant", statement.Location, $"write for example '{word} Alice'");
+        var fill = ReadFill(reader);
         if (!reader.AtEnd)
         {
             throw Error($"'{Shorten(reader.Rest)}' is not expected after '{word} {Shorten(name.Text)}'", reader.Location, $"write '{word}' and the name alone");
         }
 
-        var participant = Participant(name.Text, statement.Location);
         var action = word switch
         {
             "activate" => LifeAction.Activate,
             "deactivate" => LifeAction.Deactivate,
             _ => LifeAction.Destroy,
         };
-        var change = new LifeChange(participant, action, fill);
+        AddChange(new LifeChange(Participant(name.Text, statement.Location), action, fill), statement.Location);
+    }
 
-        // A change right after a message that involves the participant happens on that message's arrow
-        if (_lastMessage >= 0 && _events[_lastMessage] is SequenceArrow { Ends: var ends } && (ends.From == participant || ends.To == participant))
+    /// <summary>
+    ///     Reads the colors of an activation: its fill, and a second one for its lines, which PlantUML reads and does not
+    ///     draw.
+    /// </summary>
+    /// <param name="reader">The reader after the name.</param>
+    /// <returns>The fill, or null when there is none.</returns>
+    private static Rgba32? ReadFill(StatementReader reader)
+    {
+        if (!reader.TryReadColor(out var fill))
         {
-            Attach(_lastMessage, change);
-            if (action == LifeAction.Activate)
-            {
-                _activating.Add(_lastMessage);
-            }
-        }
-        else
-        {
-            Add(new SequenceLifeEvent(change) { Location = statement.Location });
+            return null;
         }
 
-        if (action == LifeAction.Deactivate)
+        reader.TryReadColor(out _);
+        return fill;
+    }
+
+    /// <summary>
+    ///     Reads <c>autoactivate on</c> or <c>autoactivate off</c>.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    private void ReadAutoactivate(SourceStatement statement)
+    {
+        var reader = new StatementReader(statement, "autoactivate".Length);
+        var on = reader.TryReadWord("on");
+        if ((!on && !reader.TryReadWord("off")) || !reader.AtEnd)
         {
-            PopActivation();
+            throw Error($"'{Shorten(statement.Text)}' is not 'autoactivate on' or 'autoactivate off'", statement.Location, "write 'autoactivate on'");
         }
+
+        _autoActivate = on;
     }
 
     /// <summary>
@@ -318,9 +434,10 @@ internal sealed partial class SequenceParser
     /// <param name="statement">The statement.</param>
     private void ReadReturn(SourceStatement statement)
     {
+        // (as in PlantUML, a color is a word with a text after it: 'return #123' and 'return ## a' have none)
         var reader = new StatementReader(statement, "return".Length);
         Rgba32? color = null;
-        if (reader.TryReadColor(out var parsed))
+        if (reader.Rest is ['#', var first, ..] && char.IsLetterOrDigit(first) && reader.Rest.Any(char.IsWhiteSpace) && reader.TryReadColor(out var parsed))
         {
             color = parsed;
         }
@@ -337,12 +454,11 @@ internal sealed partial class SequenceParser
         var style = source.Arrow with { Dotted = true, Color = color ?? source.Arrow.Color };
         SequenceArrow reply = source is SequenceBorderMessage border
             ? border with { FromBorder = !border.FromBorder, Short = false }
-            : (SequenceMessage)source with { From = source.Ends.To, To = source.Ends.From, MoreReceivers = [] };
-        AddMessage(reply with { Label = label, Arrow = style, Number = _number.Next(), Hidden = false, Location = statement.Location }, [], null);
+            : (SequenceMessage)source with { From = source.Ends.To, To = source.Ends.From, MoreReceivers = [], Creates = false };
+        AddMessage(reply with { Label = label, Arrow = style, Number = _number.Next(), Hidden = false, Location = statement.Location });
         if (deactivate)
         {
-            Attach(_lastMessage, new LifeChange(source.Ends.To, LifeAction.Deactivate, null));
-            PopActivation();
+            AddChange(new LifeChange(source.Ends.To, LifeAction.Deactivate, null), statement.Location);
         }
     }
 
@@ -426,6 +542,12 @@ internal sealed partial class SequenceParser
         reader.ReadStereotypes();
         var (position, first, last, onMessage) = ReadNotePlace(reader, statement);
         reader.ReadStereotypes();
+        if (onMessage && _events[_previousMessage] is SequenceMessage { IsSelf: true })
+        {
+            // (as in PlantUML, a note beside a loop is always a sheet)
+            shape = NoteShape.Note;
+        }
+
         var colors = reader.ReadColors();
         reader.SkipAddress();
         string text;
@@ -443,11 +565,20 @@ internal sealed partial class SequenceParser
             throw Error($"'{Shorten(reader.Rest)}' is not expected in a note", reader.Location, "write the text after a colon, or on the next lines up to 'end note'");
         }
 
-        CheckLabel(text, statement.Location);
         text = WithNumber(text, statement.Location);
 
         // (PlantUML draws no line style at a note)
-        Add(new SequenceNote(position, first, last, text, shape) { Colors = colors is null ? null : colors with { Pattern = null }, OnMessage = onMessage, Location = statement.Location });
+        var note = new SequenceNote(position, first, last, text, shape) { Colors = colors is null ? null : colors with { Pattern = null }, OnMessage = onMessage, Location = statement.Location };
+        if (onMessage)
+        {
+            _events.Insert(_previousMessage + 1, note);
+            _onRow = false;
+        }
+        else
+        {
+            Add(note);
+        }
+
         return index;
     }
 
@@ -517,8 +648,7 @@ internal sealed partial class SequenceParser
         }
 
         var (from, to) = message.Ends;
-        var onRow = _events.Count - 1 == _previousMessage;
-        if (onRow)
+        if (_onRow)
         {
             return (position, from, to, true);
         }

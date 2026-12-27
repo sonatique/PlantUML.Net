@@ -79,4 +79,27 @@ internal static class SequenceTestHelpers
     /// <returns>The text items in paint order.</returns>
     public static List<SceneText> Texts(Scene scene, string role) =>
         scene.Items.OfType<SceneText>().Where(t => t.Role == role).ToList();
+
+    /// <summary>
+    ///     Gets the life changes that happen at each message, message by message.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <returns>The changes of every message.</returns>
+    public static List<List<LifeChange>> ChangesAtMessages(SequenceModel model)
+    {
+        var changes = new List<List<LifeChange>>();
+        foreach (var item in model.Events)
+        {
+            if (item is SequenceArrow)
+            {
+                changes.Add([]);
+            }
+            else if (item is SequenceLifeEvent { AtMessage: true } life)
+            {
+                changes[^1].Add(life.Change);
+            }
+        }
+
+        return changes;
+    }
 }

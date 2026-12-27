@@ -290,23 +290,24 @@ public class PlantUmlReferenceLayoutTests
     /// <summary>
     ///     Checks that every level line has its line, that the marks of lists and trees (boxes and circles of a few
     ///     pixels) are the same, and that the upright lines, the boxes of cells and the icons are at their places in their
-    ///     colors. The two lines of a divider are the edges of a box in our picture.
+    ///     colors. The two lines of a divider are the edges of a box in our picture, and the lines of a bar that a delay
+    ///     cuts are one path (<see cref="AssertBars"/> checks them).
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
     private static void AssertLinesAndMarks(XDocument golden, Scene scene)
     {
-        var parts = PlantUmlReferenceMarkTests.PartsOf(golden.Descendants());
+        var parts = PlantUmlReferenceMarkTests.PartsOf(golden.Descendants().Except(Bars(golden)));
         parts.RemoveAll(p => p.What.StartsWith("line", StringComparison.Ordinal) && p.Box.Width > 0);
         PlantUmlReferenceMarkTests.AssertParts(parts, PlantUmlReferenceMarkTests.PartsOf(scene.Items), Tolerance, "picture");
         static bool IsMark(SceneRect box) => box.Width is > 0 and <= 5 && box.Height is > 0 and <= 5;
         static double Of(XElement element, string name) => Number(element.Attribute(name)!.Value);
         var ours = scene.Items.OfType<ScenePath>()
-            .Where(p => p.Segments.Count > 0 && (p.Fill is not null || p.Stroke is not null))
+            .Where(p => p.Segments.Count > 0 && (p.Fill is not null || p.Stroke is not null) && p.Role != "activation")
             .Select(p => (p.Role, Box: Scene.BoundsOf([p])!.Value))
             .SelectMany(p => p.Role == "divider" ? new[] { p.Box with { Height = 0 }, p.Box with { Y = p.Box.Bottom, Height = 0 } } : [p.Box])
             .ToList();
-        var lines = golden.Descendants(Svg + "line")
+        var lines = golden.Descendants(Svg + "line").Except(Bars(golden))
             .Select(l => new SceneRect(Math.Min(Of(l, "x1"), Of(l, "x2")), Math.Min(Of(l, "y1"), Of(l, "y2")), Math.Abs(Of(l, "x2") - Of(l, "x1")), Math.Abs(Of(l, "y2") - Of(l, "y1"))))
             .Where(l => l.Height == 0);
         var marks = golden.Descendants(Svg + "rect").Select(r => new SceneRect(Of(r, "x"), Of(r, "y"), Of(r, "width"), Of(r, "height")))
@@ -399,10 +400,9 @@ public class PlantUmlReferenceLayoutTests
             }
         }
 
-        // (a bar has a group with an empty title; a cross is two lines of its color outside every group)
-        var bars = golden.Descendants(Svg + "title").Where(t => string.IsNullOrWhiteSpace(t.Value)).SelectMany(t => t.ElementsAfterSelf());
+        // (a cross is two lines of its color outside every group)
         var crosses = golden.Descendants(Svg + "line").Where(l => Style(l, "stroke") == "#A80036");
-        foreach (var mark in bars.Concat(crosses))
+        foreach (var mark in Bars(golden).Concat(crosses))
         {
             double At(string name) => Number(mark.Attribute(name)!.Value);
             var (color, place) = mark.Name.LocalName == "rect"
@@ -568,6 +568,14 @@ public class PlantUmlReferenceLayoutTests
     /// <returns>True when each side is.</returns>
     private static bool IsNear(SceneRect a, SceneRect b) =>
         Math.Abs(a.X - b.X) <= Tolerance && Math.Abs(a.Y - b.Y) <= Tolerance && Math.Abs(a.Right - b.Right) <= Tolerance && Math.Abs(a.Bottom - b.Bottom) <= Tolerance;
+
+    /// <summary>
+    ///     Gets the rectangles and the lines of the activation bars, which have a group with an empty title.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <returns>The elements.</returns>
+    private static IEnumerable<XElement> Bars(XDocument golden) =>
+        golden.Descendants(Svg + "title").Where(t => string.IsNullOrWhiteSpace(t.Value)).SelectMany(t => t.ElementsAfterSelf());
 
     /// <summary>
     ///     Gets the groups of the golden with a class.

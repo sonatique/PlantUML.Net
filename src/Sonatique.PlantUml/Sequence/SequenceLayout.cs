@@ -16,7 +16,10 @@ namespace Sonatique.PlantUml.Sequence;
 /// <param name="PrefHeight">The height of its head (and tail), with the pixel below it.</param>
 /// <param name="Text">Its stereotypes and its name.</param>
 /// <param name="Style">Its style.</param>
-/// <param name="HeadBottom">The y where its head ends (the heads are aligned at the bottom).</param>
+/// <param name="HeadBottom">
+///     The y where its head ends (the heads are aligned at the bottom), or NaN when a message creates it: then its head is
+///     a <see cref="PlacedHead"/>.
+/// </param>
 /// <param name="TailTop">The y where its tail starts, or NaN when the foot box is hidden.</param>
 internal sealed record PlacedParticipant(
     SequenceParticipant Participant,
@@ -82,19 +85,38 @@ internal sealed record ParticipantText(TextBlock Lines, ClassRenderer.ClassSpot?
 internal sealed record PlacedLifeline(string Participant, double X, double Y1, double Y2, bool Delay);
 
 /// <summary>
-///     An activation box.
+///     An activation box, or a part of one between two delays.
 /// </summary>
 /// <param name="Participant">The participant code.</param>
 /// <param name="X">The left edge.</param>
 /// <param name="Y1">The top.</param>
 /// <param name="Y2">The bottom.</param>
 /// <param name="Fill">The fill, or null for the theme's.</param>
-internal sealed record PlacedActivation(string Participant, double X, double Y1, double Y2, Rgba32? Fill);
+internal sealed record PlacedActivation(string Participant, double X, double Y1, double Y2, Rgba32? Fill)
+{
+    /// <summary>
+    ///     Gets a value indicating whether a delay is above the box, which so has no line at its top.
+    /// </summary>
+    public bool OpenTop { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether a delay is below the box, which so has no line at its bottom.
+    /// </summary>
+    public bool OpenBottom { get; init; }
+}
 
 /// <summary>
 ///     A placed event, drawn in event order over the life lines.
 /// </summary>
 internal abstract record PlacedItem;
+
+/// <summary>
+///     The head of a participant in the row of the message that creates it.
+/// </summary>
+/// <param name="Participant">The index of the participant.</param>
+/// <param name="Shift">How far right of its place in the column the head is: the arrow ends at an activation box.</param>
+/// <param name="Top">The top of the head.</param>
+internal sealed record PlacedHead(int Participant, double Shift, double Top) : PlacedItem;
 
 /// <summary>
 ///     A placed arrow between two participants, or between a participant and the border.
@@ -283,8 +305,9 @@ internal sealed record SequenceGeometry(
 ///         <b>Rows.</b> The heads are aligned at the bottom, the life lines start below them, and the first row starts
 ///         8 pixels lower. A message row is as tall as its text plus 14 pixels (and its slant), a self message adds 25, a
 ///         note adds 20, a group adds its header, 18 pixels of margins, and its sections, a divider is its text box plus
-///         20, a delay 28 (plus its text), and a space its height. The life lines end 10 pixels below the last row, where
-///         the tails start unless the foot box is hidden.
+///         20, a delay 28 (plus its text), and a space its height. The row of a message that creates its receiver is at
+///         least as tall as the head in it, and a <c>destroy</c> without a message has a row of 18 pixels for its cross.
+///         The life lines end 10 pixels below the last row, where the tails start unless the foot box is hidden.
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> The work of a layout is counted against <see cref="PlantUmlLimits.MaxLayoutWork"/>
@@ -332,6 +355,9 @@ internal sealed partial class SequenceLayout
 
     /// <summary>The space above a group frame.</summary>
     private const double FrameTopMargin = 4;
+
+    /// <summary>The height of the row of a cross without a message.</summary>
+    private const double DestroyRow = 18;
 
     /// <summary>The space below a group frame.</summary>
     private const double FrameBottomMargin = 14;
@@ -458,11 +484,17 @@ internal sealed partial class SequenceLayout
         }
 
         var levels = new int[_columns.Length];
-        var maxLevels = new int[_columns.Length];
+        var (balances, maxLevels) = (new int[_columns.Length], new int[_columns.Length]);
         for (var i = 0; i < _info.Length; i++)
         {
             Tick();
-            _info[i] = MeasureEvent(_model.Events[i], levels, maxLevels);
+            _info[i] = MeasureEvent(i, levels);
+            if (_model.Events[i] is SequenceLifeEvent { Change: { Participant: var p, Action: not LifeAction.Create and var action } })
+            {
+                // (as PlantUML counts the room of the boxes, one that closes before it was open takes from the next one)
+                balances[p] += action == LifeAction.Activate ? 1 : -1;
+                maxLevels[p] = Math.Max(maxLevels[p], balances[p]);
+            }
         }
 
         for (var i = 0; i < _columns.Length; i++)
@@ -576,28 +608,29 @@ internal sealed partial class SequenceLayout
     /// <summary>
     ///     Measures an event and advances the activation levels.
     /// </summary>
-    /// <param name="item">The event.</param>
+    /// <param name="index">The index of the event.</param>
     /// <param name="levels">The current activation level of every participant.</param>
-    /// <param name="maxLevels">The deepest activation level of every participant so far.</param>
     /// <returns>The measures.</returns>
-    private EventInfo MeasureEvent(SequenceEvent item, int[] levels, int[] maxLevels)
+    private EventInfo MeasureEvent(int index, int[] levels)
     {
+        var item = _model.Events[index];
         var info = new EventInfo();
         switch (item)
         {
             case SequenceArrow message:
-                MeasureMessage(message, info, levels);
-                foreach (var change in message.Changes)
-                {
-                    ApplyLevel(change, info, levels, maxLevels);
-                }
-
+                MeasureMessage(message, index, info, levels);
                 break;
-            case SequenceLifeEvent life:
-                ApplyLevel(life.Change, info, levels, maxLevels);
+            case SequenceLifeEvent { Change: var change }:
+                info.LevelFrom = levels[change.Participant] = change.Action switch
+                {
+                    LifeAction.Activate => levels[change.Participant] + 1,
+                    LifeAction.Create => levels[change.Participant],
+                    _ => Math.Max(0, levels[change.Participant] - 1),
+                };
                 break;
             case SequenceNote note:
-                MeasureNote(note, info, levels);
+                MeasureNote(note, info);
+                info.LevelFrom = note.Position == NotePosition.Right ? LevelBeside(index, note.First, levels[note.First]) : 0;
                 break;
             case SequenceGroupStart start:
                 MeasureGroup(start, info);
@@ -645,6 +678,13 @@ internal sealed partial class SequenceLayout
             return new Reach(from, from, left, right, left, right, 0, LiveDelta * info.LevelTo);
         }
 
+        if (message is SequenceMessage { Creates: true })
+        {
+            // The arrow ends at the head that it creates; as in PlantUML, a note on the right is always beside a head
+            var (atLeft, atRight) = (to < from ? _columns[to].Width / 2 : 0, to > from ? _columns[to].Width / 2 : 0);
+            return new Reach(Math.Min(from, to), Math.Max(from, to), -atLeft, -atRight, -atLeft, -atRight, 0, _columns[Math.Max(from, to)].Width / 2);
+        }
+
         if (from != to)
         {
             return new Reach(Math.Min(from, to), Math.Max(from, to), 0, 0, 0, 0, 0, LiveDelta * (to > from ? info.LevelTo : info.LevelFrom));
@@ -663,32 +703,13 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Changes the activation level of a participant.
-    /// </summary>
-    /// <param name="change">The change.</param>
-    /// <param name="info">The measures of its event.</param>
-    /// <param name="levels">The current levels.</param>
-    /// <param name="maxLevels">The deepest levels.</param>
-    private static void ApplyLevel(LifeChange change, EventInfo info, int[] levels, int[] maxLevels)
-    {
-        var p = change.Participant;
-        levels[p] = change.Action switch
-        {
-            LifeAction.Activate => levels[p] + 1,
-            LifeAction.Deactivate => Math.Max(0, levels[p] - 1),
-            _ => 0,
-        };
-        maxLevels[p] = Math.Max(maxLevels[p], levels[p]);
-        info.LifeChanges.Add((p, levels[p] > 0 ? LiveDelta : 0, LiveDelta * levels[p]));
-    }
-
-    /// <summary>
     ///     Measures a message: its text, the activation levels at both ends, and the height of its row.
     /// </summary>
     /// <param name="message">The message.</param>
+    /// <param name="index">Its event index.</param>
     /// <param name="info">The measures to fill.</param>
     /// <param name="levels">The current levels.</param>
-    private void MeasureMessage(SequenceArrow message, EventInfo info, int[] levels)
+    private void MeasureMessage(SequenceArrow message, int index, EventInfo info, int[] levels)
     {
         var style = Theme[SkinElement.Arrow];
         info.Label = Text(message.Label, style, message.Location, Theme.MaxMessageSize);
@@ -707,28 +728,24 @@ internal sealed partial class SequenceLayout
         // (a thick arrow keeps its label clear: the row grows by the clearance between the text and the line)
         info.TextHeight = Math.Max(info.Label.Height, info.Number?.Height ?? 0) + 2 + ArrowClearance;
         var (from, to) = message.Ends;
-        info.LevelFrom = levels[from];
-        info.LevelTo = levels[to];
+        info.AheadFrom = LookAhead(index, from, levels[from]);
+        info.AheadTo = LookAhead(index, to, levels[to]);
         if (message is SequenceMessage { IsSelf: true })
         {
-            // The loop leaves at the level before the message and comes back at the level after it; as in PlantUML, only
-            // the first kind of change counts when it both activates and deactivates
-            foreach (var change in message.Changes.Where(c => c.Participant == to)
-                .TakeWhile(c => (c.Action == LifeAction.Activate) == (message.Changes[0].Action == LifeAction.Activate)))
-            {
-                info.LevelTo = change.Action == LifeAction.Activate ? info.LevelTo + 1 : Math.Max(0, info.LevelTo - 1);
-            }
-
+            // The loop leaves at the level before the message and comes back at the level after it
+            (info.LevelFrom, info.LevelTo) = (levels[from], info.AheadTo.After);
             info.Height = info.TextHeight + 25;
             return;
         }
 
         // The activations at the arrow already count at both ends; a deactivation only after the arrow
-        int Activation(int participant) => message.Changes.Count(c => c.Participant == participant && c.Action == LifeAction.Activate);
-        info.LevelFrom += Activation(from);
-        info.LevelTo += Activation(to);
+        (info.LevelFrom, info.LevelTo) = (info.AheadFrom.Open, info.AheadTo.Open);
         info.Slant = SlantOf(message, to < from);
         info.Height = info.TextHeight + 12 + info.Slant.Left + info.Slant.Right;
+        if (message is SequenceMessage { Creates: true })
+        {
+            info.Height = Math.Max(info.Height, _columns[to].Height);
+        }
     }
 
     /// <summary>
@@ -756,8 +773,7 @@ internal sealed partial class SequenceLayout
     /// </summary>
     /// <param name="note">The note.</param>
     /// <param name="info">The measures to fill.</param>
-    /// <param name="levels">The current levels.</param>
-    private void MeasureNote(SequenceNote note, EventInfo info, int[] levels)
+    private void MeasureNote(SequenceNote note, EventInfo info)
     {
         // A note has paddings of 6 and 15 around its text and 5 above and below; a hexagon 12 and a rectangle 4 on
         // every side; every outline is 5 pixels inside its layout box
@@ -772,8 +788,6 @@ internal sealed partial class SequenceLayout
         info.TextWidth = info.Text.Width + padX + 10;
         info.TextHeight = info.Text.Height + padY;
         info.Height = info.TextHeight + 10;
-        info.LevelFrom = levels[note.First];
-        info.LevelTo = levels[note.Last];
     }
 
     /// <summary>
@@ -867,7 +881,7 @@ internal sealed partial class SequenceLayout
         /// <summary>Gets or sets the height of the row.</summary>
         public double Height { get; set; }
 
-        /// <summary>Gets or sets the activation level of the sender (or the first participant of a note).</summary>
+        /// <summary>Gets or sets the activation level of the sender, beside a note on the right, or after a life change.</summary>
         public int LevelFrom { get; set; }
 
         /// <summary>Gets or sets the activation level of the receiver (with an activation on the arrow).</summary>
@@ -876,11 +890,11 @@ internal sealed partial class SequenceLayout
         /// <summary>Gets or sets how much lower each end of a slanted arrow is.</summary>
         public (double Left, double Right) Slant { get; set; }
 
-        /// <summary>
-        ///     Gets the participants whose life changes at the event, each with the reach of its activations after that to
-        ///     the left and to the right: a group goes around them.
-        /// </summary>
-        public List<(int Participant, double Left, double Right)> LifeChanges { get; } = [];
+        /// <summary>Gets or sets what the life changes right after a message do to its sender.</summary>
+        public Ahead AheadFrom { get; set; }
+
+        /// <summary>Gets or sets what the life changes right after a message do to its receiver.</summary>
+        public Ahead AheadTo { get; set; }
 
         /// <summary>Gets or sets the width of a group's header tab.</summary>
         public double TabWidth { get; set; }

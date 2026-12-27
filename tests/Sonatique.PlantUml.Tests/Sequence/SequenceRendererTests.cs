@@ -95,9 +95,33 @@ public class SequenceRendererTests
         var lines = scene.Items.OfType<ScenePath>().Where(p => p.Role == "lifeline").ToList();
         Assert.Contains(lines, l => l.Stroke!.Dash is [5, 5]);
         Assert.Contains(lines, l => l.Stroke!.Dash is [1, 4]);
-        var activation = scene.Items.OfType<ScenePath>().Single(p => p.Role == "activation");
-        Assert.Equal(SkinTheme.White, activation.Fill);
-        Assert.Equal(10, Scene.BoundsOf([activation])!.Value.Width, 3);
+
+        // (each of the two parts of the box beside the delay has a fill, and lines on three sides)
+        var activation = scene.Items.OfType<ScenePath>().Where(p => p.Role == "activation").ToList();
+        Assert.Equal([SkinTheme.White, null, SkinTheme.White, null], activation.Select(a => a.Fill));
+        Assert.Equal([SkinTheme.White, SkinTheme.LineColor, SkinTheme.White, SkinTheme.LineColor], activation.Select(a => a.Stroke!.Color));
+        Assert.All(activation, a => Assert.Equal(10, Scene.BoundsOf([a])!.Value.Width, 3));
+        Assert.Equal([6, 6], activation.Where(a => a.Fill is null).Select(a => a.Segments.Count));
+    }
+
+    /// <summary>
+    ///     Validates that a created participant has one head, drawn after the life lines and before its message, and that
+    ///     the smaller one of a number and a label is at half the height of the other.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_CreatedHeadAndNumber()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw("autonumber\nA -> B : one\\ntwo\\nthree\ncreate C\nA -> C : new");
+
+        // Assert
+        var heads = SequenceTestHelpers.Texts(scene, "participant-head");
+        Assert.Equal(["A", "B", "C"], heads.Select(t => t.Text));
+        Assert.Equal(["A", "B", "C"], SequenceTestHelpers.Texts(scene, "participant-tail").Select(t => t.Text));
+        Assert.True(heads[2].Baseline > SequenceTestHelpers.Texts(scene, "message-text")[2].Baseline);
+        var items = scene.Items.ToList();
+        Assert.InRange(items.IndexOf(heads[2]), items.FindLastIndex(i => i.Role == "lifeline"), items.FindLastIndex(i => i.Role == "message"));
+        Assert.Equal(SequenceTestHelpers.Texts(scene, "message-text")[1].Baseline, SequenceTestHelpers.Texts(scene, "message-number")[0].Baseline, 3);
     }
 
     /// <summary>

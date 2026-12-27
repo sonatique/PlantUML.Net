@@ -1,0 +1,46 @@
+@startuml
+participant Web
+participant Shop
+participant Bank
+Web -> Shop : open
+Shop++ #gold
+Shop -> Bank : ask
+activate Bank #LightBlue #red
+Bank -> Bank : think
+activate Bank
+...
+Bank --> Shop : first answer
+deactivate Bank
+... later the same day ...
+Bank --> Shop : answer
+deactivate
+Shop --
+Web -> Shop : a bar without a length
+activate Shop #red #blue
+deactivate Shop
+activate Web
+deactivate Web
+Shop -> Shop : not about the others
+destroy Bank
+Web -> Shop --++ : closed before it was open
+Shop -> Web ++ : nested
+Shop -> Web ++ : twice
+Shop -> Web !! : one of two
+Shop -> Web : still there
+activate Web
+Web -> Shop : after the end
+note right : a note
+deactivate Shop
+Shop -> Web : and more
+...
+autoactivate on
+Web -> Shop : automatic
+Shop ->> Shop #gold : inside
+return
+Shop -->> Web : ended
+[-> Shop : from outside
+Shop -->] : and back
+Shop ->x Web : lost
+autoactivate off
+Web -> Shop : by hand again
+@enduml

@@ -15,15 +15,15 @@ namespace Sonatique.PlantUml.Sequence;
 ///         The parser reads PlantUML's sequence statements one by one, by their leading keywords and arrows, without
 ///         regular expressions: participant declarations (eight kinds, with <c>as</c>, quoted names, stereotypes,
 ///         <c>order</c> and a color), messages with their arrows, activation shorthands and labels, addresses and
-///         stereotypes that change nothing in the drawing, <c>activate</c>, <c>deactivate</c>,
-///         <c>destroy</c>, <c>return</c>, <c>autonumber</c>, notes (on one line or up to <c>end note</c>), groups,
-///         dividers, delays, spaces, boxes, page texts, <c>hide footbox</c>, <c>skinparam</c>, and <c>scale</c>.
+///         stereotypes that change nothing in the drawing, <c>create</c>, <c>activate</c>, <c>deactivate</c>,
+///         <c>destroy</c>, <c>return</c>, <c>autoactivate</c>, <c>autonumber</c>, notes (on one line or up to
+///         <c>end note</c>), groups, dividers, delays, spaces, boxes, page texts, <c>hide footbox</c>,
+///         <c>skinparam</c>, and <c>scale</c>.
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (<c>ref over</c>, <c>newpage</c>,
-///         <c>create</c>, ...) is refused as
-///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not valid PlantUML as
-///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The participants, messages, label lengths and
+///         ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not
+///         valid PlantUML as <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The participants, messages, label lengths and
 ///         group nesting are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
 ///     <para>
@@ -55,8 +55,6 @@ internal sealed partial class SequenceParser
     private static readonly Dictionary<string, string> UnsupportedKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         ["newpage"] = "page breaks (newpage) are not drawn",
-        ["create"] = "participant creation (create) is not drawn",
-        ["autoactivate"] = "automatic activation (autoactivate) is not drawn",
         ["ignore"] = "'ignore newpage' is not drawn",
         ["also"] = "'also' is not drawn",
         ["par2"] = "par2 groups are not drawn",
@@ -78,11 +76,11 @@ internal sealed partial class SequenceParser
     /// <summary>The participants by code.</summary>
     private readonly Dictionary<string, int> _byCode = new(StringComparer.Ordinal);
 
+    /// <summary>The place of every participant among those with the same <c>order</c>.</summary>
+    private readonly List<int> _places = [];
+
     /// <summary>The events in order.</summary>
     private readonly List<SequenceEvent> _events = [];
-
-    /// <summary>The life changes attached to messages, by event index.</summary>
-    private readonly Dictionary<int, List<LifeChange>> _changes = [];
 
     /// <summary>The boxes: title, fill, members, location.</summary>
     private readonly List<(string? Title, Rgba32? Fill, List<int> Members, PlantUmlLocation Location)> _boxes = [];
@@ -96,8 +94,20 @@ internal sealed partial class SequenceParser
     /// <summary>The index of the open box, or -1.</summary>
     private int _openBox = -1;
 
-    /// <summary>The event index of the last message that later life changes may attach to, or -1.</summary>
+    /// <summary>The event index of the message that a life change now belongs to when it touches the participant, or -1.</summary>
     private int _lastMessage = -1;
+
+    /// <summary>Whether a note without a participant is still drawn on the row of the last message.</summary>
+    private bool _onRow;
+
+    /// <summary>Whether a delay came after the last message.</summary>
+    private bool _delayed;
+
+    /// <summary>The participant that the next message has to create, or null.</summary>
+    private int? _created;
+
+    /// <summary>The place of the next participant.</summary>
+    private int _nextPlace;
 
     /// <summary>The page texts and the size read so far.</summary>
     private readonly CommonStatements _common;
@@ -191,6 +201,12 @@ internal sealed partial class SequenceParser
             return index;
         }
 
+        if (SequenceMessageSyntax.ReadActivation(text) is var (name, opens, end))
+        {
+            ReadActivation(statement, name, opens, end);
+            return index;
+        }
+
         var word = DiagramDetector.FirstWord(text);
         var lower = word.ToLowerInvariant();
 
@@ -236,6 +252,12 @@ internal sealed partial class SequenceParser
                 return ReadNote(index);
             case "activate" or "deactivate" or "destroy":
                 ReadLifeStatement(statement, word);
+                return index;
+            case "create":
+                ReadCreate(statement);
+                return index;
+            case "autoactivate":
+                ReadAutoactivate(statement);
                 return index;
             case "return":
                 ReadReturn(statement);
@@ -309,7 +331,7 @@ internal sealed partial class SequenceParser
 
     /// <summary>
     ///     Builds the model: sorts the participants by their <c>order</c>, maps the events and boxes to the sorted
-    ///     indexes, attaches the life changes to their messages, and applies the skin parameters.
+    ///     indexes, and applies the skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
@@ -318,7 +340,7 @@ internal sealed partial class SequenceParser
         // A stable sort by the order values (a participant without one has order 0)
         var sorted = Enumerable.Range(0, _participants.Count)
             .OrderBy(i => _participants[i].Order ?? 0)
-            .ThenBy(i => i)
+            .ThenBy(i => _places[i])
             .ToList();
         var map = new int[sorted.Count];
         for (var position = 0; position < sorted.Count; position++)
@@ -327,12 +349,7 @@ internal sealed partial class SequenceParser
         }
 
         var participants = sorted.Select(i => _hideStereotypes ? _participants[i] with { Stereotype = null } : _participants[i]).ToList();
-        var events = new List<SequenceEvent>(_events.Count);
-        for (var i = 0; i < _events.Count; i++)
-        {
-            events.Add(Remap(_events[i], map, _changes.GetValueOrDefault(i)));
-        }
-
+        var events = _events.Select(e => Remap(e, map)).ToList();
         var boxes = _boxes
             .Where(b => b.Members.Count > 0)
             .Select(b => new SequenceBox(b.Title, b.Members.Min(m => map[m]), b.Members.Max(m => map[m]), b.Location) { Fill = b.Fill })
@@ -348,31 +365,19 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Maps the participant indexes of an event to the sorted order and attaches its life changes.
+    ///     Maps the participant indexes of an event to the sorted order.
     /// </summary>
     /// <param name="item">The event.</param>
     /// <param name="map">The sorted index of every declared index.</param>
-    /// <param name="changes">The life changes of a message, or null.</param>
     /// <returns>The mapped event.</returns>
-    private static SequenceEvent Remap(SequenceEvent item, int[] map, List<LifeChange>? changes)
+    private static SequenceEvent Remap(SequenceEvent item, int[] map) => item switch
     {
-        LifeChange MapChange(LifeChange c) => c with { Participant = map[c.Participant] };
-        List<LifeChange> MapChanges() => changes is null ? [] : changes.Select(MapChange).ToList();
-        return item switch
-        {
-            SequenceMessage m => m with
-            {
-                From = map[m.From],
-                To = map[m.To],
-                MoreReceivers = Array.ConvertAll(m.MoreReceivers, r => map[r]),
-                Changes = MapChanges(),
-            },
-            SequenceBorderMessage b => b with { Participant = map[b.Participant], Changes = MapChanges() },
-            SequenceLifeEvent l => l with { Change = MapChange(l.Change) },
-            SequenceNote n => n with { First = map[n.First], Last = map[n.Last] },
-            _ => item,
-        };
-    }
+        SequenceMessage m => m with { From = map[m.From], To = map[m.To], MoreReceivers = Array.ConvertAll(m.MoreReceivers, r => map[r]) },
+        SequenceBorderMessage b => b with { Participant = map[b.Participant] },
+        SequenceLifeEvent l => l with { Change = l.Change with { Participant = map[l.Change.Participant] } },
+        SequenceNote n => n with { First = map[n.First], Last = map[n.Last] },
+        _ => item,
+    };
 
     /// <summary>
     ///     Finds a participant by code, declaring it as a plain participant when it is new.
@@ -411,6 +416,7 @@ internal sealed partial class SequenceParser
         CheckLabel(participant.Display, participant.Location);
         _participants.Add(participant);
         var index = _participants.Count - 1;
+        _places.Add(_nextPlace++);
         _byCode[participant.Code] = index;
         if (_openBox >= 0)
         {
@@ -421,20 +427,37 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Adds an event.
+    ///     Moves a participant to the last place, into the open box if there is one: all that PlantUML does for a
+    ///     declaration with <c>create</c> of a participant that exists.
     /// </summary>
-    /// <param name="item">The event.</param>
-    /// <returns>Its index.</returns>
-    private int Add(SequenceEvent item)
+    /// <param name="index">The declared index of the participant.</param>
+    private void MoveToLastPlace(int index)
     {
-        _events.Add(item);
-        if (item is not SequenceArrow and not SequenceNote and not SequenceLifeEvent)
+        _places[index] = _nextPlace++;
+        foreach (var box in _boxes)
         {
-            // Life changes attach to the message right before them only
-            _lastMessage = -1;
+            box.Members.Remove(index);
         }
 
-        return _events.Count - 1;
+        if (_openBox >= 0)
+        {
+            _boxes[_openBox].Members.Add(index);
+        }
+    }
+
+    /// <summary>
+    ///     Adds an event other than a message.
+    /// </summary>
+    /// <param name="item">The event.</param>
+    private void Add(SequenceEvent item)
+    {
+        _events.Add(item);
+        _onRow &= item is SequenceLifeEvent;
+        _delayed |= item is SequenceDelay;
+        if (item is SequenceDivider or SequenceGroupEnd)
+        {
+            _lastMessage = -1;
+        }
     }
 
     /// <summary>

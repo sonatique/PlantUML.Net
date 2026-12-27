@@ -1,0 +1,29 @@
+@startuml
+participant Archive
+participant Web
+participant Shop
+Web -> Shop : order
+create Basket
+Shop -> Basket : new
+Basket -> Shop : ready
+create actor "Night clerk" as Clerk #LightBlue
+Shop -> Clerk ++ : wake up
+note right : on duty
+Clerk --> Shop -- : awake
+create Archive
+Shop -> Archive : to the left, with a long text
+note left : started late
+Archive -> Archive : open
+create database Log order 5
+activate Log
+Archive -> Log : first line
+deactivate Log
+alt in a frame
+Web -> Mail ** : now and then
+Mail -> Web : sent
+end
+Web -> Mail !! : no longer
+Web -> Mail ** #gold : again\nand again\nand again\nand again
+Mail --> Web : back
+Shop -> Basket !! : thrown away
+@enduml

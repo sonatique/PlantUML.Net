@@ -1,0 +1,15 @@
+@startuml
+Web -> Shop ++ : open the first bar
+Shop -> Bank : a text that is as long as this one
+note over Shop, Bank : over both
+Shop -> Shop ++ : open the second bar
+Shop -> Bank : a text that is longer than the one before it
+note over Shop, Bank : over both again
+Bank -> Shop : a text to the left that is the longest one of all of these
+Shop -> Bank ++ : both ends are open now
+Bank -> Post : and one more to the right of it
+Post -> Bank : and to the left, somewhat longer still
+note right of Bank : beside the bar
+Shop <- Bank -- : closed
+Shop --> Web -- : closed
+@enduml

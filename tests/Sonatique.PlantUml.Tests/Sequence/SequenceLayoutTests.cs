@@ -276,6 +276,79 @@ public class SequenceLayoutTests
     }
 
     /// <summary>
+    ///     Validates the bars against places of PlantUML: a statement after a message opens a bar at its arrow, the end of
+    ///     a bar that another change of the participant shares its y with is 5 pixels lower, and a bar that opens at a
+    ///     later message goes on from the arrow of that message.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="bars">The top and the bottom of every bar.</param>
+    [Theory]
+    [InlineData("A -> B : x\nactivate B #red", new[] { 72.96, 90.96 })]
+    [InlineData("A -> B : x\nB++\nB--\nA -> B", new[] { 72.96, 85.96 })]
+    [InlineData("A -> B ++ : x\nA -> A : y\ndeactivate B\nactivate B\nA -> B : z", new[] { 72.96, 129.31, 146.66, 164.66 })]
+    [InlineData("A -> B ++ : x\n...\nB --> A -- : y", new[] { 72.96, 80.96, 108.96, 131.31 })]
+    public void PlantUmlSequenceLayout_Bars_AreWherePlantUmlDrawsThem(string body, double[] bars)
+    {
+        // Act
+        var (_, geometry) = SequenceTestHelpers.Layout(body);
+
+        // Assert
+        Assert.Equal(bars, geometry.Activations.SelectMany(a => new[] { Math.Round(a.Y1, 2), Math.Round(a.Y2, 2) }));
+    }
+
+    /// <summary>
+    ///     Validates that a created participant has its head in the row of its message and its life line from there, that
+    ///     it may end and start again, and that a <c>destroy</c> without a message has a row of 18 pixels.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceLayout_CreateAndDestroy_StartAndEndTheLifeLine()
+    {
+        // Act
+        var (_, created) = SequenceTestHelpers.Layout("A -> B : x\ncreate C\nA -> C : new\nC -> A : no\ndestroy C\nA -> B\ncreate C\nB -> C : again\ndestroy C\nA -> B");
+        var (_, alone) = SequenceTestHelpers.Layout("A -> B : x\ndestroy B\nA -> A");
+        var (_, untouched) = SequenceTestHelpers.Layout("A -> B : x\nA -> A\ndestroy B\nA -> A");
+        var (_, plain) = SequenceTestHelpers.Layout("A -> B : x\nA -> A\nA -> A");
+
+        // Assert
+        var heads = created.Items.OfType<PlacedHead>().ToList();
+        Assert.True(double.IsNaN(created.Participants[2].HeadBottom));
+        Assert.Equal([(2, 80.96), (2, 157.92)], heads.Select(h => (h.Participant, Math.Round(h.Top, 2))));
+        Assert.Equal(
+            [(80.96, 143.92), (157.92, 190.53)],
+            created.Lifelines.Where(l => l.Participant == "C").Select(l => (Math.Round(l.Y1, 2), Math.Round(l.Y2, 2))));
+        Assert.Equal([135.92, 180.27], created.Items.OfType<PlacedDestroy>().Select(d => Math.Round(d.Y, 2)));
+
+        Assert.Equal(72.961, alone.Items.OfType<PlacedDestroy>().Single().Y, 2);
+        Assert.Equal(80.961, alone.Lifelines.Where(l => l.Participant == "B").Max(l => l.Y2), 2);
+        Assert.Equal(plain.Height + 18, untouched.Height, 3);
+    }
+
+    /// <summary>
+    ///     Validates that a text with many bars or participants beside many delays stops at the work limit: each of them
+    ///     cuts all the others.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceLayout_ManyPartsBesideDelays_StopAtTheWorkLimit()
+    {
+        // Arrange
+        string[] bodies =
+        [
+            "A -> B\n" + string.Concat(Enumerable.Repeat("A++\n", 2000)) + string.Concat(Enumerable.Repeat("\u2026\n", 19_000)),
+            string.Concat(Enumerable.Range(0, 1500).Select(i => $"participant P{i}\n")) + "P1->P2\n" + string.Concat(Enumerable.Repeat("\u2026\n", 12_000)),
+        ];
+
+        foreach (var body in bodies)
+        {
+            // Act
+            var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Layout(body));
+
+            // Assert
+            Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
+            Assert.Contains("units of work", ex.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     ///     Validates that a group goes around the loops, the notes and the activations in it as PlantUML's does: a loop
     ///     on the left and a note at a loop push the participants outside, the title starts at the first participant, and
     ///     a group in a group moves both borders by as much.
