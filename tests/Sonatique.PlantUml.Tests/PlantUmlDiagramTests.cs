@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(168, sources.Length);
+        Assert.Equal(175, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -173,6 +173,9 @@ public class PlantUmlDiagramTests
             Nested("alt c{0}", "A -> B", "end"),
             "start\n" + Nested("if (c{0}) then (yes)", ":x;", "endif"),
             "start\n" + Nested("while (c{0})", ":x;", "endwhile"),
+            "start\n" + Nested("switch (c{0})\ncase (a)\ncase (b)", ":x;", "endswitch"),
+            "start\n" + Nested("repeat\nif (c{0}) then", "break", "endif\nbreak\nrepeat while (c)"),
+            "start\nswitch (a)\n" + Repeated(200, "case (c{0})\n:x{0};") + "endswitch\n",
             Nested("package p{0} {{", "class A", "}"),
             Nested("state s{0} {{", "state X", "}"),
             Nested("node n{0} {{", "[A]", "}"),
@@ -240,6 +243,11 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\ngroup #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
     [InlineData("A -> B\nalt x\nA -> B\nelse #zz y\nA -> B\nend", 5, "'#zz' is not a color")]
     [InlineData("A -> B\nreturn #zz x", 3, "'#zz' is not a color")]
+    [InlineData("switch (a)\ncase (b)\n-> x;\n:c;\nendswitch", 3, "no arrow is drawn for the text 'b'")]
+    [InlineData("switch (a)\ncase (b)\n:c;\n-> x;\nendswitch", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("switch (a)\ncase (b)\n:c;\nstop\n-> x;\ncase (d)\nendswitch", 6, "no arrow is drawn for the text 'x'")]
+    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (b)\n|B|\n:c;\nendswitch", 6, "no arrow is drawn for the text 'b'")]
+    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase ()\n:c;\n|B|\n:d;\n-> x;\ncase (e)\nendswitch", 10, "no arrow is drawn for the text 'x'")]
     [InlineData("A -> B\nautonumber stop now", 3, "'autonumber stop now' is not drawn")]
     [InlineData("actor A\nA --> (u)\nscale: y", 4, "'scale: y' is not a size")]
     [InlineData("actor A\nA --> (u)\nhide: y", 4, "'hide: y' is not drawn")]

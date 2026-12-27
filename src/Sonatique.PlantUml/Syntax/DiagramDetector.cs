@@ -323,7 +323,8 @@ internal static partial class DiagramDetector
         {
             var first = activity.First(s => Classify(s.Text) != StatementFamily.Common);
             var detected = new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
-            if (!OpensAction(activity.Last().Text) || EndsAction(statements[^1].Text))
+            var last = activity.Last().Text;
+            if ((!OpensAction(last) && !OpensBackward(last)) || EndsAction(statements[^1].Text))
             {
                 return detected;
             }
@@ -464,7 +465,9 @@ internal static partial class DiagramDetector
     /// </param>
     /// <param name="cancellationToken">A token that stops the work.</param>
     /// <param name="withElementTexts">Whether an element may have a text over several lines (<c>component C [</c>).</param>
-    /// <param name="withTests">Whether a test and the text of an arrow may have several lines, as in an activity diagram.</param>
+    /// <param name="withTests">
+    ///     Whether a test, the text of an arrow and a <c>backward</c> may have several lines, as in an activity diagram.
+    /// </param>
     /// <returns>The outer statements, block openers and closers included.</returns>
     internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool withActions, CancellationToken cancellationToken, bool withElementTexts = false, bool withTests = false)
     {
@@ -492,7 +495,7 @@ internal static partial class DiagramDetector
                     continue;
                 }
 
-                closer = BlockCloser(text);
+                closer = BlockCloser(text) ?? (withTests && OpensBackward(text) ? ActionCloser : null);
                 depth = 0;
                 if (closer == ActionCloser && !withActions)
                 {
@@ -705,7 +708,7 @@ internal static partial class DiagramDetector
             return start;
         }
 
-        var hasTest = SkipWord(ref rest, "if") || SkipElseIf(ref rest) || SkipWord(ref rest, "while");
+        var hasTest = SkipWord(ref rest, "if") || SkipElseIf(ref rest) || SkipWord(ref rest, "while") || SkipWord(ref rest, "switch");
         return hasTest && rest.StartsWith("(") && !EndsAction(text) && EndsTest(text) ? start : -1;
     }
 
@@ -1163,6 +1166,58 @@ internal static partial class DiagramDetector
         }
 
         return !EndsAction(text[(colon + 1)..]);
+    }
+
+    /// <summary>
+    ///     Decides whether a statement opens a <c>backward</c> whose text continues on the next lines.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when the text continues.</returns>
+    private static bool OpensBackward(string text)
+    {
+        var rest = text.AsSpan();
+        return SkipWord(ref rest, "backward") && rest.StartsWith(":") && EndOfBackward(text, 0).End < 0;
+    }
+
+    /// <summary>
+    ///     Finds the end of the text of a <c>backward</c> of one line: as in PlantUML, the first semicolon with nothing
+    ///     but stereotypes and the text of the arrow back, in parentheses, after it.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="start">The index of the colon.</param>
+    /// <returns>
+    ///     The index of the semicolon, or -1 when the text continues on the next line, and the index of the opening
+    ///     parenthesis, or -1 when the arrow has no text.
+    /// </returns>
+    internal static (int End, int Open) EndOfBackward(string text, int start)
+    {
+        // The parenthesis after the last stereotype, if there is one
+        var close = text.EndsWith(')') ? text.LastIndexOf(">>", StringComparison.Ordinal) : -1;
+        while (close >= 0 && !text.AsSpan(close + 2).TrimStart().StartsWith("("))
+        {
+            close = text.LastIndexOf(">>", close, StringComparison.Ordinal);
+        }
+
+        for (var i = text.IndexOf(';', start); i >= 0; i = text.IndexOf(';', i + 1))
+        {
+            var rest = text.AsSpan(i + 1).TrimStart();
+            if (rest.Length == 0 || (rest.StartsWith("<<") && rest.EndsWith(">>")))
+            {
+                return (i, -1);
+            }
+
+            if (rest.StartsWith("(") && rest.EndsWith(")"))
+            {
+                return (i, text.Length - rest.Length);
+            }
+
+            if (rest.StartsWith("<<") && close > i)
+            {
+                return (i, text.IndexOf('(', close));
+            }
+        }
+
+        return (-1, -1);
     }
 
     /// <summary>

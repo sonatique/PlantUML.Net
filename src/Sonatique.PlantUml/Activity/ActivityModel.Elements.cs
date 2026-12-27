@@ -398,7 +398,7 @@ internal sealed class ActivitySpot(string text, Rgba32? fill, ActivityLane? lane
 }
 
 /// <summary>
-///     One branch of an if: its test, its labels and its instructions (PlantUML's <c>Branch</c>).
+///     One branch of an if or of a switch: its test, its labels and its instructions (PlantUML's <c>Branch</c>).
 /// </summary>
 internal sealed class ActivityBranch
 {
@@ -435,9 +435,10 @@ internal sealed class ActivityBranch
     public string Test { get; }
 
     /// <summary>
-    ///     Gets the fill of the diamond, or null.
+    ///     Gets or sets the fill of the diamond, or null. In the last branch it is the color written after
+    ///     <c>endif</c> or <c>endswitch</c>.
     /// </summary>
-    public Rgba32? Color { get; }
+    public Rgba32? Color { get; set; }
 
     /// <summary>
     ///     Gets the label of the arrow that leads to the diamond of an elseif.
@@ -559,10 +560,12 @@ internal sealed class ActivityIf : ActivityInstruction
     ///     Ends the if.
     /// </summary>
     /// <param name="next">The pending arrow, which leaves the last branch.</param>
-    public void Endif(ActivityLink next)
+    /// <param name="color">The fill of the diamond that joins the branches, or null for the color of the if.</param>
+    public void Endif(ActivityLink next, Rgba32? color)
     {
         EndifCalled = true;
         Else ??= new ActivityBranch(Lane, ActivityLink.None, string.Empty, null, ActivityLink.None);
+        Else.Color = color;
         Else.Special = next;
         Current.InLinkRendering = next;
     }
@@ -588,6 +591,130 @@ internal sealed class ActivityIf : ActivityInstruction
 
         return Current.List.Kill();
     }
+}
+
+/// <summary>
+///     A switch with its cases: <c>switch</c>, <c>case</c>, <c>endswitch</c> (PlantUML's <c>InstructionSwitch</c>).
+/// </summary>
+/// <param name="lane">The swimlane.</param>
+/// <param name="test">The test; may be empty.</param>
+/// <param name="inLink">The arrow that leads into it.</param>
+/// <param name="color">The fill of its two diamonds, or null.</param>
+/// <param name="location">The location.</param>
+internal sealed class ActivitySwitch(ActivityLane? lane, string test, ActivityLink inLink, Rgba32? color, PlantUmlLocation location)
+    : ActivityInstruction(lane, inLink, location)
+{
+    /// <summary>The cases.</summary>
+    private readonly List<ActivityBranch> _cases = [];
+
+    /// <summary>
+    ///     Gets the cases.
+    /// </summary>
+    public IReadOnlyList<ActivityBranch> Cases => _cases;
+
+    /// <summary>
+    ///     Gets the case that receives the instructions being read, or null before the first one.
+    /// </summary>
+    public ActivityBranch? Current => _cases.Count == 0 ? null : _cases[^1];
+
+    /// <summary>
+    ///     Gets the test; may be empty.
+    /// </summary>
+    public string Test { get; } = test;
+
+    /// <summary>
+    ///     Gets the fill of the two diamonds, or null.
+    /// </summary>
+    public Rgba32? Color { get; } = color;
+
+    /// <summary>
+    ///     Gets the fill of the diamond that joins the cases, or null for the color of the switch.
+    /// </summary>
+    public Rgba32? EndColor { get; private set; }
+
+    /// <inheritdoc/>
+    public override IEnumerable<ActivityLane> Lanes => base.Lanes.Concat(_cases.SelectMany(c => c.List.Lanes)).Distinct();
+
+    /// <summary>
+    ///     Starts a case.
+    /// </summary>
+    /// <param name="label">The label of the arrow into it.</param>
+    /// <param name="next">The pending arrow, which leaves the case before.</param>
+    public void Case(ActivityLink label, ActivityLink next)
+    {
+        if (Current is { } before)
+        {
+            before.Special = next;
+        }
+
+        _cases.Add(new ActivityBranch(Lane, label, string.Empty, null, ActivityLink.None));
+    }
+
+    /// <summary>
+    ///     Ends the switch, which has a case.
+    /// </summary>
+    /// <param name="next">The pending arrow, which leaves the last case.</param>
+    /// <param name="color">The fill of the diamond that joins the cases, or null for the color of the switch.</param>
+    public void EndSwitch(ActivityLink next, Rgba32? color)
+    {
+        _cases[^1].Special = next;
+        _cases[^1].Color = color;
+        EndColor = color;
+    }
+
+    /// <inheritdoc/>
+    public override bool AddNote(ActivityNote note) => Current is { IsEmpty: false } branch ? branch.List.AddNote(note) : base.AddNote(note);
+
+    /// <inheritdoc/>
+    public override bool Kill() => Current is { } branch && branch.List.Kill();
+}
+
+/// <summary>
+///     A point of the flow without a shape of its own, which takes no note.
+/// </summary>
+/// <param name="lane">The swimlane.</param>
+/// <param name="inLink">The arrow that leads to it.</param>
+/// <param name="location">The location.</param>
+internal abstract class ActivityPoint(ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location) : ActivityInstruction(lane, inLink, location)
+{
+    /// <inheritdoc/>
+    public override bool AddNote(ActivityNote note) => false;
+}
+
+/// <summary>
+///     A <c>break</c>, which leaves the loop (PlantUML's <c>InstructionBreak</c>).
+/// </summary>
+/// <param name="lane">The swimlane.</param>
+/// <param name="inLink">The arrow that leads to it.</param>
+/// <param name="location">The location.</param>
+internal sealed class ActivityBreak(ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location) : ActivityPoint(lane, inLink, location);
+
+/// <summary>
+///     A <c>label</c>, to which a <c>goto</c> goes (PlantUML's <c>InstructionLabel</c>).
+/// </summary>
+/// <param name="name">The name.</param>
+/// <param name="lane">The swimlane.</param>
+/// <param name="location">The location.</param>
+internal sealed class ActivityLabel(string name, ActivityLane? lane, PlantUmlLocation location) : ActivityPoint(lane, ActivityLink.None, location)
+{
+    /// <summary>
+    ///     Gets the name.
+    /// </summary>
+    public string Name { get; } = name;
+}
+
+/// <summary>
+///     A <c>goto</c>, which ends the flow (PlantUML's <c>InstructionGoto</c>).
+/// </summary>
+/// <param name="name">The name of the label.</param>
+/// <param name="lane">The swimlane.</param>
+/// <param name="location">The location.</param>
+internal sealed class ActivityGoto(string name, ActivityLane? lane, PlantUmlLocation location) : ActivityPoint(lane, ActivityLink.None, location)
+{
+    /// <summary>
+    ///     Gets the name of the label.
+    /// </summary>
+    public string Name { get; } = name;
 }
 
 /// <summary>
@@ -646,6 +773,11 @@ internal sealed class ActivityWhile(ActivityLane? lane, string test, string? yes
     ///     Gets or sets the stop or end drawn on the exit arrow (a <c>stop</c> right after <c>endwhile</c>), or null.
     /// </summary>
     public ActivityInstruction? SpecialOut { get; set; }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether a <c>break</c> is in the loop, or in a block or a loop in it.
+    /// </summary>
+    public bool HasBreak { get; set; }
 
     /// <summary>
     ///     Gets a value indicating whether <c>endwhile</c> was read.
@@ -736,6 +868,11 @@ internal sealed class ActivityRepeat(ActivityLane? lane, string? startLabel, Act
     ///     Gets the fill of the start action or diamond, or null.
     /// </summary>
     public Rgba32? Color { get; } = color;
+
+    /// <summary>
+    ///     Gets or sets the fill of the test hexagon, or null.
+    /// </summary>
+    public Rgba32? ExitColor { get; set; } = color;
 
     /// <summary>
     ///     Gets the test, or null when the loop has none.

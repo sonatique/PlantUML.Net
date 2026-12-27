@@ -16,9 +16,9 @@ namespace Sonatique.PlantUml.Activity;
 ///     </para>
 ///     <para>
 ///         For the document's facts, the nodes are the actions (with the backward actions of loops) and the start,
-///         stop, end and connector nodes and the decisions (one per if or elseif test, one per while or repeat loop);
+///         stop, end and connector nodes and the decisions (one per if, elseif, switch or loop);
 ///         the edges are the arrows between them (one per instruction that follows another in its list, two per
-///         branch of an if, fork or split, and three per loop); the subgraphs are the swimlanes and the groups. The
+///         branch of an if, switch, fork or split, and three per loop); the subgraphs are the swimlanes and the groups. The
 ///         model is not changed after parsing and is safe for concurrent use; every <see cref="Layout"/> call lays the
 ///         diagram out afresh under the limits of the call.
 ///     </para>
@@ -153,6 +153,12 @@ internal sealed class ActivityModel : IPlantUmlDiagram
                     }
 
                     break;
+                case ActivitySwitch cases:
+                    Nodes++;
+                    VisitBranches([.. cases.Cases.Select(c => c.List)]);
+                    break;
+                case ActivityBreak or ActivityLabel or ActivityGoto:
+                    break;
                 case ActivityWhile loop:
                     Nodes += 1 + (loop.Backward is null ? 0 : 1) + (loop.SpecialOut is null ? 0 : 1);
                     Edges += 3;
@@ -180,7 +186,7 @@ internal sealed class ActivityModel : IPlantUmlDiagram
         }
 
         /// <summary>
-        ///     Counts the branches of a fork or split.
+        ///     Counts the branches of a fork, a split or a switch.
         /// </summary>
         /// <param name="branches">The branches.</param>
         private void VisitBranches(IReadOnlyList<ActivityList> branches)

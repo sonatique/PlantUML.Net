@@ -238,6 +238,9 @@ internal enum SnakeLabelPlace
 
     /// <summary>Below the arrow, at its left (PlantUML's bottom alignment).</summary>
     Bottom,
+
+    /// <summary>At the left of the arrow, in the middle of its height (PlantUML's center alignment).</summary>
+    Center,
 }
 
 /// <summary>
@@ -480,6 +483,12 @@ internal sealed class Snake
         if (LabelPlace == SnakeLabelPlace.Bottom)
         {
             return (_points.Min(p => p.X), _points.Max(p => p.Y));
+        }
+
+        if (LabelPlace == SnakeLabelPlace.Center)
+        {
+            // (10 is the height of the head)
+            return (_points.Min(p => p.X), ((p1.Y + _points[^1].Y - 10) / 2) - (label.Height / 2));
         }
 
         if (code == "RD")

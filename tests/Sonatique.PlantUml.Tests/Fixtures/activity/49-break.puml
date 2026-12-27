@@ -1,0 +1,25 @@
+@startuml
+start
+repeat
+  :Read a line;
+  if (Is it empty?) then (yes)
+    break
+  endif
+  :Count the words;
+  if (Is it bad?) then (yes)
+    :Tell the user;
+    break
+  endif
+repeat while (More lines?) is (yes) not (no)
+:Close the file;
+while (Any letters?) is (yes)
+  :Take one;
+  if (Is it for us?) then (no)
+    -> stop here;
+    break
+  else (yes)
+    :Open it;
+  endif
+endwhile (no)
+stop
+@enduml

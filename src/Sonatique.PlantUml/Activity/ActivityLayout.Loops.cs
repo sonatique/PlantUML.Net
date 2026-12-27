@@ -16,7 +16,7 @@ internal sealed partial class ActivityLayout
     /// <returns>The tile.</returns>
     private Tile BuildWhile(ActivityWhile loop)
     {
-        var body = BuildList(loop.Body);
+        var (body, breaks) = WithBreaks(() => BuildList(loop.Body));
         var test = loop.Test.Trim().Length == 0 ? TextBlock.Empty : Text(loop.Test, SkinElement.ActivityDiamond, loop.Location);
         var diamond = new HexagonTile(this, test, loop.Color ?? DiamondFill, loop.Lane)
         {
@@ -25,7 +25,9 @@ internal sealed partial class ActivityLayout
         };
         var special = loop.SpecialOut is { } stop ? Build(stop, false) : null;
         var backward = loop.Backward is { } text ? new BoxTile(this, text, null, loop.Lane, ActivityLink.None, loop.Location) : null;
-        Tile result = WhileTile.Create(this, loop, body, diamond, special, backward);
+        Tile result = new ConnectedTile(
+            WhileTile.Create(this, loop, body, diamond, special, backward),
+            [.. breaks.Select(exit => new DelegateConnection(exit, null, (canvas, x, _) => canvas.Add(BreakLine(exit, x + HexagonHalfSize))))]);
         if (loop.Notes.Count > 0)
         {
             result = NotesOf(result, loop.Notes, false);
@@ -42,7 +44,8 @@ internal sealed partial class ActivityLayout
     /// <returns>The tile.</returns>
     private Tile BuildRepeat(ActivityRepeat repeat, bool isLastOfRoot)
     {
-        var body = new DecoratedTile(BuildList(repeat.Body), outLink: repeat.EndRepeatLink);
+        var (list, breaks) = WithBreaks(() => BuildList(repeat.Body));
+        var body = new DecoratedTile(list, outLink: repeat.EndRepeatLink);
         Tile? backward = null;
         if (repeat.Backward is { } text)
         {
@@ -67,7 +70,7 @@ internal sealed partial class ActivityLayout
         {
             var yes = ArrowText(repeat.Yes, repeat.Location);
             var exitsOnLeft = backward?.LaneIn is { } backLane && repeat.LaneOut is { } outLane && backLane.Index < outLane.Index;
-            exit = new HexagonTile(this, test, fill, repeat.LaneOut)
+            exit = new HexagonTile(this, test, repeat.ExitColor ?? DiamondFill, repeat.LaneOut)
             {
                 West = exitsOnLeft ? yes : null,
                 East = exitsOnLeft ? null : yes,
@@ -76,8 +79,54 @@ internal sealed partial class ActivityLayout
         }
 
         Tile result = RepeatTile.Create(this, repeat, entry, body, exit, backward);
+        if (breaks.Count > 0)
+        {
+            result = WithBreakDiamond(result, breaks, new DiamondTile(this, repeat.ExitColor ?? DiamondFill, repeat.Lane));
+        }
+
         return repeat.Killed ? new KilledTile(result) : result;
     }
+
+    /// <summary>
+    ///     Adds a diamond below a repeat loop, where the lines of its breaks meet the way out.
+    /// </summary>
+    /// <param name="loop">The loop.</param>
+    /// <param name="breaks">The breaks.</param>
+    /// <param name="diamond">The diamond.</param>
+    /// <returns>The tile.</returns>
+    private ConnectedTile WithBreakDiamond(Tile loop, List<PointTile> breaks, DiamondTile diamond)
+    {
+        var result = Assembly(MarginTile.Of(loop, 10, 0), diamond);
+        var connections = new List<TileConnection>();
+        foreach (var exit in breaks)
+        {
+            // The first break has the line down to the diamond, and the others end at that line
+            var isFirst = connections.Count == 0;
+            connections.Add(new DelegateConnection(exit, diamond, (canvas, x, y) =>
+            {
+                if (!isFirst)
+                {
+                    canvas.Add(BreakLine(exit, x));
+                    return;
+                }
+
+                var middle = y + result.Geometry.Height - (diamond.Geometry.Height / 2);
+                canvas.Add(new Snake(Rainbow(null), ArrowDirection.Right)
+                    .Add(exit.Place.X, exit.Place.Y).Add(x, exit.Place.Y).Add(x, middle).Add(x + result.Geometry.Left - diamond.Geometry.Left, middle));
+            }));
+        }
+
+        return new ConnectedTile(result, connections);
+    }
+
+    /// <summary>
+    ///     Creates the line from a break to the line on the left of its loop.
+    /// </summary>
+    /// <param name="exit">The break.</param>
+    /// <param name="x">The x of the line on the left.</param>
+    /// <returns>The arrow.</returns>
+    private Snake BreakLine(PointTile exit, double x) =>
+        new Snake(Rainbow(null), ArrowDirection.Left).Add(exit.Place.X, exit.Place.Y).Add(x, exit.Place.Y);
 }
 
 /// <summary>
@@ -737,18 +786,21 @@ internal sealed class RepeatTile : Tile
     /// <param name="link">The color.</param>
     /// <param name="label">The label.</param>
     /// <returns>The connection.</returns>
-    private DelegateConnection BackBackward1(ActivityLink link, TextBlock? label) =>
-        new(_diamond2, _backward, (canvas, x, y) =>
+    private DelegateConnection BackBackward1(ActivityLink link, TextBlock? label)
+    {
+        void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
             var d2 = _diamond2.Geometry;
             var back = _backward!.Geometry;
-            var x2 = BackwardOffset.X + back.Left;
-            var y2 = BackwardOffset.Y + back.OutY;
-            var center = Diamond2Offset.X + (d2.Width / 2);
-            var x1 = x2 < center ? Diamond2Offset.X : Diamond2Offset.X + d2.Width;
-            var y1 = Diamond2Offset.Y + (d2.Height / 2);
-            canvas.Add(new Snake(link, ArrowDirection.Up) { Label = label }.Add(x + x1, y + y1).Add(x + x2, y + y1).Add(x + x2, y + y2));
-        });
+            var x1 = x + Diamond2Offset.X + dx1;
+            var y1 = y + Diamond2Offset.Y + (d2.Height / 2);
+            var x2 = x + BackwardOffset.X + back.Left + dx2;
+            x1 = x2 < x1 + (d2.Width / 2) ? x1 : x1 + d2.Width;
+            canvas.Add(new Snake(link, ArrowDirection.Up) { Label = label }.Add(x1, y1).Add(x2, y1).Add(x2, y + BackwardOffset.Y + back.OutY));
+        }
+
+        return new DelegateConnection(_diamond2, _backward, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw);
+    }
 
     /// <summary>
     ///     Creates the arrow from the backward action to the start.
@@ -756,15 +808,20 @@ internal sealed class RepeatTile : Tile
     /// <param name="link">The color.</param>
     /// <param name="label">The label.</param>
     /// <returns>The connection.</returns>
-    private DelegateConnection BackBackward2(ActivityLink link, TextBlock? label) =>
-        new(_backward, _diamond1, (canvas, x, y) =>
+    private DelegateConnection BackBackward2(ActivityLink link, TextBlock? label)
+    {
+        void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
             var back = _backward!.Geometry;
             var d1 = _diamond1.Geometry;
-            var x1 = BackwardOffset.X + back.Left;
-            var y1 = BackwardOffset.Y + back.InY;
-            var x2 = Diamond1Offset.X + d1.Width;
-            var y2 = Diamond1Offset.Y + (d1.Height / 2);
-            canvas.Add(new Snake(link, ArrowDirection.Left) { Label = label }.Add(x + x1, y + y1).Add(x + x1, y + y2).Add(x + x2, y + y2));
-        });
+            var x1 = x + BackwardOffset.X + back.Left + dx1;
+            var x2 = x + Diamond1Offset.X + dx2;
+            var y2 = y + Diamond1Offset.Y + (d1.Height / 2);
+            x2 = x2 < x1 ? x2 + d1.Width : x2;
+            canvas.Add(new Snake(link, x2 < x1 ? ArrowDirection.Left : ArrowDirection.Right) { Label = label }
+                .Add(x1, y + BackwardOffset.Y + back.InY).Add(x1, y2).Add(x2, y2));
+        }
+
+        return new DelegateConnection(_backward, _diamond1, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw);
+    }
 }

@@ -75,12 +75,21 @@ internal sealed partial class ActivityLayout
             case ActivityRepeat repeat:
                 return BuildRepeat(repeat, isLastOfRoot);
             case ActivityFork fork:
-                var parallel = BuildFork(fork);
+                // As in PlantUML, a break in a block other than an if ends the flow without a line to the end of the loop
+                var parallel = WithBreaks(() => BuildFork(fork)).Tile;
                 return fork.Notes.Count > 0 ? NotesOf(parallel, fork.Notes, false) : parallel;
             case ActivitySplit split:
-                return BuildSplit(split);
+                return WithBreaks(() => BuildSplit(split)).Tile;
             case ActivityGroup group:
-                return BuildGroup(group);
+                return WithBreaks(() => BuildGroup(group)).Tile;
+            case ActivitySwitch cases:
+                return WithBreaks(() => BuildSwitch(cases)).Tile;
+            case ActivityBreak exit:
+                return BuildBreak(exit);
+            case ActivityLabel label:
+                return new PointTile(this, label.Lane, true) { Label = label.Name };
+            case ActivityGoto jump:
+                return new PointTile(this, jump.Lane, false) { Target = jump.Name };
             default:
                 return BuildList((ActivityList)instruction);
         }
@@ -102,9 +111,10 @@ internal sealed partial class ActivityLayout
     /// <param name="tile">The tile.</param>
     /// <param name="notes">The notes.</param>
     /// <param name="withLink">Whether a single note points to the tile.</param>
+    /// <param name="atTop">Whether the notes are at the top and not centered.</param>
     /// <returns>The tile with its notes.</returns>
-    private static Tile NotesOf(Tile tile, IReadOnlyList<ActivityNote> notes, bool withLink) =>
-        notes.Count > 1 ? new NotesTile(tile, notes) : new NoteTile(tile, notes[0], withLink);
+    private static Tile NotesOf(Tile tile, IReadOnlyList<ActivityNote> notes, bool withLink, bool atTop = false) =>
+        notes.Count > 1 ? new NotesTile(tile, notes, atTop) : new NoteTile(tile, notes[0], withLink, atTop);
 
     /// <summary>
     ///     Builds the tile of a group: its instructions in a frame.

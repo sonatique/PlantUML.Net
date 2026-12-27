@@ -1,0 +1,17 @@
+@startuml
+start
+:Prepare;
+label again
+:Try;
+if (Did it work?) then (no)
+  :Wait;
+  goto again
+endif
+if (Is it late?) then (yes)
+  goto done
+endif
+:Clean up;
+label done
+:Go home;
+stop
+@enduml

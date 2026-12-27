@@ -101,7 +101,8 @@ internal sealed class NoteShape
 /// <param name="inner">The tile.</param>
 /// <param name="note">The note.</param>
 /// <param name="withLink">Whether the note points to the tile.</param>
-internal sealed class NoteTile(Tile inner, ActivityNote note, bool withLink) : DecoratedTile(inner)
+/// <param name="atTop">Whether the note is at the top and not centered.</param>
+internal sealed class NoteTile(Tile inner, ActivityNote note, bool withLink, bool atTop) : DecoratedTile(inner)
 {
     /// <summary>The space between the note and the tile.</summary>
     private const double SuppSpace = 20;
@@ -129,7 +130,7 @@ internal sealed class NoteTile(Tile inner, ActivityNote note, bool withLink) : D
     public override void Draw(TileCanvas canvas, double x, double y)
     {
         var (width, height) = Total;
-        var noteY = y + ((height - _shape.Height) / 2);
+        var noteY = atTop ? y : y + ((height - _shape.Height) / 2);
         var link = withLink && !note.Floating;
 
         // While the lanes are measured (no column yet), every lane of the tile counts the note
@@ -164,7 +165,8 @@ internal sealed class NoteTile(Tile inner, ActivityNote note, bool withLink) : D
 /// </summary>
 /// <param name="inner">The tile.</param>
 /// <param name="notes">The notes.</param>
-internal sealed class NotesTile(Tile inner, IReadOnlyList<ActivityNote> notes) : DecoratedTile(inner)
+/// <param name="atTop">Whether the notes and the tile are at the top and not centered.</param>
+internal sealed class NotesTile(Tile inner, IReadOnlyList<ActivityNote> notes, bool atTop = false) : DecoratedTile(inner)
 {
     /// <summary>The margin around each note.</summary>
     private const double Margin = 10;
@@ -201,10 +203,18 @@ internal sealed class NotesTile(Tile inner, IReadOnlyList<ActivityNote> notes) :
         var (width, height) = Total;
         var left = SizeOf(_left);
         var right = SizeOf(_right);
-        DrawStack(canvas, _left, x, y + ((height - left.Height) / 2), left.Width);
-        DrawStack(canvas, _right, x + width - right.Width, y + ((height - right.Height) / 2), right.Width);
-        canvas.Tile(Inner, x + left.Width, y + ((height - Inner.Geometry.Height) / 2));
+        DrawStack(canvas, _left, x, y + Shift(height, left.Height), left.Width);
+        DrawStack(canvas, _right, x + width - right.Width, y + Shift(height, right.Height), right.Width);
+        canvas.Tile(Inner, x + left.Width, y + Shift(height, Inner.Geometry.Height));
     }
+
+    /// <summary>
+    ///     Gets how far below the top a part stands.
+    /// </summary>
+    /// <param name="total">The height of the whole.</param>
+    /// <param name="height">The height of the part.</param>
+    /// <returns>The distance.</returns>
+    private double Shift(double total, double height) => atTop ? 0 : (total - height) / 2;
 
     /// <summary>
     ///     Draws a stack of notes, each centered in the width of the stack.
@@ -231,7 +241,7 @@ internal sealed class NotesTile(Tile inner, IReadOnlyList<ActivityNote> notes) :
     {
         var (width, height) = Total;
         var dx = SizeOf(_left).Width;
-        var dy = (height - Inner.Geometry.Height) / 2;
+        var dy = Shift(height, Inner.Geometry.Height);
         var geometry = Inner.Geometry;
         return new TileGeometry(width, height, geometry.Left + dx, geometry.InY + dy, geometry.OutY + dy);
     }

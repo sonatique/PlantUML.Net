@@ -15,14 +15,13 @@ namespace Sonatique.PlantUml.Activity;
 ///         without regular expressions, and builds the instruction tree as PlantUML's <c>ActivityDiagram3</c> does:
 ///         actions (<c>:text;</c>, on one line or many, with stereotypes and an address, or as a list, <c>- text</c>),
 ///         <c>start</c>, <c>stop</c>, <c>end</c>, <c>kill</c>, <c>detach</c>, ifs (<c>if</c>, <c>elseif</c>,
-///         <c>else</c>, <c>endif</c>), while and repeat loops (with <c>backward</c>), forks (<c>end fork</c> or
-///         <c>end merge</c>), splits, swimlanes, partitions and groups, notes, arrows (<c>-&gt; label;</c>,
-///         <c>-[#color,dashed]-&gt;</c>, <c>link #color</c>), connectors (<c>(A)</c>), page texts, <c>skinparam</c>
-///         and <c>scale</c>.
+///         <c>else</c>, <c>endif</c>), switches (<c>switch</c>, <c>case</c>, <c>endswitch</c>), while and repeat loops
+///         (with <c>backward</c>), forks (<c>end fork</c> or <c>end merge</c>), splits, swimlanes, partitions and
+///         groups, notes, arrows (<c>-&gt; label;</c>, <c>-[#color,dashed]-&gt;</c>, <c>link #color</c>), connectors
+///         (<c>(A)</c>), <c>break</c>, <c>label</c>, <c>goto</c>, page texts, <c>skinparam</c> and <c>scale</c>.
 ///     </para>
 ///     <para>
-///         A statement PlantUML accepts but this version does not draw (<c>switch</c>, <c>goto</c>, <c>break</c>, a
-///         <c>package</c> frame, ...) is refused as
+///         A statement PlantUML accepts but this version does not draw (an arrow with the option <c>norank</c>) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not valid PlantUML as
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The instructions, label lengths and block
 ///         nesting are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
@@ -54,7 +53,7 @@ internal sealed partial class ActivityParser
     /// <summary>The instructions of the diagram.</summary>
     private readonly ActivityList _root = new(null);
 
-    /// <summary>The open blocks (if, while, repeat, fork, split, group), innermost last.</summary>
+    /// <summary>The open blocks (if, switch, while, repeat, fork, split, group), innermost last.</summary>
     private readonly List<ActivityInstruction> _open = [];
 
     /// <summary>The arrow that leads into the next instruction.</summary>
@@ -93,6 +92,11 @@ internal sealed partial class ActivityParser
     ///     Gets the block that receives the instructions being read (the innermost open block, or the root list).
     /// </summary>
     private ActivityInstruction Current => _open.Count == 0 ? _root : _open[^1];
+
+    /// <summary>
+    ///     Gets the instruction read before in the same list, or null.
+    /// </summary>
+    private ActivityInstruction? LastRead => Current is ActivitySwitch { Current: null } ? null : ListOf(Current).Last;
 
     /// <summary>
     ///     Reads an activity diagram.
@@ -144,6 +148,7 @@ internal sealed partial class ActivityParser
             var (what, closer) = block switch
             {
                 ActivityIf => ("if", "endif"),
+                ActivitySwitch => ("switch", "endswitch"),
                 ActivityWhile => ("while loop", "endwhile"),
                 ActivityRepeat => ("repeat loop", "repeat while (...)"),
                 ActivityFork => ("fork", "end fork"),
@@ -183,6 +188,11 @@ internal sealed partial class ActivityParser
     /// <exception cref="PlantUmlException">Thrown when the diagram has too many nodes.</exception>
     private void Add(ActivityInstruction instruction)
     {
+        if (Current is ActivitySwitch { Current: null })
+        {
+            throw Error("a switch cannot have an instruction before its first case", instruction.Location, "write for example 'case (first)' before it");
+        }
+
         CountNode(instruction);
         ListOf(Current).Add(instruction);
     }
@@ -212,6 +222,7 @@ internal sealed partial class ActivityParser
     private static ActivityList ListOf(ActivityInstruction block) => block switch
     {
         ActivityIf branches => branches.Current.List,
+        ActivitySwitch { Current: { } branch } => branch.List,
         ActivityWhile loop => loop.Body,
         ActivityRepeat repeat => repeat.Body,
         ActivityFork fork => fork.Last,
@@ -227,7 +238,7 @@ internal sealed partial class ActivityParser
     /// <returns>The last instruction, or null.</returns>
     private static ActivityInstruction? LastOf(ActivityInstruction block) => block switch
     {
-        ActivityList or ActivityIf or ActivityWhile or ActivityGroup => ListOf(block).Last,
+        ActivityList or ActivityIf or ActivitySwitch { Current: not null } or ActivityWhile or ActivityGroup => ListOf(block).Last,
         _ => null,
     };
 

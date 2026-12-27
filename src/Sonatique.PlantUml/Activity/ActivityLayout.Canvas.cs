@@ -112,6 +112,9 @@ internal sealed class TileCanvas
     /// <summary>The translation of every swimlane, for <see cref="CanvasMode.Cross"/>.</summary>
     private readonly Func<ActivityLane, double>? _laneTranslate;
 
+    /// <summary>The labels drawn so far, with their places, for the lines of a <c>goto</c>.</summary>
+    private readonly Dictionary<string, (double X, double Y)> _labels = new(StringComparer.Ordinal);
+
     /// <summary>The canvas the crossing connections are drawn on.</summary>
     private readonly TileCanvas? _output;
 
@@ -223,6 +226,30 @@ internal sealed class TileCanvas
         }
 
         tile.Draw(this, x, y);
+        if (Mode == CanvasMode.All && tile is PointTile point)
+        {
+            Jump(point);
+        }
+    }
+
+    /// <summary>
+    ///     Draws the line of a <c>goto</c> to its label. As in PlantUML, there is none in a diagram with several
+    ///     swimlanes, and none to a label that comes later or is missing.
+    /// </summary>
+    /// <param name="point">The label or the goto.</param>
+    private void Jump(PointTile point)
+    {
+        var (x, y) = point.Place;
+        if (point.Label is { } name)
+        {
+            _labels[name] = (x, y);
+        }
+        else if (point.Target is { } target && _labels.TryGetValue(target, out var to))
+        {
+            var stroke = new SceneStroke(Layout.ArrowColor, 1);
+            Line("arrow", x, y, to.X, y, stroke);
+            Line("arrow", to.X, y, to.X, to.Y, stroke);
+        }
     }
 
     /// <summary>

@@ -30,15 +30,6 @@ internal sealed partial class ActivityParser
         ["timeEvent"] = ActionShape.TimeEvent,
     };
 
-    /// <summary>The keywords of statements PlantUML accepts that this version does not draw, with what is not drawn.</summary>
-    private static readonly Dictionary<string, string> UnsupportedKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["goto"] = "'goto' jumps are not drawn",
-        ["label"] = "'label' targets of 'goto' are not drawn",
-        ["break"] = "'break' is not drawn",
-        ["switch"] = "'switch' blocks are not drawn",
-    };
-
     /// <summary>The keywords of two words that may be written in one, with their first word.</summary>
     private static readonly Dictionary<string, string> JoinedKeywords = new(StringComparer.Ordinal)
     {
@@ -97,8 +88,8 @@ internal sealed partial class ActivityParser
     /// <summary>
     ///     Reads a statement that starts with a color or a stereotype: <c>#color:action;</c> (also
     ///     <c>#color;line:color:action;</c>), <c>&lt;&lt;S&gt;&gt; :action;</c>, <c>#color:if</c>, <c>#color:elseif</c>,
-    ///     <c>#color:while</c>, <c>#color:repeat</c> or <c>#color:(A)</c>, these also with a blank for the colon. (PlantUML
-    ///     draws these tests in the color of the theme, with a warning.)
+    ///     <c>#color:while</c>, <c>#color:repeat</c>, <c>#color:switch</c> or <c>#color:(A)</c>, these also with a blank for
+    ///     the colon. (PlantUML draws these tests in the color of the theme, with a warning.)
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
@@ -142,9 +133,9 @@ internal sealed partial class ActivityParser
         var word = DiagramDetector.FirstWord(text[start..]).ToLowerInvariant();
         word = JoinedKeywords.GetValueOrDefault(word, word);
         var rest = text[(start + word.Length)..];
-        if (color is not null && word is not ("if" or "elseif" or "else" or "while" or "repeat"))
+        if (color is not null && word is not ("if" or "elseif" or "else" or "while" or "repeat" or "switch"))
         {
-            throw Error($"a color cannot start '{Shorten(text)}'", statement.Location, "write a color only before an action, if, while, repeat or connector");
+            throw Error($"a color cannot start '{Shorten(text)}'", statement.Location, "write a color only before an action, if, while, repeat, switch or connector");
         }
 
         switch (word)
@@ -177,6 +168,22 @@ internal sealed partial class ActivityParser
                 RequireEnd(statement, rest, "endif");
                 Endif(statement);
                 return index;
+            case "switch":
+                ReadSwitch(statement, start + word.Length, color);
+                return index;
+            case "case":
+                ReadCase(statement, word.Length);
+                return index;
+            case "endswitch":
+                RequireEnd(statement, rest, "endswitch");
+                EndSwitch(statement);
+                return index;
+            case "break":
+                ReadBreak(statement, rest);
+                return index;
+            case "label" or "goto":
+                ReadJump(statement, word, rest);
+                return index;
             case "while":
                 ReadWhile(statement, start + word.Length, color);
                 return index;
@@ -187,8 +194,7 @@ internal sealed partial class ActivityParser
                 ReadRepeat(statement, start + word.Length, color);
                 return index;
             case "backward":
-                ReadBackward(statement, word.Length, ActivityLink.None);
-                return index;
+                return ReadBackward(index, word.Length, ActivityLink.None);
             case "fork":
                 ReadFork(statement, rest);
                 return index;
@@ -218,15 +224,10 @@ internal sealed partial class ActivityParser
                 return index;
         }
 
-        if (UnsupportedKeywords.TryGetValue(word, out var reason))
-        {
-            throw Unsupported(reason, statement.Location);
-        }
-
         throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not an activity diagram statement",
             statement.Location,
-            "write an action as ':text;' and use start, stop, if, while, repeat, fork, split and partition");
+            "write an action as ':text;' and use start, stop, if, switch, while, repeat, fork, split and partition");
     }
 
     /// <summary>
@@ -371,14 +372,14 @@ internal sealed partial class ActivityParser
             : stereotypes.Select(s => ActionShapes.GetValueOrDefault(s.Replace("-", string.Empty, StringComparison.Ordinal))).FirstOrDefault(s => s != ActionShape.Box);
 
     /// <summary>
-    ///     Adds a stop or an end node; right after a while loop at the top level it becomes the loop's exit (PlantUML's
-    ///     <c>manageSpecialStopEndAfterEndWhile</c>).
+    ///     Adds a stop or an end node; right after a while loop without a break at the top level it becomes the loop's
+    ///     exit (PlantUML's <c>manageSpecialStopEndAfterEndWhile</c>).
     /// </summary>
     /// <param name="node">The node.</param>
     private void AddStopOrEnd(ActivityInstruction node)
     {
         Started();
-        if (Current is ActivityList list && list.Last is ActivityWhile loop)
+        if (Current is ActivityList list && list.Last is ActivityWhile { HasBreak: false } loop)
         {
             CountNode(node);
             loop.SpecialOut = node;
@@ -427,7 +428,7 @@ internal sealed partial class ActivityParser
                 return index;
         }
 
-        throw Error($"'{Shorten(statement.Text)}' is not an activity diagram statement", statement.Location, "write 'end', 'end fork', 'end merge', 'end split', 'end while' or 'end if'");
+        throw Error($"'{Shorten(statement.Text)}' is not an activity diagram statement", statement.Location, "write 'end', 'end fork', 'end merge', 'end split', 'end while', 'end if' or 'endswitch'");
     }
 
     /// <summary>
@@ -462,7 +463,7 @@ internal sealed partial class ActivityParser
         CheckLabel(test, statement.Location);
         CheckLabel(when, statement.Location);
         Started();
-        var block = new ActivityIf(_lane, test, Label(when, statement.Location), TakeNext(), color, statement.Location);
+        var block = new ActivityIf(_lane, test, Label(when, statement.Location), TakeNext(), StereotypeColor(statement) ?? color, statement.Location);
         Open(block);
     }
 
@@ -517,6 +518,27 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
+    ///     Reads the fill in the stereotypes at the end of a statement (<c>if (a) then &lt;&lt;#red&gt;&gt;</c>). As in
+    ///     PlantUML, the last color counts, and another stereotype has no effect.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The color, or null.</returns>
+    private static Rgba32? StereotypeColor(SourceStatement statement)
+    {
+        Rgba32? color = null;
+        foreach (var part in statement.Text[DiagramDetector.StartOfDecorations(statement.Text)..].Split("<<").Select(p => p.Trim()))
+        {
+            var i = 0;
+            if (part.StartsWith('#') && !part.StartsWith("##", StringComparison.Ordinal))
+            {
+                color = ElementColors.Read(part, ref i, statement.Location)?.Back ?? color;
+            }
+        }
+
+        return color;
+    }
+
+    /// <summary>
     ///     Reads the word before the value of a test.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -553,7 +575,7 @@ internal sealed partial class ActivityParser
             throw Error("'elseif' must be inside an if", statement.Location, "open the if first with 'if (test) then'");
         }
 
-        if (!block.ElseIf(inLabel, test, when, TakeNext(), color))
+        if (!block.ElseIf(inLabel, test, when, TakeNext(), StereotypeColor(statement) ?? color))
         {
             throw Error("'elseif' cannot follow 'else'", statement.Location, "write the elseif branches before the else branch");
         }
@@ -698,8 +720,112 @@ internal sealed partial class ActivityParser
             throw Error("'endif' must close an if", statement.Location, "remove the 'endif' or open the if first");
         }
 
-        block.Endif(TakeNext());
+        block.Endif(TakeNext(), StereotypeColor(statement));
         Close();
+    }
+
+    /// <summary>
+    ///     Reads <c>switch (test)</c>; the test may be empty.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="start">The index after the keyword.</param>
+    /// <param name="color">The fill of the diamonds, or null.</param>
+    private void ReadSwitch(SourceStatement statement, int start, Rgba32? color)
+    {
+        var i = start;
+        SkipSpace(statement.Text, ref i);
+        var test = ReadParenthesized(statement.Text, i, IsStereotypeEnd) ??
+            throw Error($"'{Shorten(statement.Text)}' is not a valid switch", statement.Location, "write for example 'switch (which?)'");
+        CheckLabel(test, statement.Location);
+        Started();
+        Open(new ActivitySwitch(_lane, test, TakeNext(), StereotypeColor(statement) ?? color, statement.Location));
+    }
+
+    /// <summary>
+    ///     Reads <c>case (label)</c>; the label may be empty.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="start">The index after the keyword.</param>
+    private void ReadCase(SourceStatement statement, int start)
+    {
+        var i = start;
+        SkipSpace(statement.Text, ref i);
+        var label = ReadParenthesized(statement.Text, i, IsEnd) ??
+            throw Error($"'{Shorten(statement.Text)}' is not a valid case", statement.Location, "write for example 'case (first)'");
+        CheckLabel(label, statement.Location);
+        if (Current is not ActivitySwitch block)
+        {
+            throw Error("'case' must be inside a switch", statement.Location, "open the switch first with 'switch (test)'");
+        }
+
+        block.Case(Label(label, statement.Location), TakeNext());
+    }
+
+    /// <summary>
+    ///     Reads <c>endswitch</c>.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    private void EndSwitch(SourceStatement statement)
+    {
+        if (Current is not ActivitySwitch block)
+        {
+            throw Error("'endswitch' must close a switch", statement.Location, "remove the 'endswitch' or open the switch first");
+        }
+
+        if (block.Current is null)
+        {
+            throw Error("the switch has no case", statement.Location, "write for example 'case (first)' before 'endswitch'");
+        }
+
+        block.EndSwitch(TakeNext(), StereotypeColor(statement));
+        Close();
+    }
+
+    /// <summary>
+    ///     Reads <c>break</c>.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="rest">The text after the keyword.</param>
+    private void ReadBreak(SourceStatement statement, string rest)
+    {
+        if (!IsEnd(rest))
+        {
+            throw Error($"'{Shorten(statement.Text)}' has text after 'break'", statement.Location, "write 'break' alone on its line");
+        }
+
+        Started();
+
+        // PlantUML keeps the pending arrow for the next instruction as well
+        Add(new ActivityBreak(_lane, _next, statement.Location));
+        foreach (var loop in _open.OfType<ActivityWhile>())
+        {
+            loop.HasBreak = true;
+        }
+    }
+
+    /// <summary>
+    ///     Reads <c>label name</c> or <c>goto name</c>.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="word">The keyword in lower case.</param>
+    /// <param name="rest">The text after the keyword.</param>
+    private void ReadJump(SourceStatement statement, string word, string rest)
+    {
+        var name = (rest.EndsWith(';') ? rest[..^1] : rest).Trim();
+        if (name.Length == 0 || !char.IsWhiteSpace(rest[0]) || !name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.'))
+        {
+            throw Error($"'{Shorten(statement.Text)}' is not a valid {word}", statement.Location, $"write for example '{word} again'");
+        }
+
+        CheckLabel(name, statement.Location);
+
+        // PlantUML draws no arrow into either of them (a text before a break stands at the arrow into the break)
+        if (TakeNext() is { Label: { Length: > 0 } } next && LastRead is not ActivityBreak)
+        {
+            throw ActivityLayout.NoArrowFor(next);
+        }
+
+        Add(word == "label" ? new ActivityLabel(name, _lane, statement.Location) : new ActivityGoto(name, _lane, statement.Location));
     }
 
     /// <summary>
@@ -728,7 +854,7 @@ internal sealed partial class ActivityParser
         Started();
 
         // PlantUML keeps the pending arrow for the first instruction of the body as well
-        Open(new ActivityWhile(_lane, test, yes, _next, color, statement.Location));
+        Open(new ActivityWhile(_lane, test, yes, _next, StereotypeColor(statement) ?? color, statement.Location));
     }
 
     /// <summary>
@@ -826,7 +952,7 @@ internal sealed partial class ActivityParser
 
         CheckLabel(label, statement.Location);
         Started();
-        Open(new ActivityRepeat(_lane, label, TakeNext(), color, statement.Location));
+        Open(new ActivityRepeat(_lane, label, TakeNext(), StereotypeColor(statement) ?? color, statement.Location));
     }
 
     /// <summary>
@@ -867,6 +993,13 @@ internal sealed partial class ActivityParser
 
         loop.SetTest(test, yes, exit, TakeNext(), back);
         loop.LaneOut = _lane;
+
+        // (a stereotype after an arrow is part of the arrow's text)
+        if (back.Label is null && statement.Text.EndsWith(">>", StringComparison.Ordinal))
+        {
+            loop.ExitColor = StereotypeColor(statement);
+        }
+
         Close();
     }
 
@@ -1009,56 +1142,72 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads <c>backward :label;</c>, with optional arrow labels in parentheses before and after it.
+    ///     Reads <c>backward :label;</c>, with optional arrow labels in parentheses before and after it. Without those,
+    ///     the label may go on over the following lines, up to one that ends an action.
     /// </summary>
-    /// <param name="statement">The statement.</param>
+    /// <param name="index">The index of the statement.</param>
     /// <param name="start">The index after the keyword.</param>
     /// <param name="incoming">The label of the arrow into the backward action.</param>
-    private void ReadBackward(SourceStatement statement, int start, ActivityLink incoming)
+    /// <returns>The index of the last statement read.</returns>
+    private int ReadBackward(int index, int start, ActivityLink incoming)
     {
+        var statement = _statements[index];
         var text = statement.Text;
         var i = start;
         SkipSpace(text, ref i);
-        var semicolon = text.IndexOf(';', i);
-        if (i >= text.Length || text[i] != ':' || semicolon < 0)
+        var (semicolon, open) = DiagramDetector.EndOfBackward(text, i);
+        if (i >= text.Length || text[i] != ':' || (semicolon < 0 && text.StartsWith('(')))
         {
             throw Error($"'{Shorten(text)}' is not a valid backward", statement.Location, "write for example 'backward :retry;'");
         }
 
-        var label = text[(i + 1)..semicolon];
-        var rest = text[(semicolon + 1)..].Trim();
+        // Empty parentheses take the space of a blank, as in PlantUML
+        static ActivityLink WithText(ActivityLink link) => link with { Label = link.Label ?? " " };
+        incoming = text.StartsWith('(') ? WithText(incoming) : incoming;
+        string label;
         var outgoing = ActivityLink.None;
-        if (rest.StartsWith("<<", StringComparison.Ordinal))
+        if (semicolon >= 0)
         {
-            var close = rest.IndexOf(">>", StringComparison.Ordinal);
-            rest = close < 0 ? rest : rest[(close + 2)..].Trim();
+            label = text[(i + 1)..semicolon];
+            outgoing = open < 0 ? outgoing : WithText(ArrowLabel(text[(open + 1)..^1], statement.Location));
         }
-
-        if (rest.Length > 0)
+        else
         {
-            var j = 0;
-            if (!TryReadGroup(rest, ref j, out var outLabel) || !IsEnd(rest.AsSpan(j)))
+            var last = index + 1;
+            var end = -1;
+            while (last < _statements.Count && (end = DiagramDetector.EndOfAction(_statements[last].Text, out _)) < 0)
             {
-                throw Error($"'{Shorten(text)}' is not a valid backward", statement.Location, "write for example 'backward :retry;'");
+                last++;
             }
 
-            outgoing = ArrowLabel(outLabel, statement.Location);
+            if (last == _statements.Count)
+            {
+                throw Error("the backward is not closed", statement.Location, "end it with ';'");
+            }
+
+            label = JoinText(index, last, text[(i + 1)..].TrimStart(), _statements[last].Text[..end]);
+            index = last;
         }
 
         CheckLabel(label, statement.Location);
+        CheckLabel(outgoing.Label, statement.Location);
         Started();
         switch (Current)
         {
-            case ActivityRepeat repeat:
+            case ActivityRepeat { Backward: null } repeat:
                 repeat.SetBackward(label, incoming, outgoing);
                 repeat.BackwardLane = _lane;
                 break;
-            case ActivityWhile loop:
+            case ActivityWhile { Backward: null } loop:
                 loop.SetBackward(label, incoming, outgoing);
                 break;
+            case ActivityRepeat or ActivityWhile:
+                throw Error("the loop already has a 'backward'", statement.Location, "write one 'backward' per loop");
             default:
                 throw Error("'backward' must be inside a repeat or while loop", statement.Location, "write it before 'repeat while' or 'endwhile'");
         }
+
+        return index;
     }
 
     /// <summary>
@@ -1286,8 +1435,7 @@ internal sealed partial class ActivityParser
 
             if (TryWord(text, ref i, "backward"))
             {
-                ReadBackward(statement, i, inLabel);
-                return index;
+                return ReadBackward(index, i, inLabel);
             }
         }
 
@@ -1345,6 +1493,11 @@ internal sealed partial class ActivityParser
 
         if (label.Length > 0)
         {
+            if (Current is ActivitySwitch { Current: null } || LastRead is ActivityBreak or ActivityGoto)
+            {
+                throw ActivityLayout.NoArrowFor(Label(label, statement.Location));
+            }
+
             if (Current is ActivityWhile body && body.Body.Last is null)
             {
                 body.Yes = label;

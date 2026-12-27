@@ -1,0 +1,26 @@
+@startuml
+|Shop|
+start
+switch (What is it?)
+case (New)
+  :Unpack;
+case (Used)
+  |Workshop|
+  :Repair;
+  repeat
+    :Test;
+    if (Broken?) then (yes)
+      break
+    endif
+    backward :Clean;
+  repeat while (Dirty?)
+case (Lost)
+  |Office|
+  :Write a letter;
+  |Shop|
+  :Wait;
+endswitch
+|Office|
+:File it;
+stop
+@enduml

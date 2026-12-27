@@ -114,9 +114,7 @@ internal sealed partial class ActivityLayout
         var tb2 = PositiveLabelOf(beside.Branch, beside.Tile);
         var test = TestTextOf(block, block.Thens[0].Test);
         var diamond1 = new HexagonTile(this, test, fill, block.Lane) { South = tb1, East = tb2, RulesReachOutline = true };
-        var original1 = block.Thens[0] == down.Branch ? down : beside;
-        var original2 = block.Thens[0] == down.Branch ? beside : down;
-        var diamond2 = MergeDiamondOf(block, original1, original2, fill, twoOuts, true);
+        var diamond2 = MergeDiamondOf(block, down, beside, fill, twoOuts, true);
         if (beside.Branch.List.IsOnlySingleStopOrSpot)
         {
             return IfDownTile.Create(this, block, diamond1, diamond2, MarginTile.Of(tile1, 10, 10), beside.Tile, BranchOutOf(beside.Branch));

@@ -288,6 +288,92 @@ public class ActivityParserTests
     }
 
     /// <summary>
+    ///     Validates a switch: its test, the labels of its cases, their instructions, and the arrows out of them. A case
+    ///     may be empty, and a note goes to the switch when its case has no instruction yet.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_Switch_ReadsCases()
+    {
+        // Act
+        var model = ActivityTestHelpers.Parse("switch (which?)\nnote right: n\ncase (one\\ntwo)\n:x;\n-> out;\ncase (b)c)\ncase ()\n:y;\n:z;\nendswitch\n:end;");
+
+        // Assert
+        var block = Assert.IsType<ActivitySwitch>(model.Root.Items[0]);
+        Assert.Equal("which?", block.Test);
+        Assert.Equal(["one\\ntwo", "b)c", null], block.Cases.Select(c => c.LabelPositive.Label));
+        Assert.Equal([1, 0, 2], block.Cases.Select(c => c.List.Items.Count));
+        Assert.Equal(["out", null, null], block.Cases.Select(c => c.Special!.Label));
+        Assert.Equal("n", Assert.Single(block.Notes).Text);
+        Assert.Equal((1 + 3 + 1, 1 + (3 * 2) + 1), (model.NodeCount, model.EdgeCount));
+    }
+
+    /// <summary>
+    ///     Validates break, label and goto: they are instructions without a node of their own, and a break anywhere in a
+    ///     while loop is known to it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_BreakLabelAndGoto_AreRead()
+    {
+        // Act
+        var model = ActivityTestHelpers.Parse("label again.1;\nwhile (a)\nfork\nbreak;\nend fork\nendwhile\nstop\nwhile (b)\nendwhile\nstop\ngoto again.1");
+
+        // Assert
+        var items = model.Root.Items;
+        Assert.Equal([typeof(ActivityLabel), typeof(ActivityWhile), typeof(ActivityStop), typeof(ActivityWhile), typeof(ActivityGoto)], items.Select(i => i.GetType()));
+        Assert.Equal(("again.1", "again.1"), (((ActivityLabel)items[0]).Name, ((ActivityGoto)items[4]).Name));
+        Assert.Null(((ActivityWhile)items[1]).SpecialOut);
+        Assert.NotNull(((ActivityWhile)items[3]).SpecialOut);
+        Assert.Equal(4, model.NodeCount);
+    }
+
+    /// <summary>
+    ///     Validates the end of a backward: on its line, the first semicolon with only a stereotype or the text of the
+    ///     arrow after it; without one, the next line that ends an action.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="label">The label.</param>
+    /// <param name="outgoing">The text of the arrow out of it, or null.</param>
+    [Theory]
+    [InlineData("backward :a;", "a", null)]
+    [InlineData("backward :a;b;", "a;b", null)]
+    [InlineData("backward :a; (out)", "a", "out")]
+    [InlineData("backward :a;(b;c)", "a", "b;c")]
+    [InlineData("backward :a;(out);", "a;(out)", null)]
+    [InlineData("backward :a; <<x>> (-> o (p))", "a", " o (p)")]
+    [InlineData("backward :a; <<x>> b;", "a; <<x>> b", null)]
+    [InlineData("(in) backward :a; ()", "a", " ")]
+    [InlineData("backward : a\n  b\n\n    c;", "a\n  b\n\n    c", null)]
+    [InlineData("backward :\nrepeat\nend;", "\nrepeat\nend", null)]
+    public void PlantUmlActivityParser_Backward_EndsAsInPlantUml(string statement, string label, string? outgoing)
+    {
+        // Act
+        var model = ActivityTestHelpers.Parse($"repeat\n:x;\n{statement}\nrepeat while (a)");
+
+        // Assert
+        var repeat = Assert.IsType<ActivityRepeat>(Assert.Single(model.Root.Items));
+        Assert.Equal((label, outgoing), (repeat.Backward, repeat.Incoming2.Label));
+    }
+
+    /// <summary>
+    ///     Validates that a color in a stereotype after a test, a loop or an end colors that part.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_ColorInAStereotype_ColorsThePart()
+    {
+        var red = new Rgba32(0xFF, 0, 0, 255);
+        var items = ActivityTestHelpers.Parse(
+            "if (a) then (b) <<#red>>\nelseif (c) <<#blue>> <<#red>>\nendif <<x>> <<#red>>\nwhile (d) <<#red;line:blue>>\nendwhile\nrepeat <<#red>>\nrepeat while (e) <<x>>\nrepeat\nrepeat while (f) <<#red>>\nswitch (g) <<#red>>\ncase (h)\ncase (i)\nendswitch <<#red>>\n#red:switch (j)\ncase (k)\nendswitch").Root.Items;
+
+        var branches = (ActivityIf)items[0];
+        Assert.All(branches.Thens.Append(branches.Else!), then => Assert.Equal(red, then.Color));
+        Assert.Equal(red, ((ActivityWhile)items[1]).Color);
+        Assert.Equal((red, null), (((ActivityRepeat)items[2]).Color, ((ActivityRepeat)items[2]).ExitColor));
+        Assert.Equal((null, red), (((ActivityRepeat)items[3]).Color, ((ActivityRepeat)items[3]).ExitColor));
+        Assert.Equal((red, red), (((ActivitySwitch)items[4]).Color, ((ActivitySwitch)items[4]).EndColor));
+        Assert.Equal((red, null), (((ActivitySwitch)items[5]).Color, ((ActivitySwitch)items[5]).EndColor));
+    }
+
+    /// <summary>
     ///     Validates that a color before a test, a loop or a connector stays with it, and that any other colored line is
     ///     an action, also one that ends like an action.
     /// </summary>
@@ -324,7 +410,8 @@ public class ActivityParserTests
     [Fact]
     public void PlantUmlActivityParser_CapitalsInTurkish_AreRead()
     {
-        const string Body = "IF (a\nb) THEN (c)\nELSEIF (d) IS (e) THEN\nENDIF\nLINK #WHITE\n:f;\n-[#INDIGO;HIDDEN]->\nSPLIT\nSPLITAGAIN\nSPLITEND\nREPEAT\nREPEATWHILE (g\nh) IS (i)\n#INDIGO:IF (j) THEN\nENDIF";
+        const string Body = "IF (a\nb) THEN (c)\nELSEIF (d) IS (e) THEN\nENDIF\nLINK #WHITE\n:f;\n-[#INDIGO;HIDDEN]->\nSPLIT\nSPLITAGAIN\nSPLITEND\nREPEAT\nREPEATWHILE (g\nh) IS (i)\n#INDIGO:IF (j) THEN\nENDIF\n" +
+            "LABEL İi\n#INDIGO:SWITCH (k)\nCASE (l)\nWHILE (m)\nBREAK\nBACKWARD :n\no;\nENDWHILE\nENDSWITCH\nGOTO İi";
         var before = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
         try
@@ -336,6 +423,8 @@ public class ActivityParserTests
             Assert.Equal(ActivityLinkStyle.Hidden, items[2].InLink.MoreColors[0].Style);
             Assert.Equal(("g\nh", "i"), (((ActivityRepeat)items[3]).Test, ((ActivityRepeat)items[3]).Yes));
             Assert.Equal(new Rgba32(0x4B, 0, 0x82, 255), ((ActivityIf)items[4]).Thens[0].Color);
+            Assert.Equal((((ActivityLabel)items[5]).Name, new Rgba32(0x4B, 0, 0x82, 255)), (((ActivityGoto)items[7]).Name, ((ActivitySwitch)items[6]).Color));
+            Assert.Equal((true, "n\no"), (((ActivityWhile)((ActivitySwitch)items[6]).Cases[0].List.Items[0]).HasBreak, ((ActivityWhile)((ActivitySwitch)items[6]).Cases[0].List.Items[0]).Backward));
         }
         finally
         {
@@ -475,9 +564,12 @@ public class ActivityParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("switch (x)\ncase (1)\n:b;\nendswitch", 3, "'switch' blocks are not drawn")]
-    [InlineData("goto here", 3, "'goto' jumps are not drawn")]
-    [InlineData("label here", 3, "'label' targets of 'goto' are not drawn")]
+    [InlineData("hide x", 3, "'hide x' is not drawn")]
+    [InlineData("-> x;\nlabel here", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData("-> x;\ngoto here", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData("goto here\n-> x;", 4, "no arrow is drawn for the text 'x'")]
+    [InlineData("while (a)\nbreak\n-> x;\nendwhile", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("switch (a)\n-> x;\ncase (b)\nendswitch", 4, "no arrow is drawn for the text 'x'")]
     public void PlantUmlActivityParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
@@ -559,6 +651,23 @@ public class ActivityParserTests
     [InlineData("card P {\n:a;\nend group now", 4)]
     [InlineData("card P {\n:a;\ngroupend now", 4)]
     [InlineData(":a;\nrectangle", 3)]
+    [InlineData(":a;\ncase (b)", 3)]
+    [InlineData(":a;\nendswitch", 3)]
+    [InlineData(":a;\nswitch b", 3)]
+    [InlineData("switch (a)\ncase b\nendswitch", 3)]
+    [InlineData("switch (a)\nendswitch", 3)]
+    [InlineData("switch (a)\n:b;\ncase (c)\nendswitch", 3)]
+    [InlineData("start\nswitch (a)\ncase (b)\n:c;", 3)]
+    [InlineData(":a;\nlabel", 3)]
+    [InlineData(":a;\nlabel two words", 3)]
+    [InlineData(":a;\ngoto a-b", 3)]
+    [InlineData("while (a)\nbreak now\nendwhile", 3)]
+    [InlineData("while (a)\nbreak\nnote right: b\nendwhile", 4)]
+    [InlineData(":a;\ngoto b\nnote right\nc\nend note", 4)]
+    [InlineData("repeat\nbackward :a\nrepeat while (b)", 3)]
+    [InlineData("repeat\n(a) backward b;\nrepeat while (b)", 3)]
+    [InlineData("repeat\nbackward :a;\nbackward :b;\nrepeat while (c)", 4)]
+    [InlineData(":a;\nbackward :b\nc;", 3)]
     public void PlantUmlActivityParser_InvalidStatements_FailLocated(string body, int line)
     {
         // Act

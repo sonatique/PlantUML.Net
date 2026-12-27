@@ -1,0 +1,25 @@
+@startuml
+|Desk|
+start
+repeat
+  :Read the form;
+  |Archive|
+  backward :Fetch the old form;
+repeat while (complete?)
+|Desk|
+repeat
+  :Ask the customer;
+  |Archive|
+  :Look for a contract;
+  backward :Send a letter;
+  |Desk|
+repeat while (found?) is (no) not (yes)
+|Archive|
+repeat :Open the file;
+  :Write the date;
+  |Desk|
+  (-[#red]-> late) backward :Remind the clerk; (-[#blue]-> again)
+  |Archive|
+repeat while (signed?) is (no) not (yes)
+stop
+@enduml

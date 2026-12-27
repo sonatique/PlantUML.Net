@@ -1,0 +1,27 @@
+@startuml
+start
+switch (Which drink?)
+case (Tea)
+  :Boil the water;
+  if (Milk?) then (yes)
+    :Add milk;
+  endif
+case (Coffee)
+  :Grind the beans;
+  -> hot;
+case (Juice\nor water)
+  :Open the fridge;
+  :Pour;
+case (None)
+case (Too late)
+  :Say sorry;
+  stop
+endswitch
+if (Is the cup clean?) then (yes)
+else (no)
+  :Wash the cup;
+  -> with soap;
+endif
+:Drink;
+stop
+@enduml

@@ -1,0 +1,13 @@
+@startuml
+start
+repeat
+  :Ask;
+  backward :Say it
+  once more;
+repeat while (Is it clear?) is (no) not (yes)
+while (More questions?) is (yes)
+  :Answer;
+  (next) backward :Take a breath\nor two; (go on)
+endwhile (no)
+stop
+@enduml

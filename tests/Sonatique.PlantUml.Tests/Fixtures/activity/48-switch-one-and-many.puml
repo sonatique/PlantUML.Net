@@ -1,0 +1,35 @@
+@startuml
+start
+switch (Is the shop open today, and if it is, until what time in the evening?) <<#LightBlue>>
+case (one)
+  :Buy;
+case (two)
+  :Look;
+endswitch <<#Pink>>
+note right: two cases
+switch ()
+case (only this one)
+  :Pay;
+  :Pack;
+endswitch
+switch (How many?)
+note left
+  A note
+  of two lines
+end note
+case (1)
+  :a;
+case (2)
+  :b;
+case (3)
+  :c;
+  detach
+case (4)
+  :d;
+case (5)
+  :e;
+case (6)
+  :f;
+endswitch
+stop
+@enduml
