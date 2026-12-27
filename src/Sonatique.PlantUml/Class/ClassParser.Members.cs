@@ -742,7 +742,9 @@ internal sealed partial class ClassParser
         // PlantUML refuses the older form '##line' here: it is then what cannot follow
         var older = text.IndexOf("##", colorsAt, i - colorsAt, StringComparison.Ordinal);
         i = older < 0 ? i : older;
-        stereotypes = stereotypes.Count > 0 ? stereotypes : after;
+
+        // (PlantUML loses those after the name when others stand before 'as')
+        stereotypes = [.. stereotypes, .. after];
         if (stereotypes.Count > 0)
         {
             CheckLabels(stereotypes, statement.Location);
