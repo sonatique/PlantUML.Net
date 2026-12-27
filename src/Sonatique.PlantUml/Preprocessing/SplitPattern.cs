@@ -21,8 +21,8 @@ internal sealed class SplitPattern
     /// <summary>The most ways that are kept to be tried later; one takes 8 bytes.</summary>
     private const int MostWays = 1_000_000;
 
-    /// <summary>The most forks that are remembered, 20 for each character of the longest text; one takes about 30 bytes.</summary>
-    private const int MostTried = 1_000_000;
+    /// <summary>The most forks that are remembered, 6 for each character of the longest text; one takes about 30 bytes.</summary>
+    private const int MostTried = 320_000;
 
     /// <summary>The units to remember a fork.</summary>
     private const int UnitsOfTried = 2;
@@ -242,7 +242,7 @@ internal sealed class SplitPattern
 
     /// <summary>
     ///     Checks whether a fork is reached for the first time at a place. If not, both its ways have failed there. Without
-    ///     this, the work of a repeated group such as <c>(\w+ ?)+:</c> doubles with each letter.
+    ///     this, the work of <c>(\w+ ?)+:</c> doubles with each letter, and that of <c>.*:</c> grows with the square.
     /// </summary>
     /// <param name="step">The step.</param>
     /// <param name="place">The place in the text.</param>
@@ -250,8 +250,8 @@ internal sealed class SplitPattern
     /// <returns>True when it is new, or when nothing is known about it.</returns>
     private bool IsNew(int step, int place, int start)
     {
-        // Without a repeated group the work does not double, and a bit is there for 64 slots only
-        if (_slots.Length is 0 or > 64)
+        // A bit is there for 64 slots only
+        if (_slots.Length > 64)
         {
             return true;
         }

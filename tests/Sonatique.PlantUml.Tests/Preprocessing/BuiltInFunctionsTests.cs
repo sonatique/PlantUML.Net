@@ -456,8 +456,8 @@ public class BuiltInFunctionsTests
         Assert.Equal(pieces, new SplitPattern(pattern, _ => { }).Split(text));
 
     /// <summary>
-    ///     Validates that a repeated group does not try again what failed before: the work grows with the text and does not
-    ///     double with each letter.
+    ///     Validates that a repetition does not try again what failed before: the work grows with the text, and neither
+    ///     with its square nor by doubling with each letter.
     /// </summary>
     /// <param name="text">The text, which the pattern does not fit.</param>
     /// <param name="pattern">The regular expression.</param>
@@ -468,7 +468,8 @@ public class BuiltInFunctionsTests
     [InlineData("123,456,789,123,456,789,123,456,789,1234", "(\\d+,?)+;", 1)]
     [InlineData("one two three four five six", "(\\s*\\w+\\s*)+:", 1)]
     [InlineData("Alice sends the order to Robert and Carol ", "([A-Za-z]+ ?)+\\.", 1_000)]
-    public void BuiltInFunctions_SplitByRegex_RepeatedGroup_TriesEachWayOnce(string text, string pattern, int times)
+    [InlineData("Alice sends the order to Robert and Carol ", ".*:", 1_000)]
+    public void BuiltInFunctions_SplitByRegex_Repetition_TriesEachWayOnce(string text, string pattern, int times)
     {
         var units = 0L;
         text = string.Concat(Enumerable.Repeat(text, times));
@@ -501,11 +502,11 @@ public class BuiltInFunctionsTests
         {
             (letters, "(a+)+$", null),
             (letters + "b", "(a+)+$", null),
-            (letters, "(a?b?c?d?e?f?g?h?)+x", null),
+            (letters, "([a-z]+|[0-9]+|_)+;", null),
             (letters, "(" + string.Concat(Enumerable.Repeat("b?", 60)) + "a)+c", PlantUmlDiagnosticCodes.LimitExceeded),
             (letters, "a(.*b)?", null),
-            (letters, "(.*a.{10}){5}c", null),
-            (letters, ".*a.{10}.*a.{10}c", PlantUmlDiagnosticCodes.LimitExceeded),
+            (letters, "(.*a.{10}){5}c", PlantUmlDiagnosticCodes.LimitExceeded),
+            (letters, ".*a.{10}.*a.{10}c", null),
             (letters, "(" + string.Concat(Enumerable.Repeat("b??", 900)) + "a)*", PlantUmlDiagnosticCodes.LimitExceeded),
             (new string('\u0301', 40_000), "\\B", PlantUmlDiagnosticCodes.LimitExceeded),
             ("a", string.Concat(Enumerable.Repeat("(((((a{1999}))))){0}", 2_400)), PlantUmlDiagnosticCodes.SyntaxError),
@@ -522,7 +523,7 @@ public class BuiltInFunctionsTests
 
             Assert.True(error is null or PlantUmlException, error?.ToString());
             Assert.Equal(code, (error as PlantUmlException)?.Code);
-            Assert.InRange(bytes, 0, 100_000_000);
+            Assert.InRange(bytes, 0, 40_000_000);
         }
     }
 
