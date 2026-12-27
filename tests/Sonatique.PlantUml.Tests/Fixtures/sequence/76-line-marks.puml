@@ -25,6 +25,8 @@ note over A, B
 | ab | c |
 |_ rootleaf
 --a rule= b--
+x
+==a longer rulecd==
 plainwith a blank line
 end note
 alt yesor so
@@ -41,6 +43,8 @@ ref over A, B : seethere
 legend
 = largeand large
 |= ab |= c |
---a rule= b--
+--a rule= b= c--
+x
+====
 endlegend
 @enduml

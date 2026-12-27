@@ -92,6 +92,7 @@ public partial class TextLayoutTests
     [InlineData("<<a\uE100b>>", "\u00ABa|b\u00BB", "<<a|b>>")]
     [InlineData("[[http://a.b c\uE100d]]", "[[http://a.b c|d]]", "[[http://a.b c|d]]")]
     [InlineData("* [[http://a.b c\uE100d]]", "[[http://a.b c@12|d]]@12", "[[http://a.b c@12|d]]@12")]
+    [InlineData("* [[http://a.b c\uE101d]]", "[[http://a.b c@12|d]]@12", "[[http://a.b c@12|d]]")]
     public void TextLayout_MarkInABlock_KeepsTheKindOfItsLine(string text, string block, string single)
     {
         Assert.Equal(block, Lines(SourceStatement.JoinLines([text])));
@@ -102,15 +103,22 @@ public partial class TextLayoutTests
     }
 
     /// <summary>
-    ///     Validates that a mark in the title of a rule makes one rule more. In a note or a shape, where the rule starts a
-    ///     section, it makes a title of two lines, which are read as those of a text of one line.
+    ///     Validates that a <c>%newline()</c> in the title of a rule makes one rule more, and the other marks a title of
+    ///     more lines. In a note or a shape, where the rule starts a section, all of them do that. The lines of a title are
+    ///     read as those of a text of one line.
     /// </summary>
     /// <param name="line">The rule.</param>
     /// <param name="full">The lines in a text without sections: each rule with its sign and its title, and <c>*</c> for bold.</param>
     /// <param name="body">The rule that starts a section, with the lines of its title.</param>
     [Theory]
     [InlineData("--a\uE100= b--", "-a|-b*", "-a/b*")]
-    [InlineData("--a\uE100b\uE102= c--", "-a|-b|-c*", "-a/b/c*")]
+    [InlineData("--a\uE100b\uE102= c--", "-a|-b/c*", "-a/b/c*")]
+    [InlineData("--a\uE101= b--", "-a/b*", "-a/b*")]
+    [InlineData("==a\uE103b==", "=a/b", "=a/b")]
+    [InlineData("==\uE102==", "= / ", "= / ")]
+    [InlineData("==\uE100\uE102\uE101==", "=|= / / ", "= / / / ")]
+    [InlineData("==a\uE102\uE100==", "=a/ ", "=a/ / ")]
+    [InlineData("--= [[http://a.b c\uE100d]]--", "-[[http://a.b c*|-d]]", "-[[http://a.b c*/d]]*")]
     [InlineData("==a\uE100==", "=a", "=a/ ")]
     [InlineData("..\uE100a..", ".|.a", ". /a")]
     [InlineData("--\uE100--", "", "- / ")]
@@ -126,8 +134,53 @@ public partial class TextLayoutTests
     }
 
     /// <summary>
+    ///     Validates that the title of a section stands at the side that the last mark with a side asks for, and the title of
+    ///     another rule at the left.
+    /// </summary>
+    [Fact]
+    public void TextLayout_MarkWithASideInTheTitleOfARule_SetsTheTitleOfASection()
+    {
+        Assert.Equal(TextAlign.Right, Side("--a\uE101b\uE102c--", TextMode.Body));
+        Assert.Equal(TextAlign.Left, Side("--a\uE102b\uE101c--", TextMode.Body));
+        Assert.Null(Side("--a\uE100b--", TextMode.Body));
+        Assert.Null(Side("--a\uE102b--", TextMode.Full));
+
+        static TextAlign? Side(string line, TextMode mode) =>
+            Assert.Single(CreateLayout().Layout(SourceStatement.JoinLines([line]), Font14, SkinColors.Black, mode: mode).Lines).Rule!.Title!.Natural;
+    }
+
+    /// <summary>
+    ///     Validates that the marks other than <c>%newline()</c> break the line of a block inside its item, its number or its
+    ///     leaf: PlantUML has one there too. At the end of a line they add nothing.
+    /// </summary>
+    /// <param name="source">The lines, with <c>%</c> for the mark.</param>
+    /// <param name="expected">The lines as drawn, each with its mark: a number, <c>o</c> for a circle, <c>+</c> for a branch.</param>
+    [Theory]
+    [InlineData("* a%b\n* c", "oa|b|oc")]
+    [InlineData("* a%%b", "oa| |b")]
+    [InlineData("* a%", "oa")]
+    [InlineData("# a%b\n# c", "1.a|b|2.c")]
+    [InlineData("# a%b\uE100c%\n# d", "1.a|b|2.c|3.d")]
+    [InlineData("|_a%b\n|_c", "+a|b|+c")]
+    [InlineData("|_a%\uE100|_b", "+a|+b")]
+    [InlineData("= a%b", "a|b")]
+    [InlineData("a%b%", "a|b")]
+    [InlineData("%", " ")]
+    public void TextLayout_OtherLineMarkInABlock_BreaksTheLineInsideItsItem(string source, string expected)
+    {
+        foreach (var mark in "\uE101\uE102\uE103")
+        {
+            var lines = Block(SourceStatement.JoinLines(source.Replace('%', mark).Split('\n'))).Lines;
+            Assert.Equal(expected, string.Join('|', lines.Select(line => MarkOf(line) + string.Concat(line.Runs.Select(r => r.Text)))));
+            Assert.Single(lines.Select(line => line.Indent).Distinct());
+        }
+
+        static string MarkOf(TextLine line) => line.Marks switch { [] => "", [SceneText number] => number.Text, [_] => "o", _ => "+" };
+    }
+
+    /// <summary>
     ///     Validates that a mark stays what it is in a line of a block, which can be one of a nested diagram, and that all
-    ///     four break the lines of a block in the same way.
+    ///     four break a cell, a heading and code in the same way.
     /// </summary>
     /// <param name="mark">The mark.</param>
     [Theory]
@@ -137,7 +190,7 @@ public partial class TextLayoutTests
     public void TextLayout_LineMarkInABlock_IsKeptAndRead(char mark)
     {
         Assert.Equal([$"a{mark}b"], TextLayout.SplitLines(SourceStatement.JoinLines([$"a{mark}b"]), out _));
-        foreach (var line in new[] { "* a\uE100b", "# a\uE100b", "a\uE100", "\uE100", "--a\uE100b--", "|_ a\uE100b", "|a\uE100b|c|", "<<a\uE100b>>", "<code>\na\uE100b" })
+        foreach (var line in new[] { "= a\uE100b", "a\uE100", "|a\uE100b|c|", "<<a\uE100b>>", "<code>\na\uE100b" })
         {
             Assert.Equal(Places(line), Places(line.Replace('\uE100', mark)));
         }
@@ -175,7 +228,7 @@ public partial class TextLayoutTests
     }
 
     /// <summary>
-    ///     Validates that two of the marks set the lines to a side, as <c>\l</c> and <c>\r</c>.
+    ///     Validates that two of the marks set the lines to a side, as <c>\l</c> and <c>\r</c>, but not those of a block.
     /// </summary>
     [Fact]
     public void TextLayout_LineMarkWithASide_SetsTheLines()
@@ -183,6 +236,7 @@ public partial class TextLayoutTests
         Assert.Equal(TextAlign.Right, Block("a long line\uE102b").Natural);
         Assert.Equal(TextAlign.Left, Block("a\uE102b\uE101c").Natural);
         Assert.Null(Block("a\uE100b\uE103c").Natural);
+        Assert.Null(Block(SourceStatement.JoinLines(["a long line\uE102b"])).Natural);
     }
 
     /// <summary>

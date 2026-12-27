@@ -305,10 +305,10 @@ internal sealed partial class TextLayout
             var isBar = source.Length >= 4 && source.All(c => c == '=');
             if (isBar || IsRule(source, '-') || IsRule(source, '=') || IsRule(source, '.'))
             {
-                // As in PlantUML, each line that a function breaks off the title is a rule too
+                // As in PlantUML, a %newline() in the title makes one rule more, and the title stands at the left
                 foreach (var part in PartsOf(isBar ? string.Empty : source[2..^2]))
                 {
-                    var title = part.Length == 0 ? null : TitleOf(part);
+                    var title = part.Length == 0 ? null : TitleOf(part) with { Natural = null };
                     _align = title?.Lines.LastOrDefault()?.Align ?? _align;
                     _lines.Add(new TextLine([], title?.Width ?? 10, title?.Height ?? 10, 0) { Rule = new TextRule(source[0], title, 0, color) });
                 }
@@ -357,8 +357,8 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Adds a text with marks inside it. As in PlantUML, each line that a function breaks off is an item or a heading
-        ///     too.
+        ///     Adds a text with marks inside it. As in PlantUML, each line that a <c>%newline()</c> breaks off is an item or a
+        ///     heading too. The other marks break the line inside its item, where PlantUML draws a character without a picture.
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="lineFont">The font of the line.</param>
@@ -366,28 +366,39 @@ internal sealed partial class TextLayout
         /// <param name="mark">The mark in that space, for a line whose top is at zero, or null.</param>
         private void AddText(string text, SceneFont lineFont, double indent = 0, SceneItem? mark = null)
         {
-            foreach (var line in PartsOf(text))
+            foreach (var part in PartsOf(text))
             {
-                var parsed = _parser.Parse(line, lineFont);
-                _align = _parser.Align ?? _align;
-
-                // As in PlantUML, a line with nothing to draw is a blank, and lines with a largest width are not aligned by a tag
                 var first = mark;
-                foreach (var pieces in Wrap(parsed.Count == 0 && mark is null ? _parser.Parse(" ", lineFont) : parsed, wrapWidth, indent))
+                foreach (var line in LinesOf(part))
                 {
-                    _lines.Add(Measure(pieces, lineFont, indent, first) with { Align = wrapWidth > 0 ? null : _align });
-                    first = null;
+                    var parsed = _parser.Parse(line, lineFont);
+                    _align = _parser.Align ?? _align;
+
+                    // As in PlantUML, a line with nothing to draw is a blank, and lines with a largest width are not aligned by a tag
+                    foreach (var pieces in Wrap(parsed.Count == 0 && first is null ? _parser.Parse(" ", lineFont) : parsed, wrapWidth, indent))
+                    {
+                        _lines.Add(Measure(pieces, lineFont, indent, first) with { Align = wrapWidth > 0 ? null : _align });
+                        first = null;
+                    }
                 }
             }
         }
 
         /// <summary>
-        ///     Splits a line at the marks in it. As in PlantUML, the marks at its end break nothing off.
+        ///     Splits a line of a block at each <c>%newline()</c>, the only mark that PlantUML reads there. As in PlantUML, the
+        ///     ones at its end break nothing off.
         /// </summary>
         /// <param name="line">The line.</param>
-        /// <returns>The parts; none for a line of marks only.</returns>
+        /// <returns>The parts; none for a line of these marks only.</returns>
         private static string[] PartsOf(string line) =>
-            line.TrimEnd(LineMarks.LineEnds) is var rest && rest.Length == 0 && line.Length > 0 ? [] : rest.Split(LineMarks.LineEnds);
+            line.TrimEnd(LineMarks.Newline) is var rest && rest.Length == 0 && line.Length > 0 ? [] : rest.Split(LineMarks.Newline);
+
+        /// <summary>
+        ///     Splits a part of a line of a block at the other marks. Here too the ones at its end break nothing off.
+        /// </summary>
+        /// <param name="part">The part, as of <see cref="PartsOf"/>.</param>
+        /// <returns>The lines, at least one.</returns>
+        private static string[] LinesOf(string part) => part.TrimEnd(LineMarks.LineEnds).Split(LineMarks.LineEnds);
 
         /// <summary>
         ///     Adds the lines between <c>&lt;code&gt;</c> and <c>&lt;/code&gt;</c>: nothing is read in them.
@@ -434,7 +445,8 @@ internal sealed partial class TextLayout
                 var rest = source.AsSpan().TrimStart(" \t");
                 var text = rest.StartsWith("|_", StringComparison.Ordinal) ? rest[2..].ToString() : source;
                 var x = level * TreeStep;
-                var line = Measure(_parser.Parse(text.Length == 0 ? " " : text, hasAlign: false), font, x + TreeStep + TreeMargin);
+                var lines = LinesOf(text).Select(line => Measure(_parser.Parse(line.Length == 0 ? " " : line, hasAlign: false), font, x + TreeStep + TreeMargin)).ToList();
+                var line = lines[0];
                 var y = line.Height / 2;
                 var from = Math.Max(ends.GetValueOrDefault(level), ends.GetValueOrDefault(level - 1));
                 ends[level] = top + y;
@@ -449,7 +461,8 @@ internal sealed partial class TextLayout
                         .. line.Marks,
                     ],
                 });
-                top += line.Height;
+                _lines.AddRange(lines[1..]);
+                top += lines.Sum(l => l.Height);
             }
 
             // The lines are one block: they have the same width, so that they are aligned as one
@@ -464,15 +477,16 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Lays out the title of a rule. As in PlantUML, a mark breaks it before its lines are read, as in a text of one
-        ///     line.
+        ///     Lays out the title of a rule. As in PlantUML, the marks in it are read as in a text of one line; its backslashes
+        ///     stand as written.
         /// </summary>
         /// <param name="title">The title as written.</param>
         /// <returns>The title.</returns>
         private TextBlock TitleOf(string title)
         {
             var reader = new BlockReader(layout, font, color, 0, TextMode.Full, location);
-            var block = new TextBlock(reader.Read([.. title.Split(LineMarks.LineEnds)]));
+            var lines = SplitLines(SourceStatement.JoinLines([title]).Replace("\r", string.Empty, StringComparison.Ordinal), out var natural);
+            var block = new TextBlock(reader.Read(lines)) { Natural = natural };
             if (reader.Unsupported is { } markup)
             {
                 _parser.Refuse(markup);

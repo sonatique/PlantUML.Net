@@ -444,11 +444,13 @@ internal sealed partial class TextLayout
     ///     escaped), at real line feeds, and at the marks that end a line. An address in double brackets stays as written.
     /// </summary>
     /// <remarks>
-    ///     As in PlantUML, a mark in an address or in a line of a block (<see cref="SourceStatement.JoinLines"/>) stays in
-    ///     its line: there it breaks a cell, an item, a rule or a heading.
+    ///     As in PlantUML, a <c>%newline()</c> in an address and a mark in a line of a block
+    ///     (<see cref="SourceStatement.JoinLines"/>) stay in their line: there they break a cell, an item, a rule or a heading.
     /// </remarks>
     /// <param name="display">The display text.</param>
-    /// <param name="natural">Receives the alignment that the last <c>\l</c> or <c>\r</c> asks for, or null.</param>
+    /// <param name="natural">
+    ///     Receives the alignment that the last <c>\l</c> or <c>\r</c>, or its mark outside a block, asks for, or null.
+    /// </param>
     /// <returns>The lines, with escaped backslashes undone, and with the marks of backslashes and tabs.</returns>
     internal static List<string> SplitLines(string display, out TextAlign? natural)
     {
@@ -479,13 +481,13 @@ internal sealed partial class TextLayout
                 continue;
             }
 
-            natural = c switch { LineMarks.NewlineRight => TextAlign.Right, LineMarks.NewlineLeft => TextAlign.Left, _ => natural };
-            if (LineMarks.IsLineEnd(c) && (isRaw || (i > 0 && display[i - 1] == '\r')))
+            if ((isRaw && c == LineMarks.Newline) || (LineMarks.IsLineEnd(c) && i > 0 && display[i - 1] == '\r'))
             {
                 current.Append(c);
             }
             else if (c == '\n' || LineMarks.IsLineEnd(c))
             {
+                natural = c switch { LineMarks.NewlineRight => TextAlign.Right, LineMarks.NewlineLeft => TextAlign.Left, _ => natural };
                 lines.Add(current.ToString());
                 current.Clear();
             }
