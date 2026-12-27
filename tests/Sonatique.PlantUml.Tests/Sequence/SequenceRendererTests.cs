@@ -216,10 +216,10 @@ public class SequenceRendererTests
 
         // Assert
         Assert.Equal(5, SequenceTestHelpers.Bounds(scene, "divider").Count);
-        Assert.Equal("Phase", Assert.Single(SequenceTestHelpers.Texts(scene, "divider-text")).Text);
+        Assert.Equal("Phase ", Assert.Single(SequenceTestHelpers.Texts(scene, "divider-text")).Text);
         Assert.Single(SequenceTestHelpers.Bounds(scene, "box"));
         Assert.Equal("Team", Assert.Single(SequenceTestHelpers.Texts(scene, "box-text")).Text);
-        Assert.Equal("wait", Assert.Single(SequenceTestHelpers.Texts(scene, "delay-text")).Text);
+        Assert.Equal("wait ", Assert.Single(SequenceTestHelpers.Texts(scene, "delay-text")).Text);
         var destroy = scene.Items.OfType<ScenePath>().Single(p => p.Role == "destroy");
         Assert.Equal(new Rgba32(0xA8, 0x00, 0x36, 255), destroy.Stroke!.Color);
     }

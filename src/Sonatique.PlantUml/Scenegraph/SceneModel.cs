@@ -211,9 +211,31 @@ internal sealed record SceneText(double X, double Baseline, IReadOnlyList<SceneT
     public string Text => string.Concat(Runs.Select(r => r.Text));
 
     /// <summary>
-    ///     Gets the width of the blanks before the text, which the runs leave out.
+    ///     Gets the runs before the text, which are not drawn: blanks, and gaps for icons. A line may have no others.
     /// </summary>
-    public double Blanks { get; init; }
+    public IReadOnlyList<SceneTextRun> Blanks { get; init; } = [];
+
+    /// <summary>
+    ///     Gets the box of every text of the line, blanks included, as PlantUML measures a text that it draws: from 1.5
+    ///     below the top of its line to 1.5 below the bottom.
+    /// </summary>
+    /// <param name="x">The x where the first drawn run starts.</param>
+    /// <param name="baseline">The y of the baseline.</param>
+    /// <returns>The boxes in order.</returns>
+    public IEnumerable<SceneRect> TextBoxes(double x, double baseline)
+    {
+        x -= Blanks.Sum(run => run.Width);
+        foreach (var run in Blanks.Concat(Runs))
+        {
+            if (run.Text.Length > 0)
+            {
+                var height = TextLayout.MetricsOf(run.Font).Height;
+                yield return new SceneRect(x, baseline - run.Rise + 1.5 - height, run.Width, height);
+            }
+
+            x += run.Width;
+        }
+    }
 }
 
 /// <summary>

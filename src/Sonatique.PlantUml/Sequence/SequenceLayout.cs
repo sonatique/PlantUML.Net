@@ -705,10 +705,7 @@ internal sealed partial class SequenceLayout
         }
 
         info.Text = Text(divider.Text, style, divider.Location);
-
-        // PlantUML measures the divider text with a trailing space
-        var space = _context.Text.Width(" ", FontOf(style));
-        info.TextWidth = info.Text.Width + space + (2 * style.Padding) + 6;
+        info.TextWidth = info.Text.Width + (2 * style.Padding) + 6;
         info.TextHeight = info.Text.Height + (2 * style.Padding);
         info.Height = info.TextHeight + 20;
     }

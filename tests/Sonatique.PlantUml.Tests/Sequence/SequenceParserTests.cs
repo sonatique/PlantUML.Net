@@ -291,6 +291,29 @@ public class SequenceParserTests
     }
 
     /// <summary>
+    ///     Validates which blanks belong to the text of a divider and of a delay, as in PlantUML: those before the end of a
+    ///     divider, and all those of a delay. Only the first and the last signs are no text.
+    /// </summary>
+    /// <param name="line">The statement.</param>
+    /// <param name="expected">The text.</param>
+    [Theory]
+    [InlineData("==  Step ==", "Step ")]
+    [InlineData("==Step==", "Step")]
+    [InlineData("=== Step ===", "= Step =")]
+    [InlineData("====", "")]
+    [InlineData("== Step", "Step")]
+    [InlineData("... later ...", " later ")]
+    [InlineData("....later....", ".later.")]
+    [InlineData("...", "")]
+    [InlineData("......", "")]
+    [InlineData("... later", "later")]
+    public void PlantUmlSequenceParser_Separators_KeepTheirBlanks(string line, string expected)
+    {
+        var item = SequenceTestHelpers.Parse("A -> B\n" + line).Events[1];
+        Assert.Equal(expected, item is SequenceDivider divider ? divider.Text : Assert.IsType<SequenceDelay>(item).Text);
+    }
+
+    /// <summary>
     ///     Validates the dividers, delays and spaces, and that a space that is not a number fails.
     /// </summary>
     [Fact]
@@ -301,9 +324,9 @@ public class SequenceParserTests
         var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\n||x||"));
 
         // Assert
-        Assert.Equal("Step", Assert.IsType<SequenceDivider>(model.Events[1]).Text);
+        Assert.Equal("Step ", Assert.IsType<SequenceDivider>(model.Events[1]).Text);
         Assert.Equal(string.Empty, Assert.IsType<SequenceDelay>(model.Events[2]).Text);
-        Assert.Equal("later", Assert.IsType<SequenceDelay>(model.Events[3]).Text);
+        Assert.Equal(" later ", Assert.IsType<SequenceDelay>(model.Events[3]).Text);
         Assert.Equal(25, Assert.IsType<SequenceSpace>(model.Events[4]).Height);
         Assert.Equal(45, Assert.IsType<SequenceSpace>(model.Events[5]).Height);
         Assert.Equal(3, ex.Line);

@@ -327,9 +327,11 @@ internal sealed partial class TextLayout
         {
             var parsed = _parser.Parse(text, lineFont);
             _align = _parser.Align ?? _align;
-            foreach (var pieces in Wrap(parsed, wrapWidth, indent))
+
+            // As in PlantUML, a line with nothing to draw is a blank, and lines with a largest width are not aligned by a tag
+            foreach (var pieces in Wrap(parsed.Count == 0 && mark is null ? _parser.Parse(" ", lineFont) : parsed, wrapWidth, indent))
             {
-                _lines.Add(Measure(pieces, lineFont, indent, mark) with { Align = _align });
+                _lines.Add(Measure(pieces, lineFont, indent, mark) with { Align = wrapWidth > 0 ? null : _align });
                 mark = null;
             }
         }

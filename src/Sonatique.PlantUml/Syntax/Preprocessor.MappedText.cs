@@ -143,6 +143,19 @@ internal sealed class SourceStatement
     public string Indent { get; }
 
     /// <summary>
+    ///     Gets the white space that was at the end of the line of the statement, which counts in the lines of a text block;
+    ///     nothing for an empty statement.
+    /// </summary>
+    public string Trail
+    {
+        get
+        {
+            var line = Lines.LineText(Locate(Text.Length).Line - 1);
+            return Text.Length == 0 ? string.Empty : line[line.TrimEnd().Length..];
+        }
+    }
+
+    /// <summary>
     ///     Gets the number of blanks at the start of the line. A line of blanks alone has them only in the source.
     /// </summary>
     public int Blanks => Text.Length > 0 ? Indent.Length : Lines.LineText(Location.Line - 1).Length;
@@ -185,8 +198,8 @@ internal sealed class SourceStatement
     }
 
     /// <summary>
-    ///     Gets the lines of a text block (a note, a legend, an action). As in PlantUML, the columns that are blank in
-    ///     every line are left out, except in a text in brackets.
+    ///     Gets the lines of a text block (a note, a legend, an action), with the blanks at their ends. As in PlantUML, the
+    ///     columns that are blank in every line are left out, except in a text in brackets.
     /// </summary>
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="start">The index of the first line.</param>
@@ -201,7 +214,8 @@ internal sealed class SourceStatement
         var lines = new List<string>();
         for (var i = start; i < end; i++)
         {
-            lines.Add(isTrimmed ? statements[i].Text : statements[i].Indent + statements[i].Text);
+            var statement = statements[i];
+            lines.Add(isTrimmed ? statement.Text : statement.Indent + statement.Text + statement.Trail);
         }
 
         if (closer is "endlegend" or "]" && lines.Count > 0)

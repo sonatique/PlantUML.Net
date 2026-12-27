@@ -1,0 +1,23 @@
+@startuml
+start
+:mix;
+-> | <&star> |;
+:stir;
+-> <&star> <&star>;
+:paint;
+-> <&unknown-name>;
+:wait;
+-> <c>;
+:look;
+-> | x | ;
+:clean;
+-> <&star> ;
+:pack;
+-> <size:30> </size><size:8>x</size>;
+if (dry?) then ( <&star> )
+:sell;
+else (<size:30> </size><&star*0.5>)
+:wait;
+endif
+stop
+@enduml

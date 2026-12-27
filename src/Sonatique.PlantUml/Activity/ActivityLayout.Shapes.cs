@@ -152,13 +152,9 @@ internal sealed class ActivityShape
     public (double Left, double Width, double BlockWidth, double LineOffset)? Center { get; set; }
 
     /// <summary>
-    ///     Gets the tops and the bottoms of the texts of a line, each measured on its own, as PlantUML measures them.
+    ///     Gets the boxes of the texts of a line, each measured on its own, as PlantUML measures them.
     /// </summary>
-    public IEnumerable<(double Top, double Bottom)> TextBands =>
-        from run in Text?.Runs ?? []
-        where run.Text.Length > 0
-        let bottom = Y - run.Rise + 1.5
-        select (bottom - TextLayout.MetricsOf(run.Font).Height, bottom);
+    public IEnumerable<SceneRect> TextBoxes => Text?.TextBoxes(X, Y) ?? [];
 
     /// <summary>
     ///     Creates the shape of an item of a text: a line of text, a line of a rule or a tree, or the mark of a list.

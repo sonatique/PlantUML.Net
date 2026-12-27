@@ -247,10 +247,9 @@ internal static partial class DescriptionRenderer
     }
 
     /// <summary>
-    ///     Adds the footprint of a text block to the points: the corners of each run's box as PlantUML's
-    ///     <c>Footprint</c> measures a text (from 1.5 below the top of the line's ascent to 1.5 below its baseline), two
-    ///     corners of each icon, each box of a table and each mark of a list or a tree, and two corners of each section with
-    ///     its margins; rules do not count.
+    ///     Adds the footprint of a text block to the points, as PlantUML's <c>Footprint</c>: the corners of the box of each
+    ///     text, two corners of each icon, each box of a table and each mark of a list or a tree, and two corners of each
+    ///     section with its margins; rules do not count.
     /// </summary>
     /// <param name="points">The points.</param>
     /// <param name="block">The block, its lines centered in its width.</param>
@@ -262,18 +261,9 @@ internal static partial class DescriptionRenderer
         {
             if (item is SceneText text)
             {
-                var (x1, blanks) = (text.X, text.Blanks);
-                foreach (var run in text.Runs)
+                foreach (var part in text.TextBoxes(text.X, text.Baseline))
                 {
-                    var (x2, y2) = (x1 + run.Width, text.Baseline - run.Rise + 1.5);
-                    if (run.Text.Length > 0)
-                    {
-                        var y1 = y2 - TextLayout.MetricsOf(run.Font).Height;
-                        points.AddRange([(x1 - blanks, y1), (x1 - blanks, y2), (x2, y1), (x2, y2)]);
-                        blanks = 0;
-                    }
-
-                    x1 = x2;
+                    points.AddRange([(part.X, part.Y), (part.X, part.Bottom), (part.Right, part.Y), (part.Right, part.Bottom)]);
                 }
             }
             else if (item is ScenePath { Segments.Count: > 2 } && Scene.BoundsOf([item]) is { } box)

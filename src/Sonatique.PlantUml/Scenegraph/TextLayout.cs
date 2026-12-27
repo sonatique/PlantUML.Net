@@ -133,7 +133,7 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     /// <param name="line">The outline of the box, which gives the rules their color; null for the color of the text.</param>
     /// <param name="margin">The space between the left of the box and the left of the block.</param>
     /// <param name="fill">The fill of the box, which the small boxes of a tree have too, or null.</param>
-    /// <returns>One text item per non-empty line, and the shapes of rules, lists, and trees.</returns>
+    /// <returns>One text item per non-empty line (without runs for a line of blanks), and the shapes of rules, lists, and trees.</returns>
     public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0, Rgba32? fill = null)
     {
         var (left, right) = (x - margin, x - margin + (width ?? Width));
@@ -179,18 +179,18 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
                     : item;
             }
 
-            // As in PlantUML, a text starts after the blanks at its start
-            var (runs, start, blanks) = (textLine.Runs, lineX + textLine.Indent, 0.0);
+            // As in PlantUML, a text starts after the blanks at its start, which are measured but not drawn
+            var (runs, start, blanks) = (textLine.Runs, lineX + textLine.Indent, new List<SceneTextRun>());
             while (runs.Count > 0 && (runs[0].Text.Length == 0 || runs[0].Text[0] == ' '))
             {
                 var text = runs[0].Text.TrimStart(' ');
                 var rest = text.Length == 0 ? 0 : TextLayout.WidthOf(text, runs[0].Font);
-                blanks = runs[0].Text.Length == 0 ? 0 : blanks + runs[0].Width - rest;
+                blanks.Add(runs[0] with { Text = runs[0].Text[text.Length..], Width = runs[0].Width - rest });
                 start += runs[0].Width - rest;
                 runs = text.Length == 0 ? [.. runs.Skip(1)] : [runs[0] with { Text = text, Width = rest }, .. runs.Skip(1)];
             }
 
-            if (runs.Count > 0)
+            if (textLine.Runs.Count > 0)
             {
                 yield return new SceneText(start, y + textLine.Height - textLine.Descent, runs, new SceneRect(start, y, runs.Sum(r => r.Width), textLine.Height))
                 {
@@ -575,6 +575,12 @@ internal sealed partial class TextLayout
                     words[^1].Pieces.Add(piece with { Text = parts[i] });
                 }
             }
+        }
+
+        // A line of blanks keeps the first of them
+        if (words is [{ Pieces.Count: 0 }])
+        {
+            return [[.. pieces.Take(1)]];
         }
 
         var lines = new List<List<CreolePiece>>();

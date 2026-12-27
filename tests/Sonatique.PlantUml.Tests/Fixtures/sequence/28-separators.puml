@@ -1,0 +1,24 @@
+@startuml
+participant "Paint shop" as A
+participant "Color store" as B
+A -> B : start
+== <&star> ==
+B -> A : next
+... <&star> ...
+== |x| ==
+... |x| ...
+A -> B : in a table
+==|a|b|==
+...|a|b|...
+== <#red,blue>|x| ==
+... <r>x ...
+B -> A : plain
+==x==
+== two\nlines ==
+=== x ===
+... * a ...
+....x....
+A -> B : blank
+... ...
+B -> A : end
+@enduml

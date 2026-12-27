@@ -98,6 +98,17 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates that the lines of a block keep the blanks at their end, as in PlantUML, which reads a bar before them as
+    ///     text.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_BlanksAtTheEndOfALine_AreText()
+    {
+        var model = Parse("component C [\n  | a | \n  b\n    \n  c \n]");
+        Assert.Equal("| a | \nb\n\nc ", ElementOf(model, "C").Text);
+    }
+
+    /// <summary>
     ///     Validates that the lines of a description lose as many blanks as its first line has, also when that line has only
     ///     blanks.
     /// </summary>

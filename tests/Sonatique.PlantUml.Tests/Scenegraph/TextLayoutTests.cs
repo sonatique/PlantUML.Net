@@ -199,7 +199,7 @@ public partial class TextLayoutTests
     [InlineData("**List<S>** a", "*[List<S>][ a]")]
     [InlineData("[[http://a.b List<S>]] a", "_[List<S>][ a]")]
     [InlineData("a\\nList<S>", "[a]|[List<S>]")]
-    [InlineData("List<S>\\n", "[List<S>]|")]
+    [InlineData("List<S>\\n", "[List<S>]|[ ]")]
     [InlineData("a <b>b", "[a ]*[b]")]
     [InlineData("a<b> ", "[a]*[ ]")]
     [InlineData("<b>a</b>", "*[a]")]

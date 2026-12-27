@@ -41,7 +41,8 @@ internal sealed partial class SequenceParser
         var text = statement.Text;
         if (text.StartsWith("==", StringComparison.Ordinal))
         {
-            var inner = text.Trim('=').Trim();
+            // As in PlantUML, the blanks before the end of a divider are text, and all those of a delay
+            var inner = text.Length >= 4 && text.EndsWith("==", StringComparison.Ordinal) ? text[2..^2].TrimStart() : text.Trim('=').Trim();
             CheckLabel(inner, statement.Location);
             Add(new SequenceDivider(inner) { Location = statement.Location });
             return true;
@@ -49,7 +50,7 @@ internal sealed partial class SequenceParser
 
         if (text.StartsWith("...", StringComparison.Ordinal))
         {
-            var inner = text.Trim('.').Trim();
+            var inner = text.Length >= 6 && text.EndsWith("...", StringComparison.Ordinal) ? text[3..^3] : text.Trim('.').Trim();
             CheckLabel(inner, statement.Location);
             Add(new SequenceDelay(inner) { Location = statement.Location });
             return true;

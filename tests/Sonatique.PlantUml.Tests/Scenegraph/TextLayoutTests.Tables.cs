@@ -215,9 +215,40 @@ public partial class TextLayoutTests
         Assert.Equal([0, 2, 0], block.Lines.Select(l => l.Marks.Count));
     }
 
+    /// <summary>
+    ///     Validates that a text with a largest width ignores the tags that align a line, as in PlantUML, also when it is not
+    ///     broken.
+    /// </summary>
+    [Fact]
+    public void PlantUmlTextLayout_Layout_WrapWidth_IgnoresAlignment()
+    {
+        const string Text = "<c>one two three\\n<r>four";
+        var block = CreateLayout().Layout(Text, Font14, SkinColors.Black, wrapWidth: 62);
+        Assert.Equal("one two|three|four", block.Text.Replace('\n', '|'));
+        Assert.All(block.Lines, line => Assert.Null(line.Align));
+        Assert.Equal([TextAlign.Center, TextAlign.Right], Block(Text).Lines.Select(l => l.Align));
+    }
+
+    /// <summary>
+    ///     Validates that a line without anything to draw is a blank, as in PlantUML. The mark of a list needs none.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="expected">The text of the line.</param>
+    /// <param name="wrapWidth">The largest width.</param>
+    [Theory]
+    [InlineData("<&nothing>", " ", 0)]
+    [InlineData("<c>", " ", 0)]
+    [InlineData("<&nothing>", " ", 50)]
+    [InlineData("* <&nothing>", "", 0)]
+    public void PlantUmlTextLayout_Layout_NothingToDraw_IsABlank(string text, string expected, double wrapWidth)
+    {
+        var line = Assert.Single(CreateLayout().Layout(text, Font14, SkinColors.Black, wrapWidth).Lines);
+        Assert.Equal(expected, string.Concat(line.Runs.Select(r => r.Text)));
+    }
+
     private static string Place(SceneText text, double left, double right)
     {
-        var (before, after) = (text.X - text.Blanks - left, right - text.X - text.Runs.Sum(r => r.Width));
+        var (before, after) = (text.X - text.Blanks.Sum(r => r.Width) - left, right - text.X - text.Runs.Sum(r => r.Width));
         return Math.Abs(after) < 0.001 ? "Right" : Math.Abs(before - after) < 0.001 ? "Center" : before < 30 ? "Left" : before.ToString(CultureInfo.InvariantCulture);
     }
 }

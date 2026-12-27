@@ -217,6 +217,22 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
+    ///     Validates PlantUML's ellipse around texts of blanks only, which are measured but not drawn: beside icons, and in
+    ///     a table.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="width">PlantUML's width.</param>
+    /// <param name="height">PlantUML's height.</param>
+    [Theory]
+    [InlineData("| <&star> |", 35.15, 29.32)]
+    [InlineData("<&star> <&star>", 36.31, 26.10)]
+    public void PlantUmlDescriptionRenderer_Image_UseCaseWithBlanks_HasPlantUmlEllipse(string text, double width, double height)
+    {
+        var (image, _) = Draw(Parse($"usecase \"{text}\" as U"), "U");
+        Assert.Equal((width, height), (Math.Round(image.Width, 2), Math.Round(image.Height, 2)));
+    }
+
+    /// <summary>
     ///     Validates the slash of a business use case: the chord PlantUML draws across the lower right of
     ///     <c>Audit</c>'s ellipse, and none on a use case.
     /// </summary>

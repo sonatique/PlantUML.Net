@@ -269,7 +269,7 @@ internal sealed partial class ActivityParser
 
             var lines = SourceStatement.BlockLines(_statements, index, i + 1, ";");
             lines[0] = first;
-            lines[^1] = lines[^1][..^_statements[i].Text.Length] + last;
+            lines[^1] = lines[^1].TrimEnd()[..^_statements[i].Text.Length] + last;
             label = SourceStatement.JoinLines(lines);
             index = i;
         }
@@ -1192,7 +1192,7 @@ internal sealed partial class ActivityParser
                 throw Error($"'{Shorten(text)}' is not a valid arrow", statement.Location, "end the label of the arrow with ';'");
             }
 
-            label = rest[..^1].Trim();
+            label = rest[..^1];
         }
 
         CheckLabel(label, statement.Location);
