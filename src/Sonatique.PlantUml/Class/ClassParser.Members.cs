@@ -839,8 +839,15 @@ internal sealed partial class ClassParser
         var isBeside = note.Member is not null && _names.Separator.Text is { } separator && read.Target!.Value.Text.Contains(separator, StringComparison.Ordinal);
         note.Package = isBeside ? note.Target.Package : CurrentPackage;
 
-        // (PlantUML makes one node of the notes on the members of one side, when it reads the first)
-        if (note.Member is null || _besideMembers.Add((note.Target, note.Position)))
+        // (PlantUML makes one node of the notes on the members of one side, when it reads the first, and names it after the
+        // direction at that place)
+        note.Rank = (_rankDir, note.Position) switch
+        {
+            (SvekRankDir.LeftToRight, NotePosition.Left) => NotePosition.Top,
+            (SvekRankDir.LeftToRight, NotePosition.Right) => NotePosition.Bottom,
+            _ => note.Position,
+        };
+        if (note.Member is null || _besideMembers.Add((note.Target, note.Rank)))
         {
             _lastNode = note;
         }

@@ -70,7 +70,8 @@ In an activity diagram, a `goto` to a later `label` or over swimlanes shows no a
 `switch`, `fork`, `split` or frame ends the branch there.
 
 `hide` and `remove` take out what they name. As in PlantUML, one that names nothing in the diagram changes nothing:
-`hide [A]` does not hide the component `[A]`, but `hide A` does.
+`hide [A]` does not hide the component `[A]`, but `hide A` does. A note on a member of a class (`note right of A::name`)
+is left out when the member is hidden.
 
 In a text, a picture (`<img:...>`, `<qrcode:...>`, a sprite, an emoji such as `<:smile:>`) and a formula (`<math>`,
 `<latex>`) are refused. The icons of Open Iconic (`<&heart>`) are drawn. Some marks are read in another way than by

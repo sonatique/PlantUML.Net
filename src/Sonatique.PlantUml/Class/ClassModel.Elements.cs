@@ -607,6 +607,12 @@ internal sealed class ClassNote(string id, string text, PlantUmlLocation locatio
     public NotePosition Position { get; set; } = NotePosition.Right;
 
     /// <summary>
+    ///     Gets or sets the side of the target in the direction of the diagram where the note was read: beside a member it
+    ///     is above or below in <c>left to right direction</c>.
+    /// </summary>
+    public NotePosition Rank { get; set; }
+
+    /// <summary>
     ///     Gets a value indicating whether the note is floating (neither attached nor on a link).
     /// </summary>
     public bool IsFloating => Target is null && OnLink is null;

@@ -311,10 +311,12 @@ internal sealed class ClassModel : IPlantUmlDiagram
             context.CancellationToken.ThrowIfCancellationRequested();
             var target = note.Target is null ? null : nodes[note.Target];
             var row = note.Member is null ? null : ((target as SvekEntity)?.Image as ISvekRows)?.RowOf(note.Member);
-            var isOnMember = note.Member is not null && (row is not null || note.Whole is null);
-            if (isOnMember && row is null && ShownWhole(note.Target!, shownWhole, context.Text)?.RowOf(note.Member!) is null)
+
+            // As in PlantUML, the note on a member that 'hide' took is not drawn either
+            var isOnMember = note.Member is not null && (row is not null || ShownWhole(note.Target!, shownWhole, context.Text)?.RowOf(note.Member) is not null);
+            if (note.Member is not null && !isOnMember && note.Whole is null)
             {
-                throw NoMember(note.Member!, note.Target!, note.Location, "name a member that the element shows, or attach the note to the whole element");
+                throw NoMember(note.Member, note.Target!, note.Location, "name a member that the element shows, or attach the note to the whole element");
             }
 
             target = isOnMember || note.Whole is null ? target : nodes[note.Whole];
@@ -421,16 +423,11 @@ internal sealed class ClassModel : IPlantUmlDiagram
 
     /// <summary>
     ///     Gets the name by which <c>hide</c> and <c>remove</c> find a note on a member: PlantUML names it after the
-    ///     element and the side, which is one of the ranks.
+    ///     element and the side.
     /// </summary>
     /// <param name="note">The note.</param>
     /// <returns>The name.</returns>
-    private string NameOnMember(ClassNote note)
-    {
-        var isFirst = note.Position == NotePosition.Left;
-        var side = RankDir == SvekRankDir.LeftToRight ? (isFirst ? "TOP" : "BOTTOM") : isFirst ? "LEFT" : "RIGHT";
-        return note.Target!.KnownName + "$$$" + side;
-    }
+    private static string NameOnMember(ClassNote note) => note.Target!.KnownName + "$$$" + note.Rank.ToString().ToUpperInvariant();
 
     /// <summary>
     ///     Gets the room that the qualifiers at a node need along its sides. Above or below it PlantUML makes a class 1.3

@@ -102,7 +102,7 @@ internal sealed partial class ClassParser
     private ClassNode? _lastNode;
 
     /// <summary>The nodes and their sides that have a note on a member.</summary>
-    private readonly HashSet<(ClassNode Target, NotePosition Side)> _besideMembers = [];
+    private readonly HashSet<(ClassNode Target, NotePosition Rank)> _besideMembers = [];
 
     /// <summary>The link between two elements read last (the target of <c>note on link</c>), or null.</summary>
     private ClassLink? _lastLink;
