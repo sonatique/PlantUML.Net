@@ -552,7 +552,8 @@ internal sealed partial class SvekLayout
             }
         }
 
-        foreach (var other in work.Edges.Where(e => !ReferenceEquals(e, edge)))
+        // (a line that goes round itself is not where dagre has put it)
+        foreach (var other in work.Edges.Where(e => !GoesRound(work, plan, e)))
         {
             if (other is { LabelCenter: { } center, Slot: not null } && Turn(center) is var middle && TurnedSlot(other) is var size && IsBetween(middle.Y - (size.Height / 2), middle.Y + (size.Height / 2)))
             {
