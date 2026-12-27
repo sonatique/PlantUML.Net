@@ -91,6 +91,88 @@ public class DagreRankerTests
     }
 
     /// <summary>
+    ///     Validates that weights that are no binary fractions give ranks as good as ten times these weights, which are
+    ///     whole: the total of weight times length is the least one for both.
+    /// </summary>
+    [Fact]
+    public void DagreRanker_NetworkSimplex_TenthsAsWeights_SameTotalAsWholeWeights()
+    {
+        for (var seed = 0; seed < 300; seed++)
+        {
+            // Arrange: a connected graph whose edges go from a node to a later one; some have no weight, as nesting edges
+            var random = new Random(seed);
+            var edges = new List<(int From, int To, int MinLen, int Weight)>();
+            for (var to = 1; to < random.Next(4, 20); to++)
+            {
+                for (var i = random.Next(1, 4); i > 0; i--)
+                {
+                    edges.Add((random.Next(to), to, random.Next(1, 4), random.Next(4) == 0 ? 0 : random.Next(1, 30)));
+                }
+            }
+
+            // Act
+            var whole = Total(1);
+            var tenths = Total(10);
+
+            // Assert
+            Assert.True(whole.Equals(tenths), $"seed {seed}: {whole} and {tenths}");
+
+            double Total(double divisor)
+            {
+                var g = NewLayoutGraph();
+                for (var i = 0; i < edges.Count; i++)
+                {
+                    g.SetEdge($"n{edges[i].From}", $"n{edges[i].To}", new LayoutEdge { MinLen = edges[i].MinLen, Weight = edges[i].Weight / divisor }, $"e{i}");
+                }
+
+                DagreRanker.NetworkSimplex(g, new TestLayoutWorkMeter(1_000_000, CancellationToken.None));
+                return edges.Sum(e => e.Weight * (g.Node($"n{e.To}")!.Rank!.Value - g.Node($"n{e.From}")!.Rank!.Value));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Validates that an edge that is heavier by a millionth is still the short one.
+    /// </summary>
+    /// <param name="first">The weight of the edge into the node between.</param>
+    /// <param name="second">The weight of the edge out of it.</param>
+    /// <param name="expected">The expected rank of the node.</param>
+    [Theory]
+    [InlineData(1.000001, 1, 1)]
+    [InlineData(1, 1.000001, 3)]
+    public void DagreRanker_NetworkSimplex_SlightlyHeavierEdge_Short(double first, double second, double expected)
+    {
+        // Arrange
+        var g = NewLayoutGraph();
+        g.SetEdge("a", "c", new LayoutEdge { MinLen = 4, Weight = 1000 });
+        g.SetEdge("a", "b", new LayoutEdge { MinLen = 1, Weight = first }).SetEdge("b", "c", new LayoutEdge { MinLen = 1, Weight = second });
+
+        // Act
+        DagreRanker.NetworkSimplex(g, Meter());
+        DagreLayout.NormalizeRanks(g);
+
+        // Assert
+        Assert.Equal(expected, g.Node("b")!.Rank);
+    }
+
+    /// <summary>
+    ///     Validates that a cut that no edge enters is still an error.
+    /// </summary>
+    [Fact]
+    public void DagreRanker_EnterEdge_NoneAcrossTheCut_Throws()
+    {
+        // Arrange
+        var g = NewLayoutGraph();
+        g.SetNode("a", Ranked(0)).SetNode("b", Ranked(1)).SetEdge("a", "b");
+        var t = new Graph<object, DagreRanker.TreeNode, DagreRanker.TreeEdge>(directed: false).SetDefaultNodeLabel(_ => new DagreRanker.TreeNode());
+        t.SetEdge("a", "b", new DagreRanker.TreeEdge { CutValue = -1 });
+        DagreRanker.InitLowLimValues(t);
+
+        // Act / Assert
+        Assert.Throws<InvalidOperationException>(() => DagreRanker.EnterEdge(t, g, new GraphEdge("a", "b"), Meter()));
+    }
+
+    /// <summary>
     ///     Validates that no edge leaves when every cut value is non-negative, and the first negative one leaves.
     /// </summary>
     [Fact]

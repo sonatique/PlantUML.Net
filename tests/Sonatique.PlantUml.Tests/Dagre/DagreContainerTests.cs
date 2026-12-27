@@ -84,7 +84,7 @@ public class DagreContainerTests
         for (var seed = firstSeed; seed < firstSeed + 10; seed++)
         {
             // Arrange
-            var g = RandomNested(new Random(seed));
+            var g = RandomNested(new Random(seed), 1);
 
             // Act
             DagreLayout.Run(g, Meter());
@@ -92,6 +92,26 @@ public class DagreContainerTests
             // Assert
             Assert.True(Fault(g) is null, $"seed {seed}: {Fault(g)}");
         }
+    }
+
+    /// <summary>
+    ///     Validates one link with a weight that is no binary fraction, and random graphs with such weights: they are
+    ///     ranked, and with little work.
+    /// </summary>
+    [Fact]
+    public void DagreContainers_FractionsAsWeights_InPlace()
+    {
+        // Arrange
+        var single = Input().SetNode("a", Node(40, 40)).SetNode("c", new DagreNode()).SetNode("b", Node(40, 40)).SetParent("b", "c").SetNode("d", Node(40, 40));
+        single.SetEdge("a", "b", new DagreEdge { Weight = 2.3 }, "1");
+        List<InputGraph> graphs = [single, .. Enumerable.Range(0, 10).Select(seed => RandomNested(new Random(seed), 1.1))];
+
+        // Act / Assert
+        Assert.All(graphs, g =>
+        {
+            DagreLayout.Run(g, new TestLayoutWorkMeter(1_000_000, CancellationToken.None));
+            Assert.Null(Fault(g));
+        });
     }
 
     /// <summary>
@@ -122,8 +142,9 @@ public class DagreContainerTests
     ///     double, to the box itself, labeled, longer or heavier.
     /// </summary>
     /// <param name="random">The source of the choices.</param>
+    /// <param name="weight">The weight of a plain link; a heavier one has four times as much.</param>
     /// <returns>The graph.</returns>
-    private static InputGraph RandomNested(Random random)
+    private static InputGraph RandomNested(Random random, double weight)
     {
         var g = Input(new DagreGraph { RankDir = random.Next(3) == 0 ? "LR" : "TB", NodeSep = 35, RankSep = 60, EdgeSep = 10 });
         var count = random.Next(5, 41);
@@ -161,7 +182,7 @@ public class DagreContainerTests
             for (var twin = random.Next(6) == 0 ? 2 : 1; twin > 0; twin--)
             {
                 var label = random.Next(4) == 0 ? random.Next(10, 90) : 0;
-                g.SetEdge(from, to, new DagreEdge { MinLen = random.Next(6) == 0 ? 2 : 1, Weight = random.Next(6) == 0 ? 4 : 1, Width = label, Height = label > 0 ? 14 : 0 }, $"l{i}-{twin}");
+                g.SetEdge(from, to, new DagreEdge { MinLen = random.Next(6) == 0 ? 2 : 1, Weight = random.Next(6) == 0 ? 4 * weight : weight, Width = label, Height = label > 0 ? 14 : 0 }, $"l{i}-{twin}");
             }
         }
 

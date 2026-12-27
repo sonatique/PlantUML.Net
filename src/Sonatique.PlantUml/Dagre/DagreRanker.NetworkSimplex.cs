@@ -30,6 +30,7 @@ internal static partial class DagreRanker
     public static void NetworkSimplex(LayoutGraph g, LayoutWorkMeter meter)
     {
         g = DagreLayout.Simplify(g);
+        RoundWeights(g);
         LongestPath(g, meter);
         var t = FeasibleTree(g, meter);
         InitLowLimValues(t);
@@ -38,6 +39,27 @@ internal static partial class DagreRanker
         {
             var f = EnterEdge(t, g, e, meter);
             ExchangeEdges(t, g, e, f, meter);
+        }
+    }
+
+    /// <summary>
+    ///     Rounds the weights to multiples of one power of two, so that every sum for a cut value is exact; whole weights
+    ///     of any usual size stay as they are.
+    /// </summary>
+    /// <remarks>
+    ///     dagre does not round. With weights like 0.1 a cut value of zero then comes out just below zero, and the simplex
+    ///     looks for an edge that does not exist, or swaps edges without end.
+    /// </remarks>
+    /// <param name="g">The simplified graph, whose edge labels are its own.</param>
+    private static void RoundWeights(LayoutGraph g)
+    {
+        // The sum for one node: weights, and one cut value per neighbor, each no more than the total weight
+        var labels = g.Edges().Select(e => g.Edge(e)!).ToList();
+        var most = (labels.Sum(label => label.Weight) + 1) * (g.NodeCount + 1);
+        var unit = Math.ScaleB(1, Math.ILogB(most) - 51);
+        foreach (var label in labels)
+        {
+            label.Weight = Math.Round(label.Weight / unit) * unit;
         }
     }
 

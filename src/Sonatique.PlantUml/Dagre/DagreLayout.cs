@@ -23,9 +23,10 @@ namespace Sonatique.PlantUml.Dagre;
 ///     <para>
 ///         The port reproduces dagre's results exactly, including its JavaScript key order, stable sorts and lodash
 ///         semantics, as the stage goldens recorded from dagre-d3-es check. It departs from dagre only where dagre goes
-///         wrong: sibling clusters keep their order in every rank (<see cref="DagreOrdering.ResolveConflicts"/>), and
-///         the sides of a cluster are straight (<see cref="DagrePositioning.FindType2Conflicts"/>). Every iterative
-///         stage charges the
+///         wrong: sibling clusters keep their order in every rank (<see cref="DagreOrdering.ResolveConflicts"/>),
+///         the sides of a cluster are straight (<see cref="DagrePositioning.FindType2Conflicts"/>), and the ranking
+///         adds the weights without rounding errors (<see cref="DagreRanker.NetworkSimplex"/>). Every iterative stage
+///         charges the
 ///         <see cref="LayoutWorkMeter"/>, which also observes cancellation. A layout that dagre would fail (for example
 ///         an edge whose route ends at its node's center) fails with an <see cref="InvalidOperationException"/>, which is
 ///         a defect; a stack that runs short in a large or deeply nested graph fails as the
