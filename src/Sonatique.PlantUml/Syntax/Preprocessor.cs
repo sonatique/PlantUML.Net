@@ -60,7 +60,7 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///         <c>!$name ?= value</c> (a quoted text, a number or another variable) are applied: every later <c>$name</c> and
 ///         every later <c>NAME</c> on word boundaries is replaced, once (a substituted value is not expanded again).
 ///         An include, in every form, is refused at its line, because a diagram reads no file. <c>!pragma</c> and
-///         <c>!assume transparent dark</c> are ignored, because they have no effect on the drawing. Every other
+///         <c>!assume</c> stay statements (<see cref="CommonStatements"/> reads them). Every other
 ///         directive (<c>!theme</c>, <c>!if</c>, <c>!function</c>, ...) and a built-in function call
 ///         (<c>%date()</c>, ...) is refused.
 ///     </para>
@@ -436,8 +436,9 @@ internal static class Preprocessor
         /// <param name="statement">The statement.</param>
         private void Handle(SourceStatement statement)
         {
+            // (as in PlantUML, !pragma and !assume are statements, so they are text in a body or a note)
             var name = DirectiveName(statement.Text);
-            if (name is not null)
+            if (name is not (null or "pragma" or "assume"))
             {
                 Directive(statement, name);
                 return;
@@ -502,10 +503,8 @@ internal static class Preprocessor
                 case "undef":
                     _macros.Remove(statement.Text[6..].Trim());
                     return;
-                case "assume" when SvekSyntax.Compact(statement.Text) is "!assume transparent dark" or "!assume transparent light":
-                case "startsub" or "endsub" or "pragma":
-                    // The markers of the parts that !includesub takes from a file, and the settings of the program:
-                    // they draw nothing
+                case "startsub" or "endsub":
+                    // The markers of the parts that !includesub takes from a file draw nothing
                     return;
                 case "theme":
                     throw new PlantUmlException(

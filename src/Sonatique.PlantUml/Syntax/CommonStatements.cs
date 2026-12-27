@@ -10,8 +10,8 @@ namespace Sonatique.PlantUml.Syntax;
 /// <summary>
 ///     Reads the statements that every kind of diagram has: the page texts (<c>title</c>, <c>header</c>, <c>footer</c>,
 ///     <c>caption</c>, <c>legend</c>, <c>mainframe</c>), <c>scale</c>, and those that change nothing in the drawing
-///     (<c>skin</c>, <c>minwidth</c>, <c>page</c>, <c>rotate</c>, and <c>hide</c> of what only another kind has). It
-///     refuses a <c>sprite</c>.
+///     (<c>!pragma</c>, <c>!assume transparent dark</c>, <c>skin</c>, <c>minwidth</c>, <c>page</c>, <c>rotate</c>, and
+///     <c>hide</c> of what only another kind has). It refuses a <c>sprite</c>.
 /// </summary>
 /// <remarks>
 ///     A parser asks it for each statement outside its own blocks. A statement in another form than PlantUML's is not
@@ -111,11 +111,16 @@ internal sealed partial class CommonStatements(PlantUmlLimits limits)
             "minwidth" => IsNumber(rest, 0),
             "page" => rest.Split(['x', 'X'], StringSplitOptions.TrimEntries) is [var across, var down] && IsNumber(across, 1) && IsNumber(down, 1),
             "rotate" => rest.Length == 0,
+            "" => ProgramSetting().IsMatch(text),
             "hide" or "show" or "footbox" =>
                 SvekSyntax.Compact(text) is "hide footbox" or "show footbox" or "footbox" or "hide empty description" or "show empty description",
             _ => false,
         };
     }
+
+    /// <summary>Matches a setting of the program: <c>!pragma NAME [value]</c> or <c>!assume transparent dark|light</c>.</summary>
+    [GeneratedRegex(@"\A!(?:pragma\s+[a-z_][a-z_0-9]*(?:\s.*)?|assume\s+transparent\s+(?:dark|light))\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ProgramSetting();
 
     /// <summary>
     ///     Decides whether a statement hides or shows a portion of the elements of a class diagram:

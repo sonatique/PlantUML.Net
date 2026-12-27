@@ -152,14 +152,12 @@ public class PreprocessorTests
     }
 
     /// <summary>
-    ///     Validates that <c>!assume transparent</c> changes nothing in its full form only.
+    ///     Validates that <c>!pragma</c> and <c>!assume</c> are statements, which are text in a text.
     /// </summary>
     [Fact]
-    public void PlantUmlPreprocessor_Run_AssumeTransparent_IsIgnored()
+    public void PlantUmlPreprocessor_Run_PragmaAndAssume_AreStatements()
     {
-        Assert.Equal(["A -> B"], Texts(Run("!assume transparent dark\n!ASSUME  Transparent light\nA -> B")));
-        var error = Assert.Throws<PlantUmlException>(() => Run("A -> B\n!assume transparent"));
-        Assert.Equal((2, "the preprocessor directive '!assume' is not supported"), (error.Line, error.Message));
+        Assert.Equal(["!pragma teoz true", "!ASSUME  x", "A -> B"], Texts(Run("!$x = \"true\"\n!pragma teoz $x\n!ASSUME  x\nA -> B")));
     }
 
     /// <summary>
@@ -373,15 +371,6 @@ public class PreprocessorTests
         // Assert
         Assert.Equal((code, 2, column, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
         Assert.NotNull(ex.Hint);
-    }
-
-    /// <summary>
-    ///     Validates that a pragma changes nothing.
-    /// </summary>
-    [Fact]
-    public void PlantUmlPreprocessor_Run_Pragma_IsIgnored()
-    {
-        Assert.Equal(["A -> B"], Texts(Run("!pragma teoz true\nA -> B\n")));
     }
 
     /// <summary>

@@ -258,7 +258,10 @@ public class PlantUmlDiagramTests
     [InlineData("class A\nhide\"x\"", 3, "'hide\"x\"' hides or shows nothing PlantUML knows")]
     [InlineData("A -> B\n/' block\nend '/ B -> A", 3, "the comment that starts here with /' has no end")]
     [InlineData("A -> B\nset namespaceSeparator", 3, "'set namespaceSeparator' is not a sequence diagram statement")]
-    [InlineData("A -> B\n!assume transparent", 3, "the preprocessor directive '!assume' is not supported")]
+    [InlineData("A -> B\n!assume transparent", 3, "'!assume transparent' is not a sequence diagram statement")]
+    [InlineData("class A\n!pragma", 3, "'!pragma' is not a class diagram statement")]
+    [InlineData("start\n:a;\n!pragma 1x", 4, "'!pragma 1x' is not an activity diagram statement")]
+    [InlineData("map M {\na => 1\n!pragma foo bar\n}", 4, "'!pragma foo bar' is not a map entry")]
     [InlineData("A -[#zz]> B : x", 2, "'#zz' is not a color")]
     [InlineData("A -> B\nalt #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
     [InlineData("participant A #aqua;line:red", 2, "'#aqua;line:red' is not a color")]
@@ -442,6 +445,31 @@ public class PlantUmlDiagramTests
     [InlineData("partition p #1: x {\n:a;\n}")]
     public void ToSvg_WhatIsNearIt_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
 
+    [Theory]
+    [InlineData("class A {\none\nLINE\ntwo\n}")]
+    [InlineData("object A {\none\nLINE\ntwo\n}")]
+    [InlineData("class A\nnote left of A\none\nLINE\ntwo\nend note")]
+    [InlineData("class A\nnote left of A {\none\nLINE\ntwo\n}")]
+    [InlineData("A -> B\nnote left\none\nLINE\ntwo\nend note")]
+    [InlineData("A -> B\nref over A\none\nLINE\ntwo\nend ref")]
+    [InlineData("A -> B\nlegend\none\nLINE\ntwo\nend legend")]
+    [InlineData("A -> B\ntitle\none\nLINE\ntwo\nend title")]
+    [InlineData("participant A [\none\nLINE\ntwo\n]\nA -> A")]
+    [InlineData("component A [\none\nLINE\ntwo\n]")]
+    [InlineData("usecase A as \"one\nLINE\ntwo\"")]
+    [InlineData("state A\nA --> [*]\nnote left of A\none\nLINE\ntwo\nend note")]
+    [InlineData("start\n:one\nLINE\ntwo;")]
+    [InlineData("start\nif (one\nLINE\ntwo) then (y)\n:a;\nendif")]
+    [InlineData("start\n-> one\nLINE\ntwo;\n:a;")]
+    public void ToSvg_LineOfThePreprocessorInText_IsShownOnlyWhenPlantUmlShowsIt(string body)
+    {
+        string Draw(string line) => PlantUmlDiagram.ToSvg($"@startuml\n{body.Replace("LINE\n", line, StringComparison.Ordinal)}\n@enduml");
+        var without = Draw(string.Empty);
+
+        Assert.All(["!pragma foo bar", "!PRAGMA foo", "!pragma 1x", "!assume transparent dark", "!assume x"], line => Assert.Contains(line, Draw(line + "\n"), StringComparison.Ordinal));
+        Assert.All(["' c", "/' c '/", "/' c\nd '/", "!$x = 1", "!define FOO bar", "!undef FOO", "!startsub X\n!endsub"], line => Assert.Equal(without, Draw(line + "\n")));
+    }
+
     /// <summary>Each kind of diagram with each form of a sprite, before and after its first statements.</summary>
     public static TheoryData<string, string> EachKindWithSprite()
     {
@@ -485,10 +513,10 @@ public class PlantUmlDiagramTests
     public void ToSvg_SpriteAsNameOrText_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
 
     [Theory]
-    [InlineData("A -> B : x", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide empty description|show empty members|hide circle|hide A methods|set namespaceSeparator none|show footbox|footbox on|show stereotype")]
-    [InlineData("start\n:a;", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent light|hide footbox|hide empty description|hide empty members|hide stereotype|hide circle|set separator ::")]
-    [InlineData("class A\nA --> B", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide footbox|hide empty description")]
-    [InlineData("state A\nA --> [*]", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|show footbox|hide empty members|hide stereotype|hide circle")]
+    [InlineData("A -> B : x", "!pragma teoz true|skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide empty description|show empty members|hide circle|hide A methods|set namespaceSeparator none|show footbox|footbox on|show stereotype")]
+    [InlineData("start\n:a;", "!pragma useVerticalIf on|skin rose|minwidth 300|page 2x1|rotate|!assume transparent light|hide footbox|hide empty description|hide empty members|hide stereotype|hide circle|set separator ::")]
+    [InlineData("class A\nA --> B", "!pragma layout smetana|!PRAGMA foo|skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide footbox|hide empty description")]
+    [InlineData("state A\nA --> [*]", "!pragma layout smetana|skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|show footbox|hide empty members|hide stereotype|hide circle")]
     [InlineData("actor A\nA --> (B)", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide footbox|hide empty description|hide empty members|hide circle")]
     public void ToSvg_StatementWithoutEffect_ChangesNothing(string body, string statements)
     {
