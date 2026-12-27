@@ -110,7 +110,7 @@ internal static partial class SvekRenderer
         var model = link.Link;
         var style = theme[SkinElement.SvekArrow];
         var color = model.Color ?? style.Line ?? SkinTheme.LineColor;
-        var width = model.Thickness ?? (model.Style == LinkStyle.Bold ? 2 : style.LineWidth);
+        var width = model.Style == LinkStyle.Bold ? 2 : model.Thickness ?? style.LineWidth;
         IReadOnlyList<double>? dash = model.Style switch
         {
             LinkStyle.Dashed => [7, 7],
@@ -150,7 +150,7 @@ internal static partial class SvekRenderer
                     ExtremityFill.Background => background,
                     _ => null,
                 },
-                Stroke = new SceneStroke(color, part.StrokeWidth ?? width),
+                Stroke = new SceneStroke(color, part.StrokeWidth ?? 1),
             }));
         }
 

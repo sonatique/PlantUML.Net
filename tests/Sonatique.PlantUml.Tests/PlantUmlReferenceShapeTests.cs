@@ -489,31 +489,35 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Compares one link with PlantUML's: dashed or solid, the decorations, and the labels.
+    ///     Compares one link with PlantUML's: dashed or solid, its color and width, the decorations, and the labels.
     /// </summary>
     /// <param name="link">The golden group of the link.</param>
     /// <param name="scene">The scene.</param>
     /// <param name="id">The id of our link.</param>
     private static void AssertLink(XElement link, Scene scene, string id)
     {
-        var line = link.Elements(Svg + "path").First(p => (string?)p.Attribute("fill") == "none");
+        // (the arcs of a socket are paths too)
+        var line = link.Elements(Svg + "path").First(p => (string?)p.Attribute("fill") == "none" && !((string)p.Attribute("d")!).Contains('A', StringComparison.Ordinal));
         var drawnLine = scene.Items.OfType<ScenePath>().Single(p => p.Role == "link" && p.Id == id);
         Assert.Equal(StyleOf(line, "stroke-dasharray") is not null, drawnLine.Stroke?.Dash is not null);
+        Assert.Equal(Color(StyleOf(line, "stroke")!), drawnLine.Stroke!.Color);
+        Assert.Equal(double.Parse(StyleOf(line, "stroke-width")!, CultureInfo.InvariantCulture), drawnLine.Stroke.Width);
 
         // The decorations: congruent polygons (sorted side lengths), with the same fill
         var expected = link.Elements(Svg + "polygon")
-            .Select(p => (Sides: Sides(Points((string)p.Attribute("points")!)), Filled: (string?)p.Attribute("fill") != "none"))
+            .Select(p => (Sides: Sides(Points((string)p.Attribute("points")!)), Filled: (string?)p.Attribute("fill") != "none", Width: double.Parse(StyleOf(p, "stroke-width")!, CultureInfo.InvariantCulture)))
             .OrderBy(d => d.Sides.Sum())
             .ToList();
         var actual = scene.Items.OfType<ScenePath>()
             .Where(p => p.Role is "link-head" or "link-tail" && p.Id == id && p.Segments.Count(s => s.Kind == SceneSegmentKind.LineTo) >= 2)
-            .Select(p => (Sides: Sides(p.Segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => (s.X, s.Y)).ToList()), Filled: p.Fill is { } f && f != SkinColors.White))
+            .Select(p => (Sides: Sides(p.Segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => (s.X, s.Y)).ToList()), Filled: p.Fill is { } f && f != SkinColors.White, p.Stroke!.Width))
             .OrderBy(d => d.Sides.Sum())
             .ToList();
         Assert.Equal(expected.Count, actual.Count);
         for (var k = 0; k < expected.Count; k++)
         {
             Assert.Equal(expected[k].Filled, actual[k].Filled);
+            Assert.Equal(expected[k].Width, actual[k].Width);
             Assert.Equal(expected[k].Sides.Count, actual[k].Sides.Count);
             for (var s = 0; s < expected[k].Sides.Count; s++)
             {

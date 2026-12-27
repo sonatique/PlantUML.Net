@@ -23,7 +23,7 @@ internal enum ExtremityFill
 /// </summary>
 /// <param name="Segments">The geometry in scene units.</param>
 /// <param name="Fill">How it is filled.</param>
-/// <param name="StrokeWidth">The stroke width, or null for the width of the link.</param>
+/// <param name="StrokeWidth">The stroke width, or null for 1 (a thick link has the same ends).</param>
 internal sealed record ExtremityPart(IReadOnlyList<SceneSegment> Segments, ExtremityFill Fill, double? StrokeWidth);
 
 /// <summary>
