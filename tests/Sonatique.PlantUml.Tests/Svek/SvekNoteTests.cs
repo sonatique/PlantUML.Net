@@ -447,8 +447,8 @@ public class SvekNoteTests
     }
 
     /// <summary>
-    ///     Validates the texts whose kind of diagram depends on how a note is read: an address and a member hold colons
-    ///     that start no text, and only a graph has names in brackets.
+    ///     Validates the texts whose kind of diagram depends on how a note is read: an address, a member, and an actor
+    ///     hold colons that start no text, and only a graph has names in brackets.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="type">The kind of diagram.</param>
@@ -456,6 +456,11 @@ public class SvekNoteTests
     [InlineData("class A {\nx\n}\nnote right of A::x\nA -> B\nend note", "class")]
     [InlineData("class A\nnote right of A [[http://a.b/c:d]]\nstart\nend note", "class")]
     [InlineData("actor A\nnote right of (A) : x", "usecase")]
+    [InlineData("actor :A:\nnote right of :A:\nstart\nend note", "usecase")]
+    [InlineData(":A: --> (B)\nnote left of :A:\nx : y\nend note", "usecase")]
+    [InlineData(":A b: --> (B)\nnote top of :A b: #red\nx\nend note", "usecase")]
+    [InlineData("actor :A:\nnote bottom of :A:\nx\nend note", "usecase")]
+    [InlineData("actor :A:\nnote top of :A: : x", "usecase")]
     [InlineData("database A\nnote left of [A]\nx\nend note", "deployment")]
     [InlineData("actor A\nnote right of A : x", "sequence")]
     public void PlantUmlSvekNotes_Detection_FindsTheKind(string body, string type) =>

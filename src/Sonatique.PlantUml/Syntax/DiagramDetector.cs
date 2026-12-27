@@ -434,12 +434,12 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Matches an <c>entity</c> with what only a class has: a body, a generic, a class that it extends or implements, or
-    ///     a sign in its name that no participant has (<c>order-item</c>).
+    ///     Matches an <c>entity</c> with what only a class has: a body, a generic, a class that it extends or implements, a
+    ///     line style (<c>##[dotted]blue</c>), or a sign in its name that no participant has (<c>order-item</c>).
     /// </summary>
     /// <returns>The expression.</returns>
     [GeneratedRegex(
-        """\Aentity(?>\s+)(?:.*\{\s*\}|(?:[^\s"<]+|"[^"]*")\s*<(?!<).*|(?>"[^"]*"|<<.*?>>|[^"<])*?\s(?:extends|implements)\s+\S.*|(?>(?:"[^"]*"\s+as\s+)?)(?:\[|[^\s"<>{}#$\[]*[-!%&'()*+,/:;=?\\\]^`|~]).*)\z""",
+        """\Aentity(?>\s+)(?:.*\{\s*\}|(?:[^\s"<]+|"[^"]*")\s*<(?!<).*|(?>"[^"]*"|<<.*?>>|[^"<])*?\s(?:(?:extends|implements)\s+\S|##).*|(?>(?:"[^"]*"\s+as\s+)?)(?:\[|[^\s"<>{}#$\[]*[-!%&'()*+,/:;=?\\\]^`|~]).*)\z""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EntityOfClassDiagram();
 
@@ -951,7 +951,8 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a note or a reference has a colon that starts its text, which the colons of a look
-    ///     (<c>#red;line:blue</c>), of a stereotype, of an address, and before a member (<c>note left of A::x</c>) do not.
+    ///     (<c>#red;line:blue</c>), of a stereotype, of an address, and of what the note stands beside (<c>A::x</c>,
+    ///     <c>:Ann:</c>) do not.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it has one.</returns>
@@ -960,7 +961,7 @@ internal static partial class DiagramDetector
         // A note has one address at most, and no stereotype starts after the last end of one. Trying each bracket of a
         // long line would take seconds.
         var (quoted, mayHoldAddress, lastEnd) = (false, true, text.LastIndexOf(">>", StringComparison.Ordinal));
-        for (var i = EndOfMember(text); i < text.Length; i++)
+        for (var i = EndOfNameWithColon(text); i < text.Length; i++)
         {
             var at = i;
             switch (text[i])
@@ -987,11 +988,12 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Gets the end of the member that a note stands beside (<c>note left of A::x</c>).
+    ///     Gets the end of the member (<c>note left of A::x</c>) or of the actor between colons (<c>note top of :Ann:</c>)
+    ///     that a note stands beside.
     /// </summary>
     /// <param name="text">The statement text.</param>
-    /// <returns>The index after the member, or 0 for any other statement.</returns>
-    private static int EndOfMember(string text)
+    /// <returns>The index after the name, or 0 for any other statement.</returns>
+    private static int EndOfNameWithColon(string text)
     {
         var i = 0;
         if (!SvekSyntax.TryKeyword(text, ref i, "note"))
@@ -1000,7 +1002,8 @@ internal static partial class DiagramDetector
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
-        if (!SvekSyntax.TryKeyword(text, ref i, "left") && !SvekSyntax.TryKeyword(text, ref i, "right"))
+        var hasMembers = SvekSyntax.TryKeyword(text, ref i, "left") || SvekSyntax.TryKeyword(text, ref i, "right");
+        if (!hasMembers && !SvekSyntax.TryKeyword(text, ref i, "top") && !SvekSyntax.TryKeyword(text, ref i, "bottom"))
         {
             return 0;
         }
@@ -1012,7 +1015,8 @@ internal static partial class DiagramDetector
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
-        return SvekSyntax.TryReadMember(text, ref i, out _, out _) ? i : 0;
+        return (hasMembers && SvekSyntax.TryReadMember(text, ref i, out _, out _))
+            || (i < text.Length && text[i] == ':' && SvekSyntax.TryReadName(text, ref i, out _)) ? i : 0;
     }
 
     /// <summary>

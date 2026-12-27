@@ -431,8 +431,8 @@ public class DiagramDetectorTests
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
     /// <summary>
-    ///     Validates that an entity with what only a class has is a class, as in PlantUML: a body, a generic, or a class
-    ///     that it extends or implements. Other entities are participants.
+    ///     Validates that an entity with what only a class has is a class, as in PlantUML: a body, a generic, a class that
+    ///     it extends or implements, or a line style, whose bracket opens no text. Other entities are participants.
     /// </summary>
     /// <param name="text">The statements.</param>
     /// <param name="type">The expected type.</param>
@@ -445,6 +445,16 @@ public class DiagramDetectorTests
     [InlineData("entity x extends Z", "class")]
     [InlineData("entity x.y <<s>> implements A.b", "class")]
     [InlineData("A -> B\nentity \"x y\" as x extends A, B {}", "class")]
+    [InlineData("entity x ##red", "class")]
+    [InlineData("entity x ##[dotted]blue", "class")]
+    [InlineData("entity x <<s>> #red ##[dotted]blue", "class")]
+    [InlineData("entity x ##[dotted]blue {\ny\n}", "class")]
+    [InlineData("entity x <<s>> ##[bold]blue {\ny\n}\nA -> x", "class")]
+    [InlineData("interface x ##[dotted]blue", "class")]
+    [InlineData("interface x <<s>> ##[dashed]blue {\ny\n}", "class")]
+    [InlineData("class A\ninterface x ##[dotted]blue {\ny()\n}\nx <|.. A", "class")]
+    [InlineData("entity \"x ## y\" as x", "sequence")]
+    [InlineData("entity x <<a ## b>>", "sequence")]
     [InlineData("entity x<<s>>", "sequence")]
     [InlineData("entity extends", "sequence")]
     [InlineData("entity \"a extends b\"", "sequence")]
@@ -790,6 +800,7 @@ public class DiagramDetectorTests
     [InlineData("package P [\nx\n]", "class", 2)]
     [InlineData("package I [\nx\n]\nI --> B", "class", 2)]
     [InlineData("package P <<s>> #red [\nx\n]\npackage Q {\n}", "class", 2)]
+    [InlineData("frame F ##[dashed]blue [\nx\n]", "class", 2)]
     [InlineData("package P as \"\nx\n\"", "class", 2)]
     [InlineData("card c [\nx\n]\ninterface I as \"\ny\n\"\nclass A", "class", 2)]
     [InlineData("interface I <<s>> as \"\nx\n\"\nI --> B", "class", 2)]

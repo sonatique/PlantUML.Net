@@ -229,6 +229,14 @@ internal static partial class DiagramDetector
             if (at < text.Length && text[at] == '#')
             {
                 at = EndOfColor(text, at);
+
+                // (the brackets of a line style open no text: ##[dashed]blue)
+                if (at < text.Length && text[at] == '[' && text[at - 1] == '#' && text.IndexOf(']', at) is > 0 and var end)
+                {
+                    at = end + 1;
+                    SkipColorWord(text, ref at);
+                }
+
                 SvekSyntax.SkipSpaces(text, ref at);
             }
         }
