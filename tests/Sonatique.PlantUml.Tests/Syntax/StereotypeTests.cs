@@ -100,7 +100,8 @@ public class StereotypeTests
 
     /// <summary>
     ///     Validates which colors win at a state or an action: part by part, a stereotype over the colors beside it, and a
-    ///     later stereotype over an earlier one. An unknown line, text color or line style, and a style, change nothing.
+    ///     later stereotype over an earlier one. An unknown line, text color or line style after two or three hashes, and a
+    ///     style, change nothing; an unknown value after a name takes the color away.
     /// </summary>
     /// <param name="names">The stereotypes, with a bar between them.</param>
     /// <param name="written">The colors beside the element, or null.</param>
@@ -119,11 +120,18 @@ public class StereotypeTests
     [InlineData("##nocolor|###nocolor", "#red;line:red;text:red", "red red red")]
     [InlineData("##[wat]blue", "#red", "red blue ")]
     [InlineData("##[bold]#red", null, " red ")]
+    [InlineData("##[bold]##red", null, " red ")]
+    [InlineData("##[bold]###red", "#line:blue", " blue ")]
     [InlineData("####red", null, "  red")]
     [InlineData("#", "#blue", "blue  ")]
     [InlineData("#red;line.wat", null, "red  ")]
     [InlineData("#red;blue;x.y;arrow:red;Shadowing:true", null, "blue  ")]
     [InlineData("#RED;Line.x:Blue;Text:", null, "red blue ")]
+    [InlineData("#line:nope", "#red;line:blue", "red  ")]
+    [InlineData("#line:", "#red;line:blue", "red  ")]
+    [InlineData("#back:nope", "#red;line:blue", " blue ")]
+    [InlineData("#blue;text:nope", "#red;text:red", "blue  ")]
+    [InlineData("#line:red|#line:nope", null, "  ")]
     public void ReadColors_StereotypesAndColors_AreCombined(string names, string? written, string expected)
     {
         // Arrange

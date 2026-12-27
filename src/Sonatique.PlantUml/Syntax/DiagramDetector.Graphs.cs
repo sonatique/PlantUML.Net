@@ -100,15 +100,16 @@ internal static partial class DiagramDetector
         }
 
         // The description family: use case, then component, then deployment by the constructs it uses
-        if (outer.All(AcceptsDescription))
+        var elements = Each(OuterStatements(statements, withActions: false, cancellationToken, withElementTexts: true), cancellationToken);
+        if (elements.All(AcceptsDescription))
         {
-            var first = outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? outer.First();
+            var first = elements.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? elements.First();
             var type = "deployment";
-            if (outer.Any(IsUseCaseConstruct))
+            if (elements.Any(IsUseCaseConstruct))
             {
                 type = "usecase";
             }
-            else if (outer.Any(IsComponentConstruct))
+            else if (elements.Any(IsComponentConstruct))
             {
                 type = "component";
             }
@@ -121,6 +122,68 @@ internal static partial class DiagramDetector
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
             yield return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
+        }
+    }
+
+    /// <summary>
+    ///     Finds what closes the text of an element that goes on over the next lines, as PlantUML's
+    ///     <c>CommandCreateElementMultilines</c> and <c>CommandArchimateMultilines</c> read it: <c>component C [</c> or
+    ///     <c>component C as "</c>, with stereotypes, an address and a color after the name.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The closer, or null when the statement opens no such text.</returns>
+    internal static string? ElementTextCloser(string text)
+    {
+        var word = FirstWord(text);
+        if (!DescriptionKeywords.Contains(word) || text.EndsWith(']'))
+        {
+            return null;
+        }
+
+        // (usecase/ is a business use case)
+        var i = word.Length;
+        i += i < text.Length && text[i] == '/' ? 1 : 0;
+        SvekSyntax.SkipSpaces(text, ref i);
+        if (word.Equals("archimate", StringComparison.OrdinalIgnoreCase))
+        {
+            SkipColor(ref i);
+        }
+
+        var name = i;
+        while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] is '_' or '.'))
+        {
+            i++;
+        }
+
+        if (i == name || !char.IsWhiteSpace(text[name - 1]))
+        {
+            return null;
+        }
+
+        Stereotype.ReadNames(text, ref i);
+        SvekSyntax.SkipAddress(text, ref i);
+        SvekSyntax.SkipSpaces(text, ref i);
+        SkipColor(ref i);
+        if (i < text.Length && text[i] == '[')
+        {
+            return BracketCloser;
+        }
+
+        if (!SvekSyntax.TryKeyword(text, ref i, "as"))
+        {
+            return null;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        return i < text.Length && SvekSyntax.IsQuote(text[i]) && !text.Skip(i + 1).Any(SvekSyntax.IsQuote) ? QuoteCloser : null;
+
+        void SkipColor(ref int at)
+        {
+            if (at < text.Length && text[at] == '#')
+            {
+                at = EndOfColor(text, at);
+                SvekSyntax.SkipSpaces(text, ref at);
+            }
         }
     }
 

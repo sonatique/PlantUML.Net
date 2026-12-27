@@ -542,6 +542,55 @@ public class DiagramDetectorTests
     }
 
     /// <summary>
+    ///     Validates that the text of an element over several lines is no statement of a graph diagram, and no line of an
+    ///     action: a link that starts with an actor opens no action there.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    /// <param name="line">The line of the first statement that is not common to all types.</param>
+    [Theory]
+    [InlineData(":User: --> [a]\nrectangle R [\nx\n]", "usecase", 2)]
+    [InlineData(":User: --> (a)\nrectangle R [\nx\n]", "usecase", 2)]
+    [InlineData(":User: --> (a) : t >\ncomponent R [\nx\n]", "usecase", 2)]
+    [InlineData(":User: -> [Comp]\nrectangle R [\nx\n]", "usecase", 2)]
+    [InlineData("title t\n:User: --> [Web shop] : uses >\nnode Server <<a>> [[http://a.example]] #red [first\nstart\nlast]", "usecase", 3)]
+    [InlineData("rectangle R as \"x\nstart\ny\"\n:User: --> [a]", "usecase", 2)]
+    [InlineData("usecase/ U as \"\nx\n\"\n:User:/ --> U", "usecase", 2)]
+    [InlineData("archimate #Business R [\nx\n]\n[a] --> R", "component", 2)]
+    [InlineData("node N [\nnote left\n]\nnode M", "deployment", 2)]
+    [InlineData("actor A [\nx\n]\n[a] --> A", "usecase", 2)]
+    [InlineData("queue Q as \"one\nnote left\nx\"", "deployment", 2)]
+    public void PlantUmlDiagramDetector_Detect_ElementsWithTextOverSeveralLines_IsAGraph(string text, string type, int line)
+    {
+        // Act
+        var detected = Detect($"@startuml\n{text}\n@enduml\n");
+
+        // Assert
+        Assert.Equal((type, line), (detected.DiagramType, detected.Location.Line));
+    }
+
+    /// <summary>
+    ///     Validates that an activity diagram stays one when a line of an action looks like an element with a text over
+    ///     several lines.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    [Theory]
+    [InlineData("start\n:a\nrectangle R [\nx\n]\nb;\nstop")]
+    [InlineData(":a\nrectangle R [\nx\n];")]
+    [InlineData(":User: --> [a]\nrectangle R [\nx\n]\nb;")]
+    [InlineData(":User: --> [a]\nrectangle R [\nx\n];")]
+    [InlineData(":a: b\nrectangle R [\nx\n]\nc;\n:d;")]
+    [InlineData(":User: --> (a)\nrectangle R as \"\nx;")]
+    public void PlantUmlDiagramDetector_Detect_ElementInAnAction_IsActivity(string text)
+    {
+        // Act
+        var detected = Detect($"@startuml\n{text}\n@enduml\n");
+
+        // Assert
+        Assert.Equal("activity", detected.DiagramType);
+    }
+
+    /// <summary>
     ///     Validates that a line <c>:a</c> opens a multi-line action only where the diagram has actions: without them,
     ///     2,000 such lines are 2,000 statements; with them, all lines after the first are its text.
     /// </summary>

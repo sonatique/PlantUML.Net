@@ -221,8 +221,8 @@ public class PlantUmlDescriptionIntegrationTests
         // Act
         var scene = document.LayoutScene();
 
-        // Assert
-        Assert.Equal("component", document.DiagramType);
+        // Assert (an actor makes a use case diagram)
+        Assert.Equal(name == "09-lines-inside" ? "usecase" : "component", document.DiagramType);
         Assert.NotEmpty(scene.Items);
     }
 

@@ -288,11 +288,12 @@ internal sealed partial class DescriptionParser
         // The names: a code, a display with 'as', and the symbol their shape gives
         var (code, display, symbol, multiline, early) = ReadNames(statement, ref i, keyword);
         var rest = text[i..].TrimEnd();
-        var container = rest.EndsWith('{') && !rest.EndsWith("[{", StringComparison.Ordinal);
+        var closer = DiagramDetector.ElementTextCloser(text);
+        var container = rest.EndsWith('{') && closer is null;
         if (multiline)
         {
             // component C as " ... " over several lines
-            var (lines, last) = ReadMultiline(index, display ?? string.Empty, '"');
+            var (lines, last) = ReadMultiline(index, display ?? string.Empty, DiagramDetector.QuoteCloser);
             var (element, _) = Declare(code, symbol, lines, statement, container: false);
             SetStereotypes(element, early, statement);
             return last;
@@ -305,11 +306,11 @@ internal sealed partial class DescriptionParser
 
         var (declared, place) = Declare(code, symbol, display, statement, container);
         ReadAttributes(statement, ref i, declared, early);
-        rest = text[i..].Trim();
-        if (rest.StartsWith('[') && keyword is not null && !rest.EndsWith(']'))
+        if (closer is not null)
         {
-            // component C [ ... ] over several lines: the description replaces the name
-            var (lines, last) = ReadMultiline(index, rest[1..], ']');
+            // component C [ ... ] or component C #red as "..." over several lines: the description replaces the name
+            var opener = closer == DiagramDetector.BracketCloser ? text.IndexOf('[', i) : text.LastIndexOfAny(['"', '\u201C', '\u201D']);
+            var (lines, last) = ReadMultiline(index, text[(opener + 1)..], closer);
             CheckLabel(lines, statement.Location);
             declared.Display = lines;
             return last;
@@ -607,16 +608,16 @@ internal sealed partial class DescriptionParser
     /// </summary>
     /// <param name="index">The index of the opening statement.</param>
     /// <param name="first">The text after the opener on the first line.</param>
-    /// <param name="closer">The closer: <c>]</c> or <c>"</c>.</param>
+    /// <param name="closer">The closer: <see cref="DiagramDetector.BracketCloser"/> or <see cref="DiagramDetector.QuoteCloser"/>.</param>
     /// <returns>The lines joined with line feeds, and the index of the closing statement.</returns>
     /// <exception cref="PlantUmlException">Thrown when the description is not closed.</exception>
-    private (string Text, int Index) ReadMultiline(int index, string first, char closer)
+    private (string Text, int Index) ReadMultiline(int index, string first, string closer)
     {
         var i = index + 1;
         while (i < _statements.Count)
         {
             var line = _statements[i].Text.Trim();
-            if (line.EndsWith(closer) && (closer != ']' || line.IndexOfAny(['[', ']']) == line.Length - 1))
+            if (DiagramDetector.IsCloser(line, closer))
             {
                 var lines = SourceStatement.BlockLines(_statements, index + 1, i, "]");
                 if (first.Length > 0)

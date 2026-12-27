@@ -61,6 +61,12 @@ internal static partial class DiagramDetector
     /// <summary>The closer of a note in braces (<c>note right {</c> up to the first closing brace; no block nests in it).</summary>
     internal const string NoteBraceCloser = "note }";
 
+    /// <summary>The closer of the text of an element in brackets (<c>component C [</c> up to a line that ends with <c>]</c>).</summary>
+    internal const string BracketCloser = "]";
+
+    /// <summary>The closer of the text of an element in quotes (<c>component C as "</c> up to a line that ends with one).</summary>
+    internal const string QuoteCloser = "\"";
+
     /// <summary>The <c>@start</c> tags PlantUML defines, other than <c>uml</c>, with the type each one starts.</summary>
     internal static readonly IReadOnlyDictionary<string, string> TagTypes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -271,7 +277,7 @@ internal static partial class DiagramDetector
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message)
         bool SequenceRefuses(SourceStatement s) => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph
-            || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
+            || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text) || ElementTextCloser(s.Text) is not null
             || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
@@ -426,15 +432,17 @@ internal static partial class DiagramDetector
     ///     <c>:Guest: --&gt; (Buy)</c> is a link there).
     /// </param>
     /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <param name="withElementTexts">Whether an element may have a text over several lines (<c>component C [</c>).</param>
     /// <returns>The outer statements, block openers and closers included.</returns>
-    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool withActions, CancellationToken cancellationToken)
+    internal static List<SourceStatement> OuterStatements(IReadOnlyList<SourceStatement> statements, bool withActions, CancellationToken cancellationToken, bool withElementTexts = false)
     {
         var outer = new List<SourceStatement>();
         string? closer = null;
-        var depth = 0;
+        var (depth, index, textStart) = (0, 0, 0);
         foreach (var statement in Each(statements, cancellationToken))
         {
             var text = statement.Text;
+            index++;
             if (closer is null)
             {
                 outer.Add(statement);
@@ -444,18 +452,29 @@ internal static partial class DiagramDetector
                 {
                     closer = null;
                 }
+
+                if (closer is null && withElementTexts)
+                {
+                    (closer, textStart) = (ElementTextCloser(text), index);
+                }
             }
             else if (ClosesBlock(text, closer, ref depth))
             {
                 // The last line of a multi-line action is text too, and the brace that closes a skin parameter block
                 // or a note is part of its statement (every type accepts it); the closer of other blocks is a statement
-                if (closer is not (ActionCloser or SkinParamCloser or NoteBraceCloser))
+                if (closer is not (ActionCloser or SkinParamCloser or NoteBraceCloser or BracketCloser or QuoteCloser))
                 {
                     outer.Add(statement);
                 }
 
                 closer = null;
             }
+        }
+
+        // (A text of an element that never ends is none: rectangle R [ was a line of an action, or it is a mistake)
+        if (closer is BracketCloser or QuoteCloser)
+        {
+            outer.AddRange(statements.Skip(textStart));
         }
 
         return outer;
@@ -631,6 +650,8 @@ internal static partial class DiagramDetector
             "end note" => compact is "end note" or "endnote" or "end hnote" or "endhnote" or "end rnote" or "endrnote",
             "end ref" => compact is "end ref" or "endref",
             NoteBraceCloser => compact == "}",
+            BracketCloser => text.EndsWith(']') && text.IndexOfAny(['[', ']']) == text.Length - 1,
+            QuoteCloser => text.Length > 0 && SvekSyntax.IsQuote(text[^1]),
             _ => compact == closer || (closer.StartsWith("end", StringComparison.Ordinal) && compact == "end " + closer[3..]),
         };
     }

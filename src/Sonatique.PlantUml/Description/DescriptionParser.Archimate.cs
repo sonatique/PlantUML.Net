@@ -84,7 +84,7 @@ internal sealed partial class DescriptionParser
         var container = rest == "{";
         if (multiline)
         {
-            (display, index) = ReadMultiline(index, string.Empty, ']');
+            (display, index) = ReadMultiline(index, string.Empty, DiagramDetector.BracketCloser);
 
             // Only here PlantUML drops the blanks around the lines, so a tree has one level
             display = string.Join('\n', display.Split('\n', StringSplitOptions.TrimEntries));

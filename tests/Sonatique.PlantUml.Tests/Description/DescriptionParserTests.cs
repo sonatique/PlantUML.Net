@@ -98,6 +98,28 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates what may stand between the name and a text over several lines: stereotypes, an address and a color. A
+    ///     brace at the end of the first line belongs to the text.
+    /// </summary>
+    /// <param name="opener">What follows the keyword.</param>
+    /// <param name="end">The last line.</param>
+    [Theory]
+    [InlineData("N #red as \"one {", "two\"")]
+    [InlineData("N <<a>> #red as \"one {", "two\"")]
+    [InlineData("N [[http://a.example]] as \u201Cone {", "two\u201D")]
+    [InlineData("N <<a>> [[http://a.example]] #red [one {", "two]")]
+    public void PlantUmlDescriptionParser_Parse_TextOverSeveralLinesAfterAttributes_IsRead(string opener, string end)
+    {
+        // Act
+        var model = Parse($"node {opener}\n{end}\nnode M");
+
+        // Assert
+        var element = ElementOf(model, "N");
+        Assert.Equal(("one {\ntwo", false), (element.Text, element.IsContainer));
+        Assert.Equal(2, model.NodeCount);
+    }
+
+    /// <summary>
     ///     Validates that the lines of a block keep the blanks at their end, as in PlantUML, which reads a bar before them as
     ///     text.
     /// </summary>

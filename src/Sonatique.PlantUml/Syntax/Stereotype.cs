@@ -106,8 +106,8 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
             start = statement.Text.IndexOf(name, start, StringComparison.Ordinal);
             if (name.StartsWith('#'))
             {
-                var read = name.StartsWith("##", StringComparison.Ordinal) ? ReadLineOrText(name) : ReadParts(name, statement.Locate(start));
-                colors = colors?.With(read) ?? read;
+                colors ??= new ElementColors(null, null, null, null, null);
+                colors = name.StartsWith("##", StringComparison.Ordinal) ? colors.With(ReadLineOrText(name)) : ReadParts(name, colors, statement.Locate(start));
             }
 
             // (<<LineColor:blue;FontColor:red>> is a style, which this version passes over)
@@ -137,16 +137,18 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
 
     /// <summary>
     ///     Reads a stereotype of colors (<c>#red;line.dashed;text:blue</c>). PlantUML reads it more freely than the colors
-    ///     beside an element: every hash and an unknown line style are passed over, and the last color without a name counts.
+    ///     beside an element: every hash and an unknown line style are passed over, and the last color without a name
+    ///     counts. An unknown value after a name takes an earlier color away.
     /// </summary>
     /// <param name="name">The stereotype.</param>
+    /// <param name="colors">The colors so far.</param>
     /// <param name="location">The location for the error.</param>
     /// <returns>The colors.</returns>
     /// <exception cref="PlantUmlException">Thrown when a part without a name is no color, or a name is unknown.</exception>
-    private static ElementColors ReadParts(string name, PlantUmlLocation location)
+    private static ElementColors ReadParts(string name, ElementColors colors, PlantUmlLocation location)
     {
         var pattern = new[] { "dashed", "dotted", "bold" }.FirstOrDefault(p => name.Contains("line." + p, StringComparison.OrdinalIgnoreCase));
-        var colors = new ElementColors(null, null, null, null, pattern is null ? null : ElementColors.PatternOf(pattern));
+        colors = colors with { Pattern = pattern is null ? colors.Pattern : ElementColors.PatternOf(pattern) };
         foreach (var part in name.Replace("#", string.Empty, StringComparison.Ordinal).Split(';'))
         {
             var colon = part.IndexOf(':', StringComparison.Ordinal);
@@ -175,11 +177,15 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
     }
 
     /// <summary>
-    ///     Reads a color in a stereotype.
+    ///     Reads a color in a stereotype. As PlantUML, it leaves out two hashes at most.
     /// </summary>
-    /// <param name="word">The color, with or without its hash.</param>
+    /// <param name="word">The color, with or without its hashes.</param>
     /// <returns>The color, or null when the word is none.</returns>
-    private static Rgba32? Color(string word) => SkinParams.TryParseColor(word.StartsWith('#') ? word : "#" + word, out var color) ? color : null;
+    private static Rgba32? Color(string word)
+    {
+        word = word.StartsWith("##", StringComparison.Ordinal) ? word[1..] : word;
+        return SkinParams.TryParseColor(word.StartsWith('#') ? word : "#" + word, out var color) ? color : null;
+    }
 
     /// <summary>
     ///     Reads the color of a text in a stereotype: a color, or <c>automatic</c>.
