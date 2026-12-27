@@ -27,6 +27,8 @@ note over A, B
 --a rule= b--
 x
 ==a longer rulecd==
+y
+--as in\na line: C:\\new--
 plainwith a blank line
 end note
 alt yesor so
@@ -46,5 +48,7 @@ legend
 --a rule= b= c--
 x
 ====
+y
+..as in\na line: C:\\new..
 endlegend
 @enduml

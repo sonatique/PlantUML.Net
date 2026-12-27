@@ -134,6 +134,35 @@ public partial class TextLayoutTests
     }
 
     /// <summary>
+    ///     Validates that the title of a rule in a block is read as a text of one line, although a backslash stands as
+    ///     written in the other lines of the block: <c>\n</c> breaks it, a doubled backslash is one, and <c>\t</c> is a tab,
+    ///     which has no character here.
+    /// </summary>
+    /// <param name="title">The title as written.</param>
+    /// <param name="expected">The lines of the title, and <c>*</c> for bold.</param>
+    [Theory]
+    [InlineData(@"a\n= b", "a/b*")]
+    [InlineData(@"\na", " /a")]
+    [InlineData(@"a\n", "a/ ")]
+    [InlineData(@"a\lb\rc", "a/b/c")]
+    [InlineData(@"a\\nb", @"a\nb")]
+    [InlineData(@"a\\\nb", @"a\/b")]
+    [InlineData(@"a\\b\c", @"a\b\c")]
+    [InlineData(@"a\tb", "ab")]
+    [InlineData(@"a\\tb", "ab")]
+    [InlineData("a\\n\uE102b", "a/ /b")]
+    [InlineData("a\uE110nb", @"a\nb")]
+    public void TextLayout_BackslashInTheTitleOfARule_IsReadAsInALine(string title, string expected)
+    {
+        Assert.Equal(expected, Title(TextMode.Full));
+        Assert.Equal(expected, Title(TextMode.Body));
+
+        string Title(TextMode mode) => string.Join('/', Assert.Single(CreateLayout()
+            .Layout(SourceStatement.JoinLines([$"--{title}--"]), Font14, SkinColors.Black, mode: mode).Lines).Rule!.Title!.Lines
+            .Select(line => string.Concat(line.Runs.Select(r => r.Text)) + (line.Runs.Any(r => r.Font.Bold) ? "*" : "")));
+    }
+
+    /// <summary>
     ///     Validates that the title of a section stands at the side that the last mark with a side asks for, and the title of
     ///     another rule at the left.
     /// </summary>
@@ -142,6 +171,7 @@ public partial class TextLayoutTests
     {
         Assert.Equal(TextAlign.Right, Side("--a\uE101b\uE102c--", TextMode.Body));
         Assert.Equal(TextAlign.Left, Side("--a\uE102b\uE101c--", TextMode.Body));
+        Assert.Equal(TextAlign.Right, Side(@"--a\rb--", TextMode.Body));
         Assert.Null(Side("--a\uE100b--", TextMode.Body));
         Assert.Null(Side("--a\uE102b--", TextMode.Full));
 

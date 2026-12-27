@@ -477,16 +477,15 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Lays out the title of a rule. As in PlantUML, the marks in it are read as in a text of one line; its backslashes
-        ///     stand as written.
+        ///     Lays out the title of a rule. As in PlantUML, it is read as a text of one line, also in a block: with its marks
+        ///     and its backslashes.
         /// </summary>
         /// <param name="title">The title as written.</param>
         /// <returns>The title.</returns>
         private TextBlock TitleOf(string title)
         {
             var reader = new BlockReader(layout, font, color, 0, TextMode.Full, location);
-            var lines = SplitLines(SourceStatement.JoinLines([title]).Replace("\r", string.Empty, StringComparison.Ordinal), out var natural);
-            var block = new TextBlock(reader.Read(lines)) { Natural = natural };
+            var block = new TextBlock(reader.Read(SplitLines(title, out var natural))) { Natural = natural };
             if (reader.Unsupported is { } markup)
             {
                 _parser.Refuse(markup);
