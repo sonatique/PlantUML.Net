@@ -407,24 +407,20 @@ internal static partial class SvekSyntax
 
     /// <summary>
     ///     Passes over an address after a statement (<c>[[http://a.b{tip} label]]</c>), which changes nothing in the
-    ///     drawing, with the white space around it.
+    ///     drawing, with the white space around it. The form with three brackets belongs to a member of a class and is none.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="index">The index; advanced past the address when there is one.</param>
-    /// <returns>True when there is one. The form with three brackets belongs to a member of a class and is none.</returns>
-    public static bool SkipAddress(string text, ref int index)
+    public static void SkipAddress(string text, ref int index)
     {
         ArgumentNullException.ThrowIfNull(text);
         var i = index;
         SkipSpaces(text, ref i);
-        if (string.CompareOrdinal(text, i, "[[[", 0, 3) == 0 || !AddressReader.TryRead(text, ref i, out _, out _))
+        if (string.CompareOrdinal(text, i, "[[[", 0, 3) != 0 && AddressReader.TryRead(text, ref i, out _, out _))
         {
-            return false;
+            SkipSpaces(text, ref i);
+            index = i;
         }
-
-        SkipSpaces(text, ref i);
-        index = i;
-        return true;
     }
 
     /// <summary>

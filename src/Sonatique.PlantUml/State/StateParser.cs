@@ -71,6 +71,9 @@ internal sealed partial class StateParser
     /// <summary>Where the text names each node first (see <see cref="_position"/>).</summary>
     private readonly Dictionary<StateNode, int> _firstUses = [];
 
+    /// <summary>The composite states with a title from the opener of their block, which no other declaration changes.</summary>
+    private readonly HashSet<StateElement> _titledByBlock = [];
+
     /// <summary>The notes in order.</summary>
     private readonly List<StateNote> _notes = [];
 
@@ -221,7 +224,8 @@ internal sealed partial class StateParser
 
     /// <summary>
     ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>), and a
-    ///     transition that leaves the first region of a composite state with concurrent regions, which is not drawn.
+    ///     transition that leaves the first region of a composite state with concurrent regions, which is not drawn. A
+    ///     frame is drawn as one box with all its regions, so a transition may leave its first one.
     /// </summary>
     /// <exception cref="PlantUmlException">Thrown when a transition leaves a concurrent region.</exception>
     private void CheckConcurrentTransitions()
@@ -243,7 +247,7 @@ internal sealed partial class StateParser
         {
             for (var region = node.Region; region is not null; region = region.Owner.Region)
             {
-                if (region.Owner.Regions.Count > 1)
+                if (region.Owner is { IsFrame: false, Regions.Count: > 1 })
                 {
                     yield return region.Owner;
                 }

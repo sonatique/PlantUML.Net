@@ -99,7 +99,7 @@ internal static partial class SkinParams
         SkinElement.Node, SkinElement.Rectangle, SkinElement.Folder, SkinElement.Frame, SkinElement.Cloud, SkinElement.Card,
         SkinElement.Artifact, SkinElement.Storage, SkinElement.File, SkinElement.Stack, SkinElement.Agent,
         SkinElement.Hexagon, SkinElement.Person, SkinElement.Label, SkinElement.UseCase, SkinElement.Action,
-        SkinElement.Process, SkinElement.Archimate,
+        SkinElement.Process, SkinElement.Archimate, SkinElement.EmptyPackage,
     ];
 
     /// <summary>
@@ -138,7 +138,7 @@ internal static partial class SkinParams
         ("objectAttribute", [SkinElement.Object]),
         ("object", [SkinElement.Object]),
         ("map", [SkinElement.Map]),
-        ("package", [SkinElement.Package]),
+        ("package", [SkinElement.Package, SkinElement.EmptyPackage]),
         ("interface", [SkinElement.Interface]),
         ("stateAttribute", [SkinElement.StateAttribute]),
         ("state", [SkinElement.State]),
@@ -561,7 +561,7 @@ internal static partial class SkinParams
         // PlantUML gives the colors of packages to every frame
         if (prefix == "package" && property is Property.Fill or Property.Line)
         {
-            return [SkinElement.Package, SkinElement.Container];
+            return [.. elements, SkinElement.Container];
         }
 
         // PlantUML gives the font of the members to the whole box of a class, and has one font for a state

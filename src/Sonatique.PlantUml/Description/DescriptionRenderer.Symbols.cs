@@ -9,8 +9,9 @@ namespace Sonatique.PlantUml.Description;
 /// <summary>
 ///     The image of a container that PlantUML draws with the large form of its own symbol (<c>asBig</c> of
 ///     <c>USymbolComponent2</c>, <c>USymbolArtifact</c>, <c>USymbolStorage</c>, <c>USymbolFile</c>, <c>USymbolQueue</c>,
-///     <c>USymbolStack</c>, <c>USymbolHexagon</c>, <c>USymbolAction</c>, and <c>USymbolProcess</c>): the symbol's outline
-///     around the members, and its stereotypes and bold title centered at the top.
+///     <c>USymbolStack</c>, <c>USymbolHexagon</c>, <c>USymbolAction</c>, <c>USymbolProcess</c>, and
+///     <c>USymbolCollections</c>): the symbol's outline around the members, and its stereotypes and bold title centered at
+///     the top.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -19,7 +20,8 @@ namespace Sonatique.PlantUml.Description;
 ///         corners of 70, the stereotypes 5 and the title 7 from the top; a file a sheet with a folded corner, a queue a
 ///         horizontal cylinder, and a hexagon a hexagon whose top and bottom corners are an eighth of the width from the
 ///         sides, the texts 2 from the top; a stack a filled box between two ledges of 15, the texts 13 from the top; an
-///         action an arrow and a process a chevron, the title 2 from the top and the stereotypes below it, 4 to the right.
+///         action an arrow and a process a chevron, the title 2 from the top and the stereotypes below it, 4 to the right;
+///         collections a box over another one 4 to the right and below, the texts 2 from the top.
 ///     </para>
 ///     <para>
 ///         The header, the narrowest width, and the space around the members are a rectangle cluster's
@@ -121,6 +123,11 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
                 items.Add(Shape(SceneShapes.Rect(x + 15, y, w - 30, h, _radius), stroked: false));
                 items.Add(Shape(DescriptionRenderer.StackLedges(x, y, w, h, _radius), filled: false));
                 (stereoTop, titleTop) = (13, 13 + stereoHeight);
+                break;
+            case DescriptionSymbol.Collections:
+                var (boxWidth, boxHeight) = (w - DescriptionRenderer.CollectionsDelta, h - DescriptionRenderer.CollectionsDelta);
+                items.Add(Shape(SceneShapes.Rect(x + DescriptionRenderer.CollectionsDelta, y + DescriptionRenderer.CollectionsDelta, boxWidth, boxHeight, _radius)));
+                items.Add(Shape(SceneShapes.Rect(x, y, boxWidth, boxHeight, _radius)));
                 break;
             case DescriptionSymbol.Action or DescriptionSymbol.Process:
                 items.Add(Shape(DescriptionRenderer.ActionOutline(x, y, w, h, _element.Symbol == DescriptionSymbol.Process)));

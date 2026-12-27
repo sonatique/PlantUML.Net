@@ -23,7 +23,7 @@ internal static partial class DescriptionRenderer
     private const double StackBorder = 15;
 
     /// <summary>The offset of the back box of a collections symbol (<c>USymbolCollections</c>).</summary>
-    private const double CollectionsDelta = 4;
+    internal const double CollectionsDelta = 4;
 
     /// <summary>The space around the circle of a boundary, control, or entity (<c>Boundary</c>, <c>Control</c>, <c>EntityDomain</c>).</summary>
     private const double SymbolMargin = 4;

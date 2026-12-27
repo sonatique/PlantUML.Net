@@ -240,11 +240,16 @@ internal sealed partial class StateParser
             element.Colors = colors;
         }
 
-        // (as in PlantUML, a later declaration takes the shown name away, but not the title of a composite state)
+        // (as in PlantUML, a later declaration takes the shown name away, but not a title that the opener of a block gave)
         var opens = IsOpener(rest);
-        element.Display = display ?? (opens || element.IsComposite ? element.Display : place.Name);
+        element.Display = opens ? display ?? element.Display : _titledByBlock.Contains(element) ? element.Display : display ?? place.Name;
         if (opens)
         {
+            if (display is not null)
+            {
+                _titledByBlock.Add(element);
+            }
+
             element.IsImplied = false;
             element.IsFrame = false;
             EnsureComposite(element, statement.Location);

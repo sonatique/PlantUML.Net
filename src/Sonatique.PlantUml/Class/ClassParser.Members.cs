@@ -588,7 +588,9 @@ internal sealed partial class ClassParser
             CheckLabels(stereotypes, statement.Location);
             var symbol = stereotypes.Count == 1 ? PackageSymbol(stereotypes[0]) : null;
             package.Symbol = symbol ?? package.Symbol;
-            package.Stereotypes = symbol is null ? stereotypes : [];
+
+            // (as in PlantUML, a symbol leaves the stereotypes that the package has)
+            package.Stereotypes = symbol is null ? stereotypes : package.Stereotypes;
         }
 
         if (keyword == "package")
@@ -618,9 +620,12 @@ internal sealed partial class ClassParser
     /// <param name="stereotype">The stereotype.</param>
     /// <returns>The symbol, or null for a stereotype that is drawn.</returns>
     private static DescriptionSymbol? PackageSymbol(string stereotype) =>
-        stereotype.Equals("agent", StringComparison.OrdinalIgnoreCase)
-            ? DescriptionSymbol.Agent
-            : DescriptionParser.ContainerSymbol(stereotype) is { } symbol and not DescriptionSymbol.Component ? symbol : null;
+        stereotype.ToUpperInvariant() switch
+        {
+            "AGENT" => DescriptionSymbol.Agent,
+            "COLLECTIONS" => DescriptionSymbol.Collections,
+            _ => DescriptionParser.ContainerSymbol(stereotype) is { } symbol and not DescriptionSymbol.Component ? symbol : null,
+        };
 
     /// <summary>
     ///     Decides whether a statement that starts with the keyword of a symbol is a frame: white space follows, and no

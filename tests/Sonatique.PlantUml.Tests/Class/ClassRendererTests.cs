@@ -372,6 +372,43 @@ public class ClassRendererTests
     }
 
     /// <summary>
+    ///     Validates the line of a package without members: a parameter of packages changes it, also when it gives the
+    ///     value that a package with members has already.
+    /// </summary>
+    /// <param name="parameter">The skin parameter.</param>
+    /// <param name="line">The expected color.</param>
+    /// <param name="width">The expected width.</param>
+    [Theory]
+    [InlineData("packageBorderColor #181818", "181818", 0.5)]
+    [InlineData("packageBorderColor black", "000000", 0.5)]
+    [InlineData("packageBorderThickness 1.5", "181818", 1.5)]
+    public void PlantUmlClassRenderer_EmptyPackage_TakesTheLineOfItsParameter(string parameter, string line, double width)
+    {
+        // Act
+        var stroke = Parse($"skinparam {parameter}\npackage p {{\n}}").Layout(Context()).Items.OfType<ScenePath>().First().Stroke!;
+
+        // Assert
+        Assert.Equal((line, width), ($"{stroke.Color.R:X2}{stroke.Color.G:X2}{stroke.Color.B:X2}", stroke.Width));
+    }
+
+    /// <summary>
+    ///     Validates that the symbol <c>collections</c> is two boxes around the members of a package, the back one 4 to the
+    ///     right and below, and that its name is not written.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_CollectionsPackage_IsTwoBoxes()
+    {
+        // Act
+        var items = Parse("package p <<collections>> {\nclass A\n}").Layout(Context()).Items;
+
+        // Assert
+        var boxes = items.OfType<ScenePath>().Where(i => i.Role == "cluster").Select(i => Scene.BoundsOf([i])!.Value).ToList();
+        Assert.Equal(2, boxes.Count);
+        Assert.Equal((4, 4, boxes[1].Width, boxes[1].Height), (boxes[0].X - boxes[1].X, boxes[0].Y - boxes[1].Y, boxes[0].Width, boxes[0].Height));
+        Assert.Equal(["p", "A"], items.OfType<SceneText>().Where(t => t.Text != "C").Select(t => t.Text));
+    }
+
+    /// <summary>
     ///     Compares tuples of numbers within a tolerance.
     /// </summary>
     /// <param name="tolerance">The tolerance.</param>

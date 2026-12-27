@@ -186,6 +186,48 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates that a transition before a frame takes nothing from it: the frame keeps its title, and the place where
+    ///     it is declared, not where the transition names it.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="id">The expected id of the frame.</param>
+    /// <param name="title">The expected title.</param>
+    [Theory]
+    [InlineData("[*] --> F\nF --> G : go\nframe \"Order handling\" as F {\nstate Open\n}", "F", "Order handling")]
+    [InlineData("state A {\nB --> F\n}\nframe F {\nstate X\n}", "F", "F")]
+    [InlineData("F --> G\nstate A {\nframe F {\nstate X\n}\n}", "A.F", "F")]
+    public void PlantUmlStateParser_Parse_TransitionBeforeAFrame_EndsAtTheFrame(string body, string id, string title)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        var frame = model.Elements.Single(e => e.IsFrame);
+        Assert.Equal((id, title), (frame.Id, frame.Display));
+        Assert.Contains(model.Transitions, t => ReferenceEquals(t.From, frame) || ReferenceEquals(t.To, frame));
+        Assert.Single(model.Elements, e => e.Id.EndsWith('F'));
+    }
+
+    /// <summary>
+    ///     Validates that a transition may leave the first region of a frame, which PlantUML draws as one box with all
+    ///     regions, but not another region.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_TransitionOutOfAFrame_LeavesTheFirstRegion()
+    {
+        // Arrange
+        const string Frame = "frame F {\nstate B\n--\nstate C\n}\n";
+
+        // Act
+        var model = Parse(Frame + "B --> D\nD --> B");
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(Frame + "C --> D"));
+
+        // Assert
+        Assert.Equal(["B D", "D B"], model.Transitions.Select(t => $"{((StateElement)t.From).Display} {((StateElement)t.To).Display}"));
+        Assert.Equal("'C' and 'D' are in different concurrent regions; a transition cannot leave a concurrent region", ex.Message);
+    }
+
+    /// <summary>
     ///     Validates that the word <c>frame</c> stays the name of a state where PlantUML reads a name.
     /// </summary>
     [Fact]
@@ -363,8 +405,8 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates the shown name of a second declaration: a state takes the one it gives, or its name; a composite
-    ///     state keeps its title.
+    ///     Validates the shown name of a second declaration: a state takes the one it gives, or its name; only the title
+    ///     that a composite state has from its block stays.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="display">The expected shown name of the first state.</param>
@@ -375,6 +417,10 @@ public class StateParserTests
     [InlineData("state \"Long\" as A {\nstate X\n}\nstate A", "Long")]
     [InlineData("state \"Long\" as A\nstate A {\nstate X\n}", "Long")]
     [InlineData("A --> B : go\nstate \"Long\" as A {\nstate X\n}", "Long")]
+    [InlineData("state \"Long\" as A {\nstate X\n}\nstate \"Late\" as A", "Long")]
+    [InlineData("state \"First\" as A\nstate A {\nstate X\n}\nstate A", "A")]
+    [InlineData("frame \"Long\" as A {\nstate X\n}\nstate A", "A")]
+    [InlineData("state \"Long\" as A {\nstate X\n}\nframe \"Late\" as A {\n}\nstate A", "Long")]
     public void PlantUmlStateParser_Parse_SecondDeclaration_GivesTheShownName(string body, string display)
     {
         // Act

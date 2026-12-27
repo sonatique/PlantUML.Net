@@ -146,17 +146,7 @@ internal static partial class ClassRenderer
             return DescriptionRenderer.Image(FrameOf(package, symbol), theme, text);
         }
 
-        // The look of an element, where no skin parameter changes the one of a package
-        var usual = SkinTheme.Default[SkinElement.Package];
-        var folder = FolderImage(
-            package,
-            theme.With(SkinElement.Package, s => s with
-            {
-                Fill = s.Fill ?? SkinTheme.CommonBackground,
-                Line = s.Line == usual.Line ? SkinTheme.LineColor : s.Line,
-                LineWidth = s.LineWidth == usual.LineWidth ? 0.5 : s.LineWidth,
-            }),
-            text);
+        var folder = FolderImage(package, theme.With(SkinElement.Package, _ => theme[SkinElement.EmptyPackage]), text);
         var (title, stereotype) = (folder.Title, folder.Stereotype);
         var width = Math.Max(title?.Width ?? 0, stereotype is null ? 0 : stereotype.Width + 2) + 20;
         var titleHeight = title?.Height ?? 0;

@@ -355,6 +355,26 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates that a stereotype that names a symbol only changes the shape of a package that is there already, as in
+    ///     PlantUML: the stereotypes that the package or the class had are still drawn.
+    /// </summary>
+    /// <param name="first">The statements that make the package.</param>
+    /// <param name="again">The opener that names the symbol.</param>
+    /// <param name="symbol">The name of the symbol.</param>
+    [Theory]
+    [InlineData("package p <<a>> {\nclass A\n}", "package p <<node>> {", nameof(DescriptionSymbol.Node))]
+    [InlineData("namespace p <<a>> {\nclass A\n}", "namespace p <<database>> {", nameof(DescriptionSymbol.Database))]
+    [InlineData("class p <<a>>", "package p <<Collections>> {", nameof(DescriptionSymbol.Collections))]
+    public void PlantUmlClassParser_SymbolOfAPackage_KeepsTheStereotypes(string first, string again, string symbol)
+    {
+        // Act
+        var package = Parse($"{first}\n{again}\nclass B\n}}").Packages.Single();
+
+        // Assert
+        Assert.Equal((symbol, "a"), (package.Symbol.ToString(), string.Join(',', package.Stereotypes)));
+    }
+
+    /// <summary>
     ///     Validates that a block with the name of a class makes this class the package, as in PlantUML: with its links,
     ///     its place, its text, and its stereotypes, and with the colors of the block, also none.
     /// </summary>

@@ -454,7 +454,7 @@ public class SkinParamsTests
         Assert.Equal((new Rgba32(0, 0x64, 0, 255), SkinTheme.CommonBackground), (description[SkinElement.Queue].Line!.Value, description[SkinElement.Queue].Fill!.Value));
         Assert.Equal(new Rgba32(0, 0, 0xBB, 255), description[SkinElement.Archimate].FontColor);
         Assert.Equal((SkinTheme.CommonBackground, SkinTheme.CommonBackground), (description[SkinElement.Action].Fill!.Value, description[SkinElement.Process].Fill!.Value));
-        Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package, SkinElement.Container, SkinElement.Interface], Changed(classes));
+        Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package, SkinElement.EmptyPackage, SkinElement.Container, SkinElement.Interface], Changed(classes));
     }
 
     /// <summary>

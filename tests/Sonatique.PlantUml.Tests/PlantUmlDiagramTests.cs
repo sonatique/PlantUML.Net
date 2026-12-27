@@ -21,11 +21,14 @@ public class PlantUmlDiagramTests
 
     private const string StateFrames = "@startuml\n[*] --> I\nFRAME I BEGIN\nSTATE i\n}\nSTATE Ice {\n}\n@enduml";
 
+    private const string Together = "@startuml\nACTOR Ida\nTOGETHER {\nINTERFACE I\nTOGETHER {\nFILE i\n[Ice]\n}\n}\nIda --> I\nIda --> i\n@enduml";
+
     [Theory]
     [InlineData(Source)]
     [InlineData(Symbols)]
     [InlineData(Frames)]
     [InlineData(StateFrames)]
+    [InlineData(Together)]
     public void ToSvg_WindowsLineEnds_SameDrawing(string source) =>
         Assert.Equal(PlantUmlDiagram.ToSvg(source), PlantUmlDiagram.ToSvg(source.Replace("\n", "\r\n")));
 
@@ -36,6 +39,7 @@ public class PlantUmlDiagramTests
     [InlineData("tr-TR", Symbols)]
     [InlineData("tr-TR", Frames)]
     [InlineData("tr-TR", StateFrames)]
+    [InlineData("tr-TR", Together)]
     public void ToSvg_OtherLanguageOfTheComputer_SameDrawing(string culture, string source)
     {
         var before = CultureInfo.CurrentCulture;

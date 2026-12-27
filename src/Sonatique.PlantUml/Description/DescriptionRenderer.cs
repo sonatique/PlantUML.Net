@@ -187,7 +187,8 @@ internal static partial class DescriptionRenderer
         var title = element.Text.Length == 0 ? null : element.Text;
         theme = ContainerTheme(element, theme);
         if (element.Symbol is DescriptionSymbol.Component or DescriptionSymbol.Artifact or DescriptionSymbol.Storage or DescriptionSymbol.File
-            or DescriptionSymbol.Queue or DescriptionSymbol.Stack or DescriptionSymbol.Hexagon or DescriptionSymbol.Action or DescriptionSymbol.Process)
+            or DescriptionSymbol.Queue or DescriptionSymbol.Stack or DescriptionSymbol.Hexagon or DescriptionSymbol.Action or DescriptionSymbol.Process
+            or DescriptionSymbol.Collections)
         {
             return new DescriptionContainerImage(element, title, theme, text);
         }

@@ -104,6 +104,9 @@ internal enum SkinElement
     /// <summary>A package cluster (its folder outline and bold title) of such a diagram.</summary>
     Package,
 
+    /// <summary>A package without members, which a class diagram draws as an element in the shape of a small folder.</summary>
+    EmptyPackage,
+
     /// <summary>A container cluster (rectangle, node, frame, cloud, database, card) of such a diagram.</summary>
     Container,
 
@@ -486,6 +489,7 @@ internal sealed record SkinTheme
             [SkinElement.Partition] = root with { Line = Black, LineWidth = 1.5 },
             [SkinElement.SvekArrow] = root with { FontSize = 13 },
             [SkinElement.Package] = root with { Bold = true, Line = Black, LineWidth = 1.5, RoundCorner = 5 },
+            [SkinElement.EmptyPackage] = root with { Bold = true, Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
             [SkinElement.Container] = root with { Bold = true, LineWidth = 1, RoundCorner = 5 },
             [SkinElement.Class] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
             [SkinElement.ClassStereotype] = root with { FontSize = 12, Italic = true },
