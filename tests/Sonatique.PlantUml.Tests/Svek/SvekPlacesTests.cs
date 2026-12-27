@@ -27,7 +27,20 @@ public class SvekPlacesTests
     [InlineData("[D1]\nusecase D2\nD1 ..> D2\nnote on link : on it\nD2 --> D1 : sends a message")]
     [InlineData("skinparam linetype ortho\nrectangle \"a longer name\" as D1\ninterface D2\nD1 -> D2\nD1 \"0..*\" --> D1 : 0..1 per day")]
     [InlineData("skinparam linetype polyline\ninterface D1\ncomponent D2\nD1 ---> D2\nD1 ---> D1 : go\nD1 -- D1\nnote on link : on it")]
+    [InlineData("[Queue]\nnode Worker\n[Scheduler]\nQueue ..> Worker : events\nQueue -> Scheduler\nQueue --> Scheduler : reads")]
     public void PlantUmlSvekLayout_Run_LabelsAndNotesOfLinks_AreClear(string body) => Assert.Empty(HiddenTexts(Placed(body)));
+
+    /// <summary>
+    ///     Validates that a label with too little room on both sides of its line goes on its own line and not on the next
+    ///     one, whose label it would seem to be.
+    /// </summary>
+    /// <param name="body">The diagram.</param>
+    /// <param name="link">The link with that label.</param>
+    [Theory]
+    [InlineData("actor Customer\n(Log in)\n(Place order)\nCustomer --> (Place order)\nCustomer ..> (Log in) : <<extend>>\n(Log in) ..> Customer\n(Log in) -- (Place order)", "Customer to Log in")]
+    [InlineData("component API\ncomponent Billing\nnode Search\nBilling --> API : sends\nAPI ..> Billing : stores\nAPI -- Search : pause\nAPI --> Billing : creates", "API to Billing")]
+    public void PlantUmlSvekLayout_Run_LabelsWithoutRoom_StayWithTheirLine(string body, string link) =>
+        Assert.Equal([$"the line {link} runs through a text of {link}"], HiddenTexts(Placed(body)));
 
     /// <summary>
     ///     Validates that several links between the same two elements are apart when dagre has the same line for them: when
@@ -107,7 +120,7 @@ public class SvekPlacesTests
     [InlineData("A \"1\" -- \"0..*\" B\nB \"2\" --> \"3\" A")]
     [InlineData("class A {\nx\ny\n}\nclass B {\nk\nl\n}\nA::x \"1\" --> \"0..*\" B::k\nA::y \"1\" --> \"0..*\" B::l\nB --> A")]
     [InlineData("A \"1\"/+owner --> \"0..*\"/item B\nA --> C\nB --> A")]
-    [InlineData("[D1]\nnode D2\nD1 -> \"many\" D2 : sends a message\nD2 ..> D1\nD2 ---> D1\nnote left of D1 : a note")]
+    [InlineData("[D1]\nactor D2\nD1 -> \"many\" D2 : uses\nD2 ..> D1\nD2 ---> D1\nnote left of D1 : a note")]
     [InlineData("[D1]\nactor D2\nD2 -up-> \"many\" D2\nD2 -> D1 : on error\nD2 -> D1")]
     [InlineData("[D1]\ndatabase D2\nnode D3\nnode D4\nD4 -up-> \"many\" D1\nD4 ..> \"1\" D1\nnote on link : on it")]
     [InlineData("skinparam linetype ortho\ndatabase D1\ninterface D2\nactor D3\nD3 --> D2\nD3 --> \"0..*\" D3 : go\nD3 -> D1\nD2 --> \"1\" D3")]
@@ -126,7 +139,9 @@ public class SvekPlacesTests
     });
 
     /// <summary>
-    ///     Finds the texts and notes on links with something on them.
+    ///     Finds the texts and notes on links with something on them, and the labels that the line of another link is nearer
+    ///     to than their own, by more than a pixel: a reader takes them for the labels of that link. Two loops of one
+    ///     element lie in each other, so the label of the inner one can be nearer to the outer one.
     /// </summary>
     /// <param name="placement">The placement.</param>
     /// <returns>What is on what.</returns>
@@ -140,8 +155,13 @@ public class SvekPlacesTests
         [
             .. from line in drawn from text in texts where Samples(line).Any(p => IsInside(text.Box, p)) select $"the line {NameOf(line)} runs through {text.Name}",
             .. from box in boxes.Concat(texts) from text in texts where box != text && Overlap(box.Box, Smaller(text.Box)) select $"{text.Name} is on {box.Name}",
+            .. from link in drawn where link.Label is not null
+               from line in drawn where line != link && !(link.Link.From == link.Link.To && NameOf(line) == NameOf(link)) && Gap(line, link.Label!.Box) < Gap(link, link.Label.Box) - 1
+               select $"the label of {NameOf(link)} is nearer to the line {NameOf(line)}",
         ];
 
+        static double Gap(PlacedLink line, SceneRect box) =>
+            Samples(line).Min(p => Math.Sqrt(Math.Pow(Math.Max(Math.Max(box.X - p.X, p.X - box.Right), 0), 2) + Math.Pow(Math.Max(Math.Max(box.Y - p.Y, p.Y - box.Bottom), 0), 2)));
         static SceneRect Smaller(SceneRect box) => new(box.X + 1, box.Y + 1, box.Width - 2, box.Height - 2);
     }
 

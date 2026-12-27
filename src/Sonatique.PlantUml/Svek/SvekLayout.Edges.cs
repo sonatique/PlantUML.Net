@@ -596,7 +596,7 @@ internal sealed partial class SvekLayout
         foreach (var k in Enumerable.Range(0, routed.Count).OrderBy(k => IsFree(routed[k])))
         {
             _meter.Charge(routed.Count);
-            List<List<SvekPoint>> others = routed[k].Slot is null ? [] : [.. routed.Select((e, i) => (e, i)).Where(p => p.i != k && p.e.Placed!.Drawn).SelectMany(p => lines[p.i])];
+            var others = routed[k].Slot is null ? default : CurvesAndSigns(routed.Select((e, i) => (e, i)).Where(p => p.i != k && p.e.Placed!.Drawn).Select(p => lines[p.i]));
             List<SceneRect> blocked = [.. ends, .. labels.Where((_, i) => i != k).OfType<SceneRect>()];
             labels[k] = PlaceLabel(work, routed[k], lines[k], others, blocked);
         }
@@ -746,8 +746,8 @@ internal sealed partial class SvekLayout
         var twins = work.Edges
             .Where(e => !ReferenceEquals(e, edge) && (ReferenceEquals(e.RepFrom, edge.RepFrom) ? ReferenceEquals(e.RepTo, edge.RepTo) : ReferenceEquals(e.RepFrom, edge.RepTo) && ReferenceEquals(e.RepTo, edge.RepFrom)))
             .Select(e => e.Placed?.Route ?? []).Where(r => r.Count > 1).Select(PointsAlong).Select(p => p[p.Count / 2]).ToList();
-        List<List<SvekPoint>> lines = edge.Slot is null ? [] : [.. work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 }).SelectMany(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType))];
-        _meter.Charge(lines.Sum(l => l.Count));
+        var others = edge.Slot is null ? ([], []) : CurvesAndSigns(work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 }).Select(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType)));
+        _meter.Charge(others.Curves.Sum(l => l.Count) + others.Signs.Sum(l => l.Count));
 
         // (these lists are new for every link: those of the last one are not kept)
         _lineBounds.Clear();
@@ -787,7 +787,7 @@ internal sealed partial class SvekLayout
 
                     if (cost < least && edge.Slot is { } slot)
                     {
-                        cost += FreePlace(work, slot, drawn, [curve], lines, taken, least - cost).Cost;
+                        cost += FreePlace(work, slot, drawn, [curve], others, taken, [LabelClearance], least - cost).Cost;
                     }
 
                     if (cost < least)
@@ -963,7 +963,7 @@ internal sealed partial class SvekLayout
         if (center is { } first && IsOnNode(first))
         {
             ClipEnds(work, edge, route, self: true);
-            isHidden = IsOnNode(FreePlace(work, edge.Slot!, route, DrawnLines(edge.Link, route, _diagram.LineType), [], [], double.PositiveInfinity).Center);
+            isHidden = IsOnNode(FreePlace(work, edge.Slot!, route, DrawnLines(edge.Link, route, _diagram.LineType), ([], []), [], LabelSpaces, double.PositiveInfinity).Center);
         }
 
         var nodes = work.Units.Count(u => ReferenceEquals(u.Node, edge.RepFrom) ? u.NameBox is { } name && Crosses(curve, name) : Crosses(curve, u.Whole));
@@ -1625,10 +1625,10 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge, with its placed link.</param>
     /// <param name="own">The lines of the link (<see cref="DrawnLines"/>).</param>
-    /// <param name="others">The lines of the other drawn links of the scope.</param>
+    /// <param name="others">The lines of the other drawn links of the scope: their curves, and their arrow heads and other signs.</param>
     /// <param name="blocked">The boxes of the other labels.</param>
     /// <returns>The box of the label text, or null for a link without one.</returns>
-    private SceneRect? PlaceLabel(ScopeWork work, EdgeWork edge, List<List<SvekPoint>> own, List<List<SvekPoint>> others, List<SceneRect> blocked)
+    private SceneRect? PlaceLabel(ScopeWork work, EdgeWork edge, List<List<SvekPoint>> own, (List<List<SvekPoint>> Curves, List<List<SvekPoint>> Signs) others, List<SceneRect> blocked)
     {
         var placed = edge.Placed!;
         if (edge.Slot is not { } slot || placed.Route.Count < 2)
@@ -1640,14 +1640,19 @@ internal sealed partial class SvekLayout
         // that dagre keeps no place for stays beside the middle of the line only where nothing is
         var center = edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
         SceneRect At(SceneRect part) => part with { X = center.X - (slot.Width / 2) + part.X, Y = center.Y - (slot.Height / 2) + part.Y };
+        List<List<SvekPoint>> lines = [.. others.Curves, .. others.Signs];
         List<SceneRect> taken = [.. blocked, .. work.LinkNotes.Select(n => n.Box), .. FrameBoxes(work, edge, whole: false)];
         var isNote = IsNoteWithoutPlace(edge);
         var shift = IsFree(edge) || (slot.Text is null && !isNote) ? null
-            : ClearOfLink(work, own, others, isNote ? taken : blocked, At(isNote ? new SceneRect(0, 0, slot.Width, slot.Height) : slot.TextBox));
+            : ClearOfLink(work, own, lines, isNote ? taken : blocked, At(isNote ? new SceneRect(0, 0, slot.Width, slot.Height) : slot.TextBox));
         center = Shifted(center, shift ?? default);
         if (IsFree(edge) || (isNote && shift is null) || (placed.Drawn && (IsHidden(slot.TextBox) || IsHidden(slot.NoteBox))))
         {
-            center = FreePlace(work, slot, placed.Route, own, others, taken, double.PositiveInfinity).Center;
+            center = FreePlace(work, slot, placed.Route, own, others, taken, LabelSpaces, double.PositiveInfinity).Center;
+        }
+        else if (placed.Drawn && slot.Text is not null && IsAstray(At(slot.TextBox)) && FreePlace(work, slot, placed.Route, own, others, taken, LabelSpaces, NearerLine) is { Cost: 0 } clear)
+        {
+            center = clear.Center;
         }
 
         SceneRect? placedBox = null;
@@ -1673,7 +1678,14 @@ internal sealed partial class SvekLayout
         return placedBox;
 
         bool IsHidden(SceneRect part) =>
-            part.Width > 0 && IsCovered(work, [.. own, .. others], [.. PlacedLabels(work), .. work.LinkNotes.Select(n => n.Box)], At(part));
+            part.Width > 0 && IsCovered(work, [.. own, .. lines], [.. PlacedLabels(work), .. work.LinkNotes.Select(n => n.Box)], At(part));
+
+        // (nearer to the curve of another link, so that a reader takes it for the label of that one)
+        bool IsAstray(SceneRect box)
+        {
+            var distance = DistanceToCurve(own[0], box) - LabelMargin;
+            return distance > 0 && LinesNear(others.Curves, Grow(box, distance)).Exists(l => DistanceToBox(l.A, l.B, box) < distance);
+        }
     }
 
     /// <summary>
@@ -1704,28 +1716,33 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Finds a place for the label slot of a link anywhere along it: right beside its line, on either side, as near to its
     ///     middle as it is clear. There it is on no node and no other label, and no other line is nearer to it than its
-    ///     own. Where no place is clear, it is the one with the least in its way.
+    ///     own. Where no place is clear, it is one closer to the line, and then the one with the least in its way: that can
+    ///     be a place on its own line, which still says whose label it is.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="slot">The slot.</param>
     /// <param name="route">The route of the link.</param>
     /// <param name="own">The lines of the link (<see cref="DrawnLines"/>).</param>
-    /// <param name="others">The lines of the other drawn links of the scope.</param>
+    /// <param name="others">The lines of the other drawn links of the scope: their curves, and their arrow heads and other signs.</param>
     /// <param name="blocked">The boxes of the other labels.</param>
+    /// <param name="spaces">The spaces it may leave to its line, the best first; 0 puts it on the line.</param>
     /// <param name="below">What the cost must be below: a dearer place is not searched for.</param>
     /// <returns>The center of the slot, and the cost of what is in its way: 0 for a clear place, infinite for none.</returns>
-    private (SvekPoint Center, double Cost) FreePlace(ScopeWork work, LabelSlot slot, List<SvekPoint> route, List<List<SvekPoint>> own, List<List<SvekPoint>> others, List<SceneRect> blocked, double below)
+    private (SvekPoint Center, double Cost) FreePlace(ScopeWork work, LabelSlot slot, List<SvekPoint> route, List<List<SvekPoint>> own, (List<List<SvekPoint>> Curves, List<List<SvekPoint>> Signs) others, List<SceneRect> blocked, double[] spaces, double below)
     {
         var curve = PointsAlong(route);
         var reach = Grow(curve.Select(p => new SceneRect(p.X, p.Y, 0, 0)).Aggregate((r, s) => r.Union(s)), slot.Width + slot.Height + (8 * LabelClearance));
         _meter.Charge(work.Units.Count + blocked.Count);
         var units = work.Units.Select(u => u.Whole).Where(u => Overlaps(u, reach)).ToList();
         var labels = blocked.Where(b => Overlaps(b, reach)).ToList();
-        var lines = LinesNear(others, reach);
+        var curves = LinesNear(others.Curves, reach).Count;
+        var lines = LinesNear(others.Signs, reach, more: true);
         var middle = curve.Count / 2;
         var best = BesideMiddle(route, slot);
         var least = below;
-        foreach (var k in Enumerable.Range(1, curve.Count - 2).OrderBy(k => Math.Abs(k - middle)))
+        var places = spaces.TakeWhile(s => s > 0 || least > OwnLine)
+            .SelectMany(s => Enumerable.Range(1, curve.Count - 2).OrderBy(k => Math.Abs(k - middle)).Select(k => (Space: s, K: k)));
+        foreach (var (space, k) in places)
         {
             var (dx, dy, length) = (curve[k + 1].X - curve[k - 1].X, curve[k + 1].Y - curve[k - 1].Y, Distance(curve[k - 1], curve[k + 1]));
             if (length < 1e-9)
@@ -1736,32 +1753,39 @@ internal sealed partial class SvekLayout
             // Above a line that runs across and right of one that runs down, then the other side
             var (nx, ny) = (-dy / length, dx / length);
             var first = Math.Abs(nx) > Math.Abs(ny) ? Math.Sign(nx) : -Math.Sign(ny);
-            foreach (var side in new[] { first, -first })
+            foreach (var side in space == 0 ? [first] : new[] { first, -first })
             {
                 // (a curve that bends towards the label pushes it off a little)
-                for (var push = LabelClearance; push <= 4 * LabelClearance; push += LabelClearance / 2)
+                for (var push = space; push <= 4 * LabelClearance; push += LabelClearance / 2)
                 {
                     _meter.Charge(curve.Count + units.Count + labels.Count);
-                    var away = side * (((Math.Abs(nx) * slot.Width) + (Math.Abs(ny) * slot.Height)) / 2 + push);
+                    var away = space == 0 ? 0 : side * (((Math.Abs(nx) * slot.Width) + (Math.Abs(ny) * slot.Height)) / 2 + push);
                     var center = new SvekPoint(curve[k].X + (away * nx), curve[k].Y + (away * ny));
                     var box = new SceneRect(center.X - (slot.Width / 2), center.Y - (slot.Height / 2), slot.Width, slot.Height);
                     var distance = own.Min(l => DistanceToCurve(l, box));
-                    if (distance < LabelClearance - 1e-9)
+                    if (distance < space - 1e-9)
                     {
                         continue;
                     }
 
-                    var cost = (3000.0 * units.Count(u => Overlaps(u, box))) + (1000 * labels.Count(b => Overlaps(b, box)));
-                    var near = Grow(box, distance);
+                    var cost = (30000.0 * units.Count(u => Overlaps(u, box))) + (10000 * labels.Count(b => Overlaps(b, box))) + (space == 0 ? OwnLine : 0);
+
+                    // (beside its own arrow head the label is farther from its line than from the head)
+                    var fromCurve = Math.Max(distance, DistanceToCurve(own[0], box) - LabelMargin);
+                    var (near, inner) = (Grow(box, fromCurve), Grow(box, -LabelMargin));
                     var i = 0;
                     for (; i < lines.Count && cost < least; i++)
                     {
-                        var gap = IsNear(lines[i].A, lines[i].B, near) ? DistanceToBox(lines[i].A, lines[i].B, box) : double.PositiveInfinity;
-                        cost += gap < LabelClearance ? 10 : gap < distance ? 3 : 0;
+                        var (a, b) = lines[i];
+                        if (IsNear(a, b, near))
+                        {
+                            var gap = DistanceToBox(a, b, box);
+                            cost += gap == 0 && SegmentHitsRect(a, b, inner) ? 100 : gap < (i < curves ? fromCurve : distance) ? NearerLine : 0;
+                        }
                     }
 
                     // (most of the segments only need the quick test)
-                    _meter.Charge(i / 2);
+                    _meter.Charge(i / 4);
                     if (cost < least)
                     {
                         (best, least) = (center, cost);
@@ -1824,6 +1848,23 @@ internal sealed partial class SvekLayout
         }
 
         return lines;
+    }
+
+    /// <summary>
+    ///     Sorts the lines of links (<see cref="DrawnLines"/>): only the curve of a link says whose label is beside it.
+    /// </summary>
+    /// <param name="links">The lines of each link.</param>
+    /// <returns>The curves, and the outlines of the arrow heads and other signs.</returns>
+    private static (List<List<SvekPoint>> Curves, List<List<SvekPoint>> Signs) CurvesAndSigns(IEnumerable<List<List<SvekPoint>>> links)
+    {
+        var (curves, signs) = (new List<List<SvekPoint>>(), new List<List<SvekPoint>>());
+        foreach (var lines in links)
+        {
+            curves.Add(lines[0]);
+            signs.AddRange(lines.Skip(1));
+        }
+
+        return (curves, signs);
     }
 
     /// <summary>
@@ -1909,10 +1950,15 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="lines">The polylines.</param>
     /// <param name="reach">The rectangle.</param>
+    /// <param name="more">Whether the pieces of the last call stay, before the new ones.</param>
     /// <returns>The pieces, until the next call.</returns>
-    private List<(SvekPoint A, SvekPoint B)> LinesNear(List<List<SvekPoint>> lines, SceneRect reach)
+    private List<(SvekPoint A, SvekPoint B)> LinesNear(List<List<SvekPoint>> lines, SceneRect reach, bool more = false)
     {
-        _nearLines.Clear();
+        if (!more)
+        {
+            _nearLines.Clear();
+        }
+
         _meter.Charge(lines.Count);
         foreach (var line in lines)
         {
@@ -1949,10 +1995,13 @@ internal sealed partial class SvekLayout
     /// <returns>The distance.</returns>
     private static double DistanceToCurve(List<SvekPoint> curve, SceneRect box)
     {
-        var best = double.PositiveInfinity;
-        for (var k = 1; k < curve.Count && best > 0; k++)
+        var best = curve.Count > 1 ? DistanceToBox(curve[0], curve[1], box) : double.PositiveInfinity;
+        for (var k = 2; k < curve.Count && best > 0; k++)
         {
-            best = Math.Min(best, DistanceToBox(curve[k - 1], curve[k], box));
+            if (IsNear(curve[k - 1], curve[k], Grow(box, best)))
+            {
+                best = Math.Min(best, DistanceToBox(curve[k - 1], curve[k], box));
+            }
         }
 
         return best;
