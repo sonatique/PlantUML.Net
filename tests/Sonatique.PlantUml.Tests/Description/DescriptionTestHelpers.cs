@@ -21,7 +21,7 @@ internal static class DescriptionTestHelpers
     {
         var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", limits ?? PlantUmlLimits.Default, CancellationToken.None);
         var first = source.Block.Statements.First(s => s.Text.Length > 0);
-        return DescriptionParser.Parse(source, new DetectedDiagram("component", "component", first.Location), limits ?? PlantUmlLimits.Default, CancellationToken.None);
+        return (DescriptionModel)DescriptionParser.Parse(source, new DetectedDiagram("component", "component", first.Location), limits ?? PlantUmlLimits.Default, CancellationToken.None);
     }
 
     /// <summary>

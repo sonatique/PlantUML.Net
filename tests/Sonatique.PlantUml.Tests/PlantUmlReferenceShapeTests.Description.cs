@@ -28,7 +28,7 @@ public partial class PlantUmlReferenceShapeTests
         var data = new TheoryData<string, string>();
         foreach (var type in new[] { "usecase", "component", "deployment" })
         {
-            foreach (var name in FixturesOf(type))
+            foreach (var name in PlantUmlReferenceMarkTests.PagesOf(type))
             {
                 data.Add(type, name);
             }
@@ -183,11 +183,8 @@ public partial class PlantUmlReferenceShapeTests
     /// <returns>The golden, the scene, and the model.</returns>
     private static (XDocument Golden, Scene Scene, DescriptionModel Model) LoadDescription(string type, string name)
     {
-        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
-        var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
-        var document = PlantUmlDocument.Parse(text);
-        var scene = document.LayoutScene();
-        var model = Assert.IsType<DescriptionModel>(document.Diagram);
+        var (golden, scene, diagram) = PlantUmlReferenceMarkTests.Load(type, name);
+        var model = Assert.IsType<DescriptionModel>(diagram);
         RestoreNames(golden, "group\n");
         UseOurIds(golden, model.Elements.Select(e => e.Id));
         return (golden, scene, model);

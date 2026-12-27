@@ -17,11 +17,11 @@ namespace Sonatique.PlantUml.Sequence;
 ///         <c>order</c> and a color, or with a text block), messages with their arrows, activation shorthands and labels,
 ///         addresses and stereotypes that change nothing in the drawing, <c>create</c>, <c>activate</c>,
 ///         <c>deactivate</c>, <c>destroy</c>, <c>return</c>, <c>autoactivate</c>, <c>autonumber</c>, notes (on one line or
-///         up to <c>end note</c>), references, groups, dividers, delays, spaces, boxes, page texts, <c>hide footbox</c>,
-///         <c>hide unlinked</c>, <c>skinparam</c>, and <c>scale</c>.
+///         up to <c>end note</c>), references, groups, dividers, delays, spaces, page breaks, boxes, page texts,
+///         <c>hide footbox</c>, <c>hide unlinked</c>, <c>skinparam</c>, and <c>scale</c>.
 ///     </para>
 ///     <para>
-///         A statement PlantUML accepts but this version does not draw (<c>newpage</c>, ...) is refused as
+///         A statement PlantUML accepts but this version does not draw (<c>skin</c>, ...) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not valid PlantUML as
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The participants, messages, label lengths and
 ///         group nesting are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
@@ -49,13 +49,6 @@ internal sealed partial class SequenceParser
     private static readonly HashSet<string> GroupKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "alt", "opt", "loop", "par", "par2", "break", "critical", "group", "partition",
-    };
-
-    /// <summary>The keywords of statements PlantUML accepts that this version does not draw, with what is not drawn.</summary>
-    private static readonly Dictionary<string, string> UnsupportedKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["newpage"] = "page breaks (newpage) are not drawn",
-        ["ignore"] = "'ignore newpage' is not drawn",
     };
 
     /// <summary>The statements of the diagram.</summary>
@@ -144,6 +137,9 @@ internal sealed partial class SequenceParser
 
     /// <summary>Whether the stereotypes of the participants are hidden.</summary>
     private bool _hideStereotypes;
+
+    /// <summary>Whether the page breaks from here on are passed over.</summary>
+    private bool _ignorePages;
 
     /// <summary>
     ///     Initializes a parser.
@@ -279,7 +275,7 @@ internal sealed partial class SequenceParser
             return index;
         }
 
-        if (TryReadHideShow(statement) || _common.TryRead(_statements, ref index) || TryReadSeparator(statement))
+        if (TryReadHideShow(statement) || _common.TryRead(_statements, ref index) || TryReadSeparator(statement) || TryReadPageBreak(statement))
         {
             return index;
         }
@@ -361,11 +357,6 @@ internal sealed partial class SequenceParser
         {
             ReadGroup(statement, word);
             return index;
-        }
-
-        if (UnsupportedKeywords.TryGetValue(word, out var reason))
-        {
-            throw Unsupported(reason, statement.Location);
         }
 
         throw CommonStatements.Mistake(statement) ?? Error(

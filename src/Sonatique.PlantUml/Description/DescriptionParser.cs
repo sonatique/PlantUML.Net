@@ -79,6 +79,9 @@ internal sealed partial class DescriptionParser
     /// <summary>The open containers and <c>together</c> blocks, innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
 
+    /// <summary>How many blocks of the pages before this one may still be closed.</summary>
+    private int _closers;
+
     /// <summary>The page texts and the size read so far.</summary>
     private readonly CommonStatements _common;
 
@@ -135,28 +138,39 @@ internal sealed partial class DescriptionParser
     /// <param name="detected">The detected type (use case, component, or deployment).</param>
     /// <param name="limits">The limits of the call.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
-    /// <returns>The model.</returns>
+    /// <returns>The <see cref="DescriptionModel"/>, or one for each page.</returns>
     /// <exception cref="PlantUmlException">Thrown, located, when a statement is not valid or not drawn, or a limit is exceeded.</exception>
-    public static DescriptionModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
+    public static IPlantUmlDiagram Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        var parser = new DescriptionParser(source.Block.Statements, limits, detected);
-        parser.ReadAll(cancellationToken);
-        return parser.Build(detected.Location);
+        return PagedDiagram.Read(detected.Location, limits, start =>
+        {
+            var parser = new DescriptionParser(source.Block.Statements, limits, detected);
+            var next = parser.ReadPage(start, cancellationToken);
+            return (parser.Build(start.Location), next);
+        });
     }
 
     /// <summary>
-    ///     Reads every statement and checks that every block is closed.
+    ///     Reads the statements up to the next <c>newpage</c> or the end, where every block must be closed.
     /// </summary>
+    /// <param name="page">Where the page starts.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
-    private void ReadAll(CancellationToken cancellationToken)
+    /// <returns>Where the next page starts, or null.</returns>
+    private PageStart? ReadPage(PageStart page, CancellationToken cancellationToken)
     {
-        var i = 0;
+        _closers = page.Closers;
+        var i = page.Index;
         while (i < _statements.Count)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (DiagramDetector.IsPageBreak(_statements[i].Text))
+            {
+                return new PageStart(i + 1, _closers + _open.Count, _statements[i].Location);
+            }
+
             if (_statements[i].Text.Length > 0)
             {
                 i = ReadStatement(i);
@@ -170,6 +184,8 @@ internal sealed partial class DescriptionParser
             var block = _open[^1];
             throw Error($"the {block.Keyword} is not closed", block.Location, "close it with '}'");
         }
+
+        return null;
     }
 
     /// <summary>
@@ -361,6 +377,13 @@ internal sealed partial class DescriptionParser
     /// <exception cref="PlantUmlException">Thrown when no block is open.</exception>
     private void Close(SourceStatement statement)
     {
+        if (_open.Count == 0 && _closers > 0)
+        {
+            // (the block was opened on a page before this one, which closed it)
+            _closers--;
+            return;
+        }
+
         if (_open.Count == 0)
         {
             throw Error("'}' closes no container", statement.Location, "remove the '}', or open a container with 'node Name {'");

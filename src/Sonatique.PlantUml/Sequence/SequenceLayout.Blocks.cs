@@ -394,17 +394,19 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Sets the ends of the dividers: from the left of the diagram to its right.
+    ///     Sets the ends of the dividers and the page breaks: from the left of the diagram to its right.
     /// </summary>
     /// <param name="state">The row state.</param>
     private void FinishDividers(RowState state)
     {
         for (var i = 0; i < state.Items.Count; i++)
         {
-            if (state.Items[i] is PlacedDivider divider)
+            state.Items[i] = state.Items[i] switch
             {
-                state.Items[i] = divider with { X1 = state.MinX, X2 = state.MaxX - _edgeMoved };
-            }
+                PlacedDivider divider => divider with { X1 = state.MinX, X2 = state.MaxX - _edgeMoved },
+                PlacedPageBreak page => page with { X1 = state.MinX, X2 = state.MaxX - _edgeMoved },
+                var other => other,
+            };
         }
     }
 

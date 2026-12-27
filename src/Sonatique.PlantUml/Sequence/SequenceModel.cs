@@ -102,12 +102,23 @@ internal sealed class SequenceModel : IPlantUmlDiagram
     public int SubgraphCount => Boxes.Count;
 
     /// <inheritdoc/>
-    public Scene Layout(DiagramRenderContext context)
+    public Scene Layout(DiagramRenderContext context) => ScenePages.Stack(LayoutPages(context));
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     As in PlantUML, every page has the page texts, apart from the title: that of the diagram is on the first page, and
+    ///     each page after it has the one of its <c>newpage</c>. A scale counts for each page.
+    /// </remarks>
+    public IReadOnlyList<Scene> LayoutPages(DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var geometry = SequenceLayout.Run(this, context);
-        var body = SequenceRenderer.Render(this, geometry);
-        var scene = ScenePage.Decorate(body, Page, Theme, context.Text);
-        return (scene with { Background = Theme.Background }).Scaled(Scale);
+        var pages = SequenceRenderer.Render(this, geometry).Zip(geometry.Pages, (body, page) =>
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var scene = ScenePage.Decorate(body, Page with { Title = page.Title }, Theme, context.Text);
+            return (scene with { Background = Theme.Background }).Scaled(Scale);
+        });
+        return ScenePages.Fitting(pages, [.. geometry.Pages.Skip(1).Select(page => page.Location)]);
     }
 }

@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(214, sources.Length);
+        Assert.Equal(219, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];

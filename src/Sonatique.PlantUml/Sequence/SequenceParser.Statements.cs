@@ -72,6 +72,47 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
+    ///     Reads <c>newpage</c> with or without the title of the page, <c>ignore newpage</c>, and <c>autonewpage N</c>.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>True when the statement is one of them.</returns>
+    private bool TryReadPageBreak(SourceStatement statement)
+    {
+        var text = statement.Text;
+        var i = text[0] == '@' ? 1 : 0;
+        if (SvekSyntax.TryKeyword(text, ref i, "newpage"))
+        {
+            // (a title needs a letter, a digit, or one of these signs)
+            var rest = text[i..].TrimStart();
+            var title = rest.StartsWith(':') ? rest[1..].TrimStart() : rest;
+            if (rest.Length > 0 && ((rest[0] != ':' && !char.IsWhiteSpace(text[i])) || !title.Any(c => char.IsLetterOrDigit(c) || c is '_' or '.')))
+            {
+                return false;
+            }
+
+            CheckLabel(title, statement.Location);
+            if (!_ignorePages)
+            {
+                Add(new SequencePageBreak(title.Length == 0 ? null : new PageText(title, TextAlign.Center, statement.Location)) { Location = statement.Location });
+            }
+
+            return true;
+        }
+
+        switch (DiagramDetector.FirstWord(text).ToLowerInvariant())
+        {
+            case "ignore" or "ignorenewpage" when SvekSyntax.Compact(text) is "ignore newpage" or "ignorenewpage":
+                _ignorePages = true;
+                return true;
+            case "autonewpage":
+                // (PlantUML reads the number of messages and begins no page after them)
+                return SvekSyntax.Compact(text).Split(' ') is [_, var count] && count.All(char.IsAsciiDigit);
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
     ///     Reads a participant declaration: <c>kind name [as alias] [&lt;&lt;S&gt;&gt;] [order N] [[[address]]]
     ///     [#color]</c>. The address is not drawn. A participant that exists only moves to the last place, as in PlantUML.
     /// </summary>

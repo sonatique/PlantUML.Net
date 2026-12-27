@@ -77,11 +77,7 @@ public class PlantUmlReferenceColorTests
     public void PlantUml_ReferenceColors_MatchPlantUml(string type, string name)
     {
         // Arrange
-        var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
-        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
-
-        // Act
-        var scene = PlantUmlDocument.Parse(text).LayoutScene();
+        var (golden, scene, _) = PlantUmlReferenceMarkTests.Load(type, name);
 
         // Assert (PlantUML outlines the fill of a section with its own color, which the frame hides)
         var sections = scene.Items.OfType<ScenePath>().Where(p => p.Role == "group-fill").Select(p => Hex(p.Fill)).ToList();

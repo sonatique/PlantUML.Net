@@ -465,7 +465,7 @@ public class DescriptionParserTests
     {
         // Act
         var source = Preprocessor.Run($"@startuml\n{body}\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
-        var model = DescriptionParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), PlantUmlLimits.Default, CancellationToken.None);
+        var model = (DescriptionModel)DescriptionParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), PlantUmlLimits.Default, CancellationToken.None);
 
         // Assert
         Assert.Equal(ids, string.Join(' ', model.Elements.Select(e => e.Id)));

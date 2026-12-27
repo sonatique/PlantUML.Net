@@ -23,7 +23,7 @@ namespace Sonatique.PlantUml.Scenegraph;
 internal static class SceneSvgWriter
 {
     /// <summary>The longest side of a picture in pixels.</summary>
-    private const int MaxSide = 8_192;
+    internal const int MaxSide = 8_192;
 
     /// <summary>The largest magnitude, in pixels, of a coordinate, size or font size that is drawn.</summary>
     private const double MaxMagnitude = 32_768;

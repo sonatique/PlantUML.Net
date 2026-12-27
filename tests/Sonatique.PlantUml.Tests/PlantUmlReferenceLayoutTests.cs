@@ -64,7 +64,7 @@ public class PlantUmlReferenceLayoutTests
     {
         // Arrange
         var fixtures = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "activity"), "*.puml").Select(Path.GetFileNameWithoutExtension);
-        var goldens = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "activity"), "*.svg").Select(Path.GetFileNameWithoutExtension);
+        var goldens = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "activity"), "*.svg").Select(f => PlantUmlReferenceMarkTests.DiagramOf(Path.GetFileNameWithoutExtension(f)));
 
         // Act
         var missing = fixtures.Except(goldens).ToList();
@@ -142,7 +142,7 @@ public class PlantUmlReferenceLayoutTests
     {
         // Arrange
         var fixtures = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence"), "*.puml").Select(Path.GetFileNameWithoutExtension);
-        var goldens = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "sequence"), "*.svg").Select(Path.GetFileNameWithoutExtension);
+        var goldens = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "sequence"), "*.svg").Select(f => PlantUmlReferenceMarkTests.DiagramOf(Path.GetFileNameWithoutExtension(f)));
 
         // Act
         var missing = fixtures.Except(goldens).ToList();
@@ -155,21 +155,19 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Validates that the layout of a sequence fixture matches PlantUML's: size, texts, participants, life lines,
-    ///     messages and notes.
+    ///     Validates that the layout of a page of a sequence fixture matches PlantUML's: size, texts, participants, life
+    ///     lines, messages and notes.
     /// </summary>
-    /// <param name="name">The fixture name.</param>
+    /// <param name="name">The name of the page.</param>
     [Theory]
-    [MemberData(nameof(SequenceFixtures))]
+    [MemberData(nameof(PlantUmlReferenceMarkTests.PagesOf), "sequence", MemberType = typeof(PlantUmlReferenceMarkTests))]
     public void PlantUml_Sequence_ReferenceLayout_MatchesPlantUml(string name)
     {
         // Arrange
-        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence", name + ".puml"));
-        var golden = PlantUmlReferenceMarkTests.LoadGolden("sequence", name);
-        var document = PlantUmlDocument.Parse(text);
+        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence", PlantUmlReferenceMarkTests.DiagramOf(name) + ".puml"));
 
         // Act
-        var scene = document.LayoutScene();
+        var (golden, scene, _) = PlantUmlReferenceMarkTests.Load("sequence", name);
 
         // Assert
         AssertSize(golden, scene.ViewBox);
@@ -325,7 +323,7 @@ public class PlantUmlReferenceLayoutTests
             .ToList();
         var lines = golden.Descendants(Svg + "line").Except(Bars(golden))
             .Select(l => new SceneRect(Math.Min(Of(l, "x1"), Of(l, "x2")), Math.Min(Of(l, "y1"), Of(l, "y2")), Math.Abs(Of(l, "x2") - Of(l, "x1")), Math.Abs(Of(l, "y2") - Of(l, "y1"))))
-            .Where(l => l.Height == 0);
+            .Where(l => l.Height == 0 && l.Width > 0);
         var marks = golden.Descendants(Svg + "rect").Select(r => new SceneRect(Of(r, "x"), Of(r, "y"), Of(r, "width"), Of(r, "height")))
             .Concat(golden.Descendants(Svg + "ellipse").Select(e => new SceneRect(Of(e, "cx") - Of(e, "rx"), Of(e, "cy") - Of(e, "ry"), 2 * Of(e, "rx"), 2 * Of(e, "ry"))))
             .Concat(parts.Where(p => p.What.StartsWith("fill", StringComparison.Ordinal)).Select(p => p.Box))
@@ -378,7 +376,9 @@ public class PlantUmlReferenceLayoutTests
             var ours = scene.Items.OfType<ScenePath>().Where(p => p.Role == "lifeline" && p.Id == id)
                 .Select(p => (Box: Scene.BoundsOf([p])!.Value, Dotted: p.Stroke!.Dash is [1, 4]))
                 .ToList();
-            foreach (var line in group.Descendants(Svg + "line"))
+
+            // (where a page cuts a life line, PlantUML can leave a part of it without a length)
+            foreach (var line in group.Descendants(Svg + "line").Where(l => l.Attribute("y1")!.Value != l.Attribute("y2")!.Value))
             {
                 var (x, top, bottom) = (Number(line.Attribute("x1")!.Value), Number(line.Attribute("y1")!.Value), Number(line.Attribute("y2")!.Value));
                 var dotted = line.Attribute("style")!.Value.Contains("dasharray:1,4", StringComparison.Ordinal);
@@ -452,10 +452,12 @@ public class PlantUmlReferenceLayoutTests
         var ours = paths.Where((p, i) => HasColor(p) && (i == 0 || HasColor(paths[i - 1]))).SelectMany(Marks).ToList();
         var source = text.Split('\n');
 
-        // (an arrow between two rows is a vertical line and two heads outside every group, all of it drawn twice)
+        // (an arrow between two rows is a vertical line and two heads outside every group, all of it drawn twice; a page can
+        // have a part of it)
+        var hasMeasures = text.Contains("<->", StringComparison.Ordinal);
         var measures = golden.Root!.Elements(Svg + "g").Elements(Svg + "line")
-            .Where(l => l.Attribute("x1")!.Value == l.Attribute("x2")!.Value && l.ElementsAfterSelf().FirstOrDefault()?.Name == Svg + "polygon")
-            .SelectMany(l => l.ElementsAfterSelf().Take(2).Prepend(l))
+            .Where(l => hasMeasures && l.Attribute("x1")!.Value == l.Attribute("x2")!.Value && Style(l, "stroke-width") == "1")
+            .SelectMany(l => l.ElementsAfterSelf().TakeWhile(e => e.Name == Svg + "polygon").Take(2).Prepend(l))
             .DistinctBy(e => e.ToString());
         foreach (var mark in Groups(golden, "message").SelectMany(MarksOf).Concat(measures))
         {

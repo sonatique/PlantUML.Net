@@ -276,6 +276,15 @@ internal sealed record PlacedGroup(
 internal sealed record PlacedDivider(TextBlock? Text, double X1, double X2, double Top, double Height, double RectWidth, double RectHeight) : PlacedItem;
 
 /// <summary>
+///     A placed page break: a dashed line in the row that the page before it and the page after it have in common.
+/// </summary>
+/// <param name="Break">The page break.</param>
+/// <param name="X1">The left end.</param>
+/// <param name="X2">The right end.</param>
+/// <param name="Top">The top of the row.</param>
+internal sealed record PlacedPageBreak(SequencePageBreak Break, double X1, double X2, double Top) : PlacedItem;
+
+/// <summary>
 ///     The text of a placed delay.
 /// </summary>
 /// <param name="Text">The text.</param>
@@ -319,13 +328,26 @@ internal sealed record PlacedDestroy(double X, double Y) : PlacedItem;
 internal sealed record PlacedBox(SequenceBox Box, double X, double Y, double Width, double Height, TextBlock? Title);
 
 /// <summary>
-///     The laid-out geometry of a sequence diagram, before the page texts.
+///     A page: the part of the rows that stands between its heads and its tails. Two pages have the row of their break in
+///     common.
+/// </summary>
+/// <param name="Title">The title, or null.</param>
+/// <param name="Location">Where the page starts in the text.</param>
+/// <param name="Top">The top of the part; that of the first page is where the life lines start.</param>
+/// <param name="Bottom">The bottom of the part; that of the last page is where the life lines end.</param>
+/// <param name="Overhang">The part of <see cref="SequenceGeometry.Overhang"/> that something on the page needs.</param>
+internal sealed record SequencePage(PageText? Title, PlantUmlLocation Location, double Top, double Bottom, double Overhang);
+
+/// <summary>
+///     The laid-out geometry of a sequence diagram, before the page texts. The pages of a diagram with page breaks are laid
+///     out as one.
 /// </summary>
 /// <param name="Participants">The participants.</param>
 /// <param name="Lifelines">The parts of the life lines.</param>
 /// <param name="Activations">The activation boxes.</param>
 /// <param name="Items">The events in drawing order.</param>
 /// <param name="Boxes">The boxes.</param>
+/// <param name="Pages">The pages from top to bottom, at least one.</param>
 /// <param name="OffsetX">The horizontal offset that moves the leftmost extent to the margin.</param>
 /// <param name="Width">The width of the body (with its margins).</param>
 /// <param name="Height">The height of the body (with its margins).</param>
@@ -335,6 +357,7 @@ internal sealed record SequenceGeometry(
     IReadOnlyList<PlacedActivation> Activations,
     IReadOnlyList<PlacedItem> Items,
     IReadOnlyList<PlacedBox> Boxes,
+    IReadOnlyList<SequencePage> Pages,
     double OffsetX,
     double Width,
     double Height)
@@ -364,10 +387,10 @@ internal sealed record SequenceGeometry(
 ///         <b>Rows.</b> The heads are aligned at the bottom, the life lines start below them, and the first row starts
 ///         8 pixels lower. A message row is as tall as its text plus 14 pixels (and its slant), a self message adds 25, a
 ///         note adds 20, a group adds its header, 18 pixels of margins, and its sections, a divider is its text box plus
-///         20, a delay 28 (plus its text), and a space its height. The row of a message that creates its receiver is at
-///         least as tall as the head in it, and a <c>destroy</c> without a message has a row of 18 pixels for its cross.
-///         Rows side by side have their arrows on one line, and the next row starts below the lowest of them. The life
-///         lines end 10 pixels below the last row, where the tails start unless the foot box is hidden.
+///         20, a delay 28 (plus its text), a page break 21, and a space its height. The row of a message that creates its
+///         receiver is at least as tall as the head in it, and a <c>destroy</c> without a message has a row of 18 pixels
+///         for its cross. Rows side by side have their arrows on one line, and the next row starts below the lowest of
+///         them. The life lines end 10 pixels below the last row, where the tails start unless the foot box is hidden.
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> The work of a layout is counted against <see cref="PlantUmlLimits.MaxLayoutWork"/>
@@ -415,6 +438,9 @@ internal sealed partial class SequenceLayout
 
     /// <summary>The height of the row of a cross without a message.</summary>
     private const double DestroyRow = 18;
+
+    /// <summary>The height of the row of a page break: 10 above its line and 10 below it.</summary>
+    private const double PageBreakRow = 21;
 
     /// <summary>The space below a group frame.</summary>
     private const double FrameBottomMargin = 14;
@@ -675,6 +701,9 @@ internal sealed partial class SequenceLayout
                 break;
             case SequenceReference reference:
                 MeasureReference(reference, info);
+                break;
+            case SequencePageBreak:
+                info.Height = PageBreakRow;
                 break;
             case SequenceMeasure measure:
                 info.Text = measure.Text.Length == 0 ? null : Text(measure.Text, Theme[SkinElement.Arrow], item.Location);

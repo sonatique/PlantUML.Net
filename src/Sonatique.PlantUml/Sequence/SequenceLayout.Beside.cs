@@ -289,7 +289,7 @@ internal sealed partial class SequenceLayout
                 case SequenceLifeEvent { Change.Participant: var p }:
                     Add(p, p, info.LevelFrom > 0 ? -LiveDelta : 0);
                     break;
-                case SequenceDivider:
+                case SequenceDivider or SequencePageBreak:
                     Add(Edge, Edge, 0);
                     break;
                 case SequenceDelay:

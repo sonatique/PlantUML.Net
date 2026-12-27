@@ -343,7 +343,6 @@ public class PlantUmlSequenceIntegrationTests
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("A -> B : one\nnewpage\nA -> B : two", 3)]
     [InlineData("A -> B : one\nskin debug", 3)]
     public void PlantUml_Sequence_UnsupportedStatement_IsRefused(string body, int line)
     {

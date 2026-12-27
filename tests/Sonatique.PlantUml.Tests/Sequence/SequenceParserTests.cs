@@ -778,7 +778,6 @@ public class SequenceParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("newpage", 3, "page breaks (newpage) are not drawn")]
     [InlineData("skin debug", 3, "'skin debug' is not drawn")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
     public void PlantUmlSequenceParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)

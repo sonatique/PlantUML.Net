@@ -86,12 +86,61 @@ internal sealed partial class SequenceLayout
             [.. state.Activations.OrderBy(a => a.X)],
             state.Items,
             boxes,
+            PagesOf(state, headBottom, lifelineEnd, bodyRight, maxX - bodyRight),
             Margin - minX,
             maxX - minX + (2 * Margin),
             bottom + Margin)
         {
             Overhang = maxX - bodyRight,
         };
+    }
+
+    /// <summary>
+    ///     Finds the pages between the page breaks.
+    /// </summary>
+    /// <param name="state">The row state with everything placed.</param>
+    /// <param name="start">The y where the life lines start.</param>
+    /// <param name="end">The y where the life lines end.</param>
+    /// <param name="right">The right of the diagram without what stands out of it.</param>
+    /// <param name="overhang">What stands out of it.</param>
+    /// <returns>The pages from top to bottom.</returns>
+    private List<SequencePage> PagesOf(RowState state, double start, double end, double right, double overhang)
+    {
+        // (a group beside another one can have a break above the one before it)
+        var breaks = state.Items.OfType<PlacedPageBreak>().OrderBy(b => b.Top).ToList();
+        var pages = new List<SequencePage>(breaks.Count + 1);
+        for (var i = 0; i <= breaks.Count; i++)
+        {
+            // Every page has the heads, the life lines and the tails of all participants
+            Tick(i == 0 ? 0 : PartWork * ((3 * _columns.Length) + _model.Boxes.Count));
+            pages.Add(new SequencePage(
+                i == 0 ? _model.Page.Title : breaks[i - 1].Break.Title,
+                i == 0 ? _model.KeywordLocation : breaks[i - 1].Break.Location,
+                i == 0 ? start : breaks[i - 1].Top,
+                i == breaks.Count ? end : Math.Min(breaks[i].Top + PageBreakRow, end),
+                breaks.Count == 0 ? overhang : 0));
+        }
+
+        // What goes on over several pages is drawn on each
+        var ends = pages.ConvertAll(page => (page.Top, page.Bottom));
+        foreach (var (top, bottom) in state.Activations.Select(a => (a.Y1, a.Y2))
+            .Concat(state.Items.OfType<PlacedGroup>().Select(g => (g.Y, g.Y + g.Height)))
+            .Concat(state.Items.OfType<PlacedMeasure>().Select(m => (m.Y1, m.Y2))))
+        {
+            Tick(PartWork * (ScenePages.FirstPage(ends, bottom) - ScenePages.FirstPage(ends, top)));
+        }
+
+        foreach (var item in overhang > 0 && breaks.Count > 0 ? state.Items : [])
+        {
+            var bottom = item is PlacedMeasure measure ? measure.TextTop + (measure.Text?.Lines is [var line, ..] ? line.Height - line.Descent : 0) : BottomOf(item);
+            var last = ScenePages.FirstPage(ends, bottom);
+            for (var i = item is PlacedGroup group ? ScenePages.FirstPage(ends, group.Y) : last; i <= last; i++)
+            {
+                pages[i] = pages[i] with { Overhang = Math.Max(pages[i].Overhang, RightOf(item) - Margin - right) };
+            }
+        }
+
+        return pages;
     }
 
     /// <summary>
@@ -222,6 +271,12 @@ internal sealed partial class SequenceLayout
                     break;
                 case SequenceDelay delay:
                     PlaceDelay(delay, info, state, positions);
+                    break;
+                case SequencePageBreak page:
+                    // (as in PlantUML, a group goes to the left edge of the diagram for it)
+                    state.Extent(0, 0);
+                    state.Items.Add(new PlacedPageBreak(page, 0, 0, state.Y));
+                    state.Advance(info.Height);
                     break;
                 case SequenceMeasure measure:
                     var (y1, y2) = (_info[measure.FromEvent].Place.Y, _info[measure.ToEvent].Place.Y);

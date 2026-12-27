@@ -49,6 +49,9 @@ of its own, so pass a token with a timeout if the text comes from others.
 
 For each kind, the library knows a subset of PlantUML's language, not all of it.
 
+`newpage` begins a new page in all kinds but activity and state diagrams, as in PlantUML. The pages of a diagram stand
+below one another in one SVG. `autonewpage` begins no page, as in PlantUML.
+
 ## What is refused
 
 Anything else ends in a `PlantUmlException`: another kind of diagram, a statement that cannot be read or is not

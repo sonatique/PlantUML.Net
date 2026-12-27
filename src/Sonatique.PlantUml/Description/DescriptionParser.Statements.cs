@@ -176,8 +176,6 @@ internal sealed partial class DescriptionParser
                 return index;
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name.Text, reuse: true, statement.Location).Data is not null):
                 return index;
-            case "newpage":
-                throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
         return null;

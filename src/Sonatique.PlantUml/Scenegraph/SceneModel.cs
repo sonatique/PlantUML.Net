@@ -258,6 +258,12 @@ internal sealed record Scene(SceneRect ViewBox, IReadOnlyList<SceneItem> Items)
     public double Overhang { get; init; }
 
     /// <summary>
+    ///     Gets the y where a page cuts what goes on on the next one: as in PlantUML, a main frame does not count its height
+    ///     there. Infinite by default.
+    /// </summary>
+    public double CutAt { get; init; } = double.PositiveInfinity;
+
+    /// <summary>
     ///     Gets the diagram's own scale factor (its <c>scale</c> statement); 1 by default.
     /// </summary>
     public double Scale { get; init; } = 1;

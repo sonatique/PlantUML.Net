@@ -20,7 +20,7 @@ internal static class ClassTestHelpers
     public static ClassModel Parse(string body, PlantUmlLimits? limits = null)
     {
         var source = Preprocessor.Run("@startuml\n" + body + "\n@enduml\n", limits ?? PlantUmlLimits.Default, CancellationToken.None);
-        return ClassParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), limits ?? PlantUmlLimits.Default, CancellationToken.None);
+        return (ClassModel)ClassParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), limits ?? PlantUmlLimits.Default, CancellationToken.None);
     }
 
     /// <summary>

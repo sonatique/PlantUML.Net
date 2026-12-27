@@ -260,7 +260,7 @@ internal static class ScenePage
         }
         else
         {
-            var ends = body.Items.SelectMany(EndsOf).DefaultIfEmpty().ToList();
+            var ends = body.Items.Where(i => Scene.BoundsOf([i])?.Bottom != body.CutAt).SelectMany(EndsOf).DefaultIfEmpty().ToList();
             shift = Math.Max(0, spacing.Left - ends.Min(e => e.Left));
             (bodyWidth, bodyHeight) = (ends.Max(e => e.Right) + shift - spacing.Left, ends.Max(e => e.Bottom) - spacing.Left);
         }

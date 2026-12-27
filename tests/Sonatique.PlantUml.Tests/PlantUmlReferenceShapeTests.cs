@@ -50,7 +50,7 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Gets the class and object fixtures as type and name pairs.
+    ///     Gets the pages of the class and object fixtures as type and name pairs.
     /// </summary>
     /// <returns>The pairs.</returns>
     public static TheoryData<string, string> GraphFixtures()
@@ -58,9 +58,9 @@ public partial class PlantUmlReferenceShapeTests
         var data = new TheoryData<string, string>();
         foreach (var type in new[] { "class", "object" })
         {
-            foreach (var file in Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", type), "*.puml").Order(StringComparer.Ordinal))
+            foreach (string name in PlantUmlReferenceMarkTests.PagesOf(type))
             {
-                data.Add(type, Path.GetFileNameWithoutExtension(file));
+                data.Add(type, name);
             }
         }
 
@@ -83,7 +83,7 @@ public partial class PlantUmlReferenceShapeTests
     {
         // Arrange
         var fixtures = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", type), "*.puml").Select(Path.GetFileNameWithoutExtension).ToList();
-        var goldens = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", type), "*.svg").Select(Path.GetFileNameWithoutExtension).ToList();
+        var goldens = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", type), "*.svg").Select(f => PlantUmlReferenceMarkTests.DiagramOf(Path.GetFileNameWithoutExtension(f))).ToList();
 
         // Act
         var missing = fixtures.Except(goldens).ToList();
@@ -520,11 +520,8 @@ public partial class PlantUmlReferenceShapeTests
     /// <returns>The golden, the scene, and the model.</returns>
     private static (XDocument Golden, Scene Scene, ClassModel Model) Load(string type, string name)
     {
-        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
-        var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
-        var document = PlantUmlDocument.Parse(text);
-        var scene = document.LayoutScene();
-        var model = Assert.IsType<ClassModel>(document.Diagram);
+        var (golden, scene, diagram) = PlantUmlReferenceMarkTests.Load(type, name);
+        var model = Assert.IsType<ClassModel>(diagram);
         RestoreNames(golden, "frame\n");
         UseOurIds(golden, model.Entities.Select(e => e.Id).Concat(model.Packages.Select(p => p.Id)));
         return (golden, scene, model);

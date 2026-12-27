@@ -1,0 +1,36 @@
+@startuml
+' Each page is a class diagram of its own, without the names, settings and page texts of the pages before it
+title Shop
+header The shop
+skinparam classBackgroundColor #LightYellow
+hide circle
+package sales {
+class Order {
+number : int
+newpage
+pay()
+}
+class Line
+Order *-- Line : has
+}
+NewPage
+class Order
+note right of Order : another one
+class newpage
+newpage --> Order : is a name
+newpage
+newpage
+left to right direction
+footer Last page
+skinparam roundCorner 12
+interface Stock
+enum Kind {
+SMALL
+LARGE
+}
+package kinds {
+Stock ..> Kind
+newpage
+class Late
+}
+@enduml

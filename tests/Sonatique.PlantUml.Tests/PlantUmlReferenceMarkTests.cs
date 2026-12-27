@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
@@ -15,7 +16,7 @@ public class PlantUmlReferenceMarkTests
     private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
 
     /// <summary>
-    ///     Gets the test diagrams of all kinds as type and name pairs.
+    ///     Gets the pages of the test diagrams of all kinds as type and name pairs (<see cref="PagesOf"/>).
     /// </summary>
     /// <returns>The pairs.</returns>
     public static TheoryData<string, string> Fixtures()
@@ -41,19 +42,50 @@ public class PlantUmlReferenceMarkTests
     public void PlantUml_ReferenceTexts_HaveTheMarksOfPlantUml(string type, string name)
     {
         // Arrange
-        var golden = LoadGolden(type, name);
-        var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml")));
+        var (golden, scene, _) = Load(type, name);
 
         // (PlantUML draws the title of a partition twice, at the same place)
         var expected = golden.Descendants(Svg + "text").Where(t => t.Value.Trim().Length > 0).DistinctBy(t => t.ToString()).Select(MarksOf);
 
         // Act: PlantUML draws the letter of a connector and of a class as a shape
-        var actual = PlantUmlReferenceShapeTests.Texts(document.LayoutScene().Items)
+        var actual = PlantUmlReferenceShapeTests.Texts(scene.Items)
             .Where(t => t.Role is not ("connector-text" or "class-spot-text"))
             .Select(t => MarksOf(t.Runs[0]));
 
         // Assert
         Assert.Equal(expected.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    ///     Gets the names of the pages of the test diagrams of a kind: the name of the diagram for its first page, and with
+    ///     a number after it for the others (<c>72-pages_001</c>), as PlantUML names its pictures.
+    /// </summary>
+    /// <param name="type">The type folder.</param>
+    /// <returns>The names.</returns>
+    public static TheoryData<string> PagesOf(string type) =>
+        new(Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", type), "*.svg").Order(StringComparer.Ordinal).Select(f => Path.GetFileNameWithoutExtension(f)));
+
+    /// <summary>
+    ///     Gets the name of the diagram of a page.
+    /// </summary>
+    /// <param name="page">The name of the page.</param>
+    /// <returns>The name without its number.</returns>
+    internal static string DiagramOf(string? page) => Regex.Replace(page!, @"_\d{3}$", string.Empty);
+
+    /// <summary>
+    ///     Loads a page of a test diagram as PlantUML draws it, and lays it out.
+    /// </summary>
+    /// <param name="type">The type folder.</param>
+    /// <param name="name">The name of the page.</param>
+    /// <returns>PlantUML's page, ours, and the diagram of the page (that of all pages for a sequence diagram).</returns>
+    internal static (XDocument Golden, Scene Scene, IPlantUmlDiagram Diagram) Load(string type, string name)
+    {
+        var diagram = DiagramOf(name);
+        var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, diagram + ".puml")));
+        var pages = document.LayoutPages();
+        Assert.Equal(PagesOf(type).Count((string page) => DiagramOf(page) == diagram), pages.Count);
+        var index = name == diagram ? 0 : int.Parse(name[^3..], CultureInfo.InvariantCulture);
+        return (LoadGolden(type, name), pages[index], document.Diagram is PagedDiagram paged ? paged.Pages[index] : document.Diagram);
     }
 
     /// <summary>

@@ -127,9 +127,18 @@ internal sealed class PlantUmlDocument
     /// <returns>The scene, whose view box is the natural size.</returns>
     /// <exception cref="PlantUmlException">Thrown when a limit is exceeded, a text uses markup that is not supported, or the layout fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
-    internal Scene LayoutScene(CancellationToken cancellationToken = default)
+    internal Scene LayoutScene(CancellationToken cancellationToken = default) => ScenePages.Stack(LayoutPages(cancellationToken));
+
+    /// <summary>
+    ///     Lays the diagram out and returns the scene of each page.
+    /// </summary>
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <returns>The pages from top to bottom.</returns>
+    /// <exception cref="PlantUmlException">Thrown as by <see cref="LayoutScene"/>.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
+    internal IReadOnlyList<Scene> LayoutPages(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Diagram.Layout(new DiagramRenderContext(_limits, new TextLayout(), cancellationToken));
+        return Diagram.LayoutPages(new DiagramRenderContext(_limits, new TextLayout(), cancellationToken));
     }
 }

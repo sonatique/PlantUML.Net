@@ -1,0 +1,206 @@
+using System.Globalization;
+using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Sequence;
+
+namespace Sonatique.PlantUml.Tests;
+
+/// <summary>
+///     Tests of the pages of a diagram (<c>newpage</c>): which statements begin one, what each page has, and the bounds.
+/// </summary>
+public class PlantUmlPagesTests
+{
+    /// <summary>
+    ///     Validates the forms of the statement in a sequence diagram, in any case, and the title of each page.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="title">The title of the page after it, or null.</param>
+    [Theory]
+    [InlineData("newpage", null)]
+    [InlineData("NEWPAGE  ", null)]
+    [InlineData("@newpage", null)]
+    [InlineData("newpage Second", "Second")]
+    [InlineData("NewPage: Second page", "Second page")]
+    [InlineData("newpage \t:  \"The **next**\\none\"", "\"The **next**\\none\"")]
+    [InlineData("newpage > _", "> _")]
+    public void PlantUmlPages_Sequence_StatementGivesTheTitle(string statement, string? title)
+    {
+        // Arrange
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            // Act
+            var document = PlantUmlDocument.Parse($"@startuml\r\ntitle First\r\nA -> B\r\n{statement}\r\nB -> A\r\n@enduml\r\n");
+
+            // Assert
+            var page = Assert.Single(((SequenceModel)document.Diagram).Events.OfType<SequencePageBreak>());
+            Assert.Equal(title, page.Title?.Text);
+            Assert.Equal((2, "First"), (document.LayoutPages().Count, document.Title));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    /// <summary>
+    ///     Validates that <c>ignore newpage</c> counts for the lines after it, and that <c>autonewpage</c> begins no page, as
+    ///     in PlantUML.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="pages">The number of pages.</param>
+    [Theory]
+    [InlineData("A -> B\nignore newpage\nA -> B\nnewpage Two\nA -> B", 1)]
+    [InlineData("A -> B\nnewpage\nIgnoreNewpage\nA -> B\nnewpage\nA -> B", 2)]
+    [InlineData("autonewpage 1\nA -> B\nA -> B\nA -> B", 1)]
+    [InlineData("autonewpage 0\nA -> B\nnewpage\nautonewpage 99999999999999999999\nA -> B", 2)]
+    [InlineData("newpage\nA -> B\nnewpage\nnewpage\nnewpage", 5)]
+    [InlineData("alt a\nA -> B\nnewpage\nelse b\nloop\nnewpage\nend\nend", 3)]
+    public void PlantUmlPages_Sequence_HasThePagesAskedFor(string body, int pages) =>
+        Assert.Equal(pages, PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n").LayoutPages().Count);
+
+    /// <summary>
+    ///     Validates that the word is a name, a text or a member where PlantUML reads one, and begins no page there.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="texts">The texts that are drawn.</param>
+    [Theory]
+    [InlineData("newpage -> A : newpage", "A A newpage newpage newpage")]
+    [InlineData("participant newpage\nnote over newpage\nnewpage\nend note", "newpage newpage newpage")]
+    [InlineData("newpage -> ignore : autonewpage 1", "autonewpage 1 ignore ignore newpage newpage")]
+    [InlineData("class A {\nnewpage\n}\nnewpage : Two\nclass ignore", "A C C C Two ignore newpage newpage")]
+    [InlineData("[newpage]\n[newpage] --> [ignore] : newpage", "ignore newpage newpage")]
+    [InlineData("legend\nnewpage\nend legend\n(newpage)", "newpage newpage")]
+    [InlineData("start\n:newpage;\nstop", "newpage")]
+    public void PlantUmlPages_Word_IsAName(string body, string texts)
+    {
+        // Act
+        var pages = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n").LayoutPages();
+
+        // Assert
+        Assert.Equal(texts, string.Join(' ', Assert.Single(pages).Items.OfType<SceneText>().Select(t => t.Text).Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    ///     Validates that every page of a graph diagram is a diagram of its own, and that the title, the numbers and the type
+    ///     are those of the whole text.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="type">The type.</param>
+    /// <param name="pages">The texts of each page.</param>
+    [Theory]
+    [InlineData("title T\nclass A\nnewpage\nclass B", "class", "A C T|B C")]
+    [InlineData("package P {\nclass A\npackage Q {\nnewpage\nclass B\n}\nnewpage\n}\nclass E", "class", "A C P Q|B C|C E")]
+    [InlineData("class A\nNewPage\nNEWPAGE\nobject A", "class", "A C||A")]
+    [InlineData("object O\nnewpage\nmap M {\nk => v\n}", "object", "O|M k v")]
+    [InlineData("[A]\nnewpage\n[B]", "component", "A|B")]
+    [InlineData("node N {\n[A]\nnewpage\n[A] --> [B]\n}", "component", "A N|A B")]
+    [InlineData("(A)\nnewpage\nnode B", "usecase", "A|B")]
+    [InlineData("title T\nnewpage\nheader H", "class", "T|H")]
+    [InlineData("newpage\nnote \"n\" as N", "class", "|n")]
+    public void PlantUmlPages_Graph_EachPageIsADiagram(string body, string type, string pages)
+    {
+        // Act
+        var document = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
+
+        // Assert
+        Assert.Equal(type, document.DiagramType);
+        Assert.Equal(pages, string.Join('|', document.LayoutPages().Select(p => string.Join(' ', p.Items.OfType<SceneText>().Select(t => t.Text).Order(StringComparer.Ordinal)))));
+    }
+
+    /// <summary>
+    ///     Validates that the numbers of a diagram with pages are those of all pages.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPages_Graph_CountsAllPages()
+    {
+        // Act
+        var document = PlantUmlDocument.Parse("@startuml\ntitle T\nclass A\nclass B\nA --> B : x\nnewpage\ntitle U\npackage P {\nclass A\n}\n@enduml\n");
+
+        // Assert
+        Assert.Equal(("T", 3, 1, 1), (document.Title, document.NodeCount, document.EdgeCount, document.SubgraphCount));
+    }
+
+    /// <summary>
+    ///     Validates that the statement is refused where PlantUML has no pages or reads something else.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("A -> B\nnewpage ---", 3, "'newpage ---' is not a sequence diagram statement")]
+    [InlineData("A -> B\nnewpages", 3, "'newpages' is not a statement of a sequence diagram")]
+    [InlineData("A -> B\nautonewpage", 3, "'autonewpage' is not a sequence diagram statement")]
+    [InlineData("A -> B\nautonewpage x", 3, "'autonewpage x' is not a sequence diagram statement")]
+    [InlineData("A -> B\nignore newpage 2", 3, "'ignore newpage 2' is not a sequence diagram statement")]
+    [InlineData("class A\nnewpage Two\nclass B", 3, "'newpage Two' is not a class diagram statement")]
+    [InlineData("[A]\nignore newpage\nnewpage", 3, "'ignore newpage' is not a component diagram statement")]
+    [InlineData("package P {\nclass A\nnewpage\n}\n}", 6, "'}' closes no package")]
+    [InlineData("node N {\n[A]\nnewpage\nnewpage\n}\n}", 7, "'}' closes no container")]
+    [InlineData("class A\nnewpage\npackage P {", 4, "the package is not closed")]
+    [InlineData("[*] --> A\nnewpage\nA --> [*]", 3, "'newpage' is not drawn")]
+    [InlineData("start\n:a;\nnewpage\n:b;", 4, "'newpage' is not an activity diagram statement")]
+    [InlineData("newpage\nnewpage", 1, "the diagram has no statement that draws something")]
+    public void PlantUmlPages_WrongStatement_IsRefused(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a scale counts for each page of a sequence diagram, and that each page of a graph has its own.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPages_Scale_CountsForAPage()
+    {
+        // Act
+        var sequence = PlantUmlDocument.Parse("@startuml\nscale 100 width\nA -> B\nnewpage\nA -> B\nA -> B\n@enduml\n");
+        var graph = PlantUmlDocument.Parse("@startuml\nscale 2\nclass A\nnewpage\nclass A\n@enduml\n").LayoutScene();
+
+        // Assert
+        Assert.All(sequence.LayoutPages(), page => Assert.Equal(100, ScenePages.SizeOf(page).Width));
+        Assert.Equal((100, 1), (sequence.LayoutScene().ViewBox.Width, graph.Scale));
+        Assert.Equal([28, 14], graph.Items.OfType<SceneText>().Where(t => t.Text == "A").Select(t => t.Runs[0].Font.Size));
+    }
+
+    /// <summary>
+    ///     Validates that a very long diagram is drawn or refused at the page that is too much, soon and on a small stack.
+    /// </summary>
+    /// <param name="start">The first statements.</param>
+    /// <param name="page">The statements of a page.</param>
+    /// <param name="count">The number of pages.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The start of the reason.</param>
+    [Theory]
+    [InlineData("A -> B", "newpage\n", 6_000, 61, "the pages up to this one are more than 8192 pixels high together")]
+    [InlineData("class A", "newpage\n", 6_000, 408, "the pages up to this one are more than 8192 pixels high together")]
+    [InlineData("class A", "newpage\nclass A\n", 2_100, 4_001, "the pages up to this one have more than 2000 elements and notes or 500 links")]
+    [InlineData("[A]", "newpage\n[A] - [B]\n", 600, 1_003, "the pages up to this one have more than 2000 elements and notes or 500 links")]
+    [InlineData("A -> B", "newpage\n", 10_000, 0, "the diagram is longer than the limit of 50000 characters after preprocessing")]
+    [InlineData("A -> B ++", "group\nnewpage\n", 30, 2, "the layout needs more than 5000 units of work")]
+    public void PlantUmlPages_TooMany_AreRefusedAtTheirLine(string start, string page, int count, int line, string reason)
+    {
+        // Arrange
+        var text = $"@startuml\n{start}\n{string.Concat(Enumerable.Repeat(page, count))}{(page.StartsWith("group", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("end\n", count)) : string.Empty)}@enduml\n";
+        var limits = new PlantUmlLimits { MaxLayoutWork = count == 30 ? 5_000 : PlantUmlLimits.Default.MaxLayoutWork };
+        PlantUmlException? ex = null;
+        var thread = new Thread(
+            () =>
+            {
+                using var time = new CancellationTokenSource(10_000);
+                ex = Record.Exception(() => PlantUmlDocument.Parse(text, limits, time.Token).LayoutScene(time.Token)) as PlantUmlException;
+            },
+            1 << 20);
+
+        // Act
+        thread.Start();
+        thread.Join();
+
+        // Assert
+        Assert.NotNull(ex);
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+    }
+}

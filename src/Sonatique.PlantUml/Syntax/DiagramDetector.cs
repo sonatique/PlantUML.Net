@@ -116,7 +116,7 @@ internal static partial class DiagramDetector
     {
         "activate", "deactivate", "destroy", "create", "return", "autonumber", "alt", "opt", "loop", "par", "par2",
         "break", "critical", "group", "box", "ref", "newpage", "autoactivate", "hnote", "rnote",
-        "also", "ignore", "endbox", "endref",
+        "also", "ignore", "ignorenewpage", "autonewpage", "endbox", "endref",
     };
 
     /// <summary>The keywords that start a statement of an activity diagram of the new syntax only.</summary>
@@ -264,7 +264,7 @@ internal static partial class DiagramDetector
                 throw SkinParams.NotClosed(outer.Last());
             }
 
-            if (statements.Count == 0)
+            if (statements.All(s => IsPageBreak(s.Text)))
             {
                 throw new PlantUmlException(
                     PlantUmlDiagnosticCodes.SyntaxError,
@@ -1035,20 +1035,27 @@ internal static partial class DiagramDetector
             return StatementFamily.Sequence;
         }
 
-        if (IsCommon(text, word) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
+        if (IsPageBreak(text) || IsCommon(text, word) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
             text.StartsWith("</style", StringComparison.OrdinalIgnoreCase) || text.StartsWith('!'))
         {
             return StatementFamily.Common;
         }
 
         if (ParticipantKeywords.Contains(word) || SequenceKeywords.Contains(word) || IsSequenceArrow(text) ||
-            IsSequenceSeparator(text) || SvekSyntax.IsUrl(text, out _))
+            IsSequenceSeparator(text) || SvekSyntax.IsUrl(text, out _) || text.StartsWith("@newpage", StringComparison.OrdinalIgnoreCase))
         {
             return StatementFamily.Sequence;
         }
 
         return StatementFamily.Other;
     }
+
+    /// <summary>
+    ///     Decides whether a statement is <c>newpage</c> without a title, which sequence diagrams and most graphs have.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it is.</returns>
+    internal static bool IsPageBreak(string text) => text.Equals("newpage", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     ///     Decides whether a statement starts with a common keyword that is not a name: <c>title.a -&gt; B</c>,

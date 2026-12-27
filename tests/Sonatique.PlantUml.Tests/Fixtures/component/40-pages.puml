@@ -1,0 +1,26 @@
+@startuml
+' Pages of components: the second one has a name of the first one again, and the last one starts in a block
+caption First
+node Server {
+[Shop] as S
+() API
+API - S
+}
+newpage
+[Stock] as S
+database Data
+S --> Data : reads
+note left of S
+on its
+own page
+end note
+newpage
+title Third
+skinparam componentStyle uml2
+[newpage]
+rectangle Rest {
+[newpage] ..> [Other]
+newpage
+[Late]
+}
+@enduml

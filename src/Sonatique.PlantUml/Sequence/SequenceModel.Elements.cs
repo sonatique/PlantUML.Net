@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
@@ -425,6 +426,12 @@ internal sealed record SequenceDelay(string Text) : SequenceEvent;
 /// </summary>
 /// <param name="Height">The height in pixels.</param>
 internal sealed record SequenceSpace(double Height) : SequenceEvent;
+
+/// <summary>
+///     The end of a page (<c>newpage</c>), drawn as a dashed line at the bottom of it and at the top of the next one.
+/// </summary>
+/// <param name="Title">The title of the next page, or null.</param>
+internal sealed record SequencePageBreak(PageText? Title) : SequenceEvent;
 
 /// <summary>
 ///     A vertical arrow with two heads between the rows of two messages (<c>{start} &lt;-&gt; {end} : 10 s</c>). It takes no

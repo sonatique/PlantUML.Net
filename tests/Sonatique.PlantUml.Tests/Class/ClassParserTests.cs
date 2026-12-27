@@ -587,7 +587,7 @@ public class ClassParserTests
             // Act
             var source = Preprocessor.Run($"@startuml\n{name} \"1\" *-- \"0..*\" Point\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
             var detected = DiagramDetector.Detect(source, CancellationToken.None);
-            var model = ClassParser.Parse(source, detected, PlantUmlLimits.Default, CancellationToken.None);
+            var model = (ClassModel)ClassParser.Parse(source, detected, PlantUmlLimits.Default, CancellationToken.None);
 
             // Assert
             Assert.Equal("class", detected.DiagramType);

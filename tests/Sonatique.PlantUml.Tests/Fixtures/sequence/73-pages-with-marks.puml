@@ -1,0 +1,29 @@
+@startuml
+' Page breaks beside delays, dividers, notes, rows side by side and arrows between rows
+mainframe Day
+legend
+All times are **local**.
+end legend
+hide footbox
+{open} Clock -> Door : open
+note right
+stays open
+for a while
+end note
+...
+newpage Noon
+== later ==
+Clock -> Door ++ #Gold : look
+& Lamp -> Lamp : on
+newpage Evening
+group rest
+Door -> Lamp : dark\n**now**
+newpage
+note over Door, Lamp : both rest
+end
+...a night...
+{close} Clock -> Door : close
+{open} <-> {close} : one day
+Door -> Door -- : lock
+newpage
+@enduml

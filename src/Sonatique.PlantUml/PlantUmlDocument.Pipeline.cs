@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sonatique.PlantUml.Activity;
 using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Description;
@@ -52,6 +53,99 @@ internal interface IPlantUmlDiagram
     /// <exception cref="PlantUmlException">Thrown when a limit is exceeded, a text uses markup that is not supported, or the layout fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
     Scene Layout(DiagramRenderContext context);
+
+    /// <summary>
+    ///     Lays the diagram out as <see cref="Layout"/> does, and describes each of its pages as a scene.
+    /// </summary>
+    /// <param name="context">The context of the call.</param>
+    /// <returns>The pages from top to bottom, at least one.</returns>
+    /// <exception cref="PlantUmlException">Thrown as by <see cref="Layout"/>, and when the pages are too high for one picture.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the call is canceled.</exception>
+    IReadOnlyList<Scene> LayoutPages(DiagramRenderContext context) => [Layout(context)];
+}
+
+/// <summary>
+///     Where a page of a graph diagram starts.
+/// </summary>
+/// <param name="Index">The index of its first statement.</param>
+/// <param name="Closers">How many blocks of the pages before it may still be closed.</param>
+/// <param name="Location">The location of its <c>newpage</c>, or that of the diagram.</param>
+internal sealed record PageStart(int Index, int Closers, PlantUmlLocation Location);
+
+/// <summary>
+///     A graph diagram with <c>newpage</c>. As in PlantUML, each page is a diagram of its own: it has no element, setting
+///     or page text of the pages before it.
+/// </summary>
+internal sealed class PagedDiagram : IPlantUmlDiagram
+{
+    /// <summary>The pages from top to bottom.</summary>
+    private readonly List<IPlantUmlDiagram> _pages = [];
+
+    /// <summary>Where each page after the first one starts.</summary>
+    private readonly List<PlantUmlLocation> _starts = [];
+
+    /// <summary>
+    ///     Gets the pages from top to bottom.
+    /// </summary>
+    public IReadOnlyList<IPlantUmlDiagram> Pages => _pages;
+
+    /// <inheritdoc/>
+    public string? Title => _pages[0].Title;
+
+    /// <inheritdoc/>
+    public int NodeCount => _pages.Sum(p => p.NodeCount);
+
+    /// <inheritdoc/>
+    public int EdgeCount => _pages.Sum(p => p.EdgeCount);
+
+    /// <inheritdoc/>
+    public int SubgraphCount => _pages.Sum(p => p.SubgraphCount);
+
+    /// <summary>
+    ///     Reads the pages of a diagram.
+    /// </summary>
+    /// <param name="location">The location of the diagram.</param>
+    /// <param name="limits">The limits of the call, which count for all pages together.</param>
+    /// <param name="readPage">Reads the page from a start on, and finds the start of the next one, or null.</param>
+    /// <returns>The pages, or the diagram itself when it has no <c>newpage</c>.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a page cannot be read, or a limit is exceeded.</exception>
+    public static IPlantUmlDiagram Read(PlantUmlLocation location, PlantUmlLimits limits, Func<PageStart, (IPlantUmlDiagram Page, PageStart? Next)> readPage)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        ArgumentNullException.ThrowIfNull(readPage);
+        var (page, next) = readPage(new PageStart(0, 0, location));
+        if (next is null)
+        {
+            return page;
+        }
+
+        var diagram = new PagedDiagram { _pages = { page } };
+        var (nodes, edges) = (page.NodeCount, page.EdgeCount);
+        while (next is { } start)
+        {
+            (page, next) = readPage(start);
+            (nodes, edges) = (nodes + page.NodeCount, edges + page.EdgeCount);
+            if (nodes > limits.MaxNodes || edges > limits.MaxEdges)
+            {
+                throw new PlantUmlException(
+                    PlantUmlDiagnosticCodes.LimitExceeded,
+                    string.Create(CultureInfo.InvariantCulture, $"the pages up to this one have more than {limits.MaxNodes} elements and notes or {limits.MaxEdges} links"),
+                    start.Location,
+                    "draw some of the pages as a diagram of their own");
+            }
+
+            diagram._pages.Add(page);
+            diagram._starts.Add(start.Location);
+        }
+
+        return diagram;
+    }
+
+    /// <inheritdoc/>
+    public Scene Layout(DiagramRenderContext context) => ScenePages.Stack(LayoutPages(context));
+
+    /// <inheritdoc/>
+    public IReadOnlyList<Scene> LayoutPages(DiagramRenderContext context) => ScenePages.Fitting(_pages.Select(page => page.Layout(context)), _starts);
 }
 
 /// <summary>

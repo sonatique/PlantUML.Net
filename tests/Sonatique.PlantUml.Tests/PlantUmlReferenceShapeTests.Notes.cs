@@ -19,7 +19,7 @@ public partial class PlantUmlReferenceShapeTests
         var data = new TheoryData<string, string>();
         foreach (var type in new[] { "class", "object", "state", "usecase", "component", "deployment" })
         {
-            foreach (string name in FixturesOf(type))
+            foreach (string name in PlantUmlReferenceMarkTests.PagesOf(type))
             {
                 data.Add(type, name);
             }
@@ -38,13 +38,11 @@ public partial class PlantUmlReferenceShapeTests
     public void PlantUml_Graph_ReferenceNotes_MatchPlantUml(string type, string name)
     {
         // Arrange
-        var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
+        var (golden, scene, _) = PlantUmlReferenceMarkTests.Load(type, name);
         var expected = GoldenNotes(golden).OrderBy(n => n.Look, StringComparer.Ordinal).ToList();
         var ties = Ties(golden).ToList();
-        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
 
         // Act
-        var scene = PlantUmlDocument.Parse(text).LayoutScene();
         var notes = DrawnNotes(scene).OrderBy(n => n.Look, StringComparer.Ordinal).ToList();
         var lines = scene.Items.OfType<ScenePath>().Where(p => p.Role == "link" && p.Id!.StartsWith('~')).ToList();
 

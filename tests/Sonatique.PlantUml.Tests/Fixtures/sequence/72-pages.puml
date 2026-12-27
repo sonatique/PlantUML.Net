@@ -1,0 +1,29 @@
+@startuml
+' Every page has the heads and the feet of all participants, and what goes on from page to page is cut
+title Order
+header Shop
+footer Page %page%
+autonumber
+box "Front" #LightBlue
+actor Buyer
+participant Shop
+end box
+database Stock
+Buyer -> Shop ++ : order
+alt in stock
+Shop -> Stock ++ : take
+newpage Taking the goods
+Stock -> Stock : count
+Stock --> Shop -- : taken
+else sold out
+Shop -> Stock : wait
+newpage
+newpage : Paying\nand sending
+Shop -> Shop : write the bill
+end
+Shop --> Buyer -- : goods
+create Courier
+Shop -> Courier : call
+newpage
+Courier -> Buyer !! : bring
+@enduml

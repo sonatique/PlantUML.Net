@@ -11,10 +11,10 @@ namespace Sonatique.PlantUml.Sequence;
 ///     <para>
 ///         The paint order follows PlantUML: boxes, group fills, life lines, activation boxes, heads, tails, and then
 ///         the events in order (heads of created participants, messages with their heads and texts, notes, group frames
-///         with their header tabs and sections, dividers, delay texts, and destroy crosses). Every item carries a role (<c>participant-head</c>,
+///         with their header tabs and sections, dividers, page breaks, delay texts, and destroy crosses). Every item carries a role (<c>participant-head</c>,
 ///         <c>participant-tail</c>, <c>lifeline</c>, <c>activation</c>, <c>message</c>, <c>message-head</c>,
 ///         <c>message-text</c>, <c>note</c>, <c>note-text</c>, <c>group</c>, <c>group-header</c>, <c>group-text</c>,
-///         <c>divider</c>, <c>divider-text</c>, <c>delay-text</c>, <c>destroy</c>, <c>box</c>, <c>box-text</c>, and
+///         <c>divider</c>, <c>divider-text</c>, <c>page-break</c>, <c>delay-text</c>, <c>destroy</c>, <c>box</c>, <c>box-text</c>, and
 ///         <c>class-spot</c> and <c>class-spot-text</c> for the circle of a stereotype) and, for participants, the
 ///         participant's code as its id.
 ///     </para>
@@ -32,42 +32,69 @@ internal static partial class SequenceRenderer
     /// </summary>
     /// <param name="model">The model.</param>
     /// <param name="geometry">The geometry.</param>
-    /// <returns>The scene of the body (without page texts), with its view box at the origin.</returns>
-    public static Scene Render(SequenceModel model, SequenceGeometry geometry)
+    /// <returns>The scene of the body of each page (without page texts), with its view box at the origin.</returns>
+    public static List<Scene> Render(SequenceModel model, SequenceGeometry geometry)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(geometry);
         var theme = model.Theme;
-        var items = new List<SceneItem>();
-        DrawBoxes(geometry, theme, items);
-        DrawGroupFills(geometry, theme[SkinElement.GroupBody].Fill, items);
-        DrawLifelines(geometry, theme, items);
-        DrawActivations(geometry, theme, items);
+        var behind = new List<SceneItem>();
+        DrawGroupFills(geometry, theme[SkinElement.GroupBody].Fill, behind);
+        DrawLifelines(geometry, theme, behind);
+        DrawActivations(geometry, theme, behind);
+        var heads = new List<SceneItem>();
         foreach (var participant in geometry.Participants.Where(p => !double.IsNaN(p.HeadBottom)))
         {
-            DrawParticipant(participant, participant.HeadBottom - participant.PrefHeight, true, items);
+            DrawParticipant(participant, participant.HeadBottom - participant.PrefHeight, true, heads);
         }
 
+        var tails = new List<SceneItem>();
         foreach (var participant in geometry.Participants.Where(p => !double.IsNaN(p.TailTop)))
         {
-            DrawParticipant(participant, participant.TailTop, false, items);
+            DrawParticipant(participant, participant.TailTop, false, tails);
         }
 
         // (the frame around rows side by side can cross a note in it, which PlantUML draws over the frame)
         var framesFirst = model.Events.Any(e => e.WithPrevious);
+        var rows = new List<SceneItem>();
         foreach (var item in geometry.Items.OrderBy(i => framesFirst && i is PlacedGroup ? 0 : 1))
         {
             if (item is PlacedHead head)
             {
                 var created = geometry.Participants[head.Participant];
-                DrawParticipant(created with { PosB = created.PosB + head.Shift, PosC = created.PosC + head.Shift }, head.Top, true, items);
+                DrawParticipant(created with { PosB = created.PosB + head.Shift, PosC = created.PosC + head.Shift }, head.Top, true, rows);
             }
 
-            DrawItem(item, theme, items);
+            DrawItem(item, theme, rows);
         }
 
-        var moved = items.Select(item => ScenePage.Translate(item, geometry.OffsetX, 0)).ToList();
-        return new Scene(new SceneRect(0, 0, geometry.Width, geometry.Height), moved) { Background = theme.Background, Overhang = geometry.Overhang };
+        // As in PlantUML, a page shows one pixel more. What stands above the first page or below the last one is on it.
+        var pages = geometry.Pages;
+        var parts = pages.Select((page, i) => (i == 0 ? double.NegativeInfinity : page.Top, i == pages.Count - 1 ? double.PositiveInfinity : page.Bottom + 1)).ToList();
+        var (cutBehind, cutRows) = (ScenePages.Cut(behind, parts), ScenePages.Cut(rows, parts));
+        var scenes = new List<Scene>(pages.Count);
+        var (start, end) = (pages[0].Top, pages[^1].Bottom);
+        for (var i = 0; i < pages.Count; i++)
+        {
+            // The rows of the page start below its heads, and its tails follow them
+            var (up, less) = (start - pages[i].Top, pages[i].Bottom - pages[i].Top - (end - start));
+            var items = new List<SceneItem>();
+            DrawBoxes(geometry, theme, less, items);
+            items.AddRange(cutBehind[i].Select(item => ScenePage.Translate(item, 0, up)));
+            items.AddRange(heads);
+            items.AddRange(tails.Select(item => ScenePage.Translate(item, 0, less)));
+            items.AddRange(cutRows[i].Select(item => ScenePage.Translate(item, 0, up)));
+            var moved = items.Select(item => ScenePage.Translate(item, geometry.OffsetX, 0)).ToList();
+            var width = geometry.Width - (geometry.Overhang - pages[i].Overhang);
+            scenes.Add(new Scene(new SceneRect(0, 0, width, geometry.Height + less), moved)
+            {
+                Background = theme.Background,
+                Overhang = pages[i].Overhang,
+                CutAt = parts[i].Item2 + up,
+            });
+        }
+
+        return scenes;
     }
 
     /// <summary>
@@ -98,6 +125,13 @@ internal static partial class SequenceRenderer
             case PlacedDivider divider:
                 DrawDivider(divider, theme, items);
                 break;
+            case PlacedPageBreak page:
+                items.Add(new ScenePath(SceneShapes.Line(page.X1, page.Top + 10, page.X2, page.Top + 10))
+                {
+                    Role = "page-break",
+                    Stroke = new SceneStroke(SkinTheme.LineColor, 0.5) { Dash = [2, 2] },
+                });
+                break;
             case PlacedDelay delay:
                 items.AddRange(delay.Text.Draw(delay.X, delay.Top, TextAlign.Center, "delay-text", line: TextRule.Hidden));
                 break;
@@ -122,13 +156,14 @@ internal static partial class SequenceRenderer
     /// </summary>
     /// <param name="geometry">The geometry.</param>
     /// <param name="theme">The theme.</param>
+    /// <param name="less">How much higher the page is than all rows (below zero for one of several pages).</param>
     /// <param name="items">The scene items.</param>
-    private static void DrawBoxes(SequenceGeometry geometry, SkinTheme theme, List<SceneItem> items)
+    private static void DrawBoxes(SequenceGeometry geometry, SkinTheme theme, double less, List<SceneItem> items)
     {
         var style = theme[SkinElement.Box];
         foreach (var box in geometry.Boxes)
         {
-            items.Add(new ScenePath(SceneShapes.Rect(box.X, box.Y, box.Width, box.Height))
+            items.Add(new ScenePath(SceneShapes.Rect(box.X, box.Y, box.Width, box.Height + less))
             {
                 Role = "box",
                 Fill = box.Box.Fill ?? style.Fill,

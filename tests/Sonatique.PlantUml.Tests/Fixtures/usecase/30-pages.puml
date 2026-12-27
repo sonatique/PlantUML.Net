@@ -1,0 +1,11 @@
+@startuml
+' Pages of a use case diagram: a name in links only is an actor on a page with a use case, and an interface on another one
+:Buyer: --> (Pay)
+Clerk --> (Pay)
+newpage
+Clerk -- Shop
+newpage
+actor/ Owner
+usecase "Close the\nshop" as Close
+Owner --> Close : in the evening
+@enduml

@@ -63,8 +63,8 @@ internal static class PlantUmlDiagnosticCodes
     public const string StyleUnsupported = "plantuml-style-unsupported";
 
     /// <summary>
-    ///     A statement that PlantUML defines and this version does not draw, for example <c>ref over</c> or
-    ///     <c>newpage</c> in a sequence diagram.
+    ///     A statement that PlantUML defines and this version does not draw, for example <c>ref over</c> in a sequence
+    ///     diagram.
     /// </summary>
     public const string StatementUnsupported = "plantuml-statement-unsupported";
 

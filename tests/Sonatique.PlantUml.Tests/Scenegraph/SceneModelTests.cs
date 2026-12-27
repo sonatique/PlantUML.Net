@@ -299,4 +299,85 @@ public class SceneModelTests
         Assert.Equal(new SceneRect(5, 7, 10, 0), Scene.BoundsOf([movedPath]));
         Assert.Same(path, ScenePage.Translate(path, 0, 0));
     }
+
+    /// <summary>
+    ///     Validates that pages stand below one another with their left edges in line and 10 pixels between them, each with
+    ///     its scale, and that one page stays as it is.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSceneModel_Stack_PutsPagesBelowOneAnother()
+    {
+        // Arrange
+        var font = new SceneFont("SansSerif", 10, false, false);
+        Scene Page(double width, double height) => new(new SceneRect(0, 0, width, height),
+        [
+            new ScenePath(SceneShapes.Rect(1, 2, 3, 4)) { Role = "box", Stroke = new SceneStroke(SkinColors.Black, 1) { Dash = [2, 3] } },
+            new SceneText(5, 6, [new SceneTextRun("x", font, SkinColors.Black, 7) { Rise = 1 }], new SceneRect(5, 0, 7, 8)) { Role = "text" },
+        ]) { Background = SkinTheme.White };
+
+        // Act
+        var stack = ScenePages.Stack([Page(20.5, 30.2), Page(40, 10) with { Scale = 1.5 }, Page(5, 5)]);
+
+        // Assert
+        Assert.Equal(new SceneRect(0, 0, 60, 31 + 10 + 15 + 10 + 5), stack.ViewBox);
+        Assert.Equal((1.0, SkinTheme.White), (stack.Scale, stack.Background));
+        Assert.Equal([new SceneRect(1, 2, 3, 4), new SceneRect(1.5, 44, 4.5, 6), new SceneRect(1, 68, 3, 4)], stack.Items.OfType<ScenePath>().Select(p => Scene.BoundsOf([p])!.Value));
+        var (stroke, text) = (stack.Items.OfType<ScenePath>().ElementAt(1).Stroke!, stack.Items.OfType<SceneText>().ElementAt(1));
+        Assert.Equal((1.5, 3.0, 4.5), (stroke.Width, stroke.Dash![0], stroke.Dash[1]));
+        Assert.Equal((7.5, 50.0, 15.0, 10.5, 1.5), (text.X, text.Baseline, text.Runs[0].Font.Size, text.Runs[0].Width, text.Runs[0].Rise));
+        Assert.Equal(new SceneRect(7.5, 41, 10.5, 12), text.Box);
+        var alone = Page(5, 5) with { Scale = 3 };
+        Assert.Same(alone, ScenePages.Stack([alone]));
+    }
+
+    /// <summary>
+    ///     Validates that pages with different backgrounds keep them, and leave the space between them empty.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSceneModel_Stack_KeepsTheBackgroundOfEachPage()
+    {
+        // Arrange
+        static Scene Page(Rgba32? background) => new(new SceneRect(0, 0, 20, 20), []) { Background = background };
+
+        // Act
+        var stack = ScenePages.Stack([Page(SkinTheme.White), Page(null), Page(SkinColors.Black)]);
+
+        // Assert
+        Assert.Null(stack.Background);
+        Assert.Equal(
+            [(new SceneRect(0, 0, 20, 20), SkinTheme.White), (new SceneRect(0, 60, 20, 20), SkinColors.Black)],
+            stack.Items.Cast<ScenePath>().Select(p => (Scene.BoundsOf([p])!.Value, p.Fill!.Value)));
+    }
+
+    /// <summary>
+    ///     Validates how a page break cuts: rectangles and upright lines are on every page they cross, a text is where its
+    ///     baseline is, any other shape where it is as a whole, and nothing is lost.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSceneModel_Cut_KeepsEveryItem()
+    {
+        // Arrange
+        static ScenePath Path(string id, IReadOnlyList<SceneSegment> segments) => new(segments) { Role = "x", Id = id };
+        SceneItem[] items =
+        [
+            Path("rect", SceneShapes.Rect(0, 5, 10, 40)),
+            Path("line", SceneShapes.Line(3, 5, 3, 45)),
+            Path("turn", SceneShapes.Polyline((0, 8), (9, 8), (9, 18), (0, 18))),
+            Path("head", SceneShapes.Polygon((0, 8), (4, 9), (0, 10))),
+            Path("wide", SceneShapes.Polygon((0, 8), (4, 9), (0, 28))),
+            Path("slant", SceneShapes.Line(0, 5, 9, 25)),
+            Path("shared", SceneShapes.Line(0, 11, 9, 11)),
+            Path("below", SceneShapes.Rect(0, 90, 5, 5)),
+            new SceneText(0, 21, [], new SceneRect(0, 9, 5, 15)) { Role = "x", Id = "text" },
+        ];
+
+        // Act (the first and the second page have the strip from 10 to 12 in common)
+        var pages = ScenePages.Cut(items, [(0, 12), (10, 20), (20, 50)]);
+
+        // Assert
+        string Of(int page) => string.Join(' ', pages[page].Select(i => $"{i.Id}:{Scene.BoundsOf([i])!.Value.Y}-{Scene.BoundsOf([i])!.Value.Bottom}"));
+        Assert.Equal("rect:5-12 line:5-12 turn:8-12 head:8-10 wide:8-28 slant:5-25 shared:11-11", Of(0));
+        Assert.Equal("rect:10-20 line:10-20 turn:10-18 shared:11-11", Of(1));
+        Assert.Equal("rect:20-45 line:20-45 below:90-95 text:9-24", Of(2));
+    }
 }

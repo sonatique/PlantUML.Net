@@ -334,7 +334,7 @@ public class SequenceRendererTests
         var (model, geometry) = SequenceTestHelpers.Layout("A -> B\nnote left of A : a note that sticks out on the left");
 
         // Act
-        var scene = SequenceRenderer.Render(model, geometry);
+        var scene = Assert.Single(SequenceRenderer.Render(model, geometry));
 
         // Assert
         Assert.True(geometry.OffsetX > 0);

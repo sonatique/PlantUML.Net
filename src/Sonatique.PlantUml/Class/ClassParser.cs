@@ -22,7 +22,7 @@ namespace Sonatique.PlantUml.Class;
 ///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships; packages and namespaces (nested, the names with parts
 ///         making implicit packages, <c>set separator</c> choosing what separates the parts, stereotypes choosing their
 ///         outline), frames in the shape of an element (<c>node N {</c>), and <c>together</c>; JSON tables; notes;
-///         <c>hide</c> and <c>show</c>; page texts; the direction; <c>scale</c>; and <c>skinparam</c>.
+///         <c>hide</c> and <c>show</c>; page texts; pages; the direction; <c>scale</c>; and <c>skinparam</c>.
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (a role or a qualifier, a crow's foot, an
@@ -82,6 +82,9 @@ internal sealed partial class ClassParser
 
     /// <summary>The open blocks (packages, namespaces, frames, and <c>together</c>), innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
+
+    /// <summary>How many blocks of the pages before this one may still be closed.</summary>
+    private int _closers;
 
     /// <summary>The page texts and the size read so far.</summary>
     private readonly CommonStatements _common;
@@ -143,28 +146,39 @@ internal sealed partial class ClassParser
     /// <param name="detected">The detected type (class or object).</param>
     /// <param name="limits">The limits of the call.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
-    /// <returns>The model.</returns>
+    /// <returns>The <see cref="ClassModel"/>, or one for each page.</returns>
     /// <exception cref="PlantUmlException">Thrown, located, when a statement is not valid or not drawn, or a limit is exceeded.</exception>
-    public static ClassModel Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
+    public static IPlantUmlDiagram Parse(PreprocessedSource source, DetectedDiagram detected, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        var parser = new ClassParser(source.Block.Statements, limits);
-        parser.ReadAll(cancellationToken);
-        return parser.Build(detected.Location);
+        return PagedDiagram.Read(detected.Location, limits, start =>
+        {
+            var parser = new ClassParser(source.Block.Statements, limits);
+            var next = parser.ReadPage(start, cancellationToken);
+            return (parser.Build(start.Location), next);
+        });
     }
 
     /// <summary>
-    ///     Reads every statement and checks that every block is closed.
+    ///     Reads the statements up to the next <c>newpage</c> or the end, where every block must be closed.
     /// </summary>
+    /// <param name="page">Where the page starts.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
-    private void ReadAll(CancellationToken cancellationToken)
+    /// <returns>Where the next page starts, or null.</returns>
+    private PageStart? ReadPage(PageStart page, CancellationToken cancellationToken)
     {
-        var i = 0;
+        _closers = page.Closers;
+        var i = page.Index;
         while (i < _statements.Count)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (DiagramDetector.IsPageBreak(_statements[i].Text))
+            {
+                return new PageStart(i + 1, _closers + _open.Count, _statements[i].Location);
+            }
+
             if (_statements[i].Text.Length > 0)
             {
                 i = ReadStatement(i);
@@ -178,6 +192,8 @@ internal sealed partial class ClassParser
             var block = _open[^1];
             throw Error($"the {block.Keyword} is not closed", block.Location, "close it with '}'");
         }
+
+        return null;
     }
 
     /// <summary>
@@ -350,7 +366,7 @@ internal sealed partial class ClassParser
                 throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name, reuse: true, statement).Data is not null):
                 return index;
-            case "remove" or "restore" or "newpage":
+            case "remove" or "restore":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
@@ -402,6 +418,13 @@ internal sealed partial class ClassParser
     /// <exception cref="PlantUmlException">Thrown when no block is open.</exception>
     private void Close(SourceStatement statement)
     {
+        if (_open.Count == 0 && _closers > 0)
+        {
+            // (the block was opened on a page before this one, which closed it)
+            _closers--;
+            return;
+        }
+
         if (_open.Count == 0)
         {
             throw Error("'}' closes no package", statement.Location, "remove the '}', or open a package with 'package Name {'");
