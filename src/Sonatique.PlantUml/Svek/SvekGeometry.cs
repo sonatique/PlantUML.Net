@@ -72,6 +72,18 @@ internal static partial class SvekGeometry
     }
 
     /// <summary>
+    ///     Draws a route as it is, or the curve through it (<see cref="Spline"/>).
+    /// </summary>
+    /// <param name="points">The route; at least two points.</param>
+    /// <param name="type">How the links are drawn.</param>
+    /// <returns>The segments.</returns>
+    public static IReadOnlyList<SceneSegment> Line(IReadOnlyList<SvekPoint> points, LineType type)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        return type == LineType.Curve ? Spline(points) : [SceneSegment.Move(points[0].X, points[0].Y), .. points.Skip(1).Select(p => SceneSegment.Line(p.X, p.Y))];
+    }
+
+    /// <summary>
     ///     Gets points along the curve of a route (<see cref="Spline"/>): its ends and the ends of its lines, and each
     ///     cubic piece measured at a number of even steps of its parameter.
     /// </summary>

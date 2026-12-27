@@ -118,6 +118,7 @@ internal sealed partial class SvekLayout
             TightenCompounds(work);
             InsertBands(work);
             SnapToBorders(work);
+            RouteCorners(work);
             RouteEdges(work);
             BuildFrame(work, frame);
         }
@@ -1100,6 +1101,7 @@ internal sealed partial class SvekLayout
                     .Select(l => new PlacedLink(l.Link, l.Route)
                     {
                         Drawn = l.Drawn,
+                        LineType = diagram.LineType,
                         Label = Label(l.Label),
                         TailLabel = Label(l.Tail),
                         HeadLabel = Label(l.Head),

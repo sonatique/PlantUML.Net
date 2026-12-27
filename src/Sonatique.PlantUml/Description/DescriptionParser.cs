@@ -231,6 +231,7 @@ internal sealed partial class DescriptionParser
             RankDir = _rankDir,
             NodeSep = nodeSep,
             RankSep = rankSep,
+            LineType = SvekSyntax.ReadLineType(_skin),
             Scale = _common.Scale,
             Visibility = _visibility,
         };

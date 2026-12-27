@@ -550,15 +550,16 @@ internal sealed partial class SvekLayout
             var self = ReferenceEquals(edge.RepFrom, edge.RepTo);
             var hasRow = (edge.TailRow ?? edge.HeadRow) is not null;
             var toRow = hasRow && !self;
-            var points = toRow ? RouteToRows(work, edge) : RowRoute(work, edge) ?? edge.Points.ToList();
+            var hasCorners = edge.Corners is not null;
+            var points = edge.Corners ?? (toRow ? RouteToRows(work, edge) : RowRoute(work, edge) ?? edge.Points.ToList());
 
-            // (a route to a row is in the order of the link)
-            if (edge.Reversed && !edge.Straight && !hasRow)
+            // (a route to a row and one with corners are in the order of the link)
+            if (edge.Reversed && !edge.Straight && !hasRow && !hasCorners)
             {
                 points.Reverse();
             }
 
-            if (toRow)
+            if (toRow || hasCorners)
             {
                 // (it is where it should be)
             }
@@ -571,12 +572,12 @@ internal sealed partial class SvekLayout
                 points = AvoidUnits(work, edge, points);
             }
 
-            if (edge.Straight && !self && !IsFree(edge) && !toRow)
+            if (edge.Straight && !self && !IsFree(edge) && !toRow && !hasCorners)
             {
                 points = SpreadParallel(work, edge, points);
             }
 
-            if (!edge.Straight && !self && !toRow)
+            if (!edge.Straight && !self && !toRow && !hasCorners)
             {
                 SnapRowEnds(work, edge, points);
             }
@@ -584,20 +585,25 @@ internal sealed partial class SvekLayout
             // A link to a compound cluster ends at its border; a label that dagre placed inside the cluster moves to
             // the part of the route outside it
             IReadOnlyList<SvekPoint> route = points;
-            if (edge.FromCompound is { } fromCompound)
+            if (edge.FromCompound is { } fromCompound && !(self && hasCorners))
             {
                 route = SvekGeometry.CutAtBox(route, fromCompound.Box, atEnd: false);
                 edge.LabelCenter = edge.LabelCenter is { } c && SvekGeometry.Contains(ClipShape.Rectangle, fromCompound.Box, c) ? null : edge.LabelCenter;
             }
 
-            if (edge.ToCompound is { } toCompound)
+            if (edge.ToCompound is { } toCompound && !(self && hasCorners))
             {
                 route = SvekGeometry.CutAtBox(route, toCompound.Box, atEnd: true);
                 edge.LabelCenter = edge.LabelCenter is { } c && SvekGeometry.Contains(ClipShape.Rectangle, toCompound.Box, c) ? null : edge.LabelCenter;
             }
 
             points = route.ToList();
-            ClipEnds(work, edge, points, self);
+            if (!hasCorners)
+            {
+                ClipEnds(work, edge, points, self);
+                RemoveCoveredCorners(link, points);
+            }
+
             edge.Placed = new WLink(link, points) { Drawn = link.Style != LinkStyle.Hidden };
         }
 
@@ -616,7 +622,7 @@ internal sealed partial class SvekLayout
         // still to be placed, or the labels already placed. Those of links without a rank, which have no place of their
         // own, come last and keep no other label away
         var routed = work.Edges.Where(e => e.Placed is not null).ToList();
-        var lines = routed.Select(e => DrawnLines(e.Link, e.Placed!.Route)).ToList();
+        var lines = routed.Select(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType)).ToList();
         var labels = routed.Select(e => IsFree(e) ? null : LabelBox(e, e.Placed!.Route)).ToList();
         var ends = routed.SelectMany(e => new[] { e.Placed!.Tail?.Box, e.Placed.Head?.Box, e.Placed.TailRole?.Box, e.Placed.HeadRole?.Box, e.Placed.TailQualifier?.Box, e.Placed.HeadQualifier?.Box }).OfType<SceneRect>().ToList();
         foreach (var k in Enumerable.Range(0, routed.Count).OrderBy(k => IsFree(routed[k])))
@@ -677,7 +683,7 @@ internal sealed partial class SvekLayout
         var twins = work.Edges
             .Where(e => !ReferenceEquals(e, edge) && (ReferenceEquals(e.RepFrom, edge.RepFrom) ? ReferenceEquals(e.RepTo, edge.RepTo) : ReferenceEquals(e.RepFrom, edge.RepTo) && ReferenceEquals(e.RepTo, edge.RepFrom)))
             .Select(e => e.Placed?.Route ?? []).Where(r => r.Count > 1).Select(PointsAlong).Select(p => p[p.Count / 2]).ToList();
-        List<List<SvekPoint>> lines = edge.Slot is null ? [] : [.. work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 }).SelectMany(e => DrawnLines(e.Link, e.Placed!.Route))];
+        List<List<SvekPoint>> lines = edge.Slot is null ? [] : [.. work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 }).SelectMany(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType))];
         _meter.Charge(lines.Sum(l => l.Count));
         var count = CountPair(work, edge);
         var (mid, up, first) = (new SvekPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2), UpNormal(a, b), count % 2 == 1 ? -1 : 1);
@@ -1584,10 +1590,11 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="link">The link.</param>
     /// <param name="route">Its route.</param>
+    /// <param name="type">How the route is drawn.</param>
     /// <returns>The lines, as polylines (closed outlines end at their first point).</returns>
-    private static List<List<SvekPoint>> DrawnLines(SvekLink link, List<SvekPoint> route)
+    private static List<List<SvekPoint>> DrawnLines(SvekLink link, List<SvekPoint> route, LineType type)
     {
-        var lines = new List<List<SvekPoint>> { SvekGeometry.Flatten(route, CurveSteps) };
+        var lines = new List<List<SvekPoint>> { type == LineType.Curve ? SvekGeometry.Flatten(route, CurveSteps) : route };
         var tail = SvekGeometry.Extremity(link.TailDecor, route[0], SvekGeometry.ArrivalAngle(route, atEnd: false));
         var head = SvekGeometry.Extremity(link.HeadDecor, route[^1], SvekGeometry.ArrivalAngle(route, atEnd: true));
         var middle = SvekGeometry.MiddleSign(link.Middle, SvekGeometry.Shorten(route, tail?.ContactLength ?? 0, head?.ContactLength ?? 0));
@@ -1645,20 +1652,26 @@ internal sealed partial class SvekLayout
 
         (ax, ay) = (ax / length, ay / length);
         var points = lines.Sum(l => l.Count) + others.Sum(l => l.Count);
-        for (var shift = 0; shift <= LabelClearSteps; shift++)
+        bool IsPlace(SvekPoint shift)
         {
             // (nearly all of them only need the quick test)
             _meter.Charge(((points + work.Units.Count + blocked.Count) / 4) + 1);
-            var moved = new SceneRect(box.X + (ax * shift), box.Y + (ay * shift), box.Width, box.Height);
+            var moved = new SceneRect(box.X + shift.X, box.Y + shift.Y, box.Width, box.Height);
             var near = Grow(moved, LabelClearance);
-            if (lines.Concat(others).All(l => IsClear(l, moved, near))
-                && !work.Units.Any(u => Overlaps(u.Box, moved) || (u.NameBox is { } name && Overlaps(name, moved))) && !blocked.Any(b => Overlaps(b, moved)))
+            return lines.Concat(others).All(l => IsClear(l, moved, near))
+                && !work.Units.Any(u => Overlaps(u.Box, moved) || (u.NameBox is { } name && Overlaps(name, moved))) && !blocked.Any(b => Overlaps(b, moved));
+        }
+
+        for (var shift = 0; shift <= LabelClearSteps; shift++)
+        {
+            if (IsPlace(new SvekPoint(ax * shift, ay * shift)))
             {
                 return new SvekPoint(ax * shift, ay * shift);
             }
         }
 
-        return null;
+        // (a line with corners can have a clear place beside another piece of it)
+        return _diagram.LineType == LineType.Curve ? null : PlacesAlong(lines[0], box).Where(IsPlace).Cast<SvekPoint?>().FirstOrDefault();
     }
 
     /// <summary>
@@ -2093,6 +2106,9 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the route dagre gave, in the direction of the dagre edge.</summary>
         public List<SvekPoint> Points { get; set; } = [];
+
+        /// <summary>Gets or sets the route with corners, from the first end of the link to the second, or null.</summary>
+        public List<SvekPoint>? Corners { get; set; }
 
         /// <summary>Gets or sets the label center dagre gave, or null.</summary>
         public SvekPoint? LabelCenter { get; set; }

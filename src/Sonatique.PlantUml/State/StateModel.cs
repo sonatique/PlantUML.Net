@@ -88,6 +88,11 @@ internal sealed class StateModel : IPlantUmlDiagram
     /// <summary>Gets the space between ranks (<c>skinparam ranksep</c>), or null.</summary>
     public double? RankSep { get; init; }
 
+    /// <summary>
+    ///     Gets how the links are drawn.
+    /// </summary>
+    public LineType LineType { get; init; }
+
     /// <summary>Gets the diagram's own scale (its <c>scale</c> statement), or null.</summary>
     public SceneScale? Scale { get; init; }
 
@@ -293,6 +298,7 @@ internal sealed class StateModel : IPlantUmlDiagram
             RankDir = RankDir,
             NodeSep = NodeSep,
             RankSep = RankSep,
+            LineType = LineType,
             Theme = Theme,
             Location = KeywordLocation,
         }, context);

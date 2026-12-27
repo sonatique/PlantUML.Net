@@ -160,7 +160,7 @@ internal static partial class SvekRenderer
         var line = SvekGeometry.Shorten(route, tail?.ContactLength ?? 0, head?.ContactLength ?? 0);
         var items = new List<SceneItem>
         {
-            new ScenePath(SvekGeometry.Spline(line))
+            new ScenePath(SvekGeometry.Line(line, link.LineType))
             {
                 Role = "link",
                 Id = model.Id,
@@ -187,7 +187,7 @@ internal static partial class SvekRenderer
 
         // Each further color is one more line, 2 right of and 2 below the last one, without decorations,
         // above the decorations of the first
-        items.AddRange(model.Colors.Select((further, i) => new ScenePath(SvekGeometry.Spline(line.Select(p => new SvekPoint(p.X + (2 * (i + 1)), p.Y + (2 * (i + 1)))).ToList()))
+        items.AddRange(model.Colors.Select((further, i) => new ScenePath(SvekGeometry.Line(line.Select(p => new SvekPoint(p.X + (2 * (i + 1)), p.Y + (2 * (i + 1)))).ToList(), link.LineType))
         {
             Role = "link",
             Id = model.Id,

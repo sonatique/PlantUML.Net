@@ -12,6 +12,21 @@ namespace Sonatique.PlantUml.Svek;
 internal readonly record struct SvekFacts(int Nodes, int Edges, int Subgraphs);
 
 /// <summary>
+///     How the links are drawn (<c>skinparam linetype</c>).
+/// </summary>
+internal enum LineType
+{
+    /// <summary>Curves; also for a value that PlantUML does not know.</summary>
+    Curve,
+
+    /// <summary>Straight pieces (<c>polyline</c>).</summary>
+    Polyline,
+
+    /// <summary>Pieces that go across or down only (<c>ortho</c>).</summary>
+    Ortho,
+}
+
+/// <summary>
 ///     A diagram lowered for the shared engine: its entities, clusters, notes, and links with the settings of its layout
 ///     and its look.
 /// </summary>
@@ -68,6 +83,11 @@ internal sealed class SvekDiagram
     ///     Gets the space between ranks (<c>skinparam ranksep</c>), or null for PlantUML's default.
     /// </summary>
     public double? RankSep { get; init; }
+
+    /// <summary>
+    ///     Gets how the links are drawn; curves by default.
+    /// </summary>
+    public LineType LineType { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the elements without a link stand in squares, as in PlantUML's class and

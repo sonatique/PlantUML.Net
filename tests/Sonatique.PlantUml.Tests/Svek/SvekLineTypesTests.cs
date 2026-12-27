@@ -1,0 +1,296 @@
+using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Tests.Class;
+using Sonatique.PlantUml.Tests.Description;
+using Sonatique.PlantUml.Tests.State;
+using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
+
+namespace Sonatique.PlantUml.Tests.Svek;
+
+/// <summary>
+///     Unit tests for the links with corners of <see cref="SvekLayout"/> (<c>skinparam linetype ortho</c> and
+///     <c>polyline</c>). PlantUML's built-in layout ignores the line types, so there is no drawing to compare with.
+/// </summary>
+public class SvekLineTypesTests
+{
+    /// <summary>
+    ///     Validates the values of <c>linetype</c>: the case does not count, the last one wins, and any other value means
+    ///     curves, as in PlantUML.
+    /// </summary>
+    /// <param name="values">The values, in the order of the diagram.</param>
+    /// <param name="expected">The type of the lines.</param>
+    [Theory]
+    [InlineData("ortho", "Ortho")]
+    [InlineData("ORTHO", "Ortho")]
+    [InlineData("polyline", "Polyline")]
+    [InlineData("ortho polyline", "Polyline")]
+    [InlineData("ortho spline", "Curve")]
+    [InlineData("", "Curve")]
+    public void PlantUmlSvekSyntax_ReadLineType_KnownValues(string values, string expected)
+    {
+        // Act
+        var type = SvekSyntax.ReadLineType(values.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => new SkinParamEntry("LineType", v)));
+
+        // Assert
+        Assert.Equal(expected, type.ToString());
+    }
+
+    /// <summary>
+    ///     Validates that the three kinds of diagrams with links read the line type, and that the links are curves without it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLineTypes_Lower_EveryDiagramReadsTheType()
+    {
+        // Arrange
+        const string Ortho = "skinparam linetype ortho\n";
+
+        // Act
+        var types = new[]
+        {
+            ClassTestHelpers.Parse(Ortho + "class A\nA --> B").Lower(Context()),
+            DescriptionTestHelpers.Parse(Ortho + "[A]\n[A] --> [B]").Lower(Context()),
+            StateTestHelpers.Parse(Ortho + "state A\nA --> B").Lower(Context()),
+            ClassTestHelpers.Parse("class A\nA --> B").Lower(Context()),
+        }.Select(d => d.LineType);
+
+        // Assert
+        Assert.Equal([LineType.Ortho, LineType.Ortho, LineType.Ortho, LineType.Curve], types);
+    }
+
+    /// <summary>
+    ///     Validates the lines with right angles: they go across or down only, begin and end at the outlines, have a last
+    ///     piece that is longer than their decoration, run through no element and not along each other, and keep clear of
+    ///     the labels.
+    /// </summary>
+    /// <param name="body">The lines of a class diagram.</param>
+    [Theory]
+    [InlineData("A --> B\nA --> C\nA --> D")]
+    [InlineData("A --> B\nB --> C\nA --> C\nA ----> D")]
+    [InlineData("A *-- B\nA o-- C\nB <|-- D\nC <|.. D\nE --> D")]
+    [InlineData("A \"1\" *-- \"0..*\" B : has\nA --> C : uses\nB \"many\" --> C : needs\nA --> D")]
+    [InlineData("A -> B\nA -> B : x\nA -> B\nB -> C\nA -> C : round\nA -> C")]
+    [InlineData("A --> A\nA --> A : again\nA -> B\nB \"1\" --> \"2\" B\nB --> C")]
+    [InlineData("package P {\nclass A\nclass B\nA --> B\n}\nC --> A\nC --> P\nP --> D\nP --> P")]
+    [InlineData("package P {\npackage Q {\nclass A\nclass B\nclass C\nA -> B\nB -> C\nA -> C : over\n}\n}\nD --> P\nC --> E")]
+    [InlineData("note \"n\" as N\nN .. A\nN .. B\nA --> B\nnote left of A : x\nnote right of A : y\nA --> C")]
+    [InlineData("diamond A\ncircle B\nclass C\nA --> B\nA --> C\nB --> C\nC --> A")]
+    [InlineData("class A {\na\nb\nc\nd\n}\nA --> B\nC --> B\nA -> C\nC --> D\nA --> D\nclass E\nclass F\nclass G")]
+    public void PlantUmlSvekLineTypes_Ortho_RightAnglesClearOfElements(string body)
+    {
+        foreach (var direction in new[] { "top to bottom direction\n", "left to right direction\n" })
+        {
+            // Act
+            var placement = Place(ClassTestHelpers.Parse("skinparam linetype ortho\n" + direction + body).Lower(Context()));
+
+            // Assert
+            Assert.All(placement.Links, link => Assert.All(link.Route.Skip(1).Zip(link.Route), p => Assert.True(Math.Abs(p.First.X - p.Second.X) < 0.01 || Math.Abs(p.First.Y - p.Second.Y) < 0.01)));
+            Assert.Empty(Faults(placement));
+        }
+    }
+
+    /// <summary>
+    ///     Validates the lines with straight pieces: they are drawn without curves, begin and end at the outlines, and
+    ///     have a last piece that is longer than their decoration.
+    /// </summary>
+    /// <param name="body">The lines of a class diagram.</param>
+    [Theory]
+    [InlineData("A --> B\nA --> C\nB --> D\nA --> D\nC <|-- D")]
+    [InlineData("A -> B\nA -> B : x\nB -> C\nA -> C : round")]
+    [InlineData("package P {\nclass A\nclass B\nA --> B\n}\nC --> A\nC --> P\nB --> B : again")]
+    [InlineData("class A {\na\nb\nc\nd\n}\nA -> B\nB --> C\nB <|-- D\nA --> D")]
+    public void PlantUmlSvekLineTypes_Polyline_StraightPieces(string body)
+    {
+        // Arrange
+        var diagram = ClassTestHelpers.Parse("skinparam linetype polyline\n" + body).Lower(Context());
+
+        // Act
+        var placement = Place(diagram);
+
+        // Assert
+        Assert.Empty(Faults(placement));
+        var lines = SvekRenderer.Render(diagram, placement).Items.OfType<ScenePath>().Where(p => p.Role == "link").ToList();
+        Assert.Equal(placement.Links.Count, lines.Count);
+        Assert.DoesNotContain(lines.SelectMany(l => l.Segments), s => s.Kind is not (SceneSegmentKind.MoveTo or SceneSegmentKind.LineTo));
+    }
+
+    /// <summary>
+    ///     Validates generated diagrams with links in every direction, labels, cardinalities, frames and loops: a line with
+    ///     right angles never runs through an element, and one with straight pieces not more often than the curves.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLineTypes_GeneratedDiagrams_NotMoreCrossingsThanCurves()
+    {
+        // Arrange
+        var random = new Random(3);
+        string Pick(params string[] values) => values[random.Next(values.Length)];
+        var crossings = new Dictionary<LineType, int> { [LineType.Curve] = 0, [LineType.Polyline] = 0, [LineType.Ortho] = 0 };
+        for (var k = 0; k < 60; k++)
+        {
+            var count = random.Next(3, 14);
+            var frame = random.Next(count);
+            var elements = Enumerable.Range(0, count).Select(i => (i == frame ? "package P {\n" : string.Empty) + Pick("class", "interface", "class", "diamond") + " N" + i);
+            var links = Enumerable.Range(0, count + random.Next(count)).Select(_ =>
+                $"N{random.Next(count)} {Pick("\"1\" ", string.Empty, string.Empty)}{Pick("-->", "->", "*--", "-up->", "-left-", "<|---")}{Pick(" \"0..*\"", string.Empty, string.Empty)} N{random.Next(count)}{Pick(" : label", " : a longer label", string.Empty, string.Empty)}");
+            var body = Pick("left to right direction\n", string.Empty, string.Empty) + string.Join('\n', elements) + "\n}\n" + string.Join('\n', links);
+
+            // Act
+            foreach (var type in crossings.Keys)
+            {
+                crossings[type] += Crossings(Place(ClassTestHelpers.Parse($"skinparam linetype {type}\n{body}").Lower(Context()))).Count();
+            }
+        }
+
+        // Assert
+        Assert.Equal(0, crossings[LineType.Ortho]);
+        Assert.InRange(crossings[LineType.Polyline], 0, crossings[LineType.Curve]);
+    }
+
+    /// <summary>
+    ///     Validates that the further lines of a link with more colors follow the corners of the first, and that a link
+    ///     from a frame to itself has a visible loop.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLineTypes_ColorsAndFrames_KeepTheCorners()
+    {
+        // Arrange
+        var diagram = ClassTestHelpers.Parse("skinparam linetype ortho\nclass A\nclass B\nclass C\nA --> C\nA -[#red;#blue]-> B").Lower(Context());
+
+        // Act
+        var colors = SvekRenderer.Render(diagram, Place(diagram));
+        var frame = Place(ClassTestHelpers.Parse("skinparam linetype ortho\npackage P {\nclass A\nclass B\nA --> B\n}\nP --> P").Lower(Context()));
+
+        // Assert
+        Assert.All(colors.Items.OfType<ScenePath>().Where(p => p.Role == "link"), p => Assert.DoesNotContain(p.Segments, s => s.Kind is not (SceneSegmentKind.MoveTo or SceneSegmentKind.LineTo)));
+        var loop = frame.Links.Single(l => l.Link.From == l.Link.To).Route;
+        Assert.Equal(4, loop.Count);
+        Assert.True(loop[1].X - loop[0].X >= 18 && loop[2].Y - loop[1].Y >= 16);
+    }
+
+    /// <summary>
+    ///     Validates that five hundred links with corners between the same elements and across a large diagram fit in the
+    ///     default limits, and that the work meter still stops a layout.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLineTypes_ManyLinks_WithinTheLimits()
+    {
+        // Arrange
+        var random = new Random(1);
+        var parallel = string.Join('\n', Enumerable.Repeat("A -> B\nA --> C", 250));
+        var wide = string.Join('\n', Enumerable.Range(0, 500).Select(_ => $"N{random.Next(200)} --> N{random.Next(200)}"));
+
+        // Act
+        var first = Place(ClassTestHelpers.Parse("skinparam linetype ortho\nclass A\n" + parallel).Lower(Context()));
+        var second = Place(ClassTestHelpers.Parse("skinparam linetype ortho\nclass N1\n" + wide).Lower(Context()));
+        var stopped = Assert.Throws<PlantUmlException>(() =>
+            SvekLayout.Run(ClassTestHelpers.Parse("skinparam linetype ortho\nclass A\n" + parallel).Lower(Context()), Context(new PlantUmlLimits { MaxLayoutWork = 20_000 })));
+
+        // Assert
+        Assert.Equal((500, 500), (first.Links.Count, second.Links.Count));
+        Assert.Empty(Crossings(first).Concat(Crossings(second)));
+        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, stopped.Code);
+    }
+
+    /// <summary>
+    ///     Finds what is wrong with the drawn lines of a placement.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <returns>A description of each fault.</returns>
+    private static IEnumerable<string> Faults(SvekPlacement placement)
+    {
+        var drawn = placement.Links.Where(l => l.Drawn).ToList();
+        foreach (var link in drawn)
+        {
+            var name = $"{link.Link.From.Id} to {link.Link.To.Id}";
+            foreach (var (node, decor, end, next) in new[] { (link.Link.From, link.Link.TailDecor, link.Route[0], link.Route[1]), (link.Link.To, link.Link.HeadDecor, link.Route[^1], link.Route[^2]) })
+            {
+                if (node is SvekEntity entity && !IsOnOutline(entity, BoxOf(placement, entity.Id), end))
+                {
+                    yield return $"{name} does not end at {entity.Id}";
+                }
+
+                if (decor != LinkDecor.None && Math.Abs(end.X - next.X) + Math.Abs(end.Y - next.Y) < 9)
+                {
+                    yield return $"{name} has a corner under its {decor}";
+                }
+            }
+
+            foreach (var label in placement.Links.SelectMany(l => new[] { l.Label?.Box, l == link ? l.TailLabel?.Box : null, l == link ? l.HeadLabel?.Box : null }).OfType<SceneRect>())
+            {
+                if (link.LineType == LineType.Ortho && Samples(link).Any(p => IsInside(label, p)))
+                {
+                    yield return $"{name} runs through a label";
+                }
+            }
+
+            foreach (var other in drawn.Where(o => o != link && link.LineType == LineType.Ortho))
+            {
+                // (more than a crossing, which has one or two common points)
+                if (Samples(link).Count(p => Samples(other).Any(q => Math.Abs(p.X - q.X) < 0.8 && Math.Abs(p.Y - q.Y) < 0.8)) > 4)
+                {
+                    yield return $"{name} lies on {other.Link.From.Id} to {other.Link.To.Id}";
+                }
+            }
+        }
+
+        foreach (var crossing in placement.Links[0].LineType == LineType.Ortho ? Crossings(placement) : [])
+        {
+            yield return crossing;
+        }
+    }
+
+    /// <summary>
+    ///     Finds the elements and notes that a line runs through.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <returns>A description of each.</returns>
+    private static IEnumerable<string> Crossings(SvekPlacement placement) =>
+        from link in placement.Links.Where(l => l.Drawn)
+        let points = Samples(link).ToList()
+        from node in placement.Entities.Select(e => (Node: (SvekNode)e.Entity, e.Box)).Concat(placement.Notes.Select(n => (Node: (SvekNode)n.Note, n.Box)))
+        where node.Node != link.Link.From && node.Node != link.Link.To && points.Any(p => IsInside(node.Box, p))
+        select $"{link.Link.From.Id} to {link.Link.To.Id} runs through {node.Node.Id}";
+
+    /// <summary>
+    ///     Gets points along a drawn line, one pixel apart.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    /// <returns>The points.</returns>
+    private static IEnumerable<SvekPoint> Samples(PlacedLink link)
+    {
+        var line = link.LineType == LineType.Curve ? SvekGeometry.Flatten(link.Route, 16) : link.Route;
+        return line.Skip(1).Zip(line).SelectMany(p =>
+        {
+            var steps = (int)Math.Ceiling(Math.Abs(p.First.X - p.Second.X) + Math.Abs(p.First.Y - p.Second.Y));
+            return Enumerable.Range(0, steps).Select(k => new SvekPoint(p.Second.X + ((p.First.X - p.Second.X) * k / steps), p.Second.Y + ((p.First.Y - p.Second.Y) * k / steps)));
+        });
+    }
+
+    /// <summary>
+    ///     Decides whether a point is more than one pixel inside a box.
+    /// </summary>
+    /// <param name="box">The box.</param>
+    /// <param name="p">The point.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsInside(SceneRect box, SvekPoint p) => p.X > box.X + 1 && p.X < box.Right - 1 && p.Y > box.Y + 1 && p.Y < box.Bottom - 1;
+
+    /// <summary>
+    ///     Decides whether a point is on the outline of an entity.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="box">Its box.</param>
+    /// <param name="p">The point.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsOnOutline(SvekEntity entity, SceneRect box, SvekPoint p)
+    {
+        var clip = entity.Image.Clip;
+        var outline = new SceneRect(box.X + clip.Box.X, box.Y + clip.Box.Y, clip.Box.Width, clip.Box.Height);
+        var (x, y) = ((p.X - outline.X - (outline.Width / 2)) / (outline.Width / 2), (p.Y - outline.Y - (outline.Height / 2)) / (outline.Height / 2));
+        return clip.Shape switch
+        {
+            ClipShape.Ellipse => Math.Abs((x * x) + (y * y) - 1) < 0.01,
+            ClipShape.Diamond => Math.Abs(Math.Abs(x) + Math.Abs(y) - 1) < 0.01,
+            _ => OnBorder(outline, p),
+        };
+    }
+}

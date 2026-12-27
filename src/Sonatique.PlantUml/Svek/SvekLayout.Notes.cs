@@ -73,6 +73,7 @@ internal sealed partial class SvekLayout
             RankDir = diagram.RankDir,
             NodeSep = diagram.NodeSep,
             RankSep = diagram.RankSep,
+            LineType = diagram.LineType,
             SquaresUnlinked = diagram.SquaresUnlinked,
             Theme = diagram.Theme,
             Location = diagram.Location,

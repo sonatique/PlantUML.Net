@@ -303,6 +303,7 @@ internal sealed partial class ClassParser
             RankDir = _rankDir,
             NodeSep = nodeSep,
             RankSep = rankSep,
+            LineType = SvekSyntax.ReadLineType(_skin),
             Scale = _common.Scale,
             HiddenMembers = _hiddenMembers.Count == 0 ? null : _hiddenMembers,
             Visibility = _visibility,

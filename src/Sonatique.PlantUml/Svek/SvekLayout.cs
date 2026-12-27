@@ -98,6 +98,9 @@ internal sealed record PlacedLink(SvekLink Link, IReadOnlyList<SvekPoint> Route)
     /// </summary>
     public bool Drawn { get; init; } = true;
 
+    /// <summary>Gets how the route is drawn; as a curve by default.</summary>
+    public LineType LineType { get; init; }
+
     /// <summary>Gets the label at the middle, or null.</summary>
     public PlacedLabel? Label { get; init; }
 

@@ -254,6 +254,7 @@ internal sealed partial class StateParser
             RankDir = _rankDir,
             NodeSep = nodeSep,
             RankSep = rankSep,
+            LineType = SvekSyntax.ReadLineType(_skin),
             Scale = _common.Scale,
             HideEmptyDescription = _hideEmptyDescription,
             Visibility = _visibility,

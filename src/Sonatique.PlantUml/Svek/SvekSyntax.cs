@@ -808,6 +808,22 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
+    ///     Reads how the links are drawn (<c>linetype</c>); PlantUML draws curves for a value that it does not know.
+    /// </summary>
+    /// <param name="entries">The skin parameters; the last one wins.</param>
+    /// <returns>The type of the lines.</returns>
+    public static LineType ReadLineType(IEnumerable<SkinParamEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return entries.LastOrDefault(e => e.Name.Equals("linetype", StringComparison.OrdinalIgnoreCase))?.Value.ToLowerInvariant() switch
+        {
+            "ortho" => LineType.Ortho,
+            "polyline" => LineType.Polyline,
+            _ => LineType.Curve,
+        };
+    }
+
+    /// <summary>
     ///     Refuses a text longer than the label limit.
     /// </summary>
     /// <param name="text">The text, or null.</param>
