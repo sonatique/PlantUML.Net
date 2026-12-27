@@ -200,7 +200,8 @@ internal sealed record PlacedNote(
 /// </summary>
 /// <param name="Y">The y of the dashed line.</param>
 /// <param name="Label">The condition text (with brackets), or null.</param>
-internal sealed record PlacedElse(double Y, TextBlock? Label);
+/// <param name="Fill">The fill of the section, or null for the one of the frame.</param>
+internal sealed record PlacedElse(double Y, TextBlock? Label, Rgba32? Fill);
 
 /// <summary>
 ///     A placed group frame.
@@ -225,7 +226,13 @@ internal sealed record PlacedGroup(
     TextBlock? Label,
     double TabWidth,
     double TabHeight,
-    IReadOnlyList<PlacedElse> Sections) : PlacedItem;
+    IReadOnlyList<PlacedElse> Sections) : PlacedItem
+{
+    /// <summary>
+    ///     Gets the outline of a partition, which goes from one side of the diagram to the other; null for the frame itself.
+    /// </summary>
+    public (double X, double Width)? Outline { get; init; }
+}
 
 /// <summary>
 ///     A placed divider.
@@ -571,8 +578,8 @@ internal sealed partial class SequenceLayout
         var (width, height) = participant.Kind switch
         {
             ParticipantKind.Actor => (Math.Max(27, w + 6), 60 + h),
-            ParticipantKind.Boundary => (Math.Max(49, w + 6), 28 + h),
-            ParticipantKind.Control or ParticipantKind.Entity => (Math.Max(32, w + 6), 28 + h),
+            ParticipantKind.Boundary => (Math.Max(49, w + 6), 32 + h),
+            ParticipantKind.Control or ParticipantKind.Entity => (Math.Max(32, w + 6), 32 + h),
             ParticipantKind.Database => (Math.Max(36, w + 6), 46 + h),
             ParticipantKind.Collections => (w + (2 * pad) + 4, h + (2 * pad) + 5),
             ParticipantKind.Queue => (w + 20, h + 10),
@@ -797,6 +804,15 @@ internal sealed partial class SequenceLayout
     /// <param name="info">The measures to fill.</param>
     private void MeasureGroup(SequenceGroupStart start, EventInfo info)
     {
+        if (start.IsPartition)
+        {
+            // (as in PlantUML, a backslash in the title stands as written)
+            info.Text = Text(start.Keyword.Replace("\\", "\\\\", StringComparison.Ordinal), Theme[SkinElement.GroupHeader], start.Location);
+            info.TextWidth = info.Text.Width;
+            info.Height = info.Text.Height + 18 + FrameTopMargin;
+            return;
+        }
+
         info.Text = Text(start.Keyword, Theme[SkinElement.GroupHeader], start.Location);
         info.Label = start.Label is null ? null : Text("[" + start.Label + "]", Theme[SkinElement.Group], start.Location);
         info.TabWidth = info.Text.Width + 45;

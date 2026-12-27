@@ -685,8 +685,9 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads a group start: <c>alt|opt|loop|par|break|critical [#color] [condition]</c> or
-    ///     <c>group [title] [[condition]]</c>.
+    ///     Reads a group start: <c>alt|opt|loop|par|break|critical [#color] [condition]</c>,
+    ///     <c>group [#color] [title] [[condition]]</c>, or <c>partition [#color] title</c>. A color glued to the keyword is
+    ///     the one of the header.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="word">The keyword in lower case.</param>
@@ -701,68 +702,140 @@ internal sealed partial class SequenceParser
                 "nest fewer groups, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }
 
-        var (fill, label) = ReadGroupText(statement, word.Length);
-        var keyword = word;
-        if (word == "group")
+        var start = word.Length;
+        Rgba32? header = null;
+        if (start < statement.Text.Length && statement.Text[start] == '#')
         {
-            // group Title [condition]: the title is drawn in the tab (PlantUML keeps the space before the bracket,
-            // which widens the tab)
-            var open = label?.IndexOf('[', StringComparison.Ordinal) ?? -1;
-            var title = open >= 0 ? label![..open] : label;
-            var condition = open >= 0 ? label![(open + 1)..].TrimEnd().TrimEnd(']').Trim() : null;
-            keyword = string.IsNullOrWhiteSpace(title) ? "group" : title;
-            label = string.IsNullOrEmpty(condition) ? null : condition;
+            header = ReadGroupColor(statement, ref start);
         }
 
-        Add(new SequenceGroupStart(keyword, label) { Fill = fill, Location = statement.Location });
+        var (fill, label) = ReadGroupText(statement, start);
+        var keyword = word;
+        if (word == "partition")
+        {
+            keyword = label ?? throw Error("a partition needs a title", statement.Location, "write for example 'partition Orders'");
+            label = null;
+        }
+        else if (word == "group" && label is not null)
+        {
+            // (PlantUML keeps the space before the bracket, which widens the tab)
+            var open = StartOfCondition(label);
+            (keyword, label) = open < 0 ? (label, null) : (label[..open], label[(open + 1)..^1]);
+        }
+
+        Add(new SequenceGroupStart(keyword, label)
+        {
+            Fill = fill,
+            HeaderFill = header,
+            IsPartition = word == "partition",
+            Location = statement.Location,
+        });
         _groups.Add((word, statement.Location));
     }
 
     /// <summary>
-    ///     Reads the colors and the text after a group keyword.
+    ///     Finds the bracket that starts the condition of a <c>group</c>, as PlantUML does: only a text that ends with
+    ///     <c>]</c> has one, and it comes after the address (<c>[[...]]</c>) in the title.
+    /// </summary>
+    /// <param name="text">The text after the keyword.</param>
+    /// <returns>The index of the bracket, or -1.</returns>
+    private static int StartOfCondition(string text)
+    {
+        if (!text.EndsWith(']'))
+        {
+            return -1;
+        }
+
+        var last = text.LastIndexOf('[');
+        var address = last > 0 ? text.LastIndexOf("]]", last - 1, StringComparison.Ordinal) : -1;
+        return address >= 0 && text.IndexOf("[[", StringComparison.Ordinal) is >= 0 and var open && open + 2 <= address
+            ? text.IndexOf('[', address + 2)
+            : text.IndexOf('[', StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Reads the color and the text after a group keyword and the color glued to it. As in PlantUML, only one word is a
+    ///     color, and a blank follows it: <c># text</c> and <c>#red/blue</c> are texts.
     /// </summary>
     /// <param name="statement">The statement.</param>
-    /// <param name="keywordLength">The length of the keyword.</param>
-    /// <returns>The frame fill (or null) and the text (or null when there is none).</returns>
-    private (Rgba32? Fill, string? Label) ReadGroupText(SourceStatement statement, int keywordLength)
+    /// <param name="start">The index after the keyword.</param>
+    /// <returns>The fill (or null) and the text (or null when there is none).</returns>
+    private (Rgba32? Fill, string? Label) ReadGroupText(SourceStatement statement, int start)
     {
         var text = statement.Text;
-
-        // alt#Gold: the color of the header glued to the keyword is not drawn
-        var start = keywordLength;
-        if (start < text.Length && text[start] == '#')
+        if (start < text.Length && !char.IsWhiteSpace(text[start]))
         {
-            while (start < text.Length && !char.IsWhiteSpace(text[start]))
-            {
-                start++;
-            }
+            throw Error($"'{Shorten(text[start..])}' is not expected here", statement.Locate(start), "leave a space after the keyword");
         }
 
-        var reader = new StatementReader(statement, start);
+        while (start < text.Length && char.IsWhiteSpace(text[start]))
+        {
+            start++;
+        }
+
         Rgba32? fill = null;
-        if (reader.TryReadColor(out var color))
+        if (start < text.Length && text[start] == '#' && EndOfColorWord(text, start) is var end && end > start + 1
+            && (end == text.Length || char.IsWhiteSpace(text[end])))
         {
-            fill = color;
+            fill = ReadGroupColor(statement, ref start);
         }
 
-        var label = reader.Rest;
+        var label = text[start..].Trim();
         CheckLabel(label, statement.Location);
         return (fill, label.Length == 0 ? null : label);
     }
 
     /// <summary>
-    ///     Reads <c>else [condition]</c>.
+    ///     Reads the one word of a color of a group.
     /// </summary>
     /// <param name="statement">The statement.</param>
-    private void ReadElse(SourceStatement statement)
+    /// <param name="index">The index of the hash; advanced past the word.</param>
+    /// <returns>The color.</returns>
+    /// <exception cref="PlantUmlException">Thrown when it is no color.</exception>
+    private static Rgba32 ReadGroupColor(SourceStatement statement, ref int index)
+    {
+        var end = EndOfColorWord(statement.Text, index);
+        var token = statement.Text[index..end];
+        if (!SkinParams.TryParseColor(token, out var color))
+        {
+            throw Error($"'{Shorten(token)}' is not a color", statement.Locate(index), "write a color such as #LightBlue or #E0E0FF");
+        }
+
+        index = end;
+        return color;
+    }
+
+    /// <summary>
+    ///     Finds the end of the word after a hash.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="hash">The index of the hash.</param>
+    /// <returns>The index after the word.</returns>
+    private static int EndOfColorWord(string text, int hash)
+    {
+        var end = hash + 1;
+        while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] == '_'))
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    ///     Reads <c>else [#color] [condition]</c>, or <c>also</c>, which is the same.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="word">The keyword in lower case.</param>
+    private void ReadElse(SourceStatement statement, string word)
     {
         if (_groups.Count == 0)
         {
-            throw Error("'else' is outside a group", statement.Location, "write 'else' between 'alt' and 'end'");
+            throw Error($"'{word}' is outside a group", statement.Location, $"write '{word}' between 'alt' and 'end'");
         }
 
-        var (_, label) = ReadGroupText(statement, "else".Length);
-        Add(new SequenceGroupElse(label) { Location = statement.Location });
+        var (fill, label) = ReadGroupText(statement, word.Length);
+        Add(new SequenceGroupElse(label) { Fill = fill, Location = statement.Location });
     }
 
     /// <summary>

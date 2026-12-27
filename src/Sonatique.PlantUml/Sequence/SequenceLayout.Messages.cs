@@ -111,8 +111,8 @@ internal sealed partial class SequenceLayout
                 case SequenceGroupStart start:
                     OpenGroup(start, info, state);
                     break;
-                case SequenceGroupElse:
-                    PlaceElse(info, state);
+                case SequenceGroupElse otherwise:
+                    PlaceElse(otherwise, info, state);
                     break;
                 case SequenceGroupEnd:
                     CloseGroup(state);
@@ -227,7 +227,8 @@ internal sealed partial class SequenceLayout
     private static double BorderInset(SequenceBorderMessage border) => (border.FromBorder ? border.Arrow.FromCircle : border.Arrow.ToCircle) ? 6 : 0;
 
     /// <summary>
-    ///     Draws the arrows from and to the border out to the edges of the diagram, which are known at the end only.
+    ///     Draws the arrows from and to the border, and the partitions, out to the edges of the diagram, which are known at
+    ///     the end only.
     /// </summary>
     /// <param name="state">The row state.</param>
     private static void FinishBorders(RowState state)
@@ -239,6 +240,10 @@ internal sealed partial class SequenceLayout
                 state.Items[i] = border.Left
                     ? arrow with { XLeft = state.MinX + BorderInset(border) }
                     : arrow with { XRight = state.MaxX - BorderInset(border) };
+            }
+            else if (state.Items[i] is PlacedGroup { Start.IsPartition: true } partition)
+            {
+                state.Items[i] = partition with { Outline = (state.MinX, state.MaxX - state.MinX) };
             }
         }
     }

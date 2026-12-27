@@ -50,9 +50,9 @@ internal static partial class SequenceRenderer
                 parts.AddRange(text.Draw(symbolTextX, head ? top + 60 : top, spotStroke, role, line: TextRule.Hidden));
                 break;
             case ParticipantKind.Boundary or ParticipantKind.Control or ParticipantKind.Entity:
-                var symbol = head ? top : top + text.Height + 4;
+                var symbol = (head ? top : top + text.Height) + 4;
                 parts.AddRange(Symbol(participant.Participant.Kind, c, symbol, fill, stroke));
-                parts.AddRange(text.Draw(symbolTextX, head ? top + 28 : top, spotStroke, role, line: TextRule.Hidden));
+                parts.AddRange(text.Draw(symbolTextX, head ? top + 32 : top, spotStroke, role, line: TextRule.Hidden));
                 break;
             case ParticipantKind.Database:
                 var cylinder = head ? top : top + text.Height;

@@ -108,6 +108,9 @@ internal sealed partial class SequenceLayout
                 case SequenceGroupElse when group is not null:
                     group.HeaderWidth = Math.Max(group.HeaderWidth, 5 + (info.Label?.Width ?? 0));
                     break;
+                case SequenceDivider when group is not null:
+                    group.Reach = Math.Max(group.Reach, DividerWidth(info));
+                    break;
                 case SequenceGroupEnd when group is not null:
                     groups.RemoveAt(groups.Count - 1);
                     CloseGroupAnchors(group, groups.Count > 0 ? groups[^1] : null, constraints);
@@ -215,12 +218,17 @@ internal sealed partial class SequenceLayout
     /// <param name="constraints">The constraints.</param>
     private void CloseGroupAnchors(GroupAnchors group, GroupAnchors? parent, List<(int To, int From, double Delta)> constraints)
     {
+        const double Clear = FrameMargin + FrameOuterRight;
+        if (parent is not null && group.Reach > 0)
+        {
+            parent.Reach = Math.Max(parent.Reach, group.Reach + Clear);
+        }
+
         if (group.Min.Count == 0)
         {
             return;
         }
 
-        const double Clear = FrameMargin + FrameOuterRight;
         var first = Math.Min(group.Min.Min(a => a.P), group.Max.Min(a => a.P));
         var last = Math.Max(group.Min.Max(a => a.P), group.Max.Max(a => a.P));
         var overhang = group.Overhangs.Where(a => a.P == first).Select(a => a.Width).DefaultIfEmpty(0).Max();
@@ -230,6 +238,10 @@ internal sealed partial class SequenceLayout
             constraints.Add((last + 1, last, Clear));
             constraints.Add((last + 1, title.P, title.O + FrameOuterRight));
             constraints.AddRange(group.Max.Where(a => a.Stable).Select(a => (last + 1, a.P, a.O + Clear)));
+            if (group.Reach > 0)
+            {
+                constraints.Add((last + 1, -1, group.Reach + Clear));
+            }
         }
 
         if (first > 0)
@@ -257,14 +269,15 @@ internal sealed partial class SequenceLayout
     /// <summary>
     ///     Places an <c>else</c>: a section separator in the innermost frame.
     /// </summary>
+    /// <param name="otherwise">The event.</param>
     /// <param name="info">Its measures.</param>
     /// <param name="state">The row state.</param>
-    private static void PlaceElse(EventInfo info, RowState state)
+    private static void PlaceElse(SequenceGroupElse otherwise, EventInfo info, RowState state)
     {
         if (state.Groups.Count > 0)
         {
             var frame = state.Groups[^1];
-            frame.Sections.Add(new PlacedElse(state.Y + 1, info.Label));
+            frame.Sections.Add(new PlacedElse(state.Y + 1, info.Label, otherwise.Fill));
             frame.ElseWidth = Math.Max(frame.ElseWidth, 5 + (info.Label?.Width ?? 0));
         }
 
@@ -311,9 +324,18 @@ internal sealed partial class SequenceLayout
     /// <param name="state">The row state.</param>
     private static void PlaceDivider(EventInfo info, RowState state)
     {
+        // (as in PlantUML, a divider needs its room at the left edge of the first participant, also in a group frame)
+        state.Extent(0, DividerWidth(info));
         state.Items.Add(new PlacedDivider(info.Text, 0, 0, state.Y, info.Height, info.TextWidth, info.TextHeight));
         state.Y += info.Height;
     }
+
+    /// <summary>
+    ///     Gets the width that a divider needs.
+    /// </summary>
+    /// <param name="info">Its measures.</param>
+    /// <returns>The width.</returns>
+    private static double DividerWidth(EventInfo info) => info.TextWidth + MessageMargin;
 
     /// <summary>
     ///     Places a delay row: dotted life lines and its text centered over the participants.
@@ -327,6 +349,7 @@ internal sealed partial class SequenceLayout
         if (info.Text is { } text && positions.Length > 0)
         {
             var middle = (positions[0] + positions[^1]) / 2;
+            state.Extent(middle - (text.Width / 2), middle + (text.Width / 2));
             state.Items.Add(new PlacedDelay(text, middle - (text.Width / 2), state.Y + 14));
         }
 
@@ -334,28 +357,18 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Sets the ends of the dividers: from the left of the diagram to its right, or wider for a long text.
+    ///     Sets the ends of the dividers: from the left of the diagram to its right.
     /// </summary>
     /// <param name="state">The row state.</param>
     private static void FinishDividers(RowState state)
     {
-        var dividers = state.Items.OfType<PlacedDivider>().ToList();
-        if (dividers.Count == 0)
-        {
-            return;
-        }
-
-        var x1 = double.IsFinite(state.MinX) ? state.MinX : Margin;
-        var x2 = Math.Max(double.IsFinite(state.MaxX) ? state.MaxX : x1, dividers.Max(d => x1 + d.RectWidth + MessageMargin));
         for (var i = 0; i < state.Items.Count; i++)
         {
             if (state.Items[i] is PlacedDivider divider)
             {
-                state.Items[i] = divider with { X1 = x1, X2 = x2 };
+                state.Items[i] = divider with { X1 = state.MinX, X2 = state.MaxX };
             }
         }
-
-        state.Extent(x1, x2);
     }
 
     /// <summary>
@@ -395,6 +408,9 @@ internal sealed partial class SequenceLayout
 
         /// <summary>Gets how far the group's own notes stand out to the left of their participant: its title starts there.</summary>
         public List<(int P, double Width)> Overhangs { get; } = [];
+
+        /// <summary>Gets or sets how far right of the left edge the dividers reach (0 without one).</summary>
+        public double Reach { get; set; }
 
         /// <summary>Gets or sets the width of the header (or the widest section condition).</summary>
         public double HeaderWidth { get; set; } = headerWidth;

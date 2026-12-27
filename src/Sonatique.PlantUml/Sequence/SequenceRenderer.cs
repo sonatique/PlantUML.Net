@@ -134,19 +134,36 @@ internal static partial class SequenceRenderer
     }
 
     /// <summary>
-    ///     Draws the fills of the group frames that have one, under everything else.
+    ///     Draws the fills of the group frames and their sections that have one, under everything else and the outer ones
+    ///     first.
     /// </summary>
     /// <param name="geometry">The geometry.</param>
     /// <param name="items">The scene items.</param>
     private static void DrawGroupFills(SequenceGeometry geometry, List<SceneItem> items)
     {
-        foreach (var group in geometry.Items.OfType<PlacedGroup>().Where(g => g.Start.Fill is not null))
+        foreach (var group in geometry.Items.OfType<PlacedGroup>().OrderBy(g => g.Y))
         {
-            items.Add(new ScenePath(SceneShapes.Rect(group.X, group.Y, group.Width, group.Height))
+            // (as in PlantUML, a section has no fill of its own in a partition)
+            var (x, width) = group.Outline ?? (group.X, group.Width);
+            var (top, fill) = (group.Y, group.Start.Fill);
+            foreach (var section in group.Start.IsPartition ? [] : group.Sections)
             {
-                Role = "group-fill",
-                Fill = group.Start.Fill,
-            });
+                if ((section.Fill ?? group.Start.Fill) is var next && next != fill)
+                {
+                    AddFill(section.Y);
+                    (top, fill) = (section.Y, next);
+                }
+            }
+
+            AddFill(group.Y + group.Height);
+
+            void AddFill(double bottom)
+            {
+                if (fill is not null)
+                {
+                    items.Add(new ScenePath(SceneShapes.Rect(x, top, width, bottom - top)) { Role = "group-fill", Fill = fill });
+                }
+            }
         }
     }
 

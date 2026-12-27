@@ -281,12 +281,13 @@ internal static partial class DiagramDetector
                 || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
-        // (Group *-- User alone would open a group around nothing, so it is a link)
+        // (Group *-- User alone would open a group around nothing, so it is a link; a partition around nothing is one of an
+        // activity diagram)
+        bool IsSequence(SourceStatement s) => Classify(s.Text) != StatementFamily.Common && !IsPartition(s.Text);
         if (sequenceReject is null
-            && (onlyCommon
-                ? outer.FirstOrDefault(s => FormOfNote(s.Text) == NoteForm.Participant)
-                : outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common && !withText.Contains(s))
-                    ?? outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common && !IsClassOnlyLink(s))) is { } sequence)
+            && (outer.FirstOrDefault(s => IsSequence(s) && !withText.Contains(s))
+                ?? outer.FirstOrDefault(s => IsSequence(s) && !IsClassOnlyLink(s))
+                ?? (onlyCommon || outer.Any(s => IsPartition(s.Text)) ? outer.FirstOrDefault(s => FormOfNote(s.Text) == NoteForm.Participant) : null)) is { } sequence)
         {
             return new DetectedDiagram("sequence", FirstWord(sequence.Text), sequence.Location);
         }
@@ -1073,6 +1074,11 @@ internal static partial class DiagramDetector
             return true;
         }
 
+        if (IsPartition(text))
+        {
+            return true;
+        }
+
         // A participant may have the name of an activity keyword (Switch -> Router)
         if (ActivityKeywords.Contains(word) && StartsWithArrowFromFirstWord(text))
         {
@@ -1081,6 +1087,15 @@ internal static partial class DiagramDetector
 
         return Classify(text) is StatementFamily.Common or StatementFamily.Sequence && !IsActivityOnly(text);
     }
+
+    /// <summary>
+    ///     Decides whether a statement opens a partition with a title, which a sequence diagram has too: there <c>end</c>
+    ///     closes it, and a brace after the title is text. A partition alone makes no sequence diagram.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True for a partition.</returns>
+    private static bool IsPartition(string text) =>
+        FirstWord(text).Equals("partition", StringComparison.OrdinalIgnoreCase) && text.AsSpan().IndexOfAny(' ', '\t') > 0 && !SequenceMessageSyntax.IsMessage(text);
 
     /// <summary>
     ///     Decides whether an activity diagram of the new syntax accepts a statement.

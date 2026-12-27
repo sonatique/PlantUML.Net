@@ -10,7 +10,8 @@ namespace Sonatique.PlantUml.Sequence;
 internal static partial class SequenceRenderer
 {
     /// <summary>
-    ///     Draws a group frame: its header tab with the keyword, its condition, its outline, and its sections.
+    ///     Draws a group frame: its header tab with the keyword (or the title of a partition), its condition, its outline,
+    ///     and its sections.
     /// </summary>
     /// <param name="group">The placed group.</param>
     /// <param name="theme">The theme.</param>
@@ -21,15 +22,22 @@ internal static partial class SequenceRenderer
         var frame = theme[SkinElement.Group];
         var (x, y, w, h) = (group.X, group.Y, group.Width, group.Height);
         var (tabW, tabH) = (group.TabWidth, group.TabHeight);
-        items.Add(new ScenePath(SceneShapes.Polygon((x, y), (x + tabW, y), (x + tabW, y + tabH - 10), (x + tabW - 10, y + tabH), (x, y + tabH)))
+        var (left, width) = group.Outline ?? (x, w);
+        if (!group.Start.IsPartition)
         {
-            Role = "group-header",
-            Fill = header.Fill,
-            Stroke = StrokeOf(header),
-        });
-        items.Add(new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "group", Stroke = StrokeOf(frame) });
+            items.Add(new ScenePath(SceneShapes.Polygon((x, y), (x + tabW, y), (x + tabW, y + tabH - 10), (x + tabW - 10, y + tabH), (x, y + tabH)))
+            {
+                Role = "group-header",
+                Fill = group.Start.HeaderFill ?? header.Fill,
+                Stroke = StrokeOf(header),
+            });
+        }
+
+        items.Add(new ScenePath(SceneShapes.Rect(left, y, width, h)) { Role = "group", Stroke = StrokeOf(frame) });
         var rule = new SceneStroke(frame.Line ?? default, 1);
-        items.AddRange(group.Keyword.Draw(x + 15, y + 1, TextAlign.Left, "group-text", tabW, rule, 15));
+        items.AddRange(group.Start.IsPartition
+            ? group.Keyword.Draw(left + ((width - group.Keyword.Width) / 2), y + 4, TextAlign.Left, "group-text", line: rule)
+            : group.Keyword.Draw(x + 15, y + 1, TextAlign.Left, "group-text", tabW, rule, 15));
         if (group.Label is { } label)
         {
             items.AddRange(label.Draw(x + tabW + 15, y + 2, TextAlign.Left, "group-text", line: rule));

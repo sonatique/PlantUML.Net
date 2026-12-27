@@ -43,7 +43,9 @@ public class PlantUmlReferenceMarkTests
         // Arrange
         var golden = LoadGolden(type, name);
         var document = PlantUmlDocument.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml")));
-        var expected = golden.Descendants(Svg + "text").Where(t => t.Value.Trim().Length > 0).Select(MarksOf);
+
+        // (PlantUML draws the title of a partition twice, at the same place)
+        var expected = golden.Descendants(Svg + "text").Where(t => t.Value.Trim().Length > 0).DistinctBy(t => t.ToString()).Select(MarksOf);
 
         // Act: PlantUML draws the letter of a connector and of a class as a shape
         var actual = PlantUmlReferenceShapeTests.Texts(document.LayoutScene().Items)

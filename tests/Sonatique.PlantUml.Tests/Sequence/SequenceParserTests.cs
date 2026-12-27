@@ -399,13 +399,12 @@ public class SequenceParserTests
         // Act
         var model = SequenceTestHelpers.Parse(
             $"box \"one\" {color}\nparticipant A\nend box\nbox two {color}\nparticipant B\nend box\n" +
-            $"A -> B ++ {color} : sent\nnote left of A {color} : x\nalt {color} yes\nreturn {color} back\nend");
+            $"A -> B ++ {color} : sent\nnote left of A {color} : x\nreturn {color} back");
 
         // Assert
         Assert.Equal(["one", "two"], model.Boxes.Select(b => b.Title));
         Assert.Equal(["sent", "back"], model.Events.OfType<SequenceMessage>().Select(m => m.Label));
         Assert.Equal("x", model.Events.OfType<SequenceNote>().Single().Text);
-        Assert.Equal("yes", model.Events.OfType<SequenceGroupStart>().Single().Label);
         var red = new Rgba32(255, 0, 0, 255);
         Assert.All(model.Boxes, b => Assert.Equal(red, b.Fill));
         Assert.Equal(red, model.Events.OfType<SequenceNote>().Single().Colors!.Back);
@@ -456,6 +455,115 @@ public class SequenceParserTests
     }
 
     /// <summary>
+    ///     Validates the colors of a group and of its sections: one word glued to the keyword is the color of the header, one
+    ///     after it that of the frame, and anything else is text, as in PlantUML. The case, the line ends and the culture
+    ///     change nothing.
+    /// </summary>
+    /// <param name="line">The first line of the group.</param>
+    /// <param name="header">The expected color of the header, or null.</param>
+    /// <param name="fill">The expected color of the frame, or null.</param>
+    /// <param name="label">The expected condition, or null.</param>
+    [Theory]
+    [InlineData("loop#Red #Lime ok", "FF0000", "00FF00", "ok")]
+    [InlineData("LOOP#Red ok", "FF0000", null, "ok")]
+    [InlineData("loop#Red", "FF0000", null, null)]
+    [InlineData("loop #Lime", null, "00FF00", null)]
+    [InlineData("loop #Lime #Red ok", null, "00FF00", "#Red ok")]
+    [InlineData("loop # ok", null, null, "# ok")]
+    [InlineData("loop ## ok", null, null, "## ok")]
+    [InlineData("loop #Red/Lime ok", null, null, "#Red/Lime ok")]
+    [InlineData("loop #red;line:blue ok", null, null, "#red;line:blue ok")]
+    public void PlantUmlSequenceParser_GroupColors_AreOneWord(string line, string? header, string? fill, string? label)
+    {
+        // Arrange
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            // Act
+            var model = SequenceTestHelpers.Parse($"{line}\r\nA -> B\r\nALSO #LIME x\r\nA -> B\r\nelse\r\nend loop");
+
+            // Assert
+            var start = model.Events.OfType<SequenceGroupStart>().Single();
+            Assert.Equal(("loop", label), (start.Keyword, start.Label));
+            Assert.Equal((header, fill), (Hex(start.HeaderFill), Hex(start.Fill)));
+            Assert.Equal([("x", "00FF00"), (null, null)], model.Events.OfType<SequenceGroupElse>().Select(e => (e.Label, Hex(e.Fill))));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+
+        static string? Hex(Rgba32? color) => color is { } c ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : null;
+    }
+
+    /// <summary>
+    ///     Validates the text of a <c>group</c>: only brackets at its end hold a condition, and those of an address before
+    ///     them stay in the title.
+    /// </summary>
+    /// <param name="text">The text after the keyword.</param>
+    /// <param name="title">The expected title.</param>
+    /// <param name="condition">The expected condition, or null.</param>
+    [Theory]
+    [InlineData("a [b] c", "a [b] c", null)]
+    [InlineData("a [b [c] d]", "a ", "b [c] d")]
+    [InlineData("a [b] [c]", "a ", "b] [c")]
+    [InlineData("a [[http://a.b x]] c", "a [[http://a.b x]] c", null)]
+    [InlineData("a [[http://a.b x]] c [d]", "a [[http://a.b x]] c ", "d")]
+    [InlineData("a]] [b]", "a]] ", "b")]
+    [InlineData("[b]", "", "b")]
+    [InlineData("[]", "", "")]
+    [InlineData("]", "]", null)]
+    public void PlantUmlSequenceParser_GroupText_EndsWithItsCondition(string text, string title, string? condition)
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse($"group {text}\nA -> B\nend");
+
+        // Assert
+        var start = model.Events.OfType<SequenceGroupStart>().Single();
+        Assert.Equal((title, condition), (start.Keyword, start.Label));
+    }
+
+    /// <summary>
+    ///     Validates a partition: its whole text is the title, with brackets and a brace, and <c>end partition</c> closes it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_Partition_TakesTheWholeTextAsTitle()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("Partition#Red #Lime Part [one] {\nA -> B\nend partition\npartition \"two\"\nend");
+
+        // Assert
+        Assert.Equal(
+            [("Part [one] {", null, true, true), ("\"two\"", null, true, false)],
+            model.Events.OfType<SequenceGroupStart>().Select(g => (g.Keyword, g.Label, g.IsPartition, g.Fill is not null)));
+    }
+
+    /// <summary>
+    ///     Validates where a wrong color or a missing title of a group is reported.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="column">The expected column.</param>
+    /// <param name="reason">The expected reason.</param>
+    [Theory]
+    [InlineData("loop#nocolor x", 5, "'#nocolor' is not a color")]
+    [InlineData("loop  #nocolor x", 7, "'#nocolor' is not a color")]
+    [InlineData("loop#red#blue x", 9, "'#blue x' is not expected here")]
+    [InlineData("loop#red/blue x", 9, "'/blue x' is not expected here")]
+    [InlineData("else#blue x", 5, "'#blue x' is not expected here")]
+    [InlineData("also #nocolor", 6, "'#nocolor' is not a color")]
+    [InlineData("partition #red", 1, "a partition needs a title")]
+    public void PlantUmlSequenceParser_WrongGroupColor_IsReportedWhereItStands(string line, int column, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse($"alt x\nA -> B\n{line}\nend\nend"));
+
+        // Assert
+        Assert.Equal((4, column, PlantUmlDiagnosticCodes.SyntaxError), (ex.Line, ex.Column, ex.Code));
+        Assert.StartsWith(reason, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Validates the errors of groups and boxes: else and end outside a group, an unclosed group, a nested box, an
     ///     unclosed box, and an end that closes nothing.
     /// </summary>
@@ -463,6 +571,7 @@ public class SequenceParserTests
     /// <param name="line">The expected line of the error.</param>
     [Theory]
     [InlineData("A -> B\nelse x", 3)]
+    [InlineData("A -> B\nalso x", 3)]
     [InlineData("A -> B\nend", 3)]
     [InlineData("alt x\nA -> B", 2)]
     [InlineData("box\nparticipant A\nbox\nend box\nend box", 4)]
@@ -780,7 +889,9 @@ public class SequenceParserTests
     [InlineData("left")]
     [InlineData("newpage")]
     [InlineData("note")]
+    [InlineData("par2")]
     [InlineData("participant")]
+    [InlineData("partition")]
     [InlineData("ref")]
     [InlineData("return")]
     [InlineData("skinparam")]

@@ -1,3 +1,4 @@
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Sequence;
 
 namespace Sonatique.PlantUml.Tests.Sequence;
@@ -406,6 +407,29 @@ public class SequenceLayoutTests
         Assert.Equal(140.87, At(side, [side.Participants[2].PosC])[0]);
         Assert.Equal(92, Math.Round(nested.Participants[1].PosC - nested.Participants[0].PosC, 2));
         Assert.Equal(278.50, Math.Round(title.Participants[1].PosC - title.Participants[0].PosC, 2));
+    }
+
+    /// <summary>
+    ///     Validates that a text which is wider than the participants widens the diagram as in PlantUML, so that nothing of
+    ///     it is cut: the text of a delay, of one line or several, of a divider, and the condition of a group.
+    /// </summary>
+    /// <param name="row">The row between two messages.</param>
+    /// <param name="width">The width of the picture that PlantUML draws.</param>
+    [Theory]
+    [InlineData("...5 minutes later that day...", 135)]
+    [InlineData("...5 minutes later that day\\nand some more text than that\\nend...", 164)]
+    [InlineData("== a divider that is much wider than the diagram ==", 342)]
+    [InlineData("alt a condition that is much wider than its participants\nend", 397)]
+    public void PlantUmlSequenceLayout_TextWiderThanTheParticipants_WidensTheDiagram(string row, double width)
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw($"A -> B : x\n{row}\nB -> A : y");
+
+        // Assert
+        Assert.InRange(scene.ViewBox.Width, width - 1.5, width + 1.5);
+        Assert.All(
+            scene.Items.OfType<SceneText>(),
+            t => Assert.InRange(t.X, 9.99, scene.ViewBox.Width - 9.99));
     }
 
     /// <summary>

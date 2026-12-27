@@ -308,6 +308,24 @@ public class DiagramDetectorTests
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
     /// <summary>
+    ///     Validates that a partition is part of a sequence diagram when another statement is one of it, also when only a
+    ///     note names a participant. Alone it makes an activity diagram, as in PlantUML.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("partition one\nA -> B : x\nend", "sequence")]
+    [InlineData("partition#red #blue one {\nA -> B : x\nend", "sequence")]
+    [InlineData("partition one\nparticipant A\nend", "sequence")]
+    [InlineData("partition one\nnote over A : t\nend", "sequence")]
+    [InlineData("partition -> B : x\nend -> partition", "sequence")]
+    [InlineData("partition one\nend", "activity")]
+    [InlineData("partition one {\n:a;\n}", "activity")]
+    [InlineData("partition one {\nnote left : t\n}", "activity")]
+    public void PlantUmlDiagramDetector_Detect_Partition_FollowsTheStatementsInIt(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
     ///     Validates that what a text says does not decide the kind: the marks of other kinds (<c>(*)</c>, <c>[*]</c>,
     ///     an arrow, an opening brace) in an action, a test, a note, a title, a lane, a label, or a quoted name.
     /// </summary>

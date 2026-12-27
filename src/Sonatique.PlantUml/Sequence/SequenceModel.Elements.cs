@@ -310,9 +310,9 @@ internal sealed record SequenceNote(NotePosition Position, int First, int Last, 
 
 /// <summary>
 ///     The start of a group (<c>alt</c>, <c>opt</c>, <c>loop</c>, <c>par</c>, <c>break</c>, <c>critical</c>,
-///     <c>group</c>).
+///     <c>group</c>, <c>partition</c>).
 /// </summary>
-/// <param name="Keyword">The keyword drawn in the header tab (for <c>group</c>, its first text).</param>
+/// <param name="Keyword">The keyword drawn in the header tab (for <c>group</c>, its first text), or the title of a partition.</param>
 /// <param name="Label">The condition drawn in brackets after the tab, or null.</param>
 internal sealed record SequenceGroupStart(string Keyword, string? Label) : SequenceEvent
 {
@@ -320,13 +320,30 @@ internal sealed record SequenceGroupStart(string Keyword, string? Label) : Seque
     ///     Gets the fill of the frame, or null for none.
     /// </summary>
     public Rgba32? Fill { get; init; }
+
+    /// <summary>
+    ///     Gets the fill of the header tab (<c>alt#Gold</c>), or null for the theme's.
+    /// </summary>
+    public Rgba32? HeaderFill { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether it is a <c>partition</c>: a frame as wide as the diagram with its title in the
+    ///     middle and no tab.
+    /// </summary>
+    public bool IsPartition { get; init; }
 }
 
 /// <summary>
-///     A new section of the innermost group (<c>else</c>).
+///     A new section of the innermost group (<c>else</c> or <c>also</c>).
 /// </summary>
 /// <param name="Label">The condition drawn in brackets, or null.</param>
-internal sealed record SequenceGroupElse(string? Label) : SequenceEvent;
+internal sealed record SequenceGroupElse(string? Label) : SequenceEvent
+{
+    /// <summary>
+    ///     Gets the fill of the section, or null for the one of the frame.
+    /// </summary>
+    public Rgba32? Fill { get; init; }
+}
 
 /// <summary>
 ///     The end of the innermost group (<c>end</c>).

@@ -48,7 +48,7 @@ internal sealed partial class SequenceParser
     /// <summary>The group keywords.</summary>
     private static readonly HashSet<string> GroupKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "alt", "opt", "loop", "par", "break", "critical", "group",
+        "alt", "opt", "loop", "par", "break", "critical", "group", "partition",
     };
 
     /// <summary>The keywords of statements PlantUML accepts that this version does not draw, with what is not drawn.</summary>
@@ -56,7 +56,6 @@ internal sealed partial class SequenceParser
     {
         ["newpage"] = "page breaks (newpage) are not drawn",
         ["ignore"] = "'ignore newpage' is not drawn",
-        ["also"] = "'also' is not drawn",
         ["par2"] = "par2 groups are not drawn",
         ["ref"] = "references (ref over) are not drawn",
     };
@@ -268,8 +267,8 @@ internal sealed partial class SequenceParser
             case "box":
                 ReadBox(statement);
                 return index;
-            case "else":
-                ReadElse(statement);
+            case "else" or "also":
+                ReadElse(statement, word);
                 return index;
             case "end":
                 ReadEnd(statement);
@@ -326,7 +325,7 @@ internal sealed partial class SequenceParser
 
         // A keyword statement whose text holds an arrow-like run (a note's text, a group condition) is not a message
         word is not ("note" or "hnote" or "rnote" or "alt" or "else" or
-            "opt" or "loop" or "par" or "break" or "critical" or "group" or "box" or "ref" or "return" or "skinparam")
+            "also" or "opt" or "loop" or "par" or "break" or "critical" or "group" or "partition" or "box" or "ref" or "return" or "skinparam")
         && DiagramDetector.IsSequenceArrow(text);
 
     /// <summary>

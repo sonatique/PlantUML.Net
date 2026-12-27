@@ -14,8 +14,8 @@ namespace Sonatique.PlantUml.Tests;
 ///     Positions agree within 1.5 pixels and sizes within 3 % (and at least 2 pixels): the diagram size, the anchor of
 ///     every text (matched by its content, in document order), the main frame and the legend box, the boxes of the
 ///     participant heads and tails, the life lines with their dotted parts, the activation bars with their colors, the
-///     crosses, and the lines and heads of the messages of a sequence diagram; the action boxes, the circles, and the
-///     diamonds and hexagons of an activity diagram.
+///     crosses, the lines and heads of the messages, and the frames, tabs and fills of the groups of a sequence diagram;
+///     the action boxes, the circles, and the diamonds and hexagons of an activity diagram.
 /// </remarks>
 public class PlantUmlReferenceLayoutTests
 {
@@ -178,6 +178,7 @@ public class PlantUmlReferenceLayoutTests
         AssertLifelines(golden, scene);
         AssertBars(golden, scene);
         AssertMessageMarks(text, golden, scene);
+        AssertGroups(golden, scene);
         AssertLinesAndMarks(golden, scene);
         AssertNotes(golden, scene);
     }
@@ -268,8 +269,9 @@ public class PlantUmlReferenceLayoutTests
     /// <param name="scene">The scene.</param>
     private static void AssertTexts(XDocument golden, Scene scene)
     {
+        // (PlantUML draws the title of a partition twice, at the same place)
         var ours = PlantUmlReferenceShapeTests.Texts(scene.Items).ToList();
-        foreach (var text in golden.Descendants(Svg + "text").Where(t => t.Value.Trim().Length > 0))
+        foreach (var text in golden.Descendants(Svg + "text").Where(t => t.Value.Trim().Length > 0).DistinctBy(t => t.ToString()))
         {
             var content = text.Value.Trim().Replace('\u00A0', ' ');
             var match = ours.FirstOrDefault(t => t.Text == content);
@@ -406,7 +408,7 @@ public class PlantUmlReferenceLayoutTests
         {
             double At(string name) => Number(mark.Attribute(name)!.Value);
             var (color, place) = mark.Name.LocalName == "rect"
-                ? (Long(mark.Attribute("fill")!.Value) + "/" + Style(mark, "stroke"), new List<double> { At("x"), At("y"), At("x") + At("width"), At("y") + At("height") })
+                ? (Fill(mark) + "/" + Style(mark, "stroke"), new List<double> { At("x"), At("y"), At("x") + At("width"), At("y") + At("height") })
                 : (Style(mark, "stroke"), Ends(At("x1"), At("y1"), At("x2"), At("y2")));
             var match = ours.FindIndex(o => o.Color == color && o.Place.Zip(place).All(p => Math.Abs(p.First - p.Second) <= Tolerance));
             Assert.True(match >= 0, $"no {mark.Name.LocalName} of a bar or a cross in {color} at {string.Join(' ', place.Select(p => p.ToString(CultureInfo.InvariantCulture)))}");
@@ -415,10 +417,6 @@ public class PlantUmlReferenceLayoutTests
 
         Assert.Empty(ours.Select(o => o.Color + " " + string.Join(' ', o.Place)));
 
-        static string Hex(Rgba32 color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
-        static string Long(string color) => color.Length == 4 ? string.Concat("#", string.Concat(color.Skip(1).Select(c => new string(c, 2)))) : color;
-        static string Style(XElement element, string name) =>
-            Long(element.Attribute("style")!.Value.Split(';').First(s => s.StartsWith(name + ":", StringComparison.Ordinal))[(name.Length + 1)..]);
         static List<double> Ends(double x1, double y1, double x2, double y2) => (x1, y1).CompareTo((x2, y2)) <= 0 ? [x1, y1, x2, y2] : [x2, y2, x1, y1];
     }
 
@@ -485,6 +483,55 @@ public class PlantUmlReferenceLayoutTests
             }
 
             return marks;
+        }
+    }
+
+    /// <summary>
+    ///     Checks the frames, the header tabs and the fills of the groups with their colors: every one of PlantUML's is one of
+    ///     ours, and there are no others. The fills are in the same order, because a later one covers the ones before it.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">The scene.</param>
+    private static void AssertGroups(XDocument golden, Scene scene)
+    {
+        // (PlantUML draws every frame twice, and a divider is a filled box too, 3 pixels high)
+        double[] BoxOf(XElement rect) => [.. new[] { "x", "y", "width", "height" }.Select(n => Number(rect.Attribute(n)!.Value))];
+        var rects = golden.Root!.Elements(Svg + "g").Elements(Svg + "rect").ToList();
+        var frames = rects.Where(r => Fill(r) == "none" && Style(r, "stroke-width") == "1.5").DistinctBy(r => r.ToString()).Select(r => ("frame", BoxOf(r)));
+        var tabs = golden.Descendants(Svg + "path").Where(p => Style(p, "stroke-width") == "1.5" && Fill(p) != "none").Select(p =>
+        {
+            var points = p.Attribute("d")!.Value.Split(' ').Select(c => c[1..].Split(',').Select(Number).ToArray()).ToList();
+            return (Fill(p), new[] { points[0][0], points[0][1], points[1][0] - points[0][0], points[3][1] - points[0][1] });
+        });
+
+        // (the boxes behind the cells of tables look like the fill of a partition; AssertLinesAndMarks compares them)
+        var cells = scene.Items.OfType<ScenePath>().Where(p => p.Fill is not null && p.Stroke is null && p.Role != "group-fill").Select(Box).ToList();
+        var fills = rects.Where(r => Fill(r) != "none" && (Style(r, "stroke") is "none" || Style(r, "stroke") == Fill(r)) && Number(r.Attribute("height")!.Value) > 3)
+            .Select(r => (Fill(r), BoxOf(r)))
+            .Where(f => !cells.Exists(c => c.Zip(f.Item2).All(p => Math.Abs(p.First - p.Second) <= Tolerance)));
+
+        AssertSame(frames.Concat(tabs).OrderBy(b => b.Item2[1]).ThenBy(b => b.Item2[0]).ThenBy(b => b.Item1), Ours("group", "group-header").OrderBy(b => b.Box[1]).ThenBy(b => b.Box[0]).ThenBy(b => b.Color));
+        AssertSame(fills, Ours("group-fill"));
+
+        IEnumerable<(string Color, double[] Box)> Ours(params string[] roles) => scene.Items.OfType<ScenePath>().Where(p => roles.Contains(p.Role))
+            .Select(p => (p.Fill is { } fill ? Hex(fill) : "frame", Box(p)));
+
+        static double[] Box(ScenePath path)
+        {
+            var box = Scene.BoundsOf([path])!.Value;
+            return [box.X, box.Y, box.Width, box.Height];
+        }
+
+        static void AssertSame(IEnumerable<(string Color, double[] Box)> expected, IEnumerable<(string Color, double[] Box)> actual)
+        {
+            var (theirs, ours) = (expected.ToList(), actual.ToList());
+            Assert.Equal(theirs.Select(t => t.Color), ours.Select(o => o.Color));
+            foreach (var (their, our) in theirs.Zip(ours))
+            {
+                Assert.True(
+                    their.Box.Zip(our.Box).All(p => Math.Abs(p.First - p.Second) <= Tolerance),
+                    string.Create(CultureInfo.InvariantCulture, $"{their.Color} of a group is at {string.Join(' ', our.Box)}, not {string.Join(' ', their.Box)}"));
+            }
         }
     }
 
@@ -592,6 +639,37 @@ public class PlantUmlReferenceLayoutTests
     /// <param name="element">The element.</param>
     /// <returns>The class, or empty.</returns>
     private static string Class(XElement element) => element.Attribute("class")?.Value ?? string.Empty;
+
+    /// <summary>
+    ///     Gets the fill of an element.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The color of six digits, or <c>none</c>.</returns>
+    private static string Fill(XElement element) => Long(element.Attribute("fill")?.Value ?? "none");
+
+    /// <summary>
+    ///     Gets a value of the style of an element.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="name">The name of the value.</param>
+    /// <returns>The value, a color with six digits, or an empty text.</returns>
+    private static string Style(XElement element, string name) =>
+        Long(element.Attribute("style")?.Value.Split(';').FirstOrDefault(s => s.StartsWith(name + ":", StringComparison.Ordinal))?[(name.Length + 1)..] ?? string.Empty);
+
+    /// <summary>
+    ///     Writes a color of three digits with six.
+    /// </summary>
+    /// <param name="value">The color, or another value.</param>
+    /// <returns>The color with six digits, or the value itself.</returns>
+    private static string Long(string value) =>
+        value.Length == 4 && value[0] == '#' ? string.Concat("#", string.Concat(value.Skip(1).Select(c => new string(c, 2)))) : value;
+
+    /// <summary>
+    ///     Writes a color as PlantUML does.
+    /// </summary>
+    /// <param name="color">The color.</param>
+    /// <returns>The color with six digits.</returns>
+    private static string Hex(Rgba32 color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
     /// <summary>
     ///     Reads a number of the golden.

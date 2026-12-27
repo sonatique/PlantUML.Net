@@ -229,6 +229,48 @@ public class SequenceRendererTests
     }
 
     /// <summary>
+    ///     Validates the fills of groups in groups: the outer one is drawn first, a section without a color has the one of
+    ///     its frame, and neighbors of one color are one box.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_GroupFills_OuterFirstAndOnePerColor()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw(
+            "alt#Gold #Red a\nopt #Lime b\nA -> B\nend\nelse c\nA -> B\nelse #Blue d\nA -> B\nend\nalt e\nA -> B\nelse #Red\nA -> B\nend");
+
+        // Assert
+        var fills = scene.Items.OfType<ScenePath>().Where(p => p.Role == "group-fill").ToList();
+        Assert.Equal(
+            [new Rgba32(255, 0, 0, 255), new(0, 0, 255, 255), new(0, 255, 0, 255), new(255, 0, 0, 255)],
+            fills.Select(p => p.Fill!.Value));
+        Assert.Single(scene.Items.OfType<ScenePath>(), p => p.Role == "group-header" && p.Fill == new Rgba32(255, 215, 0, 255));
+        Assert.Equal(Scene.BoundsOf([fills[0]])!.Value.Bottom, Scene.BoundsOf([fills[1]])!.Value.Y, 3);
+    }
+
+    /// <summary>
+    ///     Validates a partition: no tab, a frame and a fill from one side of the diagram to the other, also inside another
+    ///     group, the title in their middle, and no fill of a section.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceRenderer_Partition_IsAsWideAsTheDiagram()
+    {
+        // Act
+        var scene = SequenceTestHelpers.Draw(
+            "participant A\nparticipant B\nparticipant C\nloop\npartition #Red a\\nb\nB -> C\nelse #Blue\nB -> C\nend\nend");
+
+        // Assert
+        Assert.Single(SequenceTestHelpers.Bounds(scene, "group-header"));
+        var frame = SequenceTestHelpers.Bounds(scene, "group").MaxBy(b => b.Width);
+        Assert.Equal(10, frame.X, 3);
+        Assert.InRange(frame.Right, scene.ViewBox.Width - 12, scene.ViewBox.Width - 10);
+        Assert.Equal(frame, Assert.Single(SequenceTestHelpers.Bounds(scene, "group-fill")));
+        var title = SequenceTestHelpers.Texts(scene, "group-text").Single(t => t.Text.StartsWith('a'));
+        Assert.Equal("a\\nb", title.Text);
+        Assert.True(title.X > frame.X + (frame.Width * 0.3) && title.X < frame.X + (frame.Width / 2));
+    }
+
+    /// <summary>
     ///     Validates a divider (with and without text), a box with its title, a delay text, and the cross of a destroyed
     ///     life line in PlantUML's color.
     /// </summary>

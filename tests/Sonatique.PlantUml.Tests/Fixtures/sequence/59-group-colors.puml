@@ -1,0 +1,38 @@
+@startuml
+' The colors of a header and of the parts, and the texts of group headers
+alt#Gold #LightBlue ok
+Alice -> Bob : a
+else #Pink ko
+Bob -> Alice : b
+else other
+Alice -> Bob : c
+end
+loop #Yellow
+Alice -> Bob : d
+opt #Lime inner
+Bob -> Alice : e
+end
+else #Pink
+Alice -> Bob : f
+end
+alt one\ntwo
+Alice -> Bob : g
+== a divider in a group ==
+... a delay in a group ...
+end
+group a [b] c
+Alice -> Bob : h
+end
+group my label [cond]
+Alice -> Bob : i
+end
+loop # not a color
+Alice -> Bob : j
+end
+boundary Edge
+partition#Pink #LightBlue as wide as the diagram {
+Alice -> Edge : k
+else more
+Bob -> Alice : l
+end
+@enduml
