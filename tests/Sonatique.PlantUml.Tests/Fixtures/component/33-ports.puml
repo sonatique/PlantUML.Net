@@ -1,0 +1,34 @@
+@startuml
+' Ports of components and other containers
+component Server {
+port http
+portin "long\nname" as admin
+portout log #lightblue;line:red
+[Router]
+[Writer] #pink
+}
+node Host {
+portin disk
+database Files {
+port table
+[Index]
+}
+disk --> table
+}
+package Shelf {
+port only
+[Book]
+}
+[User]
+[User] --> http
+[User] ..> admin : now and then
+http --> [Router]
+admin --> [Router]
+[Router] -> [Writer]
+[Writer] --> log
+log --> disk : writes
+note right of http : plain text
+Host --> only
+table --> [Index]
+only --> [Book]
+@enduml

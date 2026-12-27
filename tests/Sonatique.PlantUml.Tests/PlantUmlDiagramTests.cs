@@ -57,11 +57,13 @@ public class PlantUmlDiagramTests
     [InlineData("class", "31-separators")]
     [InlineData("state", "30-dotted-names")]
     [InlineData("state", "35-bars-and-regions")]
+    [InlineData("state", "34-entry-and-exit")]
     [InlineData("component", "30-separator")]
     [InlineData("class", "35-hide")]
     [InlineData("class", "36-remove")]
     [InlineData("component", "31-hide-and-remove")]
     [InlineData("state", "33-hide")]
+    [InlineData("component", "33-ports")]
     public void ToSvg_NamesInTurkishWithWindowsLineEnds_SameDrawing(string type, string name)
     {
         var source = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"))
@@ -84,7 +86,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(235, sources.Length);
+        Assert.Equal(237, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -189,6 +191,12 @@ public class PlantUmlDiagramTests
             Repeated(1900, "--\nstate N{0}"),
             "[*] --> ==b0==\n" + Repeated(499, "==b{0}== --> ==b{1}=="),
             Nested("node n{0} {{", "[A]", "}"),
+            Nested("node n{0} {{\nport p{0}\nportout q{0}", "[A]", "}") + Repeated(31, "p{0} --> p{1}\nq{1} --> q{0}"),
+            "node N {\nport p0\n" + Repeated(400, "portout p{1}\np{0} --> p{1}") + "}\n",
+            Repeated(400, "node n{0} {{\nport p{0}\n}}") + Repeated(399, "p{0} --> p{1}"),
+            Nested("state s{0} {{\nstate p{0} <<entryPoint>>", "state X", "}") + Repeated(31, "p{0} --> p{1}"),
+            "state S {\n" + Repeated(1900, "state p{0} <<exitPoint>>") + "}\n",
+            "state S {\nstate p0 <<inputPin>>\n" + Repeated(400, "p{0} --> N{0}\nstate p{1} <<outputPin>>") + "}\n",
             "json J {\n[" + new string('[', 30) + new string(']', 31) + "\n}\n",
             "json J " + new string('[', 40_000) + "\n",
             "json J {\n" + Repeated(3000, "\"{0}\": [{1}],") + "\"\": null\n}\n",

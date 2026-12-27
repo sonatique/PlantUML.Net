@@ -37,6 +37,20 @@ public class PlantUmlStateIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that a point on the border of a state is drawn with its name, and a transition to it.
+    /// </summary>
+    [Fact]
+    public void PlantUml_State_EntryPoint_IsDrawn()
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("@startuml\nstate A {\nstate In <<entryPoint>>\nstate B\n}\nIn --> B\n@enduml\n").LayoutScene();
+
+        // Assert
+        Assert.Contains(scene.Items, i => i is ScenePath { Role: "state-point", Id: "A.In" });
+        Assert.Contains(scene.Items, i => i is SceneText { Role: "border-name", Text: "In" });
+    }
+
+    /// <summary>
     ///     Validates that every original state fixture is drawn.
     /// </summary>
     /// <param name="name">The fixture name.</param>
@@ -120,7 +134,6 @@ public class PlantUmlStateIntegrationTests
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("state A {\nstate In <<entryPoint>>\nstate B\n}\nIn --> B", 3)]
     [InlineData("[*] --> A\nA x--> C", 3)]
     public void PlantUml_State_UnsupportedStatement_IsRefused(string body, int line)
     {

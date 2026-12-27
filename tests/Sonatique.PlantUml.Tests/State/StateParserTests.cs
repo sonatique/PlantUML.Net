@@ -311,6 +311,32 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates the points and pins in a composite state: their kind, the side of the state they stand on, and that
+    ///     those of a later region and of a frame are read as well.
+    /// </summary>
+    /// <param name="stereotype">The stereotype.</param>
+    /// <param name="kind">The expected kind (a <see cref="StateKind"/> name).</param>
+    /// <param name="side">The side (a <see cref="BorderSide"/> name).</param>
+    [Theory]
+    [InlineData("entryPoint", "EntryPoint", "In")]
+    [InlineData("EXITPOINT", "ExitPoint", "Out")]
+    [InlineData("inputPin", "InputPin", "In")]
+    [InlineData("outputPin", "OutputPin", "Out")]
+    [InlineData("expansionInput", "ExpansionInput", "In")]
+    [InlineData("expansionoutput", "ExpansionOutput", "Out")]
+    public void PlantUmlStateParser_Parse_PointsAndPins_StandOnTheirSide(string stereotype, string kind, string side)
+    {
+        // Act
+        var model = Parse($"state A {{\nstate \"long name\" as p <<{stereotype}>>\nframe F {{\nstate q <<{stereotype}>>\n}}\n--\nstate r <<{stereotype}>>\n}}");
+
+        // Assert
+        var points = model.Elements.Where(e => e.Kind == Enum.Parse<StateKind>(kind)).ToList();
+        Assert.Equal(["A.p", "A.F.q", "A.CONC1.r"], points.Select(e => e.Id));
+        Assert.Equal([Enum.Parse<BorderSide>(side), Enum.Parse<BorderSide>(side), null], points.Select(e => e.Border));
+        Assert.Equal("long name", points[0].Display);
+    }
+
+    /// <summary>
     ///     Validates that a second declaration does not make a state a pseudo-state, as in PlantUML: the state would lose
     ///     its text, also one of another composite state.
     /// </summary>

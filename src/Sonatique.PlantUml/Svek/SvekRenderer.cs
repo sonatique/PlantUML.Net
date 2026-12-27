@@ -95,6 +95,11 @@ internal static partial class SvekRenderer
 
         foreach (var entity in placement.Entities.Where(e => !e.Entity.IsHidden))
         {
+            if (entity.Name is { } name)
+            {
+                items.AddRange(entity.Entity.Name!.Draw(name.X + dx, name.Y + dy, TextAlign.Center, "border-name").Select(i => i with { Id = entity.Entity.Id }));
+            }
+
             items.AddRange(entity.Entity.Image.Draw(entity.Box.X + dx, entity.Box.Y + dy));
         }
 

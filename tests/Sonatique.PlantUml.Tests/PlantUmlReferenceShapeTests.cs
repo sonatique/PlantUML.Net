@@ -302,7 +302,7 @@ public partial class PlantUmlReferenceShapeTests
 
             if (element.IsCluster)
             {
-                AssertComposite(group, scene, id);
+                AssertComposite(group, scene, id, model.Elements.Any(e => e.Border is not null && e.Region!.Owner == element));
                 continue;
             }
 
@@ -505,7 +505,8 @@ public partial class PlantUmlReferenceShapeTests
     /// <param name="group">The golden group.</param>
     /// <param name="scene">The scene.</param>
     /// <param name="id">The composite state id.</param>
-    private static void AssertComposite(XElement group, Scene scene, string id)
+    /// <param name="hasPoints">Whether points or pins stand on its border: PlantUML then moves the border, but not the title.</param>
+    private static void AssertComposite(XElement group, Scene scene, string id, bool hasPoints)
     {
         var rect = group.Element(Svg + "rect")!;
         var (y, width) = (Number(rect, "y"), Number(rect, "width"));
@@ -524,7 +525,11 @@ public partial class PlantUmlReferenceShapeTests
         Assert.Equal(title.Value, TextOf(drawn));
         Assert.Equal((string?)title.Attribute("font-weight") == "700", drawn.Runs[0].Font.Bold);
         AssertTitleX(Number(title, "x") - Number(rect, "x"), width, drawn, outline, id);
-        AssertClose(Number(title, "y") - y + (autonomous ? 0 : StateRenderer.Margin), drawn.Baseline - outline.Y, $"{id} title y");
+        if (!hasPoints)
+        {
+            AssertClose(Number(title, "y") - y + (autonomous ? 0 : StateRenderer.Margin), drawn.Baseline - outline.Y, $"{id} title y");
+        }
+
         Assert.Equal(
             group.Elements(Svg + "line").Count(l => StyleOf(l, "stroke-dasharray") is not null),
             scene.Items.Count(i => i.Role == "cluster-separator" && i.Id == id));

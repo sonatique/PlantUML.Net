@@ -34,7 +34,7 @@ namespace Sonatique.PlantUml.Description;
 ///         it is, makes this element the container. Declaring an element again with another symbol, a port outside a
 ///         container, and a statement of another diagram type are located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A statement PlantUML accepts but this version does not
-///         draw (ports, roles, a <c>hide</c> with a regular expression, an <c>archimate</c> element with an icon, ...) is
+///         draw (roles, a <c>hide</c> with a regular expression, an <c>archimate</c> element with an icon, ...) is
 ///         refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
 ///         The elements and notes, the links, the label lengths, and the container nesting are bounded
 ///         by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).

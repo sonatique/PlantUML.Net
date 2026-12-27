@@ -1,5 +1,6 @@
 using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using static Sonatique.PlantUml.Tests.Description.DescriptionTestHelpers;
 
@@ -115,6 +116,34 @@ public class DescriptionModelTests
         var ids = diagram.Entities.Select(e => e.Id).Concat(diagram.Clusters.Select(c => c.Id)).Concat(diagram.Notes.Select(n => n.Id)).ToList();
         Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
         diagram.Validate();
+    }
+
+    /// <summary>
+    ///     Validates the ports: each stands with its middle on the border of its container, also when a <c>together</c>
+    ///     block declares it, a link ends at its square, a square has its own colors but not its own text color, and a
+    ///     name of two lines is beside it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionModel_Layout_Ports_StandOnTheBorder()
+    {
+        // Arrange
+        var model = Parse("skinparam componentStyle rectangle\ncomponent C {\ntogether {\nport a #line:green;back:yellow;text:red\n[x]\n}\nportout \"two\\nlines\" as b\n}\n[y] --> a\nx --> b\nnote left of b : memo");
+
+        // Act
+        var placement = SvekLayout.Run(model.Lower(Context()), Context());
+        var items = model.Layout(Context()).Items;
+
+        // Assert
+        var cluster = Assert.Single(placement.Clusters).Box;
+        var (a, b) = (placement.Entities.Single(e => e.Entity.Id == "C.a"), placement.Entities.Single(e => e.Entity.Id == "C.b"));
+        Assert.Equal((cluster.Y, cluster.Bottom), (a.Box.Y + 6, b.Box.Y + 6));
+        Assert.Equal((a.Box.Y, b.Box.Y), (placement.Links[0].Route[^1].Y, placement.Links[1].Route[^1].Y));
+        Assert.True(a.Name!.Value.Bottom <= a.Box.Y && b.Name!.Value.Y >= b.Box.Bottom);
+        var square = Assert.Single(items.OfType<ScenePath>(), i => i.Id == "C.a");
+        Assert.Equal((new Rgba32(255, 255, 0, 255), new Rgba32(0, 0x80, 0, 255), 1.5), (square.Fill, square.Stroke!.Color, square.Stroke.Width));
+        Assert.Equal(["a", "two", "lines"], items.OfType<SceneText>().Where(t => t.Role == "border-name").Select(TextOf));
+        Assert.Equal(SkinTheme.Black, items.OfType<SceneText>().First(t => t.Role == "border-name").Runs[0].Color);
+        Assert.Contains(items, i => i is SceneText { Role: "note-text", Text: "memo" });
     }
 
     /// <summary>

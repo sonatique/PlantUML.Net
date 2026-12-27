@@ -38,7 +38,13 @@ internal sealed record PlacedLabel(TextBlock Text, SceneRect Box)
 /// </summary>
 /// <param name="Entity">The entity.</param>
 /// <param name="Box">Its box.</param>
-internal sealed record PlacedEntity(SvekEntity Entity, SceneRect Box);
+internal sealed record PlacedEntity(SvekEntity Entity, SceneRect Box)
+{
+    /// <summary>
+    ///     Gets the box of the name beside the entity, or null.
+    /// </summary>
+    public SceneRect? Name { get; init; }
+}
 
 /// <summary>
 ///     A cluster placed by the layout.

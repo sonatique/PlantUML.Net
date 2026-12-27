@@ -19,9 +19,9 @@ namespace Sonatique.PlantUml.Description;
 ///     </para>
 ///     <para>
 ///         For the document's facts, which also count what <c>hide</c> and <c>remove</c> take away, the nodes are the
-///         leaf elements (actors, use cases, components, interfaces, and the leaf symbols; ports are not drawn and not
-///         counted), the edges are the links (the hidden ones included, the links of notes not), and the subgraphs are
-///         the containers. The model is not changed after parsing and is safe for concurrent use.
+///         leaf elements (actors, use cases, components, interfaces, ports, and the leaf symbols), the edges are the
+///         links (the hidden ones included, the links of notes not), and the subgraphs are the containers. The model is
+///         not changed after parsing and is safe for concurrent use.
 ///     </para>
 /// </remarks>
 internal sealed class DescriptionModel : IPlantUmlDiagram
@@ -120,7 +120,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         var nodes = new Dictionary<DescriptionNode, SvekNode>(ReferenceEqualityComparer.Instance);
         var clusters = new List<SvekCluster>();
         var together = new SvekTogetherClusters();
-        foreach (var node in Elements.Concat<DescriptionNode>(Notes))
+        foreach (var node in Elements.Where(e => e.Border is null).Concat<DescriptionNode>(Notes))
         {
             together.Count(node.Together, node.Container);
         }
@@ -151,9 +151,12 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             context.CancellationToken.ThrowIfCancellationRequested();
             var entity = new SvekEntity(element.Id, DescriptionRenderer.Image(element, Theme, context.Text))
             {
-                Parent = ClusterOf(element),
+                // (a port stands on the border of its container, also when a 'together' block declares it)
+                Parent = element.Border is null ? ClusterOf(element) : (SvekCluster)nodes[element.Container!],
                 Handle = HandleOf(element),
                 IsEmptyGroup = element.IsContainer,
+                Border = element.Border,
+                Name = DescriptionRenderer.NameBeside(element, Theme, context.Text),
             };
             nodes[element] = entity;
             entities.Add(entity);

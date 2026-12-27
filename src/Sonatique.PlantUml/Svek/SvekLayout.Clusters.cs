@@ -17,15 +17,16 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Finds the clusters laid out on their own: those marked so, those with concurrent regions, the regions, and
-    ///     those that no link crosses; then the scope of every link.
+    ///     those that no link crosses and that have no entity on their border; then the scope of every link.
     /// </summary>
     private void FindAutonomousClusters()
     {
+        var bordered = _diagram.Entities.Where(e => e.Border is not null).Select(e => e.Parent).ToHashSet<SvekCluster?>(ReferenceEqualityComparer.Instance);
         foreach (var cluster in _diagram.Clusters)
         {
             var forced = cluster.Autonomous || cluster.Concurrency != ClusterConcurrency.None
                 || cluster.Parent is { Concurrency: not ClusterConcurrency.None };
-            if (forced || !_diagram.Links.Any(l => IsInside(l.From, cluster) ^ IsInside(l.To, cluster)))
+            if (forced || (!bordered.Contains(cluster) && !_diagram.Links.Any(l => IsInside(l.From, cluster) ^ IsInside(l.To, cluster))))
             {
                 _autonomous.Add(cluster);
             }
@@ -122,6 +123,7 @@ internal sealed partial class SvekLayout
         AddEdges(work, scope);
         FormRows(work);
         AddGraphNodes(work);
+        HoldBorders(work);
         AddGraphEdges(work);
 
         var frame = new Frame();
@@ -131,6 +133,7 @@ internal sealed partial class SvekLayout
             ReadBack(work);
             TightenCompounds(work);
             InsertBands(work);
+            SnapToBorders(work);
             RouteEdges(work);
             BuildFrame(work, frame);
         }
@@ -205,10 +208,10 @@ internal sealed partial class SvekLayout
     ///     Builds the unit of an entity.
     /// </summary>
     /// <param name="entity">The entity.</param>
-    /// <returns>The unit, as large as the entity's image.</returns>
+    /// <returns>The unit, as large as the entity's image with the room for a name beside it.</returns>
     private Unit EntityUnit(SvekEntity entity)
     {
-        var (width, height) = (entity.Image.Width, entity.Image.Height);
+        var (width, height) = RoomOf(entity);
         var unit = new Unit(entity, _ids[entity]);
         (unit.Width, unit.Height) = (width, height);
         return unit;
@@ -337,7 +340,8 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Makes the box of every compound cluster as tight as its members with its padding, innermost first.
+    ///     Makes the box of every compound cluster as tight as its members with its padding, innermost first, and draws
+    ///     its border through the entities on it.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     private void TightenCompounds(ScopeWork work)
@@ -347,14 +351,14 @@ internal sealed partial class SvekLayout
             _meter.Charge(work.Units.Count + work.Compounds.Count);
             SceneRect? bounds = null;
             void Include(SceneRect r) => bounds = bounds is { } b ? b.Union(r) : r;
-            foreach (var unit in work.Units.Where(u => u.Parent == compound.Id))
+            foreach (var unit in work.Units.Where(u => u.Parent == compound.Id && u.Port is null))
             {
                 Include(new SceneRect(unit.Box.X - unit.MarginX, unit.Box.Y - unit.MarginY, unit.OuterWidth, unit.OuterHeight));
             }
 
             foreach (var child in work.Compounds.Where(c => c.Parent == compound.Id))
             {
-                Include(child.Box);
+                Include(child.Around);
             }
 
             if (compound.AnchorPoint is { } anchor)
@@ -367,6 +371,10 @@ internal sealed partial class SvekLayout
                 var padding = compound.Cluster.Image?.Padding ?? 0;
                 compound.Box = new SceneRect(tight.X - padding, tight.Y - padding, tight.Width + (2 * padding), tight.Height + (2 * padding));
             }
+
+            var ports = work.Units.Where(u => u.Parent == compound.Id && u.Port is not null).ToList();
+            compound.Box = ports.Count == 0 ? compound.Box : ThroughBorders(bounds is null ? null : compound.Box, ports);
+            compound.Around = ports.SelectMany(p => new[] { p.MainBox, p.NameBox ?? p.MainBox }).Aggregate(compound.Box, (a, b) => a.Union(b));
         }
     }
 
@@ -377,12 +385,17 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     private void InsertBands(ScopeWork work)
     {
+        // Clusters whose inputs share a rank begin at one line, and one band there serves all of them
+        var withInputs = work.Units.Where(u => u.Port?.Border == BorderSide.In).Select(u => u.Parent!).ToHashSet(StringComparer.Ordinal);
+        var (line, room) = (double.NaN, 0.0);
         foreach (var compound in work.Compounds.OrderBy(c => c.Box.Y).ThenBy(c => c.Depth))
         {
             var header = compound.Cluster.Image?.HeaderHeight ?? 0;
-            if (header > 0)
+            var shared = compound.Box.Y == line && withInputs.Contains(compound.Id) ? room : 0;
+            if (header > shared)
             {
-                Band(work, vertical: true, compound.Box.Y, header);
+                Band(work, vertical: true, compound.Box.Y, header - shared);
+                (line, room) = (compound.Box.Y, header);
             }
         }
 
@@ -452,7 +465,7 @@ internal sealed partial class SvekLayout
             switch (unit.Node)
             {
                 case SvekEntity entity:
-                    frame.Entities.Add(new WEntity(entity, main));
+                    frame.Entities.Add(new WEntity(entity, main) { Name = unit.NameBox });
                     break;
                 case SvekNote { Target: { } target }:
                     foreach (var (note, text, box) in unit.Notes)
@@ -652,8 +665,24 @@ internal sealed partial class SvekLayout
         /// <summary>Gets or sets the box of the unit after the layout.</summary>
         public SceneRect Box { get; set; }
 
-        /// <summary>Gets the box of the node after the layout (the box of the unit).</summary>
-        public SceneRect MainBox => Box;
+        /// <summary>Gets the entity when it stands on the border of its cluster, or null.</summary>
+        public SvekEntity? Port => Node is SvekEntity { Border: not null } entity ? entity : null;
+
+        /// <summary>Gets or sets a value indicating whether the name beside an entity is above it, not below.</summary>
+        public bool NameAbove { get; set; }
+
+        /// <summary>
+        ///     Gets the box of the node after the layout: the box of the unit, or for an entity with its name beside it the
+        ///     middle of that.
+        /// </summary>
+        public SceneRect MainBox => Node is SvekEntity { Name: not null, Image: var image }
+            ? new SceneRect(Box.X + ((Box.Width - image.Width) / 2), Box.Y + ((Box.Height - image.Height) / 2), image.Width, image.Height)
+            : Box;
+
+        /// <summary>Gets the box of the name beside an entity, centered on its first pixels as in PlantUML, or null.</summary>
+        public SceneRect? NameBox => (Node as SvekEntity)?.Name is { } name
+            ? new SceneRect(MainBox.X + BorderRadius - (name.Width / 2), NameAbove ? MainBox.Y - (2 * BorderRadius) - name.Height : MainBox.Bottom, name.Width, name.Height)
+            : null;
     }
 
     /// <summary>
@@ -711,6 +740,9 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the box.</summary>
         public SceneRect Box { get; set; }
+
+        /// <summary>Gets or sets the box with the entities on the border and their names, before the bands are inserted.</summary>
+        public SceneRect Around { get; set; }
     }
 
     /// <summary>
@@ -725,6 +757,9 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the box.</summary>
         public SceneRect Box { get; set; } = box;
+
+        /// <summary>Gets or sets the box of the name beside the entity, or null.</summary>
+        public SceneRect? Name { get; set; }
     }
 
     /// <summary>
@@ -879,6 +914,7 @@ internal sealed partial class SvekLayout
             foreach (var entity in Entities)
             {
                 entity.Box = Move(entity.Box, dx, dy);
+                entity.Name = entity.Name is { } name ? Move(name, dx, dy) : null;
             }
 
             foreach (var cluster in Clusters)
@@ -930,7 +966,7 @@ internal sealed partial class SvekLayout
             SceneRect? bounds = null;
             void Include(SceneRect r) => bounds = bounds is { } b ? b.Union(r) : r;
             var qualifiers = Links.SelectMany(l => new[] { l.TailQualifier, l.HeadQualifier }).OfType<WLabel>();
-            foreach (var r in Entities.Select(e => e.Box).Concat(Clusters.Select(c => c.Box)).Concat(Notes.Select(n => n.Box)).Concat(Constraints.Select(c => c.Box)).Concat(qualifiers.Select(q => q.Box)))
+            foreach (var r in Entities.SelectMany(e => new[] { e.Box, e.Name ?? e.Box }).Concat(Clusters.Select(c => c.Box)).Concat(Notes.Select(n => n.Box)).Concat(Constraints.Select(c => c.Box)).Concat(qualifiers.Select(q => q.Box)))
             {
                 Include(r);
             }
@@ -984,7 +1020,7 @@ internal sealed partial class SvekLayout
             return new SvekPlacement(
                 Width,
                 Height,
-                Entities.OrderBy(e => entities[e.Entity]).Select(e => new PlacedEntity(e.Entity, e.Box)).ToList(),
+                Entities.OrderBy(e => entities[e.Entity]).Select(e => new PlacedEntity(e.Entity, e.Box) { Name = e.Name }).ToList(),
                 Clusters.OrderBy(c => clusters[c.Cluster]).Select(c => new PlacedCluster(c.Cluster, c.Box) { Separators = c.Separators }).ToList(),
                 Notes.OrderBy(n => notes[n.Note])
                     .Select(n => new PlacedNote(n.Note, n.Text, n.Box) { PointerSide = n.Side, PointerBase = n.Base, PointerTip = n.Tip })

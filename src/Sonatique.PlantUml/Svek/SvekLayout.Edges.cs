@@ -89,7 +89,7 @@ internal sealed partial class SvekLayout
     ///     Groups the units that links of length 1 keep in one rank into rows, ordered as Graphviz orders the ends of such
     ///     a link (the first end of the edge left of the second, above it from left to right), because dagre's ranking
     ///     raises every edge to a length of at least one rank. The notes stand next to what they are on
-    ///     (<see cref="PutNotesBeside"/>).
+    ///     (<see cref="PutNotesBeside"/>). An entity on a border is in no row: its rank is that of the border.
     /// </summary>
     /// <remarks>
     ///     A row is one node of the graph, as wide as its units side by side with the space between neighbors (or the
@@ -120,7 +120,8 @@ internal sealed partial class SvekLayout
         var flat = new List<(Unit Left, Unit Right, EdgeWork Edge)>();
         foreach (var edge in work.Edges.Where(e => e.MinLen == 0 && !ReferenceEquals(e.RepFrom, e.RepTo)))
         {
-            if (work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && work.UnitsByNode.TryGetValue(edge.RepTo, out var to) && from.Parent == to.Parent)
+            if (work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && work.UnitsByNode.TryGetValue(edge.RepTo, out var to) && from.Parent == to.Parent
+                && from.Port is null && to.Port is null)
             {
                 var (left, right) = edge.Reversed ? (to, from) : (from, to);
                 flat.Add((left, right, edge));
@@ -1633,7 +1634,7 @@ internal sealed partial class SvekLayout
             var moved = new SceneRect(box.X + (ax * shift), box.Y + (ay * shift), box.Width, box.Height);
             var near = Grow(moved, LabelClearance);
             if (lines.Concat(others).All(l => IsClear(l, moved, near))
-                && !work.Units.Any(u => Overlaps(u.Box, moved)) && !blocked.Any(b => Overlaps(b, moved)))
+                && !work.Units.Any(u => Overlaps(u.Box, moved) || (u.NameBox is { } name && Overlaps(name, moved))) && !blocked.Any(b => Overlaps(b, moved)))
             {
                 return new SvekPoint(ax * shift, ay * shift);
             }
@@ -1861,7 +1862,7 @@ internal sealed partial class SvekLayout
 
         var distance = halfAlong + LabelMargin;
         var box = BoxAt(distance);
-        for (var step = 0; step < 32 && (work.Units.Any(u => Overlaps(u.MainBox, box)) || qualifiers.Exists(q => Overlaps(q.Box, box))); step++)
+        for (var step = 0; step < 32 && (work.Units.Any(u => Overlaps(u.MainBox, box) || (u.NameBox is { } name && Overlaps(name, box))) || qualifiers.Exists(q => Overlaps(q.Box, box))); step++)
         {
             _meter.Charge(work.Units.Count + qualifiers.Count + 1);
             distance += 2;
@@ -2024,8 +2025,8 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the dagre edge label.</summary>
         public DagreEdge Label { get; } = label;
 
-        /// <summary>Gets a value indicating whether the edge runs from the second end to the first.</summary>
-        public bool Reversed { get; } = reversed;
+        /// <summary>Gets or sets a value indicating whether the edge runs from the second end to the first.</summary>
+        public bool Reversed { get; set; } = reversed;
 
         /// <summary>Gets the node that stands for the first end.</summary>
         public SvekNode RepFrom { get; } = repFrom;

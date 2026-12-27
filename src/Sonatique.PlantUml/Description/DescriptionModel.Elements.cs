@@ -105,6 +105,12 @@ internal enum DescriptionSymbol
 
     /// <summary>A circle (<c>circle</c>).</summary>
     Circle,
+
+    /// <summary>A port on the side of its container where the ranks begin (<c>port</c>, <c>portin</c>).</summary>
+    Port,
+
+    /// <summary>A port on the side where the ranks end (<c>portout</c>).</summary>
+    PortOut,
 }
 
 /// <summary>
@@ -211,6 +217,16 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     ///     Gets or sets a value indicating whether it holds something; a container that does not is drawn as an element.
     /// </summary>
     public bool HasMembers { get; set; }
+
+    /// <summary>
+    ///     Gets the side of its container that a port stands on, or null for any other element.
+    /// </summary>
+    public BorderSide? Border => Symbol switch
+    {
+        DescriptionSymbol.Port when Container is not null => BorderSide.In,
+        DescriptionSymbol.PortOut when Container is not null => BorderSide.Out,
+        _ => null,
+    };
 
     /// <summary>
     ///     Gets the text that is drawn: the display, or the name.

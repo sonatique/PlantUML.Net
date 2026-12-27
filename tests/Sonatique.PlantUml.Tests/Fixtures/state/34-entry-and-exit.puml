@@ -1,0 +1,43 @@
+@startuml
+' Points, pins and expansions on the border of composite states and of a frame
+state Machine {
+state coin <<entryPoint>>
+state "push\nhard" as push <<inputPin>>
+state gone <<exitPoint>> #pink
+state ticket <<outputPin>>
+state orders <<expansionInput>>
+state bills <<expansionOutput>>
+state Locked
+state Open
+coin --> Locked
+push --> Open : by force
+orders -> Locked
+Locked --> Open
+Open --> gone
+Open --> ticket
+Locked --> bills
+}
+state Shop {
+state door <<EntryPoint>>
+state Till {
+state cash <<entryPoint>>
+state Count
+cash --> Count
+}
+door --> Till
+note left of door : opens at nine
+}
+frame Yard {
+state gate <<entryPoint>>
+gate --> Tree
+}
+state Room {
+state window <<exitPoint>>
+}
+[*] --> coin
+[*] -> door
+gone --> gate : leaves
+ticket --> cash : paid
+Count --> window
+bills --> [*]
+@enduml

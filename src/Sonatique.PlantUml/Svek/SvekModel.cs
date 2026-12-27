@@ -183,5 +183,12 @@ internal sealed class SvekDiagram
         {
             throw new ArgumentException($"The cluster '{mixed.Id}' has concurrent regions and members that are not regions.");
         }
+
+        // Only a cluster in the graph of its scope has a border for entities
+        var loose = Entities.FirstOrDefault(e => e.Border is not null && e.Parent is null or { Autonomous: true } or { Parent.Concurrency: not ClusterConcurrency.None });
+        if (loose is not null)
+        {
+            throw new ArgumentException($"The entity '{loose.Id}' stands on a border, but it is not in a cluster that has one.");
+        }
     }
 }

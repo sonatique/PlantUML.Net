@@ -62,7 +62,8 @@ internal sealed class DescriptionImage(double width, double height, SvekClip cli
 ///         <b>Deployment symbols.</b> Artifact, storage, file, queue, stack, agent, hexagon, person, boundary, control,
 ///         entity, collections, label, action, and process are drawn with their symbol's outline and margins (a label has
 ///         none, a hexagon the outline Graphviz gives it); a circle is drawn as an interface, and an archimate element as a
-///         rectangle.
+///         rectangle. <b>Port.</b> A square of 12 on the border of its container, with its name above or below it
+///         (<see cref="NameBeside"/>).
 ///     </para>
 ///     <para>
 ///         <b>Containers.</b> A component container is a rectangle (corners of 5, <c>#181818</c> one pixel wide, not
@@ -123,6 +124,7 @@ internal static partial class DescriptionRenderer
         DescriptionSymbol.Action => SkinElement.Action,
         DescriptionSymbol.Process => SkinElement.Process,
         DescriptionSymbol.Archimate => SkinElement.Archimate,
+        DescriptionSymbol.Port or DescriptionSymbol.PortOut => SkinElement.Port,
         _ => SkinElement.Rectangle,
     };
 
@@ -168,8 +170,43 @@ internal static partial class DescriptionRenderer
             DescriptionSymbol.Label => LabelImage(painter),
             DescriptionSymbol.Action => ActionImage(painter, process: false),
             DescriptionSymbol.Process => ActionImage(painter, process: true),
+            DescriptionSymbol.Port or DescriptionSymbol.PortOut => PortImage(element, theme),
             _ => RectangleImage(painter),
         };
+    }
+
+    /// <summary>
+    ///     Lays out the name of a port, which is drawn beside its square.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="theme">The look; as in PlantUML, the port's own text color is not drawn.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The name, or null for an element of another symbol.</returns>
+    public static TextBlock? NameBeside(DescriptionElement element, SkinTheme theme, TextLayout text)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(theme);
+        ArgumentNullException.ThrowIfNull(text);
+        var style = theme[SkinElement.Port] with { Fill = null };
+        return element.Symbol is DescriptionSymbol.Port or DescriptionSymbol.PortOut
+            ? text.Layout(element.Text, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, element.Location)
+            : null;
+    }
+
+    /// <summary>
+    ///     Builds the image of a port (<c>EntityImagePort</c>) without its name: a square of 12 with a line of 1.5,
+    ///     whatever line style it is given.
+    /// </summary>
+    /// <param name="element">The port.</param>
+    /// <param name="theme">The look.</param>
+    /// <returns>The image.</returns>
+    private static DescriptionImage PortImage(DescriptionElement element, SkinTheme theme)
+    {
+        const double Size = 2 * SvekLayout.BorderRadius;
+        var skin = theme[SkinElement.Port];
+        var style = skin with { Fill = element.Colors?.Back ?? skin.Fill, Line = element.Colors?.Line ?? skin.Line, LineWidth = 1.5 };
+        return Painter.Box(Size, Size, (x, y, items) =>
+            items.Add(new ScenePath(SceneShapes.Rect(x, y, Size, Size)) { Role = "description", Id = element.Id, Fill = style.Fill, Stroke = style.Stroke }));
     }
 
     /// <summary>

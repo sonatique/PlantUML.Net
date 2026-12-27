@@ -130,6 +130,17 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public bool ShowsName => Kind is StateKind.State or >= StateKind.EntryPoint;
 
     /// <summary>
+    ///     Gets the side of its composite state that it stands on, or null when it stands inside. As in PlantUML, the
+    ///     regions after the first one have no border for a point or a pin.
+    /// </summary>
+    public BorderSide? Border => (Region is { Owner: not null, IsConcurrent: false } ? Kind : StateKind.State) switch
+    {
+        StateKind.EntryPoint or StateKind.InputPin or StateKind.ExpansionInput => BorderSide.In,
+        StateKind.ExitPoint or StateKind.OutputPin or StateKind.ExpansionOutput => BorderSide.Out,
+        _ => null,
+    };
+
+    /// <summary>
     ///     Gets the description lines (<c>state X : text</c>, <c>X : text</c>), in order.
     /// </summary>
     public List<string> Descriptions { get; } = [];

@@ -159,6 +159,11 @@ internal sealed class EmptiedRegionImage : ISvekClusterImage
 ///         circle of 22 filled <c>#F1F1F1</c> with <c>H</c> (or <c>H*</c>) centered in it.
 ///     </para>
 ///     <para>
+///         <b>Points and pins.</b> An entry point is a circle of 12, an exit point one with a cross, a pin a square of 12,
+///         an expansion four squares in a row across the ranks; all have the color of a state and a line of 1.5, and
+///         their name is above or below them (<see cref="NameBeside"/>).
+///     </para>
+///     <para>
 ///         <b>Frame.</b> The container of a description diagram with the line and the corners of a state; one without
 ///         members is the element <c>frame</c> of a description diagram, with its roles.
 ///     </para>
@@ -166,7 +171,8 @@ internal sealed class EmptiedRegionImage : ISvekClusterImage
 ///         Every item carries the element's id and one of the roles <c>state</c>, <c>state-separator</c>,
 ///         <c>state-name</c>, <c>state-description</c>, <c>state-rule</c>, <c>state-start</c>, <c>state-end</c>,
 ///         <c>state-junction</c>, <c>state-choice</c>, <c>state-bar</c>, <c>state-history</c>,
-///         <c>state-history-text</c>, and <c>state-fold</c>; a composite state draws <c>cluster</c>, <c>cluster-title</c>,
+///         <c>state-history-text</c>, <c>state-fold</c>, <c>state-point</c>, <c>state-point-line</c>, <c>state-pin</c>,
+///         and <c>state-pin-line</c>; a composite state draws <c>cluster</c>, <c>cluster-title</c>,
 ///         <c>state-description</c>, and <c>state-rule</c> items. The class is stateless and safe for concurrent use.
 ///     </para>
 /// </remarks>
@@ -237,6 +243,8 @@ internal static class StateRenderer
 
             // (as in PlantUML, 'hide empty description' makes a received signal a plain state)
             StateKind.ReceivedSignal when !hideEmptyDescription => SignalImage(element, theme[SkinElement.State], text),
+            StateKind.EntryPoint or StateKind.ExitPoint or StateKind.InputPin or StateKind.OutputPin or StateKind.ExpansionInput or StateKind.ExpansionOutput
+                => PointImage(element, rankDir, theme),
             _ => BoxImage(element, hideEmptyDescription, theme, text),
         };
     }
@@ -512,6 +520,64 @@ internal static class StateRenderer
             ]) { Role = "state-fold", Id = element.Id, Stroke = style.Stroke },
             .. name.Draw(x + Left, y + Top, TextAlign.Center, "state-name", line: style.Stroke, fill: style.Fill).Select(t => t with { Id = element.Id }),
         ]);
+    }
+
+    /// <summary>
+    ///     Lays out the name of a point or a pin, which is drawn beside its symbol.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="theme">The look; as in PlantUML, the element's own text color is not drawn.</param>
+    /// <param name="text">The text layout.</param>
+    /// <returns>The name, or null for an element of another kind.</returns>
+    public static TextBlock? NameBeside(StateElement element, SkinTheme theme, TextLayout text)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(theme);
+        return element.Kind is >= StateKind.EntryPoint and <= StateKind.ExpansionOutput
+            ? Layout(text, element.Display, theme[SkinElement.State] with { Fill = null }, element.Location)
+            : null;
+    }
+
+    /// <summary>
+    ///     Builds the image of a point or a pin on the border of a composite state (PlantUML's
+    ///     <c>EntityImageStateBorder</c> and <c>EntityPosition</c>), without its name.
+    /// </summary>
+    /// <param name="element">The element; as in PlantUML, its own line color is not drawn.</param>
+    /// <param name="rankDir">The rank direction (an expansion lies across it).</param>
+    /// <param name="theme">The look.</param>
+    /// <returns>The image.</returns>
+    private static StateImage PointImage(StateElement element, SvekRankDir rankDir, SkinTheme theme)
+    {
+        const double Size = 2 * SvekLayout.BorderRadius;
+        var isPoint = element.Kind is StateKind.EntryPoint or StateKind.ExitPoint;
+        var isExpansion = element.Kind is StateKind.ExpansionInput or StateKind.ExpansionOutput;
+        var leftToRight = rankDir == SvekRankDir.LeftToRight;
+        var (width, height) = !isExpansion ? (Size, Size) : leftToRight ? (Size, 4 * Size) : (4 * Size, Size);
+        var stroke = (theme[SkinElement.State] with { LineWidth = 1.5 }).Stroke;
+        var fill = element.Colors?.Back ?? theme[SkinElement.State].Fill ?? theme.Background;
+        return new StateImage(width, height, isPoint ? ClipShape.Ellipse : ClipShape.Rectangle, (x, y) =>
+        {
+            ScenePath Path(IReadOnlyList<SceneSegment> segments, string role) => new(segments) { Role = role, Id = element.Id, Stroke = stroke };
+            var outline = isPoint
+                ? Path(SceneShapes.Ellipse(x + (Size / 2), y + (Size / 2), Size / 2, Size / 2), "state-point")
+                : Path(SceneShapes.Rect(x, y, width, height), "state-pin");
+            var items = new List<SceneItem> { outline with { Fill = fill } };
+            if (element.Kind == StateKind.ExitPoint)
+            {
+                // (as in PlantUML, half a pixel off the middle)
+                var (from, to) = (6.5 - (5.5 * Math.Sqrt(0.5)), 6.5 + (5.5 * Math.Sqrt(0.5)));
+                items.Add(Path(SceneShapes.Line(x + to, y + to, x + from, y + from), "state-point-line"));
+                items.Add(Path(SceneShapes.Line(x + from, y + to, x + to, y + from), "state-point-line"));
+            }
+
+            for (var k = 1; k < 4 && isExpansion; k++)
+            {
+                var at = k * Size;
+                items.Add(Path(leftToRight ? SceneShapes.Line(x, y + at, x + Size, y + at) : SceneShapes.Line(x + at, y, x + at, y + Size), "state-pin-line"));
+            }
+
+            return items;
+        });
     }
 
     /// <summary>

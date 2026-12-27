@@ -609,15 +609,16 @@ public class DescriptionParserTests
     }
 
     /// <summary>
-    ///     Validates that a statement that is not drawn is refused at its line: a port, a qualifier and a role of a link,
-    ///     a <c>hide</c> with a regular expression, an archimate element with an icon, or with a text beside its brackets,
-    ///     which PlantUML leaves out, and a json block.
+    ///     Validates that a statement that is not drawn is refused at its line: a stereotype of a port, a qualifier and a
+    ///     role of a link, a <c>hide</c> with a regular expression, an archimate element with an icon, or with a text beside
+    ///     its brackets, which PlantUML leaves out, and a json block.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("node N {\nport p1\n}", 4, "ports are not drawn")]
+    [InlineData("node N {\nport p1 <<fast>>\n}", 4, "the stereotype of the port 'p1' is not drawn; a port shows only its name")]
+    [InlineData("node N {\nportout \"long name\" <<fast>> as p2\n}", 4, "the stereotype of the port 'p2' is not drawn; a port shows only its name")]
     [InlineData("A [q] --> [B]", 3, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("[A] --> /r B", 3, "roles of a link ('/role') are not drawn")]
     [InlineData("archimate #Business \"Biz\" as biz <<business-role>>", 3, "the icon 'business-role' of an archimate element is not drawn")]
@@ -690,8 +691,42 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates the declarations of ports: the keywords in any case, names in quotes, an alias before or after the
+    ///     name, a color, a tag, an address, a second declaration, and a port that a link or a <c>together</c> block names.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_Ports_HaveTheirSideAndName()
+    {
+        // Act
+        var model = Parse("component C {\nport a\nPortIn \"b b\" #red\nportout c as \"long\\nname\"\nPORT \"other\" as d $tag [[http://x]]\nport a\ntogether {\nportout e\n}\n[x]\n}\na --> x\nx --> e");
+
+        // Assert
+        Assert.Equal(
+            [("C.a", "a", BorderSide.In), ("C.b b", "b b", BorderSide.In), ("C.c", "long\\nname", BorderSide.Out), ("C.d", "other", BorderSide.In), ("C.e", "e", BorderSide.Out)],
+            model.Elements.Where(e => e.Border is not null).Select(e => (e.Id, e.Text, e.Border!.Value)));
+        Assert.Equal(new Rgba32(255, 0, 0, 255), ElementOf(model, "C.b b").Colors!.Back);
+        Assert.Equal([("C.a", "C.x"), ("C.x", "C.e")], model.Links.Select(l => (l.From.Id, l.To.Id)));
+    }
+
+    /// <summary>
+    ///     Validates that the words of the port statements stay names where no port is declared.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_WordsOfPortsAsNames_StayNames()
+    {
+        // Act
+        var model = Parse("component port\n[portin]\nnode portout {\ninterface Port\nport port2\n}\nport --> portin : port\nPort -> portout");
+
+        // Assert
+        Assert.Equal(["port", "portin", "portout", "portout.Port", "portout.port2"], model.Elements.Select(e => e.Id));
+        Assert.Equal("portout.port2", Assert.Single(model.Elements, e => e.Border is not null).Id);
+        Assert.Equal([("port", "portin"), ("portout.Port", "portout")], model.Links.Select(l => (l.From.Id, l.To.Id)));
+    }
+
+    /// <summary>
     ///     Validates the located syntax errors: an element declared again with another symbol (also after a link named
-    ///     it), an unclosed container, a closing brace without a container, a port outside a container, statements of
+    ///     it), an unclosed container, a closing brace without a container, a port outside a container, without a name, with
+    ///     a block, with a text of several lines, or with the name of another element, statements of
     ///     class and state diagrams, a start of a state diagram, a description after a colon, a one-line description in
     ///     brackets, a bad color, a line color or style written <c>##</c> (PlantUML refuses it in a description diagram),
     ///     an interface that holds elements, an unclosed multi-line description, a note alias that names an element, a
@@ -706,6 +741,15 @@ public class DescriptionParserTests
     [InlineData("component A {\n[B]", 2)]
     [InlineData("[A]\n}", 3)]
     [InlineData("port P", 2)]
+    [InlineData("together {\nportin P\n}", 3)]
+    [InlineData("node N {\nport\n}", 3)]
+    [InlineData("node N {\nport P {\n}\n}", 3)]
+    [InlineData("node N {\nport P [\ntext\n]\n}", 3)]
+    [InlineData("node N {\nport P as \"a\nb\"\n}", 3)]
+    [InlineData("node N {\nport P : text\n}", 3)]
+    [InlineData("node N {\nport P\ncomponent P\n}", 4)]
+    [InlineData("node N {\ncomponent P\nportout P\n}", 4)]
+    [InlineData("node N {\nport P #nocolor\n}", 3)]
     [InlineData("[A]\nclass C", 3)]
     [InlineData("[A]\nstate S", 3)]
     [InlineData("[*] --> A", 2)]

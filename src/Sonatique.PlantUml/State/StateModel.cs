@@ -16,7 +16,8 @@ namespace Sonatique.PlantUml.State;
 ///         <see cref="StateRenderer"/> image measured with the text layout of the call, every composite state a cluster
 ///         with its image (and, when it has concurrent regions, one cluster without image per region, stacked or side
 ///         by side by the engine with dashed separators, which PlantUML does not draw in a frame or in a composite
-///         state that a transition or the line of a note enters or leaves), and the notes and transitions their Svek
+///         state with a point on its border or that a transition or the line of a note enters or leaves), and the notes
+///         and transitions their Svek
 ///         counterparts; the Svek engine lays the diagram out and draws it, and the page texts are placed around it.
 ///     </para>
 ///     <para>
@@ -149,7 +150,7 @@ internal sealed class StateModel : IPlantUmlDiagram
         };
 
         // As in PlantUML, a composite state that a transition or the line of a note enters or leaves is one box with all
-        // its regions
+        // its regions, and so is one with a point or a pin on its border
         static IEnumerable<StateElement> Around(StateNode node)
         {
             for (var owner = node.Region?.Owner; owner is not null; owner = owner.Region?.Owner)
@@ -158,9 +159,11 @@ internal sealed class StateModel : IPlantUmlDiagram
             }
         }
 
+        var bordered = Elements.Where(e => e.Border is not null).Select(e => e.Region!).ToHashSet();
         var crossed = Transitions.Select(t => (t.From, t.To))
             .Concat(Notes.Where(n => n.Target is not null).Select(n => (From: (StateNode)n, To: n.Target!)))
             .SelectMany(l => Around(l.From).Except(Around(l.To)).Concat(Around(l.To).Except(Around(l.From))))
+            .Concat(bordered.Select(r => r.Owner!))
             .ToHashSet();
 
         // PlantUML draws every other composite state as a picture of its own, without its text color
@@ -198,7 +201,7 @@ internal sealed class StateModel : IPlantUmlDiagram
             clusters.Add(cluster);
             foreach (var region in composite.Regions)
             {
-                if (!concurrent)
+                if (!concurrent || bordered.Contains(region))
                 {
                     regions[region] = cluster;
                     continue;
@@ -223,6 +226,8 @@ internal sealed class StateModel : IPlantUmlDiagram
                 Parent = ClusterOf(element),
                 Handle = HandleOf(element),
                 IsEmptyGroup = element.IsFrame,
+                Border = element.Border,
+                Name = StateRenderer.NameBeside(element, Theme, context.Text),
             };
             nodes[element] = entity;
             entities.Add(entity);

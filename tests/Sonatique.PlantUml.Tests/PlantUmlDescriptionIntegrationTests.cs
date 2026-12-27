@@ -294,7 +294,7 @@ public class PlantUmlDescriptionIntegrationTests
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("component N {\nport p\n}", 3)]
+    [InlineData("component N {\nport p <<fast>>\n}", 3)]
     [InlineData("A [q] --> [B]", 2)]
     [InlineData("[A]\narchimate #Business X <<business-role>>", 3)]
     public void PlantUml_Component_UnsupportedStatement_IsRefused(string body, int line)
@@ -455,7 +455,6 @@ public class PlantUmlDescriptionIntegrationTests
     /// <param name="line">The line of the refusal.</param>
     [Theory]
     [InlineData("node N\narchimate #Technology A <<technology-node>>", 3)]
-    [InlineData("node N\nprocess P {\nport X\n}", 4)]
     public void PlantUml_Deployment_UnsupportedStatement_IsRefused(string body, int line)
     {
         // Act

@@ -115,6 +115,8 @@ public class SvekModelTests
         var attached = new SvekNote("N", "n") { Target = a };
         var concurrent = new SvekCluster("S") { Concurrency = ClusterConcurrency.SideBySide };
         var inConcurrent = Entity("C", parent: concurrent);
+        var region = new SvekCluster("R") { Parent = concurrent };
+        var alone = new SvekCluster("L") { Autonomous = true };
         var outside = new SvekCluster("O");
         var orphan = Entity("D", parent: outside);
         var diagrams = new[]
@@ -128,6 +130,9 @@ public class SvekModelTests
             new SvekDiagram { Entities = [inConcurrent], Clusters = [concurrent] },
             new SvekDiagram { Entities = [orphan] },
             new SvekDiagram { Entities = [a], Notes = [new SvekNote("M", "m") { Target = stranger }] },
+            new SvekDiagram { Entities = [new SvekEntity("P", a.Image) { Border = BorderSide.In }] },
+            new SvekDiagram { Entities = [new SvekEntity("P", a.Image) { Border = BorderSide.In, Parent = region }], Clusters = [concurrent, region] },
+            new SvekDiagram { Entities = [new SvekEntity("P", a.Image) { Border = BorderSide.Out, Parent = alone }], Clusters = [alone] },
         };
 
         // Act / Assert

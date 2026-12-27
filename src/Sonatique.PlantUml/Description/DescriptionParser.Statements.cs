@@ -44,6 +44,9 @@ internal sealed partial class DescriptionParser
         ["action"] = DescriptionSymbol.Action,
         ["process"] = DescriptionSymbol.Process,
         ["circle"] = DescriptionSymbol.Circle,
+        ["port"] = DescriptionSymbol.Port,
+        ["portin"] = DescriptionSymbol.Port,
+        ["portout"] = DescriptionSymbol.PortOut,
     };
 
     /// <summary>The symbols that can be containers (PlantUML's <c>CommandPackageWithUSymbol</c>).</summary>
@@ -156,8 +159,6 @@ internal sealed partial class DescriptionParser
 
         switch (word)
         {
-            case "port" or "portin" or "portout" when IsDeclaration(text, word.Length):
-                throw PortError(statement, word);
             case "archimate" when IsDeclaration(text, word.Length):
                 return ReadArchimate(index);
             case "note":
@@ -321,6 +322,19 @@ internal sealed partial class DescriptionParser
         var closer = DiagramDetector.ElementTextCloser(text);
         var container = text.EndsWith('{') && closer is null;
         var (code, display, symbol, multiline, early) = ReadNames(statement, ref i, keyword, container);
+        if (symbol is DescriptionSymbol.Port or DescriptionSymbol.PortOut)
+        {
+            if (CurrentContainer is null)
+            {
+                throw Error("a port can only be declared inside an element", statement.Location, "declare the port inside a container, such as 'component C {' ... '}'");
+            }
+
+            if (multiline || closer is not null)
+            {
+                throw Error($"the port '{Shorten(code)}' cannot have a description of several lines", statement.Location, "write a name of several lines as \"one\\ntwo\"");
+            }
+        }
+
         if (multiline)
         {
             // component C as " ... " over several lines
@@ -590,8 +604,14 @@ internal sealed partial class DescriptionParser
     /// <param name="element">The element.</param>
     /// <param name="names">The stereotypes.</param>
     /// <param name="statement">The statement.</param>
+    /// <exception cref="PlantUmlException">Thrown when the element is a port, where PlantUML leaves the stereotypes out.</exception>
     private void SetStereotypes(DescriptionElement element, IReadOnlyList<string> names, SourceStatement statement)
     {
+        if (names.Count > 0 && element.Symbol is DescriptionSymbol.Port or DescriptionSymbol.PortOut)
+        {
+            throw Unsupported($"the stereotype of the port '{Shorten(element.Name)}' is not drawn; a port shows only its name", statement.Location);
+        }
+
         foreach (var name in names)
         {
             CheckLabel(name, statement.Location);
@@ -714,27 +734,6 @@ internal sealed partial class DescriptionParser
             var word = DiagramDetector.Shorten(text[older..i].TrimEnd());
             throw Error($"'{word}' is not a color of a description diagram element", statement.Locate(older), "write a line color as '#line:color' or '#back;line:color'");
         }
-    }
-
-    /// <summary>
-    ///     Creates the exception of a port (<c>port</c>, <c>portin</c>, <c>portout</c>): ports are not drawn, and
-    ///     PlantUML refuses a port outside an element.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    /// <param name="word">The keyword.</param>
-    /// <returns>The exception.</returns>
-    private PlantUmlException PortError(SourceStatement statement, string word)
-    {
-        if (CurrentContainer is null)
-        {
-            return Error("a port can only be declared inside an element", statement.Location, "declare the port inside a container, such as 'component C {' ... '}'");
-        }
-
-        var i = word.Length;
-        SvekSyntax.SkipSpaces(statement.Text, ref i);
-        return SvekSyntax.TryReadName(statement.Text, ref i, out var name) && name.Kind is (SvekNameKind.Plain or SvekNameKind.Quoted)
-            ? Unsupported("ports are not drawn", statement.Location)
-            : Error("the port needs a name", statement.Locate(i), "write for example 'port p1'");
     }
 
     /// <summary>

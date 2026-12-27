@@ -232,6 +232,18 @@ internal enum NotePosition
 }
 
 /// <summary>
+///     The side of a cluster that an entity stands on (PlantUML's <c>EntityPosition</c>).
+/// </summary>
+internal enum BorderSide
+{
+    /// <summary>Where the ranks begin: the top, or the left in a left to right diagram.</summary>
+    In,
+
+    /// <summary>Where the ranks end: the bottom, or the right in a left to right diagram.</summary>
+    Out,
+}
+
+/// <summary>
 ///     How the regions of a cluster with concurrent regions (a composite state split by <c>--</c> or <c>||</c>) are
 ///     arranged.
 /// </summary>
@@ -438,6 +450,18 @@ internal class SvekEntity(string id, ISvekEntityImage image) : SvekNode(id)
     ///     it as a group until it is drawn.
     /// </summary>
     public bool IsEmptyGroup { get; init; }
+
+    /// <summary>
+    ///     Gets the side of its cluster that the entity stands on, or null when it stands inside (a port, a pin, or a point
+    ///     has one). Such a cluster is never laid out on its own.
+    /// </summary>
+    public BorderSide? Border { get; init; }
+
+    /// <summary>
+    ///     Gets the name that is drawn above or below the image (of a port, a pin, or a point), or null; the image of any
+    ///     other entity draws its name itself.
+    /// </summary>
+    public TextBlock? Name { get; init; }
 }
 
 /// <summary>

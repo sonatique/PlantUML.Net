@@ -223,6 +223,12 @@ internal enum SkinElement
 
     /// <summary>An ArchiMate element of a description diagram (a box).</summary>
     Archimate,
+
+    /// <summary>
+    ///     A port of a description diagram (<c>port</c>, <c>portin</c>, <c>portout</c>) and its name; PlantUML has no skin
+    ///     parameter for it.
+    /// </summary>
+    Port,
 }
 
 /// <summary>
@@ -362,6 +368,7 @@ internal sealed record SkinTheme
         SkinElement.Frame, SkinElement.Cloud, SkinElement.Card, SkinElement.Artifact, SkinElement.Storage,
         SkinElement.File, SkinElement.Stack, SkinElement.Agent, SkinElement.Hexagon, SkinElement.Person,
         SkinElement.Label, SkinElement.UseCase, SkinElement.Action, SkinElement.Process, SkinElement.Archimate,
+        SkinElement.Port,
     ];
 
     /// <summary>

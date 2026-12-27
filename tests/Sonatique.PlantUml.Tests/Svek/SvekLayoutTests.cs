@@ -1,4 +1,5 @@
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
 
@@ -1118,6 +1119,185 @@ public class SvekLayoutTests
         // Act / Assert
         Assert.ThrowsAny<OperationCanceledException>(() => SvekLayout.Run(new SvekDiagram { Entities = [a, b], Links = [new SvekLink("l", a, b)] }, context));
     }
+
+    /// <summary>
+    ///     Validates generated diagrams with entities on the borders of nested clusters, links from inside and outside,
+    ///     and notes: every such entity stands with its middle on its side of its cluster, inputs where the ranks begin
+    ///     and outputs where they end, with its name beside it; the other members are inside, below the header; no two
+    ///     entities overlap; and every link ends on the outline of its entities.
+    /// </summary>
+    /// <param name="direction">The rank direction.</param>
+    [Theory]
+    [InlineData("TopToBottom")]
+    [InlineData("LeftToRight")]
+    public void PlantUmlSvekLayout_Run_EntitiesOnBorders_StandOnTheirSide(string direction)
+    {
+        for (var seed = 0; seed < 60; seed++)
+        {
+            // Arrange
+            var diagram = WithBorders(new Random(seed), Enum.Parse<SvekRankDir>(direction));
+
+            // Act
+            var placement = Place(diagram);
+
+            // Assert
+            var clusters = placement.Clusters.ToDictionary(c => c.Cluster, c => c.Box);
+            Assert.Equal(diagram.Entities.Count, placement.Entities.Count);
+            foreach (var (entity, box) in placement.Entities.Select(e => (e.Entity, e.Box)).Where(e => e.Entity.Parent is not null))
+            {
+                var around = clusters[entity.Parent!];
+                if (entity.Border is not { } side)
+                {
+                    Assert.True(Contains(around with { Y = around.Y + 20, Height = around.Height - 20 }, box), $"{seed}: {entity.Id} is not inside");
+                    continue;
+                }
+
+                var (x, y) = (box.X + 6, box.Y + 6);
+                var (line, at, along, low, high) = direction == "LeftToRight"
+                    ? (side == BorderSide.In ? around.X : around.Right, x, y, around.Y, around.Bottom)
+                    : (side == BorderSide.In ? around.Y : around.Bottom, y, x, around.X, around.Right);
+                Assert.True(Math.Abs(line - at) < 1e-6 && along > low + 5 && along < high - 5, $"{seed}: {entity.Id} is not on the border");
+                var name = placement.Entities.Single(e => e.Entity == entity).Name!.Value;
+                Assert.Equal(x, name.X + (name.Width / 2), 6);
+                Assert.True(name.Bottom == box.Y - 12 || name.Y == box.Bottom, $"{seed}: the name of {entity.Id} is not beside it");
+                Assert.True(direction == "LeftToRight" || name.Y > box.Y == (side == BorderSide.Out), $"{seed}: the name of {entity.Id} is inside");
+            }
+
+            var boxes = placement.Entities.Select(e => e.Box).ToList();
+            Assert.All(boxes.Index(), a => Assert.DoesNotContain(boxes.Skip(a.Index + 1), b => Overlap(a.Item, b)));
+            foreach (var link in placement.Links)
+            {
+                foreach (var (end, point) in new[] { (link.Link.From, link.Route[0]), (link.Link.To, link.Route[^1]) })
+                {
+                    Assert.True(end is not SvekEntity || OnBorder(BoxOf(placement, end.Id), point), $"{seed}: {link.Link.Id} does not end at {end.Id}");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Validates the ranks around a border: what leads to an input is before its cluster, what an output leads to is
+    ///     after it, and a cluster with nothing but an input has its size below it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_LinksThroughABorder_KeepTheirDirection()
+    {
+        // Arrange
+        var package = new SvekCluster("P") { Image = new TestClusterImage(20, 10, 0) };
+        var small = new SvekCluster("Q") { Image = new TestClusterImage(20, 10, 90) };
+        var (before, inside, after) = (Entity("before"), Entity("inside", parent: package), Entity("after"));
+        var (input, output, only) = (PortOf("in", BorderSide.In, package), PortOf("out", BorderSide.Out, package), PortOf("only", BorderSide.In, small));
+
+        // (the links name the entities in the wrong order for the ranks)
+        var diagram = new SvekDiagram
+        {
+            Entities = [after, output, inside, input, before, only],
+            Clusters = [package, small],
+            Links =
+            [
+                new SvekLink("a", input, before), new SvekLink("b", inside, input) { Direction = LinkDirection.Right }, new SvekLink("c", output, inside),
+                new SvekLink("d", after, output) { Length = 1 }, new SvekLink("e", after, only),
+            ],
+        };
+
+        // Act
+        var placement = Place(diagram);
+
+        // Assert
+        var tops = new[] { "before", "in", "inside", "out", "after", "only" }.Select(id => BoxOf(placement, id).Y).ToList();
+        Assert.Equal(tops.Order(), tops);
+        var box = placement.Clusters.Single(c => c.Cluster == small).Box;
+        Assert.True(box is { Width: >= 90, Height: >= 38 }, $"{box}");
+    }
+
+    /// <summary>
+    ///     Validates that clusters that begin in one rank share the room for their headers: each is as high as it is alone.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_ClustersWithInputsInOneRank_ShareTheirHeaderBand()
+    {
+        // Arrange
+        var clusters = Enumerable.Range(0, 6).Select(k => new SvekCluster("P" + k) { Image = new TestClusterImage(20 + k, 10, 0) }).ToList();
+        var ports = clusters.Select(c => PortOf("in " + c.Id, BorderSide.In, c)).ToList();
+
+        // Act
+        var all = Place(new SvekDiagram { Entities = ports, Clusters = clusters });
+        var alone = Place(new SvekDiagram { Entities = [ports[5]], Clusters = [clusters[5]] });
+
+        // Assert
+        Assert.All(all.Clusters, c => Assert.Equal(alone.Clusters[0].Box.Height, c.Box.Height, 6));
+    }
+
+    /// <summary>
+    ///     Validates that an entity with a name beside it, but without a border to stand on, has the name below it, and
+    ///     that the drawing has room for the name.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_NameWithoutABorder_IsBelow()
+    {
+        // Arrange
+        var (a, b) = (PortOf("a long name", null, null), Entity("B"));
+
+        // Act
+        var placement = Place(new SvekDiagram { Entities = [a, b], Links = [new SvekLink("l", a, b)] });
+
+        // Assert
+        var (box, name) = (BoxOf(placement, "a long name"), placement.Entities.Single(e => e.Entity == a).Name!.Value);
+        Assert.Equal(box.Bottom, name.Y, 6);
+        Assert.True(name.X >= 0 && !Overlap(name, BoxOf(placement, "B")));
+        Assert.True(OnBorder(box, LinkOf(placement, "l").Route[0]));
+    }
+
+    /// <summary>
+    ///     Builds a generated diagram with nested clusters and entities on their borders.
+    /// </summary>
+    /// <param name="random">The source of the choices.</param>
+    /// <param name="direction">The rank direction.</param>
+    /// <returns>The diagram.</returns>
+    private static SvekDiagram WithBorders(Random random, SvekRankDir direction)
+    {
+        var (entities, clusters, links, notes) = (new List<SvekEntity>(), new List<SvekCluster>(), new List<SvekLink>(), new List<SvekNote>());
+        for (var k = 0; k < random.Next(1, 6); k++)
+        {
+            var parent = clusters.Count > 0 && random.Next(3) > 0 ? clusters[random.Next(clusters.Count)] : null;
+            clusters.Add(new SvekCluster("C" + k) { Parent = parent, Image = new TestClusterImage(20, 10, random.Next(150)) });
+        }
+
+        for (var k = 0; k < random.Next(3, 16); k++)
+        {
+            var parent = random.Next(5) == 0 ? null : clusters[random.Next(clusters.Count)];
+            entities.Add(parent is null || random.Next(2) == 0
+                ? Entity("E" + k, random.Next(20, 120), random.Next(20, 60), parent)
+                : PortOf((random.Next(3) == 0 ? "a longer name " : "p") + k, (BorderSide)random.Next(2), parent));
+        }
+
+        for (var k = 0; k < random.Next(20); k++)
+        {
+            SvekNode End() => random.Next(8) == 0 ? clusters[random.Next(clusters.Count)] : entities[random.Next(entities.Count)];
+            links.Add(new SvekLink("l" + k, End(), End()) { Length = random.Next(1, 4), Direction = (LinkDirection)random.Next(5), Label = random.Next(3) == 0 ? "go" : null });
+        }
+
+        if (random.Next(2) == 0)
+        {
+            notes.Add(new SvekNote("N", "a note") { Target = entities[^1], Parent = entities[^1].Parent, Position = (NotePosition)random.Next(4) });
+        }
+
+        return new SvekDiagram { Entities = entities, Clusters = clusters, Links = links, Notes = notes, RankDir = direction };
+    }
+
+    /// <summary>
+    ///     Creates an entity of 12 by 12 with its name beside it.
+    /// </summary>
+    /// <param name="id">The id and the name.</param>
+    /// <param name="side">The side of the cluster it stands on, or null.</param>
+    /// <param name="parent">The cluster, or null.</param>
+    /// <returns>The entity.</returns>
+    private static SvekEntity PortOf(string id, BorderSide? side, SvekCluster? parent) => new(id, new FakeImage(id, 12, 12))
+    {
+        Parent = parent,
+        Border = side,
+        Name = new TextLayout().Layout(id, new SceneFont("SansSerif", 14, false, false), SkinTheme.Black, 0, default),
+    };
 
     /// <summary>
     ///     Validates that an inconsistent diagram is refused before the layout.

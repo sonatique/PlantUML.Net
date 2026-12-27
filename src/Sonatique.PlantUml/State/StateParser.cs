@@ -290,10 +290,6 @@ internal sealed partial class StateParser
             if (element is { Kind: StateKind.State, IsComposite: false, Stereotypes: [var stereotype] })
             {
                 element.Kind = SymbolOf(stereotype) ?? StateKind.State;
-                if (BorderStereotypes.ContainsKey(stereotype))
-                {
-                    throw Unsupported($"the <<{stereotype}>> symbol is not drawn", element.Location);
-                }
             }
 
             if (element.Kind != StateKind.State && ((element.ShowsName ? null : element.DisplayLocation) ?? element.DescriptionLocation) is { } lost)

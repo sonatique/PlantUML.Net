@@ -377,6 +377,37 @@ public class StateModelTests
     }
 
     /// <summary>
+    ///     Validates the points and pins: those of the first region stand with their middle on the border of their state,
+    ///     also when no transition crosses it, the transitions end at them, and those of a later region stand inside it
+    ///     with their name below. The regions keep their separator.
+    /// </summary>
+    /// <param name="transition">A transition from outside.</param>
+    [Theory]
+    [InlineData("Out --> p")]
+    [InlineData("state Out")]
+    [InlineData("Out --> A")]
+    public void PlantUmlStateModel_Layout_PointsAndPins_StandOnTheBorder(string transition)
+    {
+        // Arrange
+        var model = Parse($"state A {{\nstate p <<entryPoint>>\nstate q <<expansionOutput>>\nstate B\np --> B\nB --> q\n--\nstate r <<inputPin>>\nstate C\nr --> C\n}}\n{transition}");
+
+        // Act
+        var placement = SvekLayout.Run(model.Lower(Context()), Context());
+        var items = model.Layout(Context()).Items;
+
+        // Assert
+        var cluster = placement.Clusters.Single(c => c.Cluster.Id == "A").Box;
+        PlacedEntity Of(string id) => placement.Entities.Single(e => e.Entity.Id == id);
+        var (p, q, r) = (Of("A.p"), Of("A.q"), Of("A.CONC1.r"));
+        Assert.Equal((cluster.Y, cluster.Bottom), (p.Box.Y + 6, q.Box.Y + 6));
+        Assert.Equal((48, 12), (q.Box.Width, q.Box.Height));
+        Assert.Contains(placement.Links, l => l.Route[^1].Y == q.Box.Y);
+        Assert.True(r.Box.Y > cluster.Y && r.Box.Bottom < cluster.Bottom && r.Name!.Value.Y >= r.Box.Bottom, $"{r.Box} in {cluster}");
+        Assert.Contains(items, i => i.Role == "state-separator");
+        Assert.Equal(["p", "q", "r"], items.OfType<SceneText>().Where(t => t.Role == "border-name").Select(t => t.Text).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
     ///     Validates that the ids the model makes up (of the notes without an alias and of the regions) never take the
     ///     id of a state or of a floating note, whatever names the diagram uses.
     /// </summary>
