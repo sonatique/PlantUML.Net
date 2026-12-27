@@ -328,18 +328,25 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
-    ///     Validates that an item in brackets that is not a style is a located syntax error.
+    ///     Validates that an item in brackets that is not a style is a located syntax error, also the two colors of a
+    ///     gradient.
     /// </summary>
-    [Fact]
-    public void PlantUmlSvekSyntax_TryReadLink_UnknownStyle_ThrowsLocated()
+    /// <param name="style">The item.</param>
+    [Theory]
+    [InlineData("wavy")]
+    [InlineData("#red-blue")]
+    [InlineData("#red/blue")]
+    [InlineData("#red|blue")]
+    [InlineData("#red\\blue")]
+    public void PlantUmlSvekSyntax_TryReadLink_UnknownStyle_ThrowsLocated(string style)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadLink(Statement("A -[wavy]-> B"), out _));
+        var ex = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadLink(Statement($"A -[{style}]-> B"), out _));
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
         Assert.Equal((2, 3), (ex.Line, ex.Column));
-        Assert.Contains("wavy", ex.Message, StringComparison.Ordinal);
+        Assert.Equal($"'{style}' is not a link style", ex.Message);
         Assert.NotNull(ex.Hint);
     }
 

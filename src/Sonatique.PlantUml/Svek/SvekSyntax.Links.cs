@@ -742,7 +742,9 @@ internal static partial class SvekSyntax
         {
             var lower = item.ToLowerInvariant();
             var at = 0;
-            if (ReadColor(item, ref at, location) is { } color)
+
+            // (PlantUML has one color here, not the two of a gradient)
+            if (item.AsSpan().IndexOfAny("-/|\\") < 0 && ReadColor(item, ref at, location) is { } color)
             {
                 if (isFirst)
                 {
