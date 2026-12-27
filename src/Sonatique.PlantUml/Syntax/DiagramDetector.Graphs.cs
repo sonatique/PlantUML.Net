@@ -107,9 +107,10 @@ internal static partial class DiagramDetector
         var isClass = classOuter.All(s => AcceptsMixed(s.Text) || AcceptsClass(s));
         if (isClass && !mixes && classOuter.Any(s => MixedElements.TextCloser(s.Text) is not null))
         {
-            // An element with a text over several lines is in both families, so there the exact form of the others decides
+            // An element with a text over several lines is in both families, also one that starts with a word of the class
+            // family, so there the exact form of the others decides
             var beforeBrace = statements.Zip(statements.Skip(1)).Where(p => p.Second.Text == "{").Select(p => p.First).ToHashSet();
-            isClass = !classOuter.Any(s => IsOtherwiseInClass(s.Text, beforeBrace.Contains(s)));
+            isClass = !classOuter.Any(s => MixedElements.TextCloser(s.Text) is null && IsOtherwiseInClass(s.Text, beforeBrace.Contains(s)));
         }
 
         elements = Each(ClassOuterStatements(elements, tablesOnly: true), cancellationToken);
