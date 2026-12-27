@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sonatique.PlantUml.Graphlib;
 
 namespace Sonatique.PlantUml.Tests.Graphlib;
@@ -52,6 +53,118 @@ public class ObjectKeyMapTests
         Assert.Equal(["5", "3", "4"], map.Values());
         Assert.True(map.TryGetValue("x", out var value) && value == "4");
         Assert.False(map.ContainsKey("w"));
+    }
+
+    /// <summary>
+    ///     Validates the keys, the values and the lookup after each of many random changes, against a plain list. Small maps
+    ///     are searched and large ones are not, and the room of removed keys is used again, so the number of keys goes up and
+    ///     down across these limits.
+    /// </summary>
+    /// <param name="keys">The number of different keys; every third one is an array index.</param>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(17)]
+    [InlineData(60)]
+    public void ObjectKeyMap_RandomChanges_KeepTheOrderOfJavaScript(int keys)
+    {
+        // Arrange
+        var random = new Random(keys);
+        var pool = Enumerable.Range(0, keys).Select(i => i % 3 == 0 ? $"{(keys - i) * 7}" : $"k{i}").ToList();
+        var map = new ObjectKeyMap<int>();
+        var expected = new List<(string Key, int Value)>();
+        for (var step = 0; step < 3_000; step++)
+        {
+            var key = pool[random.Next(keys)];
+            var place = expected.FindIndex(e => e.Key == key);
+
+            // Act: for some time more keys are added than removed, then the other way round
+            if (random.Next(10) < (step / 300 % 2 == 0 ? 3 : 7))
+            {
+                Assert.Equal(place >= 0, map.Remove(key));
+                expected.RemoveAll(e => e.Key == key);
+            }
+            else
+            {
+                map[key] = step;
+                if (place >= 0)
+                {
+                    expected[place] = (key, step);
+                }
+                else
+                {
+                    expected.Add((key, step));
+                }
+            }
+
+            // Assert
+            var ordered = expected.OrderBy(e => e.Key[0] == 'k' ? int.MaxValue : int.Parse(e.Key, CultureInfo.InvariantCulture)).ToList();
+            Assert.Equal(ordered.Count, map.Count);
+            Assert.Equal(ordered.Select(e => e.Key), map.Keys());
+            Assert.Equal(ordered.Select(e => e.Value), map.Values());
+            Assert.All(ordered, e => Assert.Equal(e.Value, map[e.Key]));
+            Assert.Equal(ordered.Count, pool.Count(map.ContainsKey));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that null is not taken for the key of a removed entry, in a small and in a large map.
+    /// </summary>
+    /// <param name="keys">The number of keys.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(20)]
+    public void ObjectKeyMap_NullKey_AfterRemove_Throws(int keys)
+    {
+        // Arrange
+        var map = new ObjectKeyMap<int>();
+        for (var i = 0; i < keys; i++)
+        {
+            map[$"k{i}"] = i;
+        }
+
+        map.Remove("k0");
+
+        // Act / Assert
+        Assert.Throws<ArgumentNullException>(() => map[null!]);
+        Assert.Throws<ArgumentNullException>(() => map[null!] = 1);
+        Assert.Throws<ArgumentNullException>(() => map.ContainsKey(null!));
+        Assert.Throws<ArgumentNullException>(() => map.TryGetValue(null!, out _));
+        Assert.Throws<ArgumentNullException>(() => map.Remove(null!));
+        Assert.Equal(keys - 1, map.Count);
+    }
+
+    /// <summary>
+    ///     Validates that a missing key has no value to get.
+    /// </summary>
+    [Fact]
+    public void ObjectKeyMap_MissingKey_Throws()
+    {
+        // Act / Assert
+        Assert.Throws<KeyNotFoundException>(() => new ObjectKeyMap<int>()["a"]);
+    }
+
+    /// <summary>
+    ///     Validates that a map of two keys takes little memory: a graph has several maps for each box, most of them with
+    ///     one or two keys.
+    /// </summary>
+    [Fact]
+    public void ObjectKeyMap_TwoKeys_TakeLittleMemory()
+    {
+        // Arrange
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        for (var i = 0; i < 1_000; i++)
+        {
+            var map = new ObjectKeyMap<int>();
+            map["a"] = 1;
+            map["b"] = 2;
+        }
+
+        // Assert
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200_000);
     }
 
     /// <summary>

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Sonatique.PlantUml.Graphlib;
 
 /// <summary>
@@ -20,19 +18,25 @@ internal sealed class ObjectKeyMap<TValue>
     /// <summary>The greatest array index (2<sup>32</sup> - 2).</summary>
     private const uint MaxArrayIndex = uint.MaxValue - 1;
 
-    /// <summary>The entries by key.</summary>
-    private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
+    /// <summary>The most entries that are searched one by one; most maps of a graph hold one or two.</summary>
+    private const int MaxSearched = 8;
 
-    /// <summary>The keys that are not array indexes, in insertion order.</summary>
-    private readonly LinkedList<string> _named = new();
+    /// <summary>The entries in insertion order; a removed one has no key until the next clean-up.</summary>
+    private (string? Key, TValue Value)[] _entries = [];
 
-    /// <summary>The keys that are array indexes, in ascending order.</summary>
-    private readonly SortedSet<uint> _indexes = [];
+    /// <summary>The number of entries in use, removed ones included.</summary>
+    private int _end;
+
+    /// <summary>The place of every key, once the entries are too many to search.</summary>
+    private Dictionary<string, int>? _places;
+
+    /// <summary>Whether a key was ever an array index, so that the keys need sorting.</summary>
+    private bool _hasIndexes;
 
     /// <summary>
     ///     Gets the number of keys.
     /// </summary>
-    public int Count => _slots.Count;
+    public int Count { get; private set; }
 
     /// <summary>
     ///     Gets or sets the value of a key; setting a new key adds it at its place in the key order, setting an existing
@@ -43,23 +47,26 @@ internal sealed class ObjectKeyMap<TValue>
     /// <exception cref="KeyNotFoundException">Thrown on get when the key is absent.</exception>
     public TValue this[string key]
     {
-        get => _slots[key].Value;
+        get => TryGetValue(key, out var value) ? value : throw new KeyNotFoundException($"The key '{key}' is not in the map.");
         set
         {
-            if (_slots.TryGetValue(key, out var slot))
+            var place = Find(key);
+            if (place >= 0)
             {
-                slot.Value = value;
+                _entries[place].Value = value;
                 return;
             }
 
-            // A new key goes to the end of the named keys, or among the indexes in numeric order
-            var node = IsArrayIndex(key, out var index) ? null : _named.AddLast(key);
-            if (node is null)
+            if (_end == _entries.Length)
             {
-                _indexes.Add(index);
+                MakeRoom();
             }
 
-            _slots.Add(key, new Slot(value, node));
+            _entries[_end] = (key, value);
+            _places?.Add(key, _end);
+            _end++;
+            Count++;
+            _hasIndexes |= IsArrayIndex(key, out _);
         }
     }
 
@@ -104,7 +111,7 @@ internal sealed class ObjectKeyMap<TValue>
     /// </summary>
     /// <param name="key">The key.</param>
     /// <returns>True when present.</returns>
-    public bool ContainsKey(string key) => _slots.ContainsKey(key);
+    public bool ContainsKey(string key) => Find(key) >= 0;
 
     /// <summary>
     ///     Gets the value of a key when present.
@@ -114,14 +121,9 @@ internal sealed class ObjectKeyMap<TValue>
     /// <returns>True when present.</returns>
     public bool TryGetValue(string key, out TValue value)
     {
-        if (_slots.TryGetValue(key, out var slot))
-        {
-            value = slot.Value;
-            return true;
-        }
-
-        value = default!;
-        return false;
+        var place = Find(key);
+        value = place >= 0 ? _entries[place].Value : default!;
+        return place >= 0;
     }
 
     /// <summary>
@@ -131,20 +133,15 @@ internal sealed class ObjectKeyMap<TValue>
     /// <returns>True when the key was present.</returns>
     public bool Remove(string key)
     {
-        if (!_slots.Remove(key, out var slot))
+        var place = Find(key);
+        if (place < 0)
         {
             return false;
         }
 
-        if (slot.Node is null)
-        {
-            _indexes.Remove(uint.Parse(key, NumberStyles.None, CultureInfo.InvariantCulture));
-        }
-        else
-        {
-            _named.Remove(slot.Node);
-        }
-
+        _entries[place] = default;
+        _places?.Remove(key);
+        Count--;
         return true;
     }
 
@@ -152,50 +149,94 @@ internal sealed class ObjectKeyMap<TValue>
     ///     Gets a snapshot of the keys in JavaScript key order.
     /// </summary>
     /// <returns>The keys.</returns>
-    public string[] Keys()
-    {
-        var keys = new string[_slots.Count];
-        var i = 0;
-        foreach (var index in _indexes)
-        {
-            keys[i++] = index.ToString(CultureInfo.InvariantCulture);
-        }
-
-        foreach (var key in _named)
-        {
-            keys[i++] = key;
-        }
-
-        return keys;
-    }
+    public string[] Keys() => Snapshot(entry => entry.Key!);
 
     /// <summary>
     ///     Gets a snapshot of the values in JavaScript key order.
     /// </summary>
     /// <returns>The values.</returns>
-    public TValue[] Values()
+    public TValue[] Values() => Snapshot(entry => entry.Value);
+
+    /// <summary>
+    ///     Gets something of every entry, in the order of the keys.
+    /// </summary>
+    /// <typeparam name="T">The type of the parts.</typeparam>
+    /// <param name="part">What to get of an entry.</param>
+    /// <returns>The parts.</returns>
+    private T[] Snapshot<T>(Func<(string? Key, TValue Value), T> part)
     {
-        var keys = Keys();
-        var values = new TValue[keys.Length];
-        for (var i = 0; i < keys.Length; i++)
+        var parts = new T[Count];
+        var i = 0;
+        var entries = _entries.AsSpan(0, _end);
+        if (_hasIndexes)
         {
-            values[i] = _slots[keys[i]].Value;
+            entries = _entries.Take(_end).OrderBy(e => e.Key is not null && IsArrayIndex(e.Key, out var index) ? index : uint.MaxValue).ToArray();
         }
 
-        return values;
+        foreach (var entry in entries)
+        {
+            if (entry.Key is not null)
+            {
+                parts[i++] = part(entry);
+            }
+        }
+
+        return parts;
     }
 
     /// <summary>
-    ///     One entry: the value and, for a key that is not an array index, its place in the insertion order.
+    ///     Finds the place of a key.
     /// </summary>
-    /// <param name="value">The value.</param>
-    /// <param name="node">The place of a named key, or null for an array index.</param>
-    private sealed class Slot(TValue value, LinkedListNode<string>? node)
+    /// <param name="key">The key.</param>
+    /// <returns>The place in the entries, or -1.</returns>
+    private int Find(string key)
     {
-        /// <summary>Gets or sets the value.</summary>
-        public TValue Value { get; set; } = value;
+        // (the key of a removed entry is null, and a search for null must not find it)
+        ArgumentNullException.ThrowIfNull(key);
+        if (_places is not null)
+        {
+            return _places.TryGetValue(key, out var place) ? place : -1;
+        }
 
-        /// <summary>Gets the place of a named key, or null for an array index.</summary>
-        public LinkedListNode<string>? Node { get; } = node;
+        for (var i = 0; i < _end; i++)
+        {
+            if (_entries[i].Key == key)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    ///     Makes room for one more entry: over the removed ones when they are half of all, else in a larger array.
+    /// </summary>
+    private void MakeRoom()
+    {
+        if (_end == 0 || Count > _end / 2)
+        {
+            Array.Resize(ref _entries, Math.Max(1, 2 * _end));
+        }
+        else
+        {
+            var kept = Array.FindAll(_entries, e => e.Key is not null);
+            Array.Clear(_entries);
+            kept.CopyTo(_entries, 0);
+            _end = kept.Length;
+            _places = null;
+        }
+
+        if (_places is null && _entries.Length > MaxSearched)
+        {
+            _places = new Dictionary<string, int>(_entries.Length, StringComparer.Ordinal);
+            for (var i = 0; i < _end; i++)
+            {
+                if (_entries[i].Key is { } key)
+                {
+                    _places.Add(key, i);
+                }
+            }
+        }
     }
 }
