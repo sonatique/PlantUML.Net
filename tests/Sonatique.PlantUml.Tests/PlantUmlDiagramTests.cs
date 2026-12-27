@@ -228,6 +228,8 @@ public class PlantUmlDiagramTests
     [InlineData("start\n:a;\nfootbox off", 4, "'footbox off' is not an activity diagram statement")]
     [InlineData("A -> B\nminwidth wide", 3, "'minwidth wide' is not a width")]
     [InlineData("class A\npage 2", 3, "'page 2' is not a number of pages")]
+    [InlineData("class A\nhide\"x\"", 3, "'hide\"x\"' is not drawn")]
+    [InlineData("A -> B\n/' block\nend '/ B -> A", 3, "the comment that starts here with /' has no end")]
     [InlineData("A -> B\nset namespaceSeparator", 3, "'set namespaceSeparator' is not a sequence diagram statement")]
     [InlineData("A -> B\n!assume transparent", 3, "the preprocessor directive '!assume' is not supported")]
     [InlineData("A -[#zz]> B : x", 2, "'#zz' is not a color")]
@@ -396,8 +398,74 @@ public class PlantUmlDiagramTests
     [InlineData("scale 4\nstart\n:a;", "scale 100\nstart\n:a;")]
     [InlineData("class A\nclass title\ntitle : x\ntitle -- A", "class A\ntitle : x\ntitle -- A")]
     [InlineData("state A\nstate title\ntitle : x\ntitle --> A", "state A\ntitle : x\ntitle --> A")]
+    [InlineData("class A\nclass legend.Foo\nlegend.Foo --> A", "class A\nlegend.Foo --> A")]
+    [InlineData("participant mainframe.db\nmainframe.db -> B : x", "mainframe.db -> B : x")]
+    [InlineData("participant page.x\npage.x -> B : x", "page.x -> B : x")]
+    [InlineData("participant footbox.x\nfootbox.x -> B : x", "footbox.x -> B : x")]
+    [InlineData("participant set.x\nset.x -> B : x", "set.x -> B : x")]
+    [InlineData("participant titl\u00E9\ntitl\u00E9 -> B : x", "titl\u00E9 -> B : x")]
+    [InlineData("participant title\u00E9\ntitle\u00E9 -> B : x", "title\u00E9 -> B : x")]
+    [InlineData("class page\npage : x\nA --> B", "page : x\nA --> B")]
+    [InlineData("A -> B : hello\nclass minwidth\nminwidth : x", "A -> B : hello\nminwidth : x")]
+    [InlineData("class A\nclass rotate\nrotate : x", "class A\nrotate : x")]
+    [InlineData("state A\nstate footbox\nfootbox : x", "state A\nfootbox : x")]
+    [InlineData("class A\nclass hide\nhide : x", "class A\nhide : x")]
+    [InlineData("class A\nclass set\nset : x", "class A\nset : x")]
     public void ToSvg_TwoWaysToWriteIt_SameDrawing(string one, string other) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{one}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{other}\n@enduml"));
+
+    /// <summary>
+    ///     Validates that a title that looks like a link is the title where PlantUML's pattern of a link does not fit.
+    /// </summary>
+    /// <param name="type">The kind of the diagram.</param>
+    /// <param name="title">The title.</param>
+    /// <param name="isTitle">Whether it is the title.</param>
+    [Theory]
+    [InlineData("class", "[x] --> (y)", true)]
+    [InlineData("class", "--> (B)", true)]
+    [InlineData("object", "--> [B]", true)]
+    [InlineData("class", "-[x]-> b", true)]
+    [InlineData("class", "-[#red;dashed]-> b", true)]
+    [InlineData("class", "--> B[H]", true)]
+    [InlineData("class", "--> B:", true)]
+    [InlineData("class", "..> B", false)]
+    [InlineData("class", "-[#red,dashed]-> \"B c\" : t", false)]
+    [InlineData("state", "[x] --> (y)", true)]
+    [InlineData("state", "--> (B)", true)]
+    [InlineData("state", "-[x]-> b", true)]
+    [InlineData("state", "..> B", true)]
+    [InlineData("state", "==> B", true)]
+    [InlineData("state", "--> \"B\"", true)]
+    [InlineData("state", "--> B #red", true)]
+    [InlineData("state", "--> B-c", true)]
+    [InlineData("state", "<-[dashed]- B : t", false)]
+    [InlineData("state", "-up[bold]-> B <<s>>", false)]
+    [InlineData("state", "--> [*]", false)]
+    public void ToSvg_TitleThatLooksLikeALink_IsTheTitle(string type, string title, bool isTitle)
+    {
+        var svg = XDocument.Parse(PlantUmlDiagram.ToSvg($"@startuml\n{type} A\ntitle {title}\n@enduml"));
+
+        Assert.Equal(isTitle, svg.Descendants().Any(e => e.Attribute("class")?.Value == "plantuml-title"));
+    }
+
+    /// <summary>
+    ///     Validates that a size in pixels is the size of the picture, also where the view box has parts of a pixel.
+    /// </summary>
+    [Fact]
+    public void ToSvg_ScaleToASize_HasThatSize()
+    {
+        static (string Width, string Height) Size(string scale, string body)
+        {
+            var svg = XDocument.Parse(PlantUmlDiagram.ToSvg($"@startuml\nscale {scale}\n{body}\n@enduml")).Root!;
+            return (svg.Attribute("width")!.Value, svg.Attribute("height")!.Value);
+        }
+
+        var texts = Enumerable.Range(1, 8).Select(i => "A -> B : " + new string('x', i)).ToList();
+        Assert.All(texts, text => Assert.Equal("300", Size("300 width", text).Width));
+        Assert.All(texts, text => Assert.Equal("400", Size("400 height", text).Height));
+        var wide = string.Concat(Enumerable.Range(0, 150).Select(i => $"participant participant{i}\n"));
+        Assert.All(texts, text => Assert.Equal("8192", Size("max 8192 width", wide + text).Width));
+    }
 
     [Fact]
     public void ToSvg_CommonStatements_DoNotDependOnTheCulture()

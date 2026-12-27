@@ -121,7 +121,7 @@ public class SceneModelTests
         Assert.Equal(5, Text(activity, "header").Baseline - Text(sequence, "header").Baseline, 3);
         Assert.Equal(5, Text(activity, "title").Baseline - Text(sequence, "title").Baseline, 3);
         Assert.Equal(0, activity.ViewBox.Height - sequence.ViewBox.Height, 3);
-        Assert.Equal(PageMetrics.Sequence, new PageMetrics(5, 6, 0));
+        Assert.Equal(-5, Text(activity, "legend").Baseline - Text(sequence, "legend").Baseline, 3);
     }
 
     /// <summary>

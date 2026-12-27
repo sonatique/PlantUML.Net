@@ -228,21 +228,35 @@ public class PreprocessorTests
     }
 
     /// <summary>
-    ///     Validates that a diagram whose only <c>@enduml</c> is inside a block comment that is never closed is a
-    ///     syntax error at its start tag, whose hint names the line that opened the comment.
+    ///     Validates that a block comment that is never closed, which holds everything after its start, is a syntax
+    ///     error at that start, with and without tags.
     /// </summary>
-    [Fact]
-    public void PlantUmlPreprocessor_Run_EndInUnclosedBlockComment_ThrowsLocated()
+    /// <param name="text">The text.</param>
+    /// <param name="line">The line of the comment.</param>
+    /// <param name="column">The column of the comment.</param>
+    [Theory]
+    [InlineData("@startuml\nA -> B\n/' open\n@enduml\n", 3, 1)]
+    [InlineData("@startuml\nA -> B\n  /' block\nend '/ B -> A\n@enduml\n", 3, 3)]
+    [InlineData("@startuml /' x\nA -> B\n@enduml\n", 1, 11)]
+    [InlineData("/' x\n@startuml\nA -> B\n@enduml\n", 1, 1)]
+    [InlineData("A -> B\n/' block\nend '/ B -> A", 2, 1)]
+    [InlineData("A -> B\n/' one\n'/\n\t/'", 4, 2)]
+    public void PlantUmlPreprocessor_Run_CommentWithoutEnd_IsRefusedAtItsStart(string text, int line, int column)
     {
         // Arrange / Act
-        var ex = Assert.Throws<PlantUmlException>(() => Run("@startuml\nA -> B\n/' open\n@enduml\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => Run(text));
 
         // Assert
-        Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
-        Assert.Equal((1, 1), (ex.Line, ex.Column));
-        Assert.Contains("line 3", ex.Hint, StringComparison.Ordinal);
-        Assert.Contains("@enduml", ex.Hint, StringComparison.Ordinal);
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, "the comment that starts here with /' has no end"), (ex.Code, ex.Message));
+        Assert.Equal((line, column), (ex.Line, ex.Column));
     }
+
+    /// <summary>
+    ///     Validates that an open comment after the diagram takes nothing away.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPreprocessor_Run_CommentWithoutEndAfterTheDiagram_IsPassedOver() =>
+        Assert.Equal(["A -> B"], Texts(Run("@startuml\nA -> B\n@enduml\n/' x\n@startuml")));
 
     /// <summary>
     ///     Validates that a trailing backslash joins a line with the next one, keeping the location of every character.

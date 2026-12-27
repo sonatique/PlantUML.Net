@@ -579,11 +579,11 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Reads a <c>hide</c> or <c>show</c> statement.
+    ///     Reads a <c>hide</c> or <c>show</c> statement. In <c>hide : x</c> the word is the name of an element.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="command">Receives the statement read.</param>
-    /// <returns>True when the statement is a <c>hide</c> or <c>show</c> statement with something after the keyword.</returns>
+    /// <returns>True when a blank and something other than a colon follow the keyword.</returns>
     public static bool TryReadHideShow(SourceStatement statement, out SvekHideShow command)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -598,7 +598,7 @@ internal static partial class SvekSyntax
 
         var what = Compact(text[i..]);
         command = new SvekHideShow(show, what, statement.Location);
-        return what.Length > 0;
+        return what.Length > 0 && what[0] != ':' && char.IsWhiteSpace(text[i]);
     }
 
     /// <summary>

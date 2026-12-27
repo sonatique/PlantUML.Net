@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
@@ -303,6 +304,45 @@ internal static partial class SvekSyntax
         link = null!;
         return false;
     }
+
+    /// <summary>The style in the brackets of an arrow (PlantUML's <c>CommandLinkElement.LINE_STYLE</c>).</summary>
+    private const string LineStyle = @"\[(?:#\w+|dotted|dashed|plain|bold|hidden|norank|single|node|nonode|thickness=\d+)(?:,(?:#\w+|dotted|dashed|plain|bold|hidden|norank|single|node|nonode|thickness=\d+))*\]";
+
+    /// <summary>The styles and the direction in the middle of an arrow.</summary>
+    private const string ArrowMiddle = "(?:" + LineStyle + ")?(?:left|right|up|down|le?|ri?|up?|do?)?(?:" + LineStyle + ")?";
+
+    /// <summary>
+    ///     Decides whether a statement that starts with the word of a page text and a blank is a link of a class diagram:
+    ///     <c>title --&gt; B</c> is one, and <c>title --&gt; (B)</c> and <c>title -[x]-&gt; B</c> are titles.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>True when PlantUML's pattern of a link fits.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the statement is a link whose color cannot be read.</exception>
+    public static bool IsClassLinkAfterPageWord(SourceStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return !OtherLineStyle().IsMatch(statement.Text) && TryReadLink(statement, out var link)
+            && !(link.Label is null && statement.Text.EndsWith(':'))
+            && (link.To.Kind is SvekNameKind.Plain or SvekNameKind.Quoted
+                || (link.To.Kind == SvekNameKind.Parenthesized && link.To.Text.Contains(',', StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    ///     Decides whether a statement that starts with the word of a page text and a blank is a transition of a state
+    ///     diagram: <c>title --&gt; B</c> is one, and <c>title ..&gt; B</c> and <c>title --&gt; "B"</c> are titles.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when PlantUML's pattern of a transition fits.</returns>
+    public static bool IsTransitionAfterPageWord(string text) => TransitionAfterWord().IsMatch(text);
+
+    [GeneratedRegex(@"\A[^\[:]*[-=.](?=\[)(?!" + LineStyle + ")", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OtherLineStyle();
+
+    [GeneratedRegex(
+        @"\A\w+\s+(?:x?(?>-+)" + ArrowMiddle + @"(?>-*)>(?:o\s+)?|(?:o\s+)?<(?>-*)" + ArrowMiddle + @"(?>-*)(?<=-)x?)\s*"
+        + @"(?:[\p{L}\p{N}_.:]+(?:\[H\*?\])?|\[\*\]|\[H\*?\]|==+[\p{L}\p{N}_.:]+==+)\s*(?:<<.+?>>\s*)?(?::.+)?\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TransitionAfterWord();
 
     /// <summary>
     ///     Splits the label of a link as PlantUML does: quoted end labels around the text and a direction mark.

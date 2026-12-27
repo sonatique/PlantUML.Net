@@ -128,13 +128,16 @@ internal static partial class DiagramDetector
         "endrnote", "mainframe", "minwidth", "page", "rotate", "footbox", "set",
     };
 
-    /// <summary>The common keywords whose statement holds a text, which may start with an arrow (<c>title -&gt; the end</c>).</summary>
+    /// <summary>
+    ///     The common keywords whose statement holds a text, which may start with an arrow (<c>title -&gt; the end</c>). In
+    ///     <c>title.a</c> or <c>title-&gt;B</c> the word is a part of a name, or a name.
+    /// </summary>
     internal static readonly HashSet<string> PageKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "title", "header", "footer", "caption", "legend", "mainframe",
     };
 
-    /// <summary>The common keywords whose statement holds a setting, so that an arrow after them makes them a name.</summary>
+    /// <summary>The common keywords that are a name unless a setting follows (<see cref="CommonStatements.IsSetting"/>).</summary>
     private static readonly HashSet<string> SettingKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "scale", "hide", "show", "skin", "minwidth", "page", "rotate", "footbox", "set",
@@ -321,7 +324,7 @@ internal static partial class DiagramDetector
         var (reject, family) = activityScore > sequenceScore && activityReject is not null
             ? (activityReject, "an activity")
             : (sequenceReject ?? outer.First(), "a sequence");
-        throw new PlantUmlException(
+        throw CommonStatements.Mistake(reject) ?? new PlantUmlException(
             PlantUmlDiagnosticCodes.SyntaxError,
             $"'{Shorten(reject.Text)}' is not a statement of {family} diagram",
             reject.Location,
@@ -699,7 +702,7 @@ internal static partial class DiagramDetector
             return StatementFamily.Activity;
         }
 
-        if ((CommonKeywords.Contains(word) && !IsNameBeforeArrow(text, word)) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
+        if (IsCommon(text, word) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
             text.StartsWith("</style", StringComparison.OrdinalIgnoreCase) || text.StartsWith('!'))
         {
             return StatementFamily.Common;
@@ -715,15 +718,31 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a common keyword is the name of an element at the start of an arrow: <c>page -&gt; B</c>, or
-    ///     <c>title-&gt;B</c> (with white space, <c>title -&gt; B</c> is a title, as in PlantUML).
+    ///     Decides whether a statement starts with a common keyword that is not a name: <c>title.a -&gt; B</c>,
+    ///     <c>note.x -&gt; B</c>, <c>page -&gt; B</c> and <c>rotate : x</c> are about elements.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <param name="word">Its first word.</param>
-    /// <returns>True when it is a name.</returns>
-    internal static bool IsNameBeforeArrow(string text, string word) =>
-        (SettingKeywords.Contains(word) || (PageKeywords.Contains(word) && text.Length > word.Length && !char.IsWhiteSpace(text[word.Length])))
-        && StartsWithArrowFromFirstWord(text);
+    /// <returns>True when it does.</returns>
+    private static bool IsCommon(string text, string word) => PageKeywords.Contains(word)
+        ? CommonStatements.EndsWord(text, word.Length)
+        : SettingKeywords.Contains(word)
+            ? CommonStatements.IsSetting(text) || IsWrongSetting(text, word)
+            : CommonKeywords.Contains(word) && !text.AsSpan(word.Length).StartsWith(".");
+
+    /// <summary>
+    ///     Decides whether a word, a number or a tag follows a word of the settings (<c>hide A</c>, <c>page 2</c>). No
+    ///     statement about an element of that name goes on so, and the parser says what is wrong.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="word">Its first word.</param>
+    /// <returns>True when one follows, and no arrow does.</returns>
+    private static bool IsWrongSetting(string text, string word)
+    {
+        var rest = text.AsSpan(word.Length);
+        var next = rest.TrimStart();
+        return next.Length > 0 && next.Length < rest.Length && (char.IsLetterOrDigit(next[0]) || next[0] is '@' or '$') && !StartsWithArrowFromFirstWord(text);
+    }
 
     /// <summary>
     ///     Decides whether a statement is an aligned header or footer (<c>left header</c>, <c>right footer</c>, ...).
@@ -739,8 +758,9 @@ internal static partial class DiagramDetector
             return false;
         }
 
-        var next = FirstWord(text[word.Length..].TrimStart());
-        return next.Equals("header", StringComparison.OrdinalIgnoreCase) || next.Equals("footer", StringComparison.OrdinalIgnoreCase);
+        var rest = text[word.Length..].TrimStart();
+        var next = FirstWord(rest);
+        return next.ToLowerInvariant() is "header" or "footer" && CommonStatements.EndsWord(rest, next.Length);
     }
 
     /// <summary>

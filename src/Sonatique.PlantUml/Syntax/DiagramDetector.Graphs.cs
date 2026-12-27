@@ -149,7 +149,7 @@ internal static partial class DiagramDetector
         foreach (var statement in outer)
         {
             var word = FirstWord(statement.Text).ToLowerInvariant();
-            if ((TextKeywords.Contains(word) && !IsNameBeforeArrow(statement.Text, word)) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup))
+            if ((TextKeywords.Contains(word) && (!CommonKeywords.Contains(word) || IsCommon(statement.Text, word))) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup))
             {
                 found.Add(statement);
                 inGroup |= SequenceKeywords.Contains(word);

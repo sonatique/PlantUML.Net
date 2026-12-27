@@ -13,7 +13,8 @@ namespace Sonatique.PlantUml.Syntax;
 /// </summary>
 /// <remarks>
 ///     A parser asks it for each statement outside its own blocks. A statement in another form than PlantUML's is not
-///     read, because its first word may be a name (<c>page -&gt; B</c>); <see cref="Mistake"/> then says what is wrong.
+///     read, because its first word may be a name (<c>page -&gt; B</c>, <c>title.a -&gt; B</c>, <c>rotate : x</c>);
+///     <see cref="Mistake"/> then says what is wrong.
 /// </remarks>
 /// <param name="limits">The limits of the call (the label length).</param>
 internal sealed class CommonStatements(PlantUmlLimits limits)
@@ -41,28 +42,61 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
         var statement = statements[index];
         var text = statement.Text;
         var word = DiagramDetector.FirstWord(text);
-        var rest = text[word.Length..].Trim();
         switch (word.ToLowerInvariant())
         {
-            case "title" or "header" or "footer" or "caption" or "legend" or "left" or "right" or "center" or "mainframe" when !DiagramDetector.IsNameBeforeArrow(text, word):
+            case "title" or "header" or "footer" or "caption" or "legend" or "left" or "right" or "center" or "mainframe" when EndsWord(text, word.Length):
                 return TryReadPageText(statements, ref index);
-            case "scale" when char.IsWhiteSpace(text.ElementAtOrDefault(word.Length)) && ReadScale(rest, statement.Location) is { } scale:
-                Scale = scale;
+            case "scale" when ReadScale(text) is { } scale:
+                Scale = scale.Factor is 0 or double.NaN
+                    ? throw SvekSyntax.Error("the scale must be above zero", statement.Location, "write for example 'scale 1.5'")
+                    : scale with { Location = statement.Location };
                 return true;
-            case "skin":
-                // (The look of 'skin rose' is passed over, like the other settings of the look that are not drawn)
-                return rest is "rose" or "plantuml";
-            case "minwidth":
-                return IsNumber(rest, 0);
-            case "page":
-                return rest.Split(['x', 'X'], StringSplitOptions.TrimEntries) is [var across, var down] && IsNumber(across, 1) && IsNumber(down, 1);
-            case "rotate":
-                return rest.Length == 0;
-            case "hide" or "show" or "footbox":
-                return SvekSyntax.Compact(text) is "hide footbox" or "show footbox" or "footbox" or "hide empty description" or "show empty description";
             default:
-                return false;
+                return ChangesNothing(text);
         }
+    }
+
+    /// <summary>
+    ///     Decides whether a statement that starts with a word of the settings (<c>scale</c>, <c>hide</c>, <c>page</c>,
+    ///     <c>set</c>, ...) has the form of one. With another form, the word may be the name of an element.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it is a setting.</returns>
+    public static bool IsSetting(string text) =>
+        ReadScale(text) is not null || SetsSeparator(text) || ChangesNothing(text) || SvekSyntax.Compact(text) is "footbox on" or "footbox off" || HidesPortion(text, out _);
+
+    /// <summary>
+    ///     Decides whether the word of a page text ends at an index: a blank, a colon or nothing follows it.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="end">The index after the word.</param>
+    /// <returns>True when it does.</returns>
+    public static bool EndsWord(string text, int end)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return end == text.Length || text[end] == ':' || char.IsWhiteSpace(text[end]);
+    }
+
+    /// <summary>
+    ///     Decides whether a statement is one that every kind of diagram has and that changes nothing in the drawing.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it is.</returns>
+    private static bool ChangesNothing(string text)
+    {
+        var word = DiagramDetector.FirstWord(text);
+        var rest = text[word.Length..].Trim();
+        return word.ToLowerInvariant() switch
+        {
+            // (The look of 'skin rose' is passed over, like the other settings of the look that are not drawn)
+            "skin" => rest is "rose" or "plantuml",
+            "minwidth" => IsNumber(rest, 0),
+            "page" => rest.Split(['x', 'X'], StringSplitOptions.TrimEntries) is [var across, var down] && IsNumber(across, 1) && IsNumber(down, 1),
+            "rotate" => rest.Length == 0,
+            "hide" or "show" or "footbox" =>
+                SvekSyntax.Compact(text) is "hide footbox" or "show footbox" or "footbox" or "hide empty description" or "show empty description",
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -197,7 +231,7 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
             align = ParseAlign(word);
             SvekSyntax.SkipSpaces(text, ref i);
             word = SvekSyntax.TryKeyword(text, ref i, "header") ? "header" : SvekSyntax.TryKeyword(text, ref i, "footer") ? "footer" : string.Empty;
-            if (word.Length == 0)
+            if (word.Length == 0 || !EndsWord(text, i))
             {
                 return false;
             }
@@ -240,18 +274,22 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
     }
 
     /// <summary>
-    ///     Reads the size after <c>scale</c>: <c>N</c>, <c>N/M</c>, or <c>[max] N width</c>, <c>[max] N height</c> and
+    ///     Reads <c>scale</c> with a size: <c>N</c>, <c>N/M</c>, or <c>[max] N width</c>, <c>[max] N height</c> and
     ///     <c>[max] W*H</c> (also <c>WxH</c>).
     /// </summary>
-    /// <param name="size">The text after the keyword.</param>
-    /// <param name="location">The location of the statement.</param>
-    /// <returns>The scale, or null when the text has another form.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the scale is zero, or a fraction has no value.</exception>
-    private static SceneScale? ReadScale(string size, PlantUmlLocation location)
+    /// <param name="text">The statement text.</param>
+    /// <returns>The scale, whose factor may be zero or no number, or null when the text has another form.</returns>
+    private static SceneScale? ReadScale(string text)
     {
         var i = 0;
-        var onlySmaller = SvekSyntax.TryKeyword(size, ref i, "max");
-        var rest = size[i..].Trim().ToLowerInvariant();
+        if (!SvekSyntax.TryKeyword(text, ref i, "scale") || i == text.Length || !char.IsWhiteSpace(text[i]))
+        {
+            return null;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        var onlySmaller = SvekSyntax.TryKeyword(text, ref i, "max");
+        var rest = text[i..].Trim().ToLowerInvariant();
         var end = rest.AsSpan().IndexOfAnyExcept("0123456789.");
         if (!TryNumber(end < 0 ? rest : rest[..end], out var first))
         {
@@ -260,7 +298,7 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
 
         var unit = end < 0 ? string.Empty : rest[end..].Trim();
         var hasBlank = end >= 0 && char.IsWhiteSpace(rest[end]);
-        SceneScale? scale = unit switch
+        return unit switch
         {
             "" when !onlySmaller => new SceneScale(first, null, null, false),
             "width" when hasBlank => new SceneScale(null, first, null, onlySmaller),
@@ -269,12 +307,6 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
             ['/', ..] when !onlySmaller && TryNumber(unit[1..].Trim(), out var divisor) => new SceneScale(divisor == 0 ? double.NaN : first / divisor, null, null, false),
             _ => null,
         };
-        if (scale is { Factor: 0 or double.NaN })
-        {
-            throw SvekSyntax.Error("the scale must be above zero", location, "write for example 'scale 1.5'");
-        }
-
-        return scale is null ? null : scale with { Location = location };
     }
 
     /// <summary>

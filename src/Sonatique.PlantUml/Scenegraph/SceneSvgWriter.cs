@@ -129,11 +129,8 @@ internal static class SceneSvgWriter
     /// </summary>
     private static (int Width, int Height) Size(Scene scene)
     {
-        // A tiny tolerance keeps 20.0000000001 from becoming 21
         double Side(double value) =>
-            double.IsFinite(value)
-                ? Math.Round(Math.Max(1, Math.Ceiling(value - 1e-6)) * scene.Scale, MidpointRounding.AwayFromZero)
-                : double.NaN;
+            double.IsFinite(value) ? Math.Round(Scene.WholeSide(value) * scene.Scale, MidpointRounding.AwayFromZero) : double.NaN;
 
         var (width, height) = (Side(scene.ViewBox.Width), Side(scene.ViewBox.Height));
         if (!double.IsFinite(width) || !double.IsFinite(height))

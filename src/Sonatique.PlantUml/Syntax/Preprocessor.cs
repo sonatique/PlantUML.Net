@@ -110,7 +110,7 @@ internal static class Preprocessor
     ///     The tag (null without one), its location, the range of lines of the block's content, and whether that content
     ///     starts inside a block comment (opened on the <c>@start</c> line).
     /// </returns>
-    /// <exception cref="PlantUmlException">Thrown when the block has no end tag or is not the only one.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the block or a comment has no end, or the block is not the only one.</exception>
     private static (string? Tag, PlantUmlLocation Location, int First, int End, bool InComment) Frame(SourceLines lines)
     {
         // The first line that starts with @start outside a comment opens the diagram; without one, the whole text is
@@ -120,6 +120,7 @@ internal static class Preprocessor
         var start = FindTag(lines, 0, "@start", ref inComment, ref openedAt);
         if (start < 0)
         {
+            ThrowIfOpen(lines, inComment, openedAt);
             return (null, lines.Locate(0), 0, lines.Count, false);
         }
 
@@ -131,16 +132,12 @@ internal static class Preprocessor
         var end = FindTag(lines, start + 1, "@end", ref inComment, ref openedAt);
         if (end < 0)
         {
-            var hint = inComment
-                ? string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"close the block comment opened on line {openedAt + 1} with '/, and end the diagram with a line '@end{tag}'")
-                : $"add a line '@end{tag}' after the last statement of the diagram";
+            ThrowIfOpen(lines, inComment, openedAt);
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.SyntaxError,
                 $"the diagram that starts with '@start{DiagramDetector.Shorten(tag)}' has no '@end{DiagramDetector.Shorten(tag)}'",
                 tagLocation,
-                hint);
+                $"add a line '@end{tag}' after the last statement of the diagram");
         }
 
         var further = FindTag(lines, end + 1, "@start", ref inComment, ref openedAt);
@@ -154,6 +151,25 @@ internal static class Preprocessor
         }
 
         return (tag, tagLocation, start + 1, end, contentInComment);
+    }
+
+    /// <summary>
+    ///     Refuses a comment that lasts to the end of the text, because everything after its start would be lost.
+    /// </summary>
+    /// <param name="lines">The line table.</param>
+    /// <param name="inComment">Whether a block comment is open at the end of the text.</param>
+    /// <param name="openedAt">The line index that opened it.</param>
+    /// <exception cref="PlantUmlException">Thrown at the start of the comment when it is open.</exception>
+    private static void ThrowIfOpen(SourceLines lines, bool inComment, int openedAt)
+    {
+        if (inComment)
+        {
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.SyntaxError,
+                "the comment that starts here with /' has no end",
+                lines.Locate(lines.StartOf(openedAt) + lines.LineText(openedAt).IndexOf("/'", StringComparison.Ordinal)),
+                "write '/ at the end of the last line of the comment; at another place in that line it is text");
+        }
     }
 
     /// <summary>

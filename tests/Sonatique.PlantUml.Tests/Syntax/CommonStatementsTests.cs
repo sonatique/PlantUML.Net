@@ -237,6 +237,12 @@ public class CommonStatementsTests
     [InlineData("hide footboxes", "'hide footboxes' is not drawn")]
     [InlineData("title:", null)]
     [InlineData("title->B", null)]
+    [InlineData("title.a -> B", null)]
+    [InlineData("title\u00E9 --> B", null)]
+    [InlineData("legend.Foo --> B", null)]
+    [InlineData("title#one", null)]
+    [InlineData("title\"one\"", null)]
+    [InlineData("left header.x -> B", "'left' must be followed by 'header' or 'footer'")]
     [InlineData("class A", null)]
     public void PlantUmlCommonStatements_Mistake_SaysWhatIsWrong(string text, string? message)
     {

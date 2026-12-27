@@ -65,8 +65,7 @@ internal sealed partial class StateParser
         // (As in PlantUML, 'title : x' describes a state of that name, and 'title --> B' is a transition from it)
         var word = SvekSyntax.FirstWord(text);
         var isName = DiagramDetector.PageKeywords.Contains(word)
-            && (text.AsSpan(word.Length).TrimStart().StartsWith(":")
-                || (SvekSyntax.TryReadLink(statement, out var link) && link is { TailLabel: null, Arrow: { HeadDecor: LinkDecor.Arrow } or { TailDecor: LinkDecor.Arrow } }));
+            && (text.AsSpan(word.Length).TrimStart().StartsWith(":") || SvekSyntax.IsTransitionAfterPageWord(text));
         if (!isName && _common.TryRead(_statements, ref index))
         {
             return index;
@@ -123,7 +122,7 @@ internal sealed partial class StateParser
             case "hide" or "show" when CommonStatements.HidesPortion(text, out _):
                 // (Only the elements of a class diagram have members and circles)
                 return index;
-            case "set":
+            case "set" when !text.AsSpan(word.Length).TrimStart().StartsWith(":"):
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
             case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out _):

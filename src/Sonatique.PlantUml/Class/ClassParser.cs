@@ -230,7 +230,7 @@ internal sealed partial class ClassParser
         }
 
         // (As in PlantUML, 'title : x' adds a member to a class of that name, and 'title -- B' links it)
-        var isName = DiagramDetector.PageKeywords.Contains(SvekSyntax.FirstWord(text)) && (HasSpacedColon(text) || SvekSyntax.TryReadLink(statement, out _));
+        var isName = DiagramDetector.PageKeywords.Contains(SvekSyntax.FirstWord(text)) && (HasSpacedColon(text) || SvekSyntax.IsClassLinkAfterPageWord(statement));
         if (!isName && _common.TryRead(_statements, ref index))
         {
             return index;
@@ -342,7 +342,7 @@ internal sealed partial class ClassParser
             case "together" when SvekSyntax.OpensTogether(text):
                 Open(new OpenBlock(CurrentPackage, CurrentPlace, new SvekTogether(CurrentTogether), statement.Location, "together group"));
                 return index;
-            case "set":
+            case "set" when !text.AsSpan(word.Length).TrimStart().StartsWith(":"):
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
             case "json" when IsDeclaration(text, word):

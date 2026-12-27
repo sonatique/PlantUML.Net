@@ -262,12 +262,22 @@ internal sealed record Scene(SceneRect ViewBox, IReadOnlyList<SceneItem> Items)
     public PlantUmlLocation ScaleLocation { get; init; }
 
     /// <summary>
-    ///     Applies the diagram's own scale.
+    ///     Rounds a side of the view box up to whole pixels.
+    /// </summary>
+    /// <param name="side">The width or the height.</param>
+    /// <returns>The side of the picture before its scale, at least 1.</returns>
+    public static double WholeSide(double side) =>
+
+        // (A tiny tolerance keeps 20.0000000001 from becoming 21)
+        Math.Max(1, Math.Ceiling(side - 1e-6));
+
+    /// <summary>
+    ///     Applies the diagram's own scale, which counts from the whole pixels, so that <c>scale 200 width</c> is 200 wide.
     /// </summary>
     /// <param name="scale">The size asked for, or null.</param>
     /// <returns>The scene with its factor.</returns>
     public Scene Scaled(SceneScale? scale) =>
-        scale is null ? this : this with { Scale = scale.For(ViewBox.Width, ViewBox.Height), ScaleLocation = scale.Location };
+        scale is null ? this : this with { Scale = scale.For(WholeSide(ViewBox.Width), WholeSide(ViewBox.Height)), ScaleLocation = scale.Location };
 
     /// <summary>
     ///     Gets the bounds of items: the union of the points of every path (strokes not included) and the box of every
