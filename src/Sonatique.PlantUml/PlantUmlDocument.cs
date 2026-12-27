@@ -120,7 +120,7 @@ internal sealed class PlantUmlDocument
         {
             return Read(detected);
         }
-        catch (PlantUmlException reason) when (reason.NextKindMayDraw)
+        catch (PlantUmlException reason) when (reason.NextKindMayDraw || detected.NextKindMayDraw)
         {
             foreach (var next in DiagramDetector.DetectNext(source, cancellationToken))
             {

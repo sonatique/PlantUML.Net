@@ -1,0 +1,178 @@
+using Sonatique.PlantUml.Scenegraph;
+
+namespace Sonatique.PlantUml.Tests.Syntax;
+
+/// <summary>
+///     Tests of the forms of names. The detector and the parsers read a name each on their own, so every form goes through
+///     both here: the kind of the diagram and the words of its drawing are the ones of PlantUML's drawing.
+/// </summary>
+public class NameFormTests
+{
+    /// <summary>
+    ///     Validates the names of a class diagram.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="words">The words of the drawing, in alphabetical order.</param>
+    /// <param name="type">The kind of the diagram.</param>
+    [Theory]
+    [InlineData("entity order-item", "order-item")]
+    [InlineData("entity order-item\nentity order", "order|order-item")]
+    [InlineData("entity order-item\norder-item ||--o{ order", "order|order-item")]
+    [InlineData("entity order-item\nA -> B", "A|B|order-item")]
+    [InlineData("entity order-item <<s>> #red", "order-item|«s»")]
+    [InlineData("entity order-item as \"O\"", "O")]
+    [InlineData("entity \"x\" as order-item", "x")]
+    [InlineData("entity a/b.c", "a/b|c")]
+    [InlineData("entity x+y", "x+y")]
+    [InlineData("entity x:y", "x:y")]
+    [InlineData("entity : f", "entity|f")]
+    [InlineData("entity (x)", "x")]
+    [InlineData("entity [x]", "x")]
+    [InlineData("entity x-\nclass C", "C|x-")]
+    [InlineData("entity order-item {}\nentity order {}\norder-item --> order", "order|order-item")]
+    [InlineData("interface \"Foo\" as F\nF <|-- B", "B|Foo")]
+    [InlineData("interface F as \"Foo\"\nF <|-- B", "B|Foo")]
+    [InlineData("interface x.y", "x|y")]
+    [InlineData("interface order-item", "order-item")]
+    [InlineData("class x.y\nclass order-item", "order-item|x|y")]
+    [InlineData("circle \"x\" as Z", "x")]
+    [InlineData("package x=y", "package|y")]
+    [InlineData("package x=y\nclass A", "A|package|y")]
+    [InlineData("package x==y", "package|y")]
+    [InlineData("package x=y {\nclass A\n}", "A|x=y")]
+    [InlineData("package x=y\n{\nclass A\n}", "A|x=y")]
+    [InlineData("package x.y {\nclass A\n}", "A|x|y")]
+    [InlineData("package x.y {}\nclass A", "A|x|x.y")]
+    [InlineData("namespace x=y", "namespace|y")]
+    [InlineData("namespace x.y", "namespace|y")]
+    [InlineData("namespace x.y #red\nclass A", "A|namespace|y")]
+    [InlineData("namespace x.y {\nclass A\n}", "A|x|y")]
+    [InlineData("namespace x=y {\nclass A\n}", "A|x=y")]
+    [InlineData("object x.y", "x|y", "object")]
+    [InlineData("object order-item", "order-item", "object")]
+    public void PlantUml_NamesOfClasses_AreReadAsInPlantUml(string text, string words, string type = "class") => Check(text, words, type);
+
+    /// <summary>
+    ///     Validates the names at the ends of links to members, of association classes, and of small circles on a line, and
+    ///     that a role is no part of a name. A name in quotes is a member only when the diagram has its class.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="words">The words of the drawing, in alphabetical order.</param>
+    /// <param name="type">The kind of the diagram.</param>
+    [Theory]
+    [InlineData("class A {\nf\n}\nA::f --> order-item", "A|f|order-item")]
+    [InlineData("class A {\nf\n}\n(5)B --> A::f", "(5)B|A|f")]
+    [InlineData("class (5)B {\nf\n}\n(5)B::f --> C", "(5)B|C|f")]
+    [InlineData("class [5]B {\nf\n}\nC --> [5]B::f", "C|[5]B|f")]
+    [InlineData("entity order-item {\nf\n}\nA -> B\norder-item::f --> A", "A|B|f|order-item")]
+    [InlineData("order-item::f --> B\nclass order-item {\nf\n}", "B|f|order-item")]
+    [InlineData("class x.y {\nf\n}\nx.y::f --> C", "C|f|x|y")]
+    [InlineData("class a/b {\nf\n}\nC --> a/b::f", "C|a/b|f")]
+    [InlineData("class \"x y\" as z {\nf\n}\nz::f --> C", "C|f|x y")]
+    [InlineData("class \"x y\" {\nf\n}\n\"x y::f\" --> C", "C|f|x y")]
+    [InlineData("\"a-c::b\" --> C\nclass a-c {\nb\n}", "C|a-c|b")]
+    [InlineData("\"a::b\" --> C\nA -> B\nclass a {\nb\n}", "A|B|C|a|b")]
+    [InlineData("\"x.y::b\" --> C", "C|x.y::b", "sequence")]
+    [InlineData("object a-b {\nf\n}\na-b::f --> C", "C|a-b|f", "object")]
+    [InlineData("map M {\nk => v\n}\nM::k --> order-item", "M|k|order-item|v", "object")]
+    [InlineData("class order-item\norder-item -- B\n(order-item, B) .. C", "B|C|order-item")]
+    [InlineData("class A\nA -- B\n(5)C .. (A, B)", "(5)C|A|B")]
+    [InlineData("class x.y\nx.y -- B\n(x.y, B) .. C", "B|C|x|y")]
+    [InlineData("(A, B) .. C", "A, B|C", "usecase")]
+    [InlineData("class order-item\norder-item -() x.y", "order-item|x.y")]
+    [InlineData("class x.y\nb ()- x.y", "b|x|y")]
+    [InlineData("A -() b", "A|b", "component")]
+    [InlineData("() I - A", "A|I", "component")]
+    [InlineData("A /r-- B", "A|B|r-")]
+    [InlineData("order-item --/r x.y", "order-item|r|x|y")]
+    [InlineData("A::f --/B\nclass A {\nf\n}", "/B|A|f")]
+    public void PlantUml_NamesInLinksToMembers_AreReadAsInPlantUml(string text, string words, string type = "class") => Check(text, words, type);
+
+    /// <summary>
+    ///     Validates the names of a description diagram: a class diagram refuses a package without a body, and a class
+    ///     with two names without quotes.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="words">The words of the drawing, in alphabetical order.</param>
+    /// <param name="type">The kind of the diagram.</param>
+    [Theory]
+    [InlineData("package P", "P", "deployment")]
+    [InlineData("package P #red\nA --> B", "A|B|P", "deployment")]
+    [InlineData("package P <<s>>\nP --> B : go", "B|P|go|«s»", "deployment")]
+    [InlineData("package \"x.y\" as P\nnote left of P : n", "P|n|x.y", "deployment")]
+    [InlineData("package P {\npackage Q\n}", "P|Q", "deployment")]
+    [InlineData("package x.y", "package|y", "deployment")]
+    [InlineData("package x..y", "package|y", "deployment")]
+    [InlineData("package x~y\nA --> B", "A|B|package|y", "deployment")]
+    [InlineData("package x.y\n[A]", "A|package|y", "component")]
+    [InlineData("interface Foo as F", "Foo", "component")]
+    [InlineData("interface Foo as F\nF <|-- B", "B|Foo", "component")]
+    [InlineData("interface Foo as F <<s>> #red\ninterface Bar as B\nB ..> F : uses", "Bar|Foo|uses|«s»", "component")]
+    [InlineData("package p {\ninterface x.y as Z\n}", "p|x.y", "component")]
+    [InlineData("circle Foo as F\nF --> B", "B|Foo", "deployment")]
+    [InlineData("entity x.y as Z\nA --> B\nhide Z", "A|B", "deployment")]
+    [InlineData("node x.y", "node|y", "deployment")]
+    [InlineData("node x=y\n[A]", "A|node|y", "component")]
+    [InlineData("actor x.y\n[A]", "A|actor|y", "usecase")]
+    [InlineData("x.y as Z", "x.y", "usecase")]
+    public void PlantUml_NamesOfElements_AreReadAsInPlantUml(string text, string words, string type) => Check(text, words, type);
+
+    /// <summary>
+    ///     Validates the names of a sequence diagram: <c>activate x.y</c> and <c>A--#red</c> also read as links, which
+    ///     they are where a sequence diagram has no such statement.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="words">The words of the drawing, in alphabetical order and each one once.</param>
+    /// <param name="type">The kind of the diagram.</param>
+    [Theory]
+    [InlineData("activate x.y", "x.y")]
+    [InlineData("activate x..y #red", "x..y")]
+    [InlineData("A -> x.y\nactivate x.y\nx.y --> A\ndeactivate x.y", "A|x.y")]
+    [InlineData("participant x.y\nA -> B\ndestroy x.y", "A|B|x.y")]
+    [InlineData("activate x.y\ndeactivate x.y", "x.y")]
+    [InlineData("create x.y", "x.y")]
+    [InlineData("A -> B\ncreate x.y #red\nnote over A : n\nA -> x.y", "A|B|n|x.y")]
+    [InlineData("create x.y\nx.y <- A", "A|x.y")]
+    [InlineData("create x.y\n-> x.y", "x.y")]
+    [InlineData("A -> B\ncreate x.y\ncreate z.w\nA -> z.w", "A|B|x.y|z.w")]
+    [InlineData("A -> B\nA--#red", "A|B")]
+    [InlineData("A -> B\nA++#red\nA--#BBB", "A|B")]
+    [InlineData("activate A\nA--#B", "A")]
+    [InlineData("deactivate x.y", "deactivate|y", "class")]
+    [InlineData("participant x.y\ndestroy x.y", "destroy|participant|y", "class")]
+    [InlineData("activate x=y", "activate|y", "class")]
+    [InlineData("activate x.y\nclass A", "A|activate|y", "class")]
+    [InlineData("create x.y\nA -> B", "A|B|create|y", "class")]
+    [InlineData("create x.y\nx.y -> x.y", "create|x|y|y", "class")]
+    [InlineData("A--#red", "A|red", "class")]
+    [InlineData("A -> B\nA--#zz", "A|B|zz", "class")]
+    [InlineData("A -> B\nA--#red\nA--B", "A|B|red", "class")]
+    public void PlantUml_NamesOfParticipants_AreReadAsInPlantUml(string text, string words, string type = "sequence") => Check(text, words, type);
+
+    /// <summary>
+    ///     Validates that a class diagram draws these names where a description diagram refuses what stands beside them.
+    /// </summary>
+    /// <param name="text">The statements, which PlantUML refuses in every kind.</param>
+    /// <param name="words">The words of the drawing, in alphabetical order.</param>
+    [Theory]
+    [InlineData("package P\nclass A", "A|P")]
+    [InlineData("package x.y\nclass A", "A|x|y")]
+    [InlineData("interface Foo as F\nclass A", "A|Foo")]
+    [InlineData("interface Foo as F\nF : f()", "Foo|f()")]
+    [InlineData("namespace P", "P")]
+    public void PlantUml_NamesBesideClasses_StayInAClassDiagram(string text, string words) => Check(text, words, "class");
+
+    /// <summary>
+    ///     Reads and draws a diagram, and compares its kind and its words (without the letters of the class spots).
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="words">The words of the drawing, in alphabetical order.</param>
+    /// <param name="type">The kind of the diagram.</param>
+    private static void Check(string text, string words, string type)
+    {
+        var document = PlantUmlDocument.Parse($"@startuml\n{text}\n@enduml\n");
+        var found = document.LayoutScene().Items.OfType<SceneText>().Where(t => t.Role != "class-spot-text").Select(t => t.Text.Trim()).Order(StringComparer.Ordinal);
+
+        Assert.Equal((type, words), (document.DiagramType, string.Join('|', type == "sequence" ? found.Distinct() : found)));
+    }
+}

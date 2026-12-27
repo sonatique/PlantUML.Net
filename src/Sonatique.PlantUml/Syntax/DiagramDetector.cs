@@ -25,6 +25,11 @@ internal sealed record DetectedDiagram(string DiagramType, string Keyword, Plant
     ///     makes a package: the statements are ones of a class diagram, and an element has a text over several lines.
     /// </summary>
     public bool NamesHavePackages { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the next kind is tried when this one refuses the text for any reason.
+    /// </summary>
+    public bool NextKindMayDraw { get; init; }
 }
 
 /// <summary>
@@ -262,7 +267,8 @@ internal static partial class DiagramDetector
         // (a sequence diagram may have an & before a statement)
         var outer = Each(OuterStatements(statements, withActions: true, cancellationToken).ConvertAll(WithoutPrefix), cancellationToken);
         var withText = StatementsWithText(outer);
-        bool IsLink(SourceStatement s) => !withText.Contains(s) && IsClassOnlyLink(s);
+        var ofLifeLines = StatementsOfLifeLines(outer);
+        bool IsLink(SourceStatement s) => !withText.Contains(s) && !ofLifeLines.Contains(s) && IsClassOnlyLink(s);
         var onlyCommon = outer.All(s => Classify(s.Text) == StatementFamily.Common && !IsLink(s));
         if (onlyCommon)
         {
@@ -426,11 +432,12 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Matches an <c>entity</c> with what only a class has: a body, a generic, or a class that it extends or implements.
+    ///     Matches an <c>entity</c> with what only a class has: a body, a generic, a class that it extends or implements, or
+    ///     a sign in its name that no participant has (<c>order-item</c>).
     /// </summary>
     /// <returns>The expression.</returns>
     [GeneratedRegex(
-        """\Aentity(?>\s+)(?:.*\{\s*\}|(?:[^\s"<]+|"[^"]*")\s*<(?!<).*|(?>"[^"]*"|<<.*?>>|[^"<])*?\s(?:extends|implements)\s+\S.*)\z""",
+        """\Aentity(?>\s+)(?:.*\{\s*\}|(?:[^\s"<]+|"[^"]*")\s*<(?!<).*|(?>"[^"]*"|<<.*?>>|[^"<])*?\s(?:extends|implements)\s+\S.*|(?>(?:"[^"]*"\s+as\s+)?)(?:\[|[^\s"<>{}#$\[]*[-!%&'()*+,/:;=?\\\]^`|~]).*)\z""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EntityOfClassDiagram();
 

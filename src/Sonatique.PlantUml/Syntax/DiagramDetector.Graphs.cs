@@ -2,6 +2,7 @@
 using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.State;
+using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Syntax;
@@ -92,7 +93,18 @@ internal static partial class DiagramDetector
 
         // The class family: every statement outside the bodies is a class statement
         var classOuter = Each(ClassOuterStatements(outer), cancellationToken);
-        if (classOuter.All(AcceptsClass))
+        var isClass = classOuter.All(AcceptsClass);
+        var elements = Each(OuterStatements(statements, withActions: false, cancellationToken, withElementTexts: true), cancellationToken);
+        var isDescription = new Lazy<bool>(() => elements.All(AcceptsDescription));
+
+        // (a text that PlantUML's class diagram refuses is a class diagram here when no description diagram draws it)
+        var descriptionFirst = isClass && HasElementOfDescription(outer) && isDescription.Value;
+        if (descriptionFirst)
+        {
+            yield return Description() with { NextKindMayDraw = true };
+        }
+
+        if (isClass)
         {
             var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter.First();
             var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together") && DeclaresClass(s));
@@ -100,9 +112,20 @@ internal static partial class DiagramDetector
             yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
 
+        if (!descriptionFirst && isDescription.Value)
+        {
+            yield return Description();
+        }
+
+        // The state diagram
+        if (outer.All(AcceptsState) && outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null)
+        {
+            var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
+            yield return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
+        }
+
         // The description family: use case, then component, then deployment by the constructs it uses
-        var elements = Each(OuterStatements(statements, withActions: false, cancellationToken, withElementTexts: true), cancellationToken);
-        if (elements.All(AcceptsDescription))
+        DetectedDiagram Description()
         {
             var first = elements.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? elements.First();
             var type = "deployment";
@@ -117,18 +140,63 @@ internal static partial class DiagramDetector
 
             // (PlantUML draws the elements with a text over several lines in a class diagram too)
             bool HasText(SourceStatement s) => ElementTextCloser(s.Text) is not null;
-            yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location)
+            return new DetectedDiagram(type, FirstWord(first.Text), first.Location)
             {
                 NamesHavePackages = elements.Any(HasText) && ClassOuterStatements(elements).All(s => HasText(s) || AcceptsClass(s)),
             };
         }
+    }
 
-        // The state diagram
-        if (outer.All(AcceptsState) && outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null)
+    /// <summary>
+    ///     Decides whether a statement without a body reads as a package but is a link in PlantUML's class diagram:
+    ///     <c>package x=y</c> and <c>namespace x.y</c> link <c>y</c> to a class with the name of the keyword.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>True when it is.</returns>
+    internal static bool IsLinkOfPackage(SourceStatement statement)
+    {
+        var word = FirstWord(statement.Text).ToLowerInvariant();
+        return word is "package" or "namespace" && statement.Text[^1] is not ('{' or '}')
+            && SvekSyntax.TryReadLink(statement, out var link) && (word == "namespace" || link.Arrow.Doubled);
+    }
+
+    /// <summary>
+    ///     Decides whether a statement that <see cref="AcceptsClass"/> accepts is one that PlantUML has in a description
+    ///     diagram only: a package without a body (but <c>package x=y</c> is a link), and an interface, a circle or an
+    ///     entity with two names without quotes (<c>interface Foo as F</c>).
+    /// </summary>
+    /// <param name="outer">The statements outside multi-line text blocks.</param>
+    /// <returns>True when there is such a statement.</returns>
+    private static bool HasElementOfDescription(IEnumerable<SourceStatement> outer)
+    {
+        var package = false;
+        foreach (var statement in outer)
         {
-            var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            yield return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
+            // (the brace of a package may stand on the next line)
+            var text = statement.Text;
+            if (package && text != "{")
+            {
+                return true;
+            }
+
+            var word = DeclarationWord(text).ToLowerInvariant();
+            package = word == "package" && DeclaresClass(statement) && text[^1] is not ('{' or '}') && !IsLinkOfPackage(statement);
+            var i = word.Length;
+            if (word is "interface" or "circle" or "entity" && NextIsPlainName() && SvekSyntax.TryKeyword(text, ref i, "as") && NextIsPlainName())
+            {
+                return true;
+            }
+
+            bool NextIsPlainName()
+            {
+                SvekSyntax.SkipSpaces(text, ref i);
+                var isPlain = SvekSyntax.TryReadName(text, ref i, out var name) && name.Kind == SvekNameKind.Plain;
+                SvekSyntax.SkipSpaces(text, ref i);
+                return isPlain;
+            }
         }
+
+        return package;
     }
 
     /// <summary>
@@ -250,6 +318,74 @@ internal static partial class DiagramDetector
             {
                 afterMessage |= IsSequenceArrow(statement.Text);
             }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    ///     Finds the statements that a sequence diagram has for its life lines and that read as links too, because the name
+    ///     holds a dotted arrow (<c>activate x.y</c>) or a color follows the arrow (<c>A--#red</c>). As in PlantUML, a life
+    ///     line ends after a message or its own activation only, and the message after <c>create x.y</c> goes to
+    ///     <c>x.y</c>; elsewhere they are links.
+    /// </summary>
+    /// <param name="outer">The statements outside multi-line text blocks.</param>
+    /// <returns>The statements that are no links.</returns>
+    private static HashSet<SourceStatement> StatementsOfLifeLines(IEnumerable<SourceStatement> outer)
+    {
+        var found = new HashSet<SourceStatement>();
+        var active = new HashSet<string>(StringComparer.Ordinal);
+        var afterMessage = false;
+        (SourceStatement Statement, string Name)? create = null;
+        foreach (var statement in outer)
+        {
+            var text = statement.Text;
+            if (SequenceMessageSyntax.IsMessage(text))
+            {
+                var message = SequenceMessageSyntax.Read(text);
+                var (from, to) = message.Reversed ? (message.Right, message.Left) : (message.Left, message.Right);
+                if (create is var (creation, created) && (to ?? from)?.Code == created && (to is null || from?.Code != created))
+                {
+                    found.Add(creation);
+                }
+
+                (create, afterMessage) = (null, true);
+            }
+            else if (SequenceMessageSyntax.ReadActivation(text) is var (name, opens, end))
+            {
+                if (opens)
+                {
+                    active.Add(name);
+                }
+                else if ((afterMessage || active.Contains(name)) && text[end..] is ['#', .. var color] && color.All(char.IsAsciiLetterOrDigit) && SkinParams.TryParseColor(text[end..], out _))
+                {
+                    found.Add(statement);
+                }
+            }
+            else if (FirstWord(text).ToLowerInvariant() is "activate" or "deactivate" or "destroy" or "create" && DeclaresElement(text, isParticipant: true, out var nameEnd))
+            {
+                var word = FirstWord(text).ToLowerInvariant();
+                var participant = text[word.Length..nameEnd].Trim();
+                if (word == "create")
+                {
+                    if (create is var (earlier, _))
+                    {
+                        found.Add(earlier);
+                    }
+
+                    create = (statement, participant);
+                }
+                else if (word == "activate" || afterMessage || active.Contains(participant))
+                {
+                    active.Add(participant);
+                    found.Add(statement);
+                }
+            }
+        }
+
+        if (create is var (last, _))
+        {
+            found.Add(last);
         }
 
         return found;
