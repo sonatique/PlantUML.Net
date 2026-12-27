@@ -62,7 +62,7 @@ internal sealed class PlantUmlDocument
     ///     writes them), or <see langword="null"/> when it has none.
     /// </summary>
     public string? Title => Diagram.Title is { } title
-        ? LineMarks.Shown(NestedDiagrams.Shown(title).Replace("\\\\", "\\", StringComparison.Ordinal).Replace("\r", string.Empty, StringComparison.Ordinal))
+        ? LineMarks.Shown(NestedDiagrams.Shown(title).Replace("\\\\", "\\", StringComparison.Ordinal))
         : null;
 
     /// <summary>

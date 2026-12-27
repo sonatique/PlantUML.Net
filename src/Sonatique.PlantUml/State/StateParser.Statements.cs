@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Class;
+using Sonatique.PlantUml.Preprocessing;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -507,7 +508,8 @@ internal sealed partial class StateParser
     /// </summary>
     /// <param name="text">The text as written.</param>
     /// <returns>True when it is blank.</returns>
-    private static bool IsBlank(string text) => string.IsNullOrWhiteSpace(Regex.Replace(text, @"\\[nlrt]|[\uE100-\uE103\uE111]", " "));
+    private static bool IsBlank(string text) =>
+        Regex.Replace(text, @"\\[nlrt]", " ").All(c => char.IsWhiteSpace(c) || LineMarks.IsLineEnd(c) || c == LineMarks.Tab);
 
     /// <summary>
     ///     Adds a description line to a state, or an entry to a map.

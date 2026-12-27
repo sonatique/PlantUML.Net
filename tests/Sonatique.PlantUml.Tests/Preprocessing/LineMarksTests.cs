@@ -14,6 +14,7 @@ public class LineMarksTests
     /// <param name="expected">What a reader sees.</param>
     [Theory]
     [InlineData("a\uE100b\uE101c\uE102d\uE103e\uE110f\uE111g", @"a\nb\lc\rd\ne\f g")]
+    [InlineData("a\r\uE100b\r\uE102", @"a\nb\r")]
     [InlineData(@"a\nb", @"a\nb")]
     [InlineData("", "")]
     public void LineMarks_Shown_WritesTheMarksAsSigns(string text, string expected) => Assert.Equal(expected, LineMarks.Shown(text));

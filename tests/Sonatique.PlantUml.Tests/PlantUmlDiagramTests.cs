@@ -96,6 +96,23 @@ public class PlantUmlDiagramTests
         Assert.Contains(@"e\n", svg, StringComparison.Ordinal);
     }
 
+    // The text begins on the line of its element: the diagram in it is found again by its lines
+    [Theory]
+    [InlineData('\uE100')]
+    [InlineData('\uE101')]
+    [InlineData('\uE102')]
+    [InlineData('\uE103')]
+    public void PlantUmlDiagram_ToSvg_LineMarkInANestedDiagram_KeepsItsPlaces(char mark)
+    {
+        var source = $"@startuml\ncomponent C [{{{{\nX -> Y : a{mark}b\nX -> Y : z\n!!bad\n}}}}]\n@enduml";
+        Assert.Equal(5, Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(source)).Line);
+    }
+
+    // The blanks around these lines are dropped before the lines are read
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_LineMarkAtTheStartOfAnArchimateLine_IsOneOfABlock() =>
+        Assert.Contains(">= x<", PlantUmlDiagram.ToSvg("@startuml\narchimate #APPLICATION R [\n  \uE100= x\n]\n@enduml"), StringComparison.Ordinal);
+
     [Theory]
     [InlineData("title a\uE100b\uE110n\uE111c")]
     [InlineData("title\na\uE100b\uE110n\uE111c\nend title")]

@@ -305,9 +305,14 @@ internal sealed partial class TextLayout
             var isBar = source.Length >= 4 && source.All(c => c == '=');
             if (isBar || IsRule(source, '-') || IsRule(source, '=') || IsRule(source, '.'))
             {
-                var title = isBar || source.Length == 4 ? null : TitleOf(source[2..^2]);
-                _align = title?.Lines.LastOrDefault()?.Align ?? _align;
-                _lines.Add(new TextLine([], title?.Width ?? 10, title?.Height ?? 10, 0) { Rule = new TextRule(source[0], title, 0, color) });
+                // As in PlantUML, each line that a function breaks off the title is a rule too
+                foreach (var part in PartsOf(isBar ? string.Empty : source[2..^2]))
+                {
+                    var title = part.Length == 0 ? null : TitleOf(part);
+                    _align = title?.Lines.LastOrDefault()?.Align ?? _align;
+                    _lines.Add(new TextLine([], title?.Width ?? 10, title?.Height ?? 10, 0) { Rule = new TextRule(source[0], title, 0, color) });
+                }
+
                 return;
             }
 
@@ -382,7 +387,7 @@ internal sealed partial class TextLayout
         /// <param name="line">The line.</param>
         /// <returns>The parts; none for a line of marks only.</returns>
         private static string[] PartsOf(string line) =>
-            line.TrimEnd(LineMarks.Newline) is var rest && rest.Length == 0 && line.Length > 0 ? [] : rest.Split(LineMarks.Newline);
+            line.TrimEnd(LineMarks.LineEnds) is var rest && rest.Length == 0 && line.Length > 0 ? [] : rest.Split(LineMarks.LineEnds);
 
         /// <summary>
         ///     Adds the lines between <c>&lt;code&gt;</c> and <c>&lt;/code&gt;</c>: nothing is read in them.
@@ -395,7 +400,7 @@ internal sealed partial class TextLayout
             var (height, descent) = layout.LineMetrics(mono);
 
             // PlantUML gives a tab no width here
-            sources = [.. sources.SelectMany(source => source.Split(LineMarks.Newline)).Select(source => source
+            sources = [.. sources.SelectMany(source => source.Split(LineMarks.LineEnds)).Select(source => source
                 .Replace("\t", string.Empty).Replace(LineMarks.Tab.ToString(), string.Empty).Replace(LineMarks.Backslash, '\\'))];
             var width = sources.Select(source => layout.Width(source, mono)).DefaultIfEmpty().Max();
             foreach (var source in sources)
@@ -459,14 +464,15 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Lays out the title of a rule.
+        ///     Lays out the title of a rule. As in PlantUML, a mark breaks it before its lines are read, as in a text of one
+        ///     line.
         /// </summary>
         /// <param name="title">The title as written.</param>
         /// <returns>The title.</returns>
         private TextBlock TitleOf(string title)
         {
             var reader = new BlockReader(layout, font, color, 0, TextMode.Full, location);
-            var block = new TextBlock(reader.Read([title]));
+            var block = new TextBlock(reader.Read([.. title.Split(LineMarks.LineEnds)]));
             if (reader.Unsupported is { } markup)
             {
                 _parser.Refuse(markup);

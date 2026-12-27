@@ -91,6 +91,7 @@ public partial class TextLayoutTests
     [InlineData("\uE100", "", " | ")]
     [InlineData("<<a\uE100b>>", "\u00ABa|b\u00BB", "<<a|b>>")]
     [InlineData("[[http://a.b c\uE100d]]", "[[http://a.b c|d]]", "[[http://a.b c|d]]")]
+    [InlineData("* [[http://a.b c\uE100d]]", "[[http://a.b c@12|d]]@12", "[[http://a.b c@12|d]]@12")]
     public void TextLayout_MarkInABlock_KeepsTheKindOfItsLine(string text, string block, string single)
     {
         Assert.Equal(block, Lines(SourceStatement.JoinLines([text])));
@@ -99,6 +100,58 @@ public partial class TextLayoutTests
         static string Lines(string text) => string.Join('|', Block(text).Lines.Select(line =>
             string.Concat(line.Runs.Select(r => r.Text)) + (line.Runs.Any(r => r.Font.Bold) ? "*" : "") + (line.Indent > 0 ? $"@{line.Indent}" : "")));
     }
+
+    /// <summary>
+    ///     Validates that a mark in the title of a rule makes one rule more. In a note or a shape, where the rule starts a
+    ///     section, it makes a title of two lines, which are read as those of a text of one line.
+    /// </summary>
+    /// <param name="line">The rule.</param>
+    /// <param name="full">The lines in a text without sections: each rule with its sign and its title, and <c>*</c> for bold.</param>
+    /// <param name="body">The rule that starts a section, with the lines of its title.</param>
+    [Theory]
+    [InlineData("--a\uE100= b--", "-a|-b*", "-a/b*")]
+    [InlineData("--a\uE100b\uE102= c--", "-a|-b|-c*", "-a/b/c*")]
+    [InlineData("==a\uE100==", "=a", "=a/ ")]
+    [InlineData("..\uE100a..", ".|.a", ". /a")]
+    [InlineData("--\uE100--", "", "- / ")]
+    [InlineData("----\uE100----", "----|----", "---/--")]
+    public void TextLayout_MarkInTheTitleOfARule_BreaksTheRuleOrItsTitle(string line, string full, string body)
+    {
+        Assert.Equal(full, Rules(TextMode.Full));
+        Assert.Equal(body, Rules(TextMode.Body));
+
+        string Rules(TextMode mode) => string.Join('|', CreateLayout().Layout(SourceStatement.JoinLines([line]), Font14, SkinColors.Black, mode: mode).Lines
+            .Select(l => l.Rule is { } rule ? rule.Style + string.Join('/', rule.Title?.Lines.Select(Words) ?? []) : Words(l)));
+        static string Words(TextLine line) => string.Concat(line.Runs.Select(r => r.Text)) + (line.Runs.Any(r => r.Font.Bold) ? "*" : "");
+    }
+
+    /// <summary>
+    ///     Validates that a mark stays what it is in a line of a block, which can be one of a nested diagram, and that all
+    ///     four break the lines of a block in the same way.
+    /// </summary>
+    /// <param name="mark">The mark.</param>
+    [Theory]
+    [InlineData('\uE101')]
+    [InlineData('\uE102')]
+    [InlineData('\uE103')]
+    public void TextLayout_LineMarkInABlock_IsKeptAndRead(char mark)
+    {
+        Assert.Equal([$"a{mark}b"], TextLayout.SplitLines(SourceStatement.JoinLines([$"a{mark}b"]), out _));
+        foreach (var line in new[] { "* a\uE100b", "# a\uE100b", "a\uE100", "\uE100", "--a\uE100b--", "|_ a\uE100b", "|a\uE100b|c|", "<<a\uE100b>>", "<code>\na\uE100b" })
+        {
+            Assert.Equal(Places(line), Places(line.Replace('\uE100', mark)));
+        }
+
+        static IEnumerable<string> Places(string text) => Block(SourceStatement.JoinLines(text.Split('\n')))
+            .Draw(0, 0, TextAlign.Left, "a").Select(i => (i as SceneText)?.Text + Scene.BoundsOf([i]));
+    }
+
+    /// <summary>
+    ///     Validates that a mark is one character for the limit of a label, also in a block.
+    /// </summary>
+    [Fact]
+    public void TextLayout_MarkInABlock_IsOneCharacterOfTheLimit() =>
+        Assert.Equal(4, SourceStatement.LengthOf(SourceStatement.JoinLines(["a\uE100\\b"])));
 
     /// <summary>
     ///     Validates that the items of a numbered list that a mark makes have numbers of their own.

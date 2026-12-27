@@ -25,12 +25,23 @@ internal static class LineMarks
     /// <summary>A tab: <c>%tab()</c>.</summary>
     public const char Tab = '\uE111';
 
+    /// <summary>The four marks that end a line.</summary>
+    public static readonly char[] LineEnds = [Newline, NewlineLeft, NewlineRight, Breakline];
+
+    /// <summary>
+    ///     Decides whether a character is a mark that ends a line.
+    /// </summary>
+    /// <param name="c">The character.</param>
+    /// <returns>True for a mark of the four.</returns>
+    public static bool IsLineEnd(char c) => c is >= Newline and <= Breakline;
+
     /// <summary>
     ///     Writes a text for a reader outside the drawing, as in a message or a title.
     /// </summary>
-    /// <param name="text">The text.</param>
+    /// <param name="text">The text; in one of several lines a carriage return can stand before a mark.</param>
     /// <returns>The text with <c>\n</c>, <c>\l</c>, <c>\r</c>, <c>\</c>, and a blank in place of the marks.</returns>
     public static string Shown(string text) => text
+        .Replace("\r", string.Empty, StringComparison.Ordinal)
         .Replace(Newline.ToString(), "\\n", StringComparison.Ordinal)
         .Replace(NewlineLeft.ToString(), "\\l", StringComparison.Ordinal)
         .Replace(NewlineRight.ToString(), "\\r", StringComparison.Ordinal)

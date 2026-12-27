@@ -1,6 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text;
-using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Preprocessing;
 
 namespace Sonatique.PlantUml.Syntax;
 
@@ -304,7 +304,7 @@ internal sealed class SourceStatement
     public static string JoinLines(IEnumerable<string> lines)
     {
         var text = string.Join('\n', lines);
-        if (!text.Any(c => c == '\\' || TextLayout.IsLineEnd(c)))
+        if (!text.Any(c => c == '\\' || LineMarks.IsLineEnd(c)))
         {
             return text;
         }
@@ -314,7 +314,7 @@ internal sealed class SourceStatement
         for (var i = 0; i < text.Length; i++)
         {
             isRaw = text[i] != '\n' && IsRawAt(text.AsSpan(i), isRaw);
-            result.Append('\r', TextLayout.IsLineEnd(text[i]) ? 1 : 0).Append(text[i]).Append('\\', text[i] == '\\' && !isRaw ? 1 : 0);
+            result.Append('\r', LineMarks.IsLineEnd(text[i]) ? 1 : 0).Append(text[i]).Append('\\', text[i] == '\\' && !isRaw ? 1 : 0);
         }
 
         return result.ToString();

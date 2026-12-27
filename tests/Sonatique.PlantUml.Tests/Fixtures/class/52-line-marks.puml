@@ -21,6 +21,7 @@ B --> C : <<ab>>
 note right of A
 * firstand second
 = largeand large
+--a rule= b--
 end note
 note bottom of B : one= large
 @enduml

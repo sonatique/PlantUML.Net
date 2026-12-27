@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Preprocessing;
 using Sonatique.PlantUml.Syntax;
 using Sonatique.PlantUml.Svek;
 
@@ -86,8 +87,10 @@ internal sealed partial class DescriptionParser
         {
             (display, index) = ReadMultiline(_statements, index, string.Empty, DiagramDetector.BracketCloser, _limits);
 
-            // Only here PlantUML drops the blanks around the lines, so a tree has one level
-            display = string.Join('\n', display.Split('\n', StringSplitOptions.TrimEntries));
+            // Only here PlantUML drops the blanks around the lines, so a tree has one level (the carriage return before a
+            // mark is no blank: see JoinLines)
+            display = string.Join('\n', display.Split('\n', StringSplitOptions.TrimEntries)
+                .Select(line => line.Length > 0 && LineMarks.IsLineEnd(line[0]) ? '\r' + line : line));
             if (rest != "[" || _statements[index].Text.Trim() != "]")
             {
                 // PlantUML draws the element without this text

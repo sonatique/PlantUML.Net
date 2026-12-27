@@ -376,7 +376,7 @@ internal sealed partial class TextLayout
                 continue;
             }
 
-            sources[i] = SvekSyntax.Guillemets(sources[i], acrossLines: sources[i].Contains(LineMarks.Newline));
+            sources[i] = SvekSyntax.Guillemets(sources[i], acrossLines: sources[i].Any(LineMarks.IsLineEnd));
         }
 
         if (sources.Count > 1 && sources[^1].Length == 0 && NestedDiagrams.IndexOf(sources[^2]) is not null)
@@ -445,7 +445,7 @@ internal sealed partial class TextLayout
     /// </summary>
     /// <remarks>
     ///     As in PlantUML, a mark in an address or in a line of a block (<see cref="SourceStatement.JoinLines"/>) stays in
-    ///     its line, as a <see cref="LineMarks.Newline"/>: there it breaks a cell, an item or a heading.
+    ///     its line: there it breaks a cell, an item, a rule or a heading.
     /// </remarks>
     /// <param name="display">The display text.</param>
     /// <param name="natural">Receives the alignment that the last <c>\l</c> or <c>\r</c> asks for, or null.</param>
@@ -480,11 +480,11 @@ internal sealed partial class TextLayout
             }
 
             natural = c switch { LineMarks.NewlineRight => TextAlign.Right, LineMarks.NewlineLeft => TextAlign.Left, _ => natural };
-            if (IsLineEnd(c) && (isRaw || (i > 0 && display[i - 1] == '\r')))
+            if (LineMarks.IsLineEnd(c) && (isRaw || (i > 0 && display[i - 1] == '\r')))
             {
-                current.Append(LineMarks.Newline);
+                current.Append(c);
             }
-            else if (c == '\n' || IsLineEnd(c))
+            else if (c == '\n' || LineMarks.IsLineEnd(c))
             {
                 lines.Add(current.ToString());
                 current.Clear();
@@ -500,13 +500,6 @@ internal sealed partial class TextLayout
         lines.Add(current.ToString());
         return lines;
     }
-
-    /// <summary>
-    ///     Decides whether a character is a mark that ends a line.
-    /// </summary>
-    /// <param name="c">The character.</param>
-    /// <returns>True for a mark of the four.</returns>
-    internal static bool IsLineEnd(char c) => c is >= LineMarks.Newline and <= LineMarks.Breakline;
 
     /// <summary>
     ///     Measures the styled pieces of one line into a line. As in PlantUML, the pieces stand with their bottoms on one
