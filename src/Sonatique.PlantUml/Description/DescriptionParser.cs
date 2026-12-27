@@ -88,10 +88,10 @@ internal sealed partial class DescriptionParser
     /// <summary>The rank direction.</summary>
     private SvekRankDir _rankDir;
 
-    /// <summary>The element declared or linked last (the target of a note without <c>of</c>), or null.</summary>
-    private DescriptionElement? _lastElement;
+    /// <summary>The element that is no container, or the note, created last (the target of a note without <c>of</c>), or null.</summary>
+    private DescriptionNode? _lastNode;
 
-    /// <summary>The link read last (the target of <c>note on link</c>), or null.</summary>
+    /// <summary>The link between two elements read last (the target of <c>note on link</c>), or null.</summary>
     private DescriptionLink? _lastLink;
 
     /// <summary>The number of notes without an alias created.</summary>
@@ -182,15 +182,8 @@ internal sealed partial class DescriptionParser
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a note is on a container that holds something.</exception>
     private DescriptionModel Build(PlantUmlLocation keywordLocation)
     {
-        // The engine attaches notes to elements; an element can become a container after its note
-        if (_notes.Find(n => n.Target is { HasMembers: true }) is { } note)
-        {
-            throw Unsupported($"a note on {Called("container", note.Target!)} is not supported", note.Location);
-        }
-
         // A name only written in links is an actor in a diagram with a use case or an actor, else an interface
         var usecase = _elements.Any(e => e.Symbol is DescriptionSymbol.UseCase or DescriptionSymbol.Actor);
         foreach (var element in _elements.Where(e => e.Symbol == DescriptionSymbol.Unknown))
@@ -292,14 +285,17 @@ internal sealed partial class DescriptionParser
     /// <param name="symbol">The symbol.</param>
     /// <param name="location">The location of the statement.</param>
     /// <param name="implied">Whether no statement declares it; it is then in no <c>together</c> block.</param>
+    /// <param name="isContainer">Whether it is a container.</param>
     /// <returns>The element.</returns>
-    private DescriptionElement Create(NamePlace<DescriptionNode> place, DescriptionSymbol symbol, PlantUmlLocation location, bool implied = false)
+    private DescriptionElement Create(NamePlace<DescriptionNode> place, DescriptionSymbol symbol, PlantUmlLocation location, bool implied = false, bool isContainer = false)
     {
         var container = EnsureContainer(place.Parent!, location);
         CountNode(location);
         var element = new DescriptionElement(place.Id, place.Name, symbol, location) { Container = container, Together = implied ? null : CurrentTogether };
         _elements.Add(element);
         place.Data = element;
+        element.IsContainer = isContainer;
+        _lastNode = isContainer ? _lastNode : element;
         return element;
     }
 
@@ -327,8 +323,7 @@ internal sealed partial class DescriptionParser
             throw NestingError(location);
         }
 
-        var package = Create(place, DescriptionSymbol.Package, location, implied: true);
-        package.IsContainer = true;
+        var package = Create(place, DescriptionSymbol.Package, location, implied: true, isContainer: true);
         _implied.Add(package);
         return package;
     }

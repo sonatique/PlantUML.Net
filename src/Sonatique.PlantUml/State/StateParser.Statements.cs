@@ -274,7 +274,7 @@ internal sealed partial class StateParser
         }
 
         DeclareWithParents(place, element, statement);
-        _lastElement = element;
+        _lastNode = element;
         if (rest.Length == 0 || _isReadAgain)
         {
             return;
@@ -570,7 +570,7 @@ internal sealed partial class StateParser
             Label = label,
         };
         _transitions.Add(transition);
-        _lastTransition = transition;
+        _lastTransition = transition.TouchesNote ? _lastTransition : transition;
     }
 
     /// <summary>
@@ -680,34 +680,31 @@ internal sealed partial class StateParser
             return index;
         }
 
+        SvekSyntax.RefuseMember(read);
         _readAfterTransitions.Add((_position, () =>
         {
             note.Region = CurrentRegion;
             note.Target = read.Target is { } target
                 ? TargetOfNote(target, statement, CurrentPlace)
-                : _lastElement ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
+                : _lastNode ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
+            _lastNode = note;
             AddNote(note);
         }));
         return index;
     }
 
     /// <summary>
-    ///     Finds the state that a note names, and makes it when it is new.
+    ///     Finds the state or the note that a note names. As in PlantUML, the note does not make it.
     /// </summary>
     /// <param name="target">The name.</param>
     /// <param name="statement">The statement.</param>
     /// <param name="current">The place of the region that the statement is in.</param>
-    /// <returns>The state.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the name is not one of a state.</exception>
-    private StateElement TargetOfNote(SvekName target, SourceStatement statement, NamePlace<StateNode> current)
-    {
-        var place = target.Kind is SvekNameKind.Plain or SvekNameKind.Quoted ? PlaceOf(current, target.Text, reuse: true, statement.Location) : null;
-        return place is null or { Data: StateNote }
-            ? throw Error($"'{Shorten(target.Text)}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state")
-            : _followsRefusal && place.Data is null
-                ? throw Error($"'{Shorten(target.Text)}' is not declared", statement.Location, "declare the state")
-                : StateAt(place, statement.Location, declares: false);
-    }
+    /// <returns>The state or the note.</returns>
+    /// <exception cref="PlantUmlException">Thrown when nothing has the name.</exception>
+    private StateNode TargetOfNote(SvekName target, SourceStatement statement, NamePlace<StateNode> current) =>
+        target.Kind is SvekNameKind.Plain or SvekNameKind.Quoted
+            ? PlaceOf(current, target.Text, reuse: true, statement.Location).Data ?? throw SvekSyntax.NothingToNote(target, statement.Location)
+            : throw Error($"'{Shorten(target.Text)}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state");
 
     /// <summary>
     ///     Adds a note.

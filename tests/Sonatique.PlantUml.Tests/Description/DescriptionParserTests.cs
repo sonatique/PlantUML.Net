@@ -583,8 +583,7 @@ public class DescriptionParserTests
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a port, a middle decoration,
     ///     <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its brackets, which
-    ///     PlantUML leaves out, a json block, a stereotype of a link, and a note on a container that holds something,
-    ///     also when it became one later.
+    ///     PlantUML leaves out, a json block, and a stereotype of a link.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -600,10 +599,6 @@ public class DescriptionParserTests
     [InlineData("archimate #Business biz [first\nsecond\n]", 3, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("archimate #Business biz [\nfirst\nlast]", 5, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
-    [InlineData("node Box {\n[In]\n}\nnote top of Box : box", 6, "a note on the container 'Box' is not supported")]
-    [InlineData("node Box {\n}\nnote top of Box : box\nnode Box {\n[In]\n}", 5, "a note on the container 'Box' is not supported")]
-    [InlineData("node {\nnode Box {\n[In]\n}\nnote top of Box : box\n}", 7, "a note on the container 'Box' is not supported")]
-    [InlineData("node {\nnote right : box\n}", 4, "a note on a container without a name is not supported")]
     [InlineData("[A] }o--|| [B]", 3, "the '}o' end of a link is not drawn")]
     public void PlantUmlDescriptionParser_Parse_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {

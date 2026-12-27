@@ -290,7 +290,7 @@ public class StateModelTests
     public void PlantUmlStateModel_Lower_GeneratedIds_NeverCollide()
     {
         // Arrange
-        var model = Parse("state \"note#1\"\nstate \"A#region1\"\nnote \"x\" as \"note#2\"\nstate A {\nstate X\n--\nstate Y\n}\nnote right of A.X : y\nnote left of A.Y : z");
+        var model = Parse("state \"note#1\"\nstate \"A#region1\"\nnote \"x\" as \"note#2\"\nstate A {\nstate X\n--\nstate Y\nnote left of Y : z\n}\nnote right of A.X : y");
 
         // Act
         var diagram = model.Lower(Context());

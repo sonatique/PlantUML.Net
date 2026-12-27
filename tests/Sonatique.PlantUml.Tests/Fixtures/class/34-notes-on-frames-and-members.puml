@@ -1,0 +1,72 @@
+@startuml
+package Shop {
+  class Order {
+    +id : int
+    -total : money
+    {static} count : int
+    +place(item : Item)
+    cancel(reason)
+  }
+  note right : Follows the class\nabove it
+  class Item
+}
+Order --> Item
+
+' Notes on a package, on every side
+note right of Shop : All **orders** of a shop
+note left of Shop #LightBlue
+  A frame can have
+  notes on every side
+end note
+note top of Shop $top <<hint>> #Wheat : Above
+note bottom of Shop {
+  Below
+}
+
+' Notes on members
+note right of Order::total
+  The sum of its items
+end note
+note right of Order::"place(item : Item)" #back:LightGreen;line:blue
+  Adds one item
+  to the order
+end note
+note left of Order::count $stats <<hint>> #Pink [[http://example.com/a:b]] {
+  One for every shop
+}
+object Cart {
+  size = 3
+  open = true
+}
+Note Left Of Cart::open
+  A field of an object
+End Note
+class Late
+note left of Late::found
+  The member comes later
+end note
+Late : found : bool
+
+' Colors, tags, stereotypes and addresses
+class Stock
+note right of Stock #back:Gold;line:red;text:green : The background alone\nis drawn
+note left of Stock $old <<hint>> <<more>> $cold #Orange [[http://example.com/a:b]] : Tags, stereotypes\nand an address
+note "Free text" as Free $some <<hint>> #Violet
+Stock .. Free
+note as Block <<hint>> #Cyan
+  A block with a name
+end note
+Block .. Shop
+
+' A note on a note, and a note in another package than its class
+class Shelf
+note bottom of Shelf : first
+note right : second
+package Store {
+  class Box
+  note left of Stock : Written in the store
+  note right of Cart::size
+    Also in the store
+  end note
+}
+@enduml

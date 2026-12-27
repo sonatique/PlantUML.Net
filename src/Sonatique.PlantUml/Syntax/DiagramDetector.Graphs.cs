@@ -308,7 +308,8 @@ internal static partial class DiagramDetector
 
         /// <summary>
         ///     A note that only graphs have: with a name (<c>note "text" as N</c>), on a link, in braces, above or below
-        ///     an element, or at the statement before it with a color of several parts.
+        ///     an element, at an element in brackets (<c>[A]</c>, <c>(A)</c>), or at the statement before it with a color
+        ///     of several parts.
         /// </summary>
         Graph,
     }
@@ -347,7 +348,8 @@ internal static partial class DiagramDetector
 
         if (SvekSyntax.TryKeyword(text, ref i, "of"))
         {
-            return side is "left" or "right" ? NoteForm.Participant : NoteForm.Graph;
+            SvekSyntax.SkipSpaces(text, ref i);
+            return side is "left" or "right" && !(i < text.Length && text[i] is '[' or '(') ? NoteForm.Participant : NoteForm.Graph;
         }
 
         Stereotype.ReadNames(text, ref i);

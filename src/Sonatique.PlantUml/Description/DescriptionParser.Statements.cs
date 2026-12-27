@@ -492,8 +492,7 @@ internal sealed partial class DescriptionParser
                 throw NestingError(statement.Location);
             }
 
-            element = Create(place, symbol, statement.Location);
-            element.IsContainer = container;
+            element = Create(place, symbol, statement.Location, isContainer: container);
         }
         else if (container)
         {
@@ -510,7 +509,6 @@ internal sealed partial class DescriptionParser
 
         // As in PlantUML, a container keeps its first title, and another element takes the name of its last declaration
         element.Display = (container ? element.Display : null) ?? display ?? SvekSyntax.CleanName(element.Name);
-        _lastElement = element;
         return (element, place);
     }
 
@@ -688,13 +686,16 @@ internal sealed partial class DescriptionParser
 
     /// <summary>
     ///     Resolves an end of a link or the target of a note: a floating note, or an element (found, or created with
-    ///     the symbol its shape gives).
+    ///     the symbol its shape gives; only a note creates none).
     /// </summary>
     /// <param name="name">The name as written.</param>
     /// <param name="location">The location of the statement.</param>
+    /// <param name="ofNote">Whether the name is the target of a note.</param>
     /// <returns>The node.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the name is a pseudo-state of a state diagram, or a limit is exceeded.</exception>
-    private DescriptionNode ResolveEnd(SvekName name, PlantUmlLocation location)
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when the name is a pseudo-state of a state diagram, a note names no element, or a limit is exceeded.
+    /// </exception>
+    private DescriptionNode ResolveEnd(SvekName name, PlantUmlLocation location, bool ofNote = false)
     {
         name = Normalize(name);
         if (name.Kind is SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory)
@@ -709,6 +710,11 @@ internal sealed partial class DescriptionParser
         }
 
         var place = PlaceOf(name.Text, reuse: true, location);
+        if (ofNote && place.Data is null)
+        {
+            throw SvekSyntax.NothingToNote(name, location);
+        }
+
         return place.Data ?? Create(place, ShapeSymbol(name) ?? DescriptionSymbol.Unknown, location);
     }
 
@@ -780,11 +786,7 @@ internal sealed partial class DescriptionParser
             Weight = read.Weight ?? 1,
         };
         _links.Add(link);
-        _lastLink = link;
-        if (to is DescriptionElement target)
-        {
-            _lastElement = target;
-        }
+        _lastLink = link.TouchesNote ? _lastLink : link;
     }
 
     /// <summary>
@@ -814,6 +816,7 @@ internal sealed partial class DescriptionParser
             var container = place is null ? CurrentContainer : EnsureContainer(place.Parent!, statement.Location);
             var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container, Together = CurrentTogether };
             _notes.Add(floating);
+            _lastNode = floating;
             if (place is not null)
             {
                 place.Data = floating;
@@ -829,34 +832,18 @@ internal sealed partial class DescriptionParser
             Position = read.Position ?? NotePosition.Right,
             Container = read.OnLink ? null : CurrentContainer,
         };
+        _notes.Add(note);
         if (read.OnLink)
         {
             note.OnLink = _lastLink ?? throw Error("'note on link' needs a link before it", statement.Location, "write the note after the link it describes");
-        }
-        else if (read.Target is { } target)
-        {
-            var declared = _elements.Count;
-            switch (ResolveEnd(target, statement.Location))
-            {
-                case DescriptionElement when _followsRefusal && _elements.Count > declared:
-                    throw Error($"'{Shorten(target.Text)}' is not declared before its note", statement.Location, "declare the element before the note");
-                case DescriptionElement element:
-                    note.Target = element;
-                    break;
-                default:
-                    throw Error($"'{Shorten(target.Text)}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to an element");
-            }
-        }
-        else if (_lastElement is { IsContainer: true } last)
-        {
-            throw Unsupported($"a note on {Called("container", last)} is not supported", statement.Location);
-        }
-        else
-        {
-            note.Target = _lastElement ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
+            return index;
         }
 
-        _notes.Add(note);
+        SvekSyntax.RefuseMember(read);
+        note.Target = read.Target is { } target
+            ? ResolveEnd(target, statement.Location, ofNote: true)
+            : _lastNode ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
+        _lastNode = note;
         return index;
     }
 }

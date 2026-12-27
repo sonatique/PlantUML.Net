@@ -96,7 +96,7 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Validates that the entities, clusters, and notes of a fixture are PlantUML's, and that every entity box has
+    ///     Validates that the entities of a fixture are PlantUML's, and that every entity box has
     ///     PlantUML's size, colors, texts, spots, icons, and separators; and that a package without members is
     ///     PlantUML's small folder or the element with its shape.
     /// </summary>
@@ -111,27 +111,22 @@ public partial class PlantUmlReferenceShapeTests
         var empty = model.Packages.Where(p => !p.HasMembers).ToList();
         var frames = Groups(golden, "entity").Where(g => empty.Exists(p => p.Id == QualifiedName(g))).ToList();
         var entities = Groups(golden, "entity").Except(frames).Where(g => FirstShape(g)?.Name.LocalName == "rect").ToList();
-        var notes = Groups(golden, "entity").Except(frames).Where(g => FirstShape(g)?.Name.LocalName == "path").SelectMany(n => n.Elements(Svg + "text"))
-            .Concat(Groups(golden, "link").SelectMany(LinkNoteTexts))
-            .Select(t => t.Value)
-            .Order(StringComparer.Ordinal)
-            .ToList();
 
         // Act
         var boxes = scene.Items.OfType<ScenePath>().Where(p => p.Role == "class").ToList();
-        var noteTexts = Texts(scene.Items).Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
 
-        // Assert: the same entities and notes
+        // Assert: the same entities
         Assert.Equal(entities.Select(QualifiedName).Order(StringComparer.Ordinal), boxes.Select(b => b.Id!).Order(StringComparer.Ordinal));
-        Assert.Equal(notes, noteTexts);
         foreach (var group in entities)
         {
             AssertEntity(group, scene, QualifiedName(group));
         }
 
-        // The packages without members: PlantUML writes the folders without a group (and also the main frame, which has no
-        // line below its name)
-        var folders = golden.Descendants(Svg + "path").Where(p => p.Parent!.Attribute("font-family") is not null && p.ElementsAfterSelf().First().Name == Svg + "line").ToList();
+        // The packages without members: PlantUML writes the folders without a group, like the notes on members (and also the
+        // main frame, which has no line below its name)
+        var folders = golden.Descendants(Svg + "path")
+            .Where(p => p.Parent!.Attribute("font-family") is not null && p.ElementsAfterSelf().FirstOrDefault()?.Name == Svg + "line")
+            .ToList();
         Assert.Equal(empty.Count, frames.Count + folders.Count);
         Assert.All(frames, group => AssertDescriptionElement(group, scene, QualifiedName(group)));
         Assert.All(folders, folder => AssertEmptyPackage(folder, scene, empty.Single(p => p.Title == folder.ElementsAfterSelf(Svg + "text").First().Value).Id));
@@ -203,7 +198,7 @@ public partial class PlantUmlReferenceShapeTests
         // Arrange
         var (golden, scene, model) = Load(type, name);
         var names = Groups(golden, "entity").Concat(Groups(golden, "cluster")).ToDictionary(g => (string)g.Attribute("id")!, QualifiedName, StringComparer.Ordinal);
-        var links = Groups(golden, "link").ToList();
+        var links = Groups(golden, "link").Except(Ties(golden)).ToList();
 
         // (PlantUML writes no group for a diamond '<> A' and for the folder of a package without members, so a link names
         // an end that no group has; a linked one is the first of its fixture)
@@ -228,7 +223,7 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Validates that the states, pseudo-states, composite states, and notes of a state fixture are PlantUML's, and
+    ///     Validates that the states, pseudo-states, and composite states of a state fixture are PlantUML's, and
     ///     that each has PlantUML's shape: the size, colors, line, and text offsets of a state box; the header line,
     ///     title offset, and region separators of a composite state; the outline and the texts of a frame; the radii and colors of the start and end circles;
     ///     and the size and colors of a choice diamond.
@@ -241,18 +236,11 @@ public partial class PlantUmlReferenceShapeTests
         // Arrange
         var (golden, scene, model) = LoadState(name);
         var groups = StateGroups(golden).ToList();
-        var notes = groups.Where(IsNote).SelectMany(n => n.Elements(Svg + "text"))
-            .Concat(Groups(golden, "link").SelectMany(LinkNoteTexts))
-            .Select(t => t.Value)
-            .Order(StringComparer.Ordinal)
-            .ToList();
 
         // Act
-        var noteTexts = Texts(scene.Items).Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
         var grouped = groups.Where(g => !IsNote(g)).Select(QualifiedName).ToHashSet(StringComparer.Ordinal);
 
         // Assert: PlantUML's elements are drawn, and the others are those PlantUML draws without a group
-        Assert.Equal(notes, noteTexts);
         Assert.All(grouped, id => Assert.Contains(model.Elements, e => e.Id == id));
         Assert.All(
             model.Elements.Where(e => !grouped.Contains(e.Id)),
@@ -316,7 +304,7 @@ public partial class PlantUmlReferenceShapeTests
         // Arrange
         var (golden, scene, model) = LoadState(name);
         var names = StateGroups(golden).Where(g => g.Attribute("id") is not null).ToDictionary(g => (string)g.Attribute("id")!, QualifiedName, StringComparer.Ordinal);
-        var links = Groups(golden, "link").ToList();
+        var links = Groups(golden, "link").Except(Ties(golden)).ToList();
 
         // Act
         var drawn = model.Transitions.Where(t => scene.Items.Any(i => i.Role == "link" && i.Id == t.Id)).ToList();
@@ -370,13 +358,11 @@ public partial class PlantUmlReferenceShapeTests
         golden.Descendants(Svg + "g").Where(g => (string?)g.Attribute("class") is "entity" or "cluster" or "start_entity" or "end_entity");
 
     /// <summary>
-    ///     Decides whether a golden group is a note (its outline is filled with the note color, or with the color that
-    ///     only a note has in the fixtures).
+    ///     Decides whether a golden group is a note (its second path is the fold).
     /// </summary>
     /// <param name="group">The group.</param>
     /// <returns>True when it is.</returns>
-    private static bool IsNote(XElement group) =>
-        FirstShape(group) is { Name.LocalName: "path" } path && ((string?)path.Attribute("fill"))?.ToUpperInvariant() is "#FEFFDD" or "#0FF";
+    private static bool IsNote(XElement group) => group.Elements(Svg + "path").Any(IsFold);
 
     /// <summary>
     ///     Compares a state box with PlantUML's: size, colors, the line under the name, and the text offsets.

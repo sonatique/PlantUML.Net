@@ -521,7 +521,7 @@ internal sealed class ClassPackage(string id, string title, PlantUmlLocation loc
 }
 
 /// <summary>
-///     A note: attached to a side of an entity, on a link, or floating (and then linked like an entity).
+///     A note: attached to a side of another node, on a link, or floating (and then linked like an entity).
 /// </summary>
 /// <param name="id">The id: the alias of a floating note, a generated id otherwise.</param>
 /// <param name="text">The text.</param>
@@ -539,9 +539,14 @@ internal sealed class ClassNote(string id, string text, PlantUmlLocation locatio
     public ElementColors? Colors { get; set; }
 
     /// <summary>
-    ///     Gets or sets the entity the note is attached to, or null.
+    ///     Gets or sets the node the note is attached to, or null; the package when a later block made one of the element.
     /// </summary>
-    public ClassEntity? Target { get; set; }
+    public ClassNode? Target { get => (field as ClassEntity)?.OpenedAs ?? field; set; }
+
+    /// <summary>
+    ///     Gets or sets the member of the target that the note points at, or null for a note on the whole target.
+    /// </summary>
+    public string? Member { get; set; }
 
     /// <summary>
     ///     Gets or sets the link the note is on, or null.

@@ -1,0 +1,38 @@
+@startuml
+node Server {
+  agent App
+  database Data
+}
+note bottom of Server : A note on a container
+note right of Server #LightBlue
+  has a line
+  to its border
+end note
+note top of Server $tag <<hint>> #Wheat [[http://example.com/a:b]] : Above
+
+cloud Net
+note left of Net : A container without elements\nhas a pointer
+
+folder Files {
+  artifact Log
+  artifact Backup
+  note right : Follows the element\nabove it
+  note left of [App] : Written in the folder
+}
+App --> Log
+note "Free text" as Free $some <<hint>> #Violet
+Files .. Free
+note right of [App] #back:Gold;line:blue;text:green : The background alone\nis drawn
+note left of Data <<hint>> #Pink {
+  In braces
+}
+
+rectangle Outer {
+  frame Inner {
+    queue Jobs
+  }
+}
+note left of Inner : Inside another container
+note right of Jobs : first
+note right : second
+@enduml

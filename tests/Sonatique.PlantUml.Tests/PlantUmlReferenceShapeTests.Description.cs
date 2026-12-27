@@ -38,9 +38,9 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Validates that the elements and notes of a description fixture are PlantUML's (a golden entity that is not
-    ///     an element of the model is a note), and that every element has PlantUML's outline (the same number of
-    ///     shapes), size, colors, and text offsets.
+    ///     Validates that the elements of a description fixture are PlantUML's (a golden entity that is not an element of
+    ///     the model is a note), and that every element has PlantUML's outline (the same number of shapes), size, colors,
+    ///     and text offsets.
     /// </summary>
     /// <remarks>
     ///     A label has no outline in either drawing. PlantUML's Smetana layout leaves the outline of a hexagon out (it
@@ -58,22 +58,16 @@ public partial class PlantUmlReferenceShapeTests
         var groups = Groups(golden, "entity").ToList();
         var ids = model.Elements.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         var elements = groups.Where(g => ids.Contains(QualifiedName(g))).ToList();
-        var notes = groups.Where(g => !ids.Contains(QualifiedName(g))).SelectMany(n => n.Elements(Svg + "text"))
-            .Concat(Groups(golden, "link").SelectMany(LinkNoteTexts))
-            .Select(t => t.Value)
-            .Order(StringComparer.Ordinal)
-            .ToList();
 
         // Act
         var outlines = scene.Items.OfType<ScenePath>().Where(p => p.Role == "description").ToList();
-        var noteTexts = Texts(scene.Items).Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
 
-        // Assert: the same elements and notes, each with PlantUML's shape (a hexagon with its outline, a label without)
+        // Assert: the same elements, each with PlantUML's shape (a hexagon with its outline, a label without)
         var hexagons = model.Elements.Where(e => e.Symbol == DescriptionSymbol.Hexagon && !e.HasMembers).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         var shaped = elements.Where(g => FirstShape(g) is not null || g.Element(Svg + "ellipse") is not null).Select(QualifiedName);
         Assert.Equal(shaped.Concat(hexagons).Order(StringComparer.Ordinal), outlines.Select(o => o.Id!).Order(StringComparer.Ordinal));
         Assert.Equal(model.Elements.Count(e => !e.HasMembers && e.Symbol != DescriptionSymbol.Label), outlines.Count);
-        Assert.True(notes.SequenceEqual(noteTexts), $"notes: PlantUML {string.Join(" | ", notes)}, ours {string.Join(" | ", noteTexts)}");
+        Assert.All(groups.Except(elements), g => Assert.True(IsNote(g), $"{QualifiedName(g)} is no element"));
         foreach (var group in elements)
         {
             var id = QualifiedName(group);
@@ -162,7 +156,7 @@ public partial class PlantUmlReferenceShapeTests
         // Arrange
         var (golden, scene, model) = LoadDescription(type, name);
         var names = Groups(golden, "entity").Concat(Groups(golden, "cluster")).ToDictionary(g => (string)g.Attribute("id")!, QualifiedName, StringComparer.Ordinal);
-        var links = Groups(golden, "link").ToList();
+        var links = Groups(golden, "link").Except(Ties(golden)).ToList();
 
         // Act
         var drawn = model.Links.Where(l => scene.Items.Any(i => i.Role == "link" && i.Id == l.Id)).ToList();

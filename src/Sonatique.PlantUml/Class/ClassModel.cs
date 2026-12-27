@@ -2,6 +2,7 @@
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Class;
 
@@ -253,14 +254,20 @@ internal sealed class ClassModel : IPlantUmlDiagram
 
         foreach (var note in Notes.Where(n => !n.IsFloating))
         {
-            notes.Add(new SvekNote(note.Id, note.Text)
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var target = note.Target is null ? null : nodes[note.Target];
+            var svek = new SvekNote(note.Id, note.Text)
             {
                 Colors = note.Colors,
-                Target = note.Target is null ? null : (SvekEntity)nodes[note.Target],
+                Parent = ParentOf(note),
+                Target = target,
+                Row = note.Member is null ? null : RowOf(note, target!),
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,
                 Location = note.Location,
-            });
+            };
+            nodes[note] = svek;
+            notes.Add(svek);
         }
 
         // Keep the notes in text order, as the layout expects
@@ -278,6 +285,19 @@ internal sealed class ClassModel : IPlantUmlDiagram
             Location = KeywordLocation,
         };
     }
+
+    /// <summary>
+    ///     Finds the row of the member that a note points at.
+    /// </summary>
+    /// <param name="note">The note, which names a member.</param>
+    /// <param name="target">The lowered target of the note.</param>
+    /// <returns>The row.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the target has no such member, or does not show it.</exception>
+    private static SceneRect RowOf(ClassNote note, SvekNode target) =>
+        ((target as SvekEntity)?.Image as ISvekRows)?.RowOf(note.Member!) ?? throw SvekSyntax.Error(
+            $"no member '{DiagramDetector.Shorten(note.Member!)}' is drawn in '{DiagramDetector.Shorten(note.Target!.Id)}'",
+            note.Location,
+            "name a member that the element shows, or attach the note to the whole element");
 
     /// <summary>
     ///     Decides whether a rule applies to an entity.

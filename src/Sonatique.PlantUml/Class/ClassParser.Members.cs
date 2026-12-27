@@ -110,8 +110,6 @@ internal sealed partial class ClassParser
                 var style = interfaces && entity.Kind != ClassKind.Interface ? LinkStyle.Dashed : LinkStyle.Solid;
                 AddLink(new ClassLink(NextLinkId(), parent, entity, statement.Location) { TailDecor = LinkDecor.Extends, Style = style });
             }
-
-            _lastEntity = entity;
         }
 
         return ReadBodyOpener(index, i, entity, kind);
@@ -734,7 +732,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads a note statement and attaches the note to its entity, to the last link, or keeps it floating.
+    ///     Reads a note statement and attaches the note to its element, to the last link, or keeps it floating.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
@@ -759,6 +757,7 @@ internal sealed partial class ClassParser
             var package = place is null ? CurrentPackage : EnsurePackage(place.Parent!, statement.Location);
             var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package, Together = CurrentTogether };
             _notes.Add(floating);
+            _lastNode = floating;
             if (place is not null)
             {
                 place.Data = floating;
@@ -774,29 +773,23 @@ internal sealed partial class ClassParser
             Position = read.Position ?? NotePosition.Right,
             Package = read.OnLink ? null : CurrentPackage,
         };
+        _notes.Add(note);
         if (read.OnLink)
         {
             note.OnLink = _lastLink ?? throw Error("'note on link' needs a link before it", statement.Location, "write the note after the link it describes");
-        }
-        else if (read.Target is { } target)
-        {
-            switch (ResolveEnd(target, statement))
-            {
-                case ClassEntity entity:
-                    note.Target = entity;
-                    break;
-                case ClassPackage:
-                    throw Unsupported("a note on a package is not supported", statement.Location);
-                default:
-                    throw Error($"'{Shorten(target.Text)}' is a note; a note cannot be attached to a note", statement.Location, "attach the note to a class");
-            }
-        }
-        else
-        {
-            note.Target = _lastEntity ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
+            return index;
         }
 
-        _notes.Add(note);
+        note.Member = read.Member;
+        note.Target = read.Target is { } target
+            ? ResolveEnd(target, statement, ofNote: true)
+            : _lastNode ?? throw Error("the note needs an element before it", statement.Location, "write 'note left of A : text'");
+        if (note.Target is ClassNote { Member: not null })
+        {
+            throw Unsupported("a note on a note beside a member is not drawn", statement.Location);
+        }
+
+        _lastNode = note;
         return index;
     }
 
@@ -895,7 +888,7 @@ internal sealed partial class ClassParser
         }
 
         _links.Add(link);
-        _lastLink = link;
+        _lastLink = link.TouchesNote ? _lastLink : link;
     }
 
     /// <summary>

@@ -234,9 +234,9 @@ internal sealed class DescriptionNote(string id, string text, PlantUmlLocation l
     public ElementColors? Colors { get; set; }
 
     /// <summary>
-    ///     Gets or sets the leaf element the note is attached to, or null.
+    ///     Gets or sets the element or the note the note is attached to, or null.
     /// </summary>
-    public DescriptionElement? Target { get; set; }
+    public DescriptionNode? Target { get; set; }
 
     /// <summary>
     ///     Gets or sets the link the note is attached to, or null.

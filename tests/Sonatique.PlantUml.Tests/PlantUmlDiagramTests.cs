@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(184, sources.Length);
+        Assert.Equal(187, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -309,7 +309,9 @@ public class PlantUmlDiagramTests
     [InlineData("class A #LONG:red")]
     [InlineData("class A <<(C,LONG) x>>")]
     [InlineData("package LONG foo")]
-    [InlineData("class A\nnote \"x\" as LONG\nnote right of LONG : t")]
+    [InlineData("class A\nnote right of LONG : t")]
+    [InlineData("class A\nnote right of A::LONG\nt\nend note")]
+    [InlineData("class LONG\nnote right of LONG::x\nt\nend note")]
     [InlineData("class A\nA -[LONG]-> B")]
     [InlineData("class A\nA -[#LONG]-> B")]
     [InlineData("class A\nA --> B #LONG")]
@@ -328,11 +330,10 @@ public class PlantUmlDiagramTests
     [InlineData("component A #LONG")]
     [InlineData("component A #LONG;line")]
     [InlineData("component A\nLONG[H] --> A")]
-    [InlineData("component A\nnote \"x\" as LONG\nnote right of LONG : t")]
+    [InlineData("component A\nnote bottom of LONG : t")]
     [InlineData("component LONG\nnote \"x\" as LONG")]
-    [InlineData("package LONG {\ncomponent A\n}\nnote right of LONG : t")]
     [InlineData("state LONG {")]
-    [InlineData("state LONG {\nstate A\n--\nstate B\n}\nnote right of LONG : t")]
+    [InlineData("state S {\nstate A\n--\nstate LONG\n}\nstate B\nnote right of B : t\nLONG --> B")]
     [InlineData("state c {\nstate LONG\n--\nstate B\nLONG --> B\n}")]
     [InlineData("state c {\nnote \"LONG\" as N\n--\nstate B\nN --> B\n}")]
     [InlineData("state A\nnote \"x\" as LONG\nstate LONG")]
@@ -342,7 +343,8 @@ public class PlantUmlDiagramTests
     [InlineData("state A #LONG")]
     [InlineData("state A #LONG:red")]
     [InlineData("state LONG\nnote \"x\" as LONG")]
-    [InlineData("state A\nnote \"x\" as LONG\nnote right of LONG : t")]
+    [InlineData("state A\nnote right of LONG : t")]
+    [InlineData("state S {\nstate A\nnote right of LONG : t\n--\nstate LONG\n}")]
     [InlineData("participant A #LONG")]
     [InlineData("A -> B\nactivate LONG foo")]
     [InlineData("A -> B\nA -[#LONG]> B")]
@@ -369,7 +371,6 @@ public class PlantUmlDiagramTests
     [InlineData("start\n:a;\nscale max 100", 4, "'scale max 100' is not a size")]
     [InlineData("class A\nset foo bar", 3, "'set foo bar' is not drawn")]
     [InlineData("class A #foo:red", 2, "'foo:red' is not drawn")]
-    [InlineData("package p {\nclass A\n}\nnote right of p : t", 5, "a note on a package is not supported")]
     [InlineData("component A\nallowmixing", 3, "'allowmixing' is not supported; a component diagram draws only its own elements")]
     [InlineData("component A\nskin debug", 3, "'skin debug' is not drawn")]
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
@@ -390,7 +391,6 @@ public class PlantUmlDiagramTests
     [InlineData("enum N<T>\nnode N {\n}", 3, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
     [InlineData("class A\n-class N\nnamespace N {\n}", 4, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
     [InlineData("map N {\na => 1\n}\npackage N {\n}", 5, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
-    [InlineData("class N\nnote left : x\npackage N {\n}", 3, "a note on a package is not supported")]
     public void ToSvg_Reason_IsTrue(string body, int line, string message)
     {
         var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
@@ -866,6 +866,13 @@ public class PlantUmlDiagramTests
         "start\n:" + string.Concat(Enumerable.Repeat(";a", 24_000)) + "\n@",
         "A -> B\nbox " + string.Concat(Enumerable.Repeat("\"\"", 24_000)),
         "autonumber \"" + new string('<', 44_000) + "\"\n" + string.Concat(Enumerable.Repeat("A->B\n", 499)),
+        "class A\nnote left of A " + string.Concat(Enumerable.Repeat("[[{", 16_000)),
+        "class A\nnote left of A " + string.Concat(Enumerable.Repeat("[[a ", 12_000)),
+        "class A\nnote left of A::" + string.Concat(Enumerable.Repeat("\"[[", 16_000)),
+        "class A\nnote left of A::" + new string(':', 48_000),
+        "class A\nnote left of A " + string.Concat(Enumerable.Repeat("<<", 24_000)),
+        "class A\nnote left of A " + string.Concat(Enumerable.Repeat("#a;", 16_000)),
+        "class A\nnote left of A " + string.Concat(Enumerable.Repeat("$a ", 16_000)) + "x",
     ];
 
     [Theory]

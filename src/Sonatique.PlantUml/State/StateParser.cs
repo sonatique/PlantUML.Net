@@ -102,10 +102,10 @@ internal sealed partial class StateParser
     /// <summary>Whether states without descriptions are drawn without their line.</summary>
     private bool _hideEmptyDescription;
 
-    /// <summary>The state that a statement without a block declared last (the target of a note without <c>of</c>), or null.</summary>
-    private StateElement? _lastElement;
+    /// <summary>The state that a statement without a block declared last, or the note attached after it (the target of a note without <c>of</c>), or null.</summary>
+    private StateNode? _lastNode;
 
-    /// <summary>The transition read last (the target of <c>note on link</c>), or null.</summary>
+    /// <summary>The transition between two states read last (the target of <c>note on link</c>), or null.</summary>
     private StateTransition? _lastTransition;
 
     /// <summary>The number of concurrent regions created (PlantUML numbers them across the diagram).</summary>
@@ -188,7 +188,7 @@ internal sealed partial class StateParser
         _isReadAgain = true;
         foreach (var reading in new[] { _readAfterDeclarations, _readAfterTransitions })
         {
-            _lastElement = null;
+            _lastNode = null;
             foreach (var (position, read) in reading)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -222,23 +222,15 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Builds the model, in the order of the text: checks the transitions between concurrent regions and the notes of
-    ///     composite states, and applies the skin parameters.
+    ///     Builds the model, in the order of the text: checks the transitions between concurrent regions, and applies the
+    ///     skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlException">
-    ///     Thrown when a transition leaves a concurrent region, or a note is on a composite state.
-    /// </exception>
+    /// <exception cref="PlantUmlException">Thrown when a transition leaves a concurrent region.</exception>
     private StateModel Build(PlantUmlLocation keywordLocation)
     {
         CheckConcurrentTransitions();
-
-        // The engine attaches notes to simple elements; a state can become a composite state after its note
-        if (_notes.Find(n => n.Target is { IsCluster: true }) is { } note)
-        {
-            throw Unsupported($"a note on the {Called(note.Target!)} is not supported", note.Location);
-        }
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
         var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
@@ -255,10 +247,11 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>). One may leave the
-    ///     first region of a composite state, which is then drawn as one box (see <see cref="StateModel.Lower"/>).
+    ///     Refuses a transition between two concurrent regions (PlantUML's <c>checkFinalError</c>) and a note on a state of
+    ///     another region. A transition may leave the first region of a composite state, which is then drawn as one box
+    ///     (see <see cref="StateModel.Lower"/>).
     /// </summary>
-    /// <exception cref="PlantUmlException">Thrown when a transition leaves a concurrent region.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a transition or a note leaves a concurrent region.</exception>
     private void CheckConcurrentTransitions()
     {
         static StateRegion? ConcurrentRegionOf(StateNode node)
@@ -272,6 +265,11 @@ internal sealed partial class StateParser
             }
 
             return null;
+        }
+
+        if (_notes.Find(n => n.Target is { } target && !ReferenceEquals(ConcurrentRegionOf(n), ConcurrentRegionOf(target))) is { } note)
+        {
+            throw Error($"the note and '{NameOf(note.Target!)}' are in different concurrent regions", note.Location, "write the note in the region of the state it is on");
         }
 
         foreach (var transition in _transitions)

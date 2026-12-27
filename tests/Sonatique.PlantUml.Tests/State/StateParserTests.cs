@@ -170,7 +170,7 @@ public class StateParserTests
     [InlineData("state P <<inputPin>>", "the <<inputPin>> symbol is not drawn")]
     [InlineData("state P [[http://a.example]] #zz", "'zz' is not a color")]
     [InlineData("Order x--> Paid", "the cross at the start of a transition is not drawn")]
-    [InlineData("note right of F : memo", "a note on the frame 'Box one' is not supported")]
+    [InlineData("note right of Nobody : memo", "the note is on 'Nobody', but nothing has this name")]
     [InlineData("scale two", "'scale two' is not a size")]
     public void PlantUmlStateParser_Parse_RefusalOfEveryReading_HasItsLine(string statement, string reason)
     {
@@ -543,20 +543,21 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates that the notes are read last: a note finds a state and a floating note finds its links whatever their
-    ///     order is, and a note without a target goes to the state that a statement declared last.
+    ///     order is, a note without a target goes to the state that a statement declared last, and a note on a link to
+    ///     the last transition that is not one of a note.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_NotesBeforeADeclaration_FindTheirStates()
     {
         // Act
-        var model = Parse("note right of B : early\nA --> N : go\nnote on link : first\nstate D\nA --> B\nB : text\nnote left : last\nnote \"floating\" as N\nstate P {\nstate B\n}");
+        var model = Parse("note right of B : early\nA --> B\nA --> N : go\nnote on link : first\nstate D\nB : text\nnote left : last\nnote \"floating\" as N\nstate P {\nstate B\n}");
 
         // Assert
-        Assert.Equal(["B", "A", "D"], model.Elements.Where(e => e.Id != "P").Select(e => e.Id));
+        Assert.Equal(["A", "B", "D"], model.Elements.Where(e => e.Id != "P").Select(e => e.Id));
         Assert.Equal(["early", "first", "last", "floating"], model.Notes.Select(n => n.Text));
         Assert.Equal(["B", null, "D", null], model.Notes.Select(n => n.Target?.Id));
         Assert.Same(model.Transitions[0], model.Notes[1].OnLink);
-        Assert.Same(model.Notes[3], model.Transitions[0].To);
+        Assert.Same(model.Notes[3], model.Transitions[1].To);
     }
 
     /// <summary>
@@ -628,8 +629,8 @@ public class StateParserTests
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a cross at the start of a transition, a
     ///     concurrent separator outside a composite state, a <c>json</c> block, <c>remove</c>, a <c>hide</c> of another
-    ///     thing, a description of a pseudo-state and of a frame (which PlantUML leaves out), a note on a composite state
-    ///     and on a frame, and the symbols without a drawing.
+    ///     thing, a description of a pseudo-state and of a frame (which PlantUML leaves out), and the symbols without a
+    ///     drawing.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -641,10 +642,8 @@ public class StateParserTests
     [InlineData("remove B", 3, "'remove' is not drawn")]
     [InlineData("hide A", 3, "'hide A' is not supported; only 'hide empty description' is")]
     [InlineData("state J <<join>>\nJ : text", 4, "the description of the pseudo-state 'J' is not drawn")]
-    [InlineData("state C {\nstate X\n}\nnote top of C : on composite", 6, "a note on the composite state 'C' is not supported")]
     [InlineData("frame F {\nstate X\n}\nF : text", 6, "the description of the frame 'F' is not drawn")]
     [InlineData("F : text\nframe F {\nstate X\n}", 4, "the description of the frame 'F' is not drawn")]
-    [InlineData("frame F {\n}\nnote top of F : on a frame\nframe F {\nstate X\n}", 5, "a note on the frame 'F' is not supported")]
     [InlineData("state P <<entryPoint>>", 3, "the <<entryPoint>> symbol is not drawn")]
     [InlineData("state P <<exitPoint>>", 3, "the <<exitPoint>> symbol is not drawn")]
     [InlineData("state P <<inputPin>>", 3, "the <<inputPin>> symbol is not drawn")]

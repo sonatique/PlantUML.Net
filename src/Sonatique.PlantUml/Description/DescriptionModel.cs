@@ -185,14 +185,17 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
 
         foreach (var note in Notes.Where(n => !n.IsFloating))
         {
-            notes.Add(new SvekNote(note.Id, note.Text)
+            var svek = new SvekNote(note.Id, note.Text)
             {
                 Colors = note.Colors,
-                Target = note.Target is null ? null : (SvekEntity)nodes[note.Target],
+                Parent = ClusterOf(note),
+                Target = note.Target is null ? null : nodes[note.Target],
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,
                 Location = note.Location,
-            });
+            };
+            nodes[note] = svek;
+            notes.Add(svek);
         }
 
         // Keep the notes in text order, as the layout expects

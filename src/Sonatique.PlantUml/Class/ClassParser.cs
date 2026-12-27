@@ -89,10 +89,10 @@ internal sealed partial class ClassParser
     /// <summary>The rank direction.</summary>
     private SvekRankDir _rankDir;
 
-    /// <summary>The entity declared or first named last (the target of a note without <c>of</c>), or null.</summary>
-    private ClassEntity? _lastEntity;
+    /// <summary>The class declared last, or the entity or the note created last (the target of a note without <c>of</c>), or null.</summary>
+    private ClassNode? _lastNode;
 
-    /// <summary>The link read last (the target of <c>note on link</c>), or null.</summary>
+    /// <summary>The link between two elements read last (the target of <c>note on link</c>), or null.</summary>
     private ClassLink? _lastLink;
 
     /// <summary>The number of links created.</summary>
@@ -186,10 +186,6 @@ internal sealed partial class ClassParser
     private ClassModel Build(PlantUmlLocation keywordLocation)
     {
         _entities.RemoveAll(e => e.OpenedAs is not null);
-        if (_notes.Find(n => n.Target is { OpenedAs: not null }) is { } note)
-        {
-            throw Unsupported("a note on a package is not supported", note.Location);
-        }
 
         // Only here it is known which packages are drawn as elements
         var room = _limits.MaxNodes - _entities.Count - _notes.Count;
@@ -557,33 +553,39 @@ internal sealed partial class ClassParser
         {
             entity.Kind = kind;
             entity.Display = hasBody && display is not null ? display : entity.Display;
+            _lastNode = entity;
         }
 
-        _lastEntity = entity;
         return entity;
     }
 
     /// <summary>
     ///     Resolves the name of a link end, a note target, or a member owner: a floating note, an entity, or a package
-    ///     it identifies (see <see cref="NameTree{T}.Find"/>), or a new class.
+    ///     it identifies (see <see cref="NameTree{T}.Find"/>), or a new class, which only a note does not create.
     /// </summary>
     /// <param name="name">The name as written.</param>
     /// <param name="statement">The statement.</param>
+    /// <param name="ofNote">Whether the name is the target of a note.</param>
     /// <returns>The node.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the name is an element of another diagram type, or a limit is exceeded.</exception>
-    private ClassNode ResolveEnd(SvekName name, SourceStatement statement)
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when the name is an element of another diagram type, a note names no element, or a limit is exceeded.
+    /// </exception>
+    private ClassNode ResolveEnd(SvekName name, SourceStatement statement, bool ofNote = false)
     {
         var (what, example) = name.Kind switch
         {
+            // (as in PlantUML, a note may write any name in the marks of another diagram type)
+            SvekNameKind.Parenthesized or SvekNameKind.Bracketed or SvekNameKind.Colon when ofNote => (null, null),
             SvekNameKind.Parenthesized => ("a use case", "(" + name.Text + ")"),
             SvekNameKind.Bracketed => ("a component", "[" + name.Text + "]"),
             SvekNameKind.Colon => ("an actor", ":" + name.Text + ":"),
             SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory => ("a state", "[*]"),
+            SvekNameKind.Interface when ofNote => ("a circle", "() " + name.Text),
             _ => (null, null),
         };
         if (what is not null && example is not null)
         {
-            throw Error($"'{Shorten(example)}' is {what}, not an element of a class diagram", statement.Location, MixingHint);
+            throw SvekSyntax.Error($"'{Shorten(example)}' is {what}, not an element of a class diagram", statement.Location, MixingHint, nextKindMayDraw: ofNote);
         }
 
         if (name.Kind == SvekNameKind.Interface)
@@ -593,10 +595,17 @@ internal sealed partial class ClassParser
 
         if (name.Kind == SvekNameKind.Plain && _names.Separator.Text != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0)
         {
-            throw Unsupported($"a link to the member '{Shorten(name.Text)}' is not supported", statement.Location);
+            throw ofNote
+                ? SvekSyntax.NoNoteOnMember(name.Text, statement.Location)
+                : Unsupported($"a link to the member '{Shorten(name.Text)}' is not supported", statement.Location);
         }
 
         var place = PlaceOf(name, reuse: true, statement);
+        if (ofNote && place.Data is null)
+        {
+            throw SvekSyntax.NothingToNote(name, statement.Location);
+        }
+
         return place.Data ?? Create(place, ClassKind.Class, statement.Location);
     }
 
@@ -629,7 +638,7 @@ internal sealed partial class ClassParser
         var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package, Together = CurrentTogether };
         _entities.Add(entity);
         place.Data = entity;
-        _lastEntity = entity;
+        _lastNode = entity;
         if (kind is not (ClassKind.Object or ClassKind.Map or ClassKind.Json or ClassKind.Circle or ClassKind.Diamond))
         {
             _untitled.Clear();

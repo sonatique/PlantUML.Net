@@ -153,9 +153,9 @@ public class PlantUmlDocumentTests
     /// <param name="line">The line of the reason.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("Animal <|-- Duck\nAnimal <|-- Fish\nnote left of Duck.age : years", 4, "the name 'Duck' is already used by an element; a package cannot have it")]
-    [InlineData("Store *-- Bill\nhide members\nnote top of Bill.sum : in euros", 4, "the name 'Bill' is already used by an element; a package cannot have it")]
-    [InlineData("note right of Store : x\nItem -- Store.Order", 3, "the name 'Store' is already used by an element; a package cannot have it")]
+    [InlineData("Animal <|-- Duck\nAnimal <|-- Fish\nnote left of Duck.age : years", 4, "the note is on 'Duck.age', but nothing has this name")]
+    [InlineData("Store *-- Bill\nhide members\nnote top of Bill.sum : in euros", 4, "the note is on 'Bill.sum', but nothing has this name")]
+    [InlineData("note right of Store : x\nItem -- Store.Order", 2, "the note is on 'Store', but nothing has this name")]
     [InlineData("frame Store {\ninterface Order\n}\ninterface Go\nGo -- Go.In\nnote right of Store.Bill : x", 6, "the name 'Go' is already used by an element; a package cannot have it")]
     [InlineData("A --> B\nB --> C\nnote \"n\" as B\nnote right of Bill : x", 4, "the name 'B' is already used")]
     public void PlantUmlDocument_Parse_NoteOnAnUndeclaredName_GivesTheFirstReason(string body, int line, string reason)

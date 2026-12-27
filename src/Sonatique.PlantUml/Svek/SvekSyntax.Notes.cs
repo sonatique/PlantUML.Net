@@ -18,10 +18,15 @@ internal sealed record SvekNoteStatement(string Text, PlantUmlLocation Location)
     public NotePosition? Position { get; init; }
 
     /// <summary>
-    ///     Gets the entity named after <c>of</c>, or null (for a floating note, a note on a link, and a note that
+    ///     Gets the element named after <c>of</c>, or null (for a floating note, a note on a link, and a note that
     ///     follows the last declared entity, <c>note left : text</c>).
     /// </summary>
     public SvekName? Target { get; init; }
+
+    /// <summary>
+    ///     Gets the member of the target that the note points at (<c>note left of A::member</c>), or null.
+    /// </summary>
+    public string? Member { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the note is on the last link (<c>note on link</c>).
@@ -52,10 +57,15 @@ internal static partial class SvekSyntax
     /// <summary>
     ///     Reads a note statement (PlantUML's note commands of the class, state, and description diagrams), on one line
     ///     or as a block up to <c>end note</c>:
-    ///     <c>note left|right|top|bottom [of Name] [#color] [: text]</c> (its block may also stand in braces),
+    ///     <c>note left|right|top|bottom [of Name] [look] [[[address]]] [: text]</c> (its block may also stand in braces),
+    ///     <c>note left|right of Name::member [look] [[[address]]]</c> with a block,
     ///     <c>note [left|right|top|bottom] on link [#color] [: text]</c>,
-    ///     <c>note "text" as N [#color]</c>, and <c>note as N [#color]</c>.
+    ///     <c>note "text" as N [look]</c>, and <c>note as N [look]</c>, where a look is
+    ///     <c>[$tag] [&lt;&lt;S&gt;&gt;] [#color]</c>.
     /// </summary>
+    /// <remarks>
+    ///     PlantUML shows neither the tags, nor the stereotypes, nor the address of a note.
+    /// </remarks>
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="index">The index of the statement; advanced to the last statement read when it is a note.</param>
     /// <param name="note">Receives the note.</param>
@@ -90,7 +100,13 @@ internal static partial class SvekSyntax
             }
 
             SkipSpaces(text, ref i);
+            SkipTagsAndStereotypes(text, ref i);
             var single = ReadColor(text, ref i, statement.Locate(i));
+            if (i < text.Length)
+            {
+                throw Error($"'{Shorten(text)}' is not a note", statement.Locate(i), "write for example 'note as N1', and the text on the lines up to 'end note'");
+            }
+
             var (block, last) = ReadBlock(statements, index, "end note", "the note");
             note = new SvekNoteStatement(block, statement.Location) { Alias = alias.Text, Colors = Background(single) };
             index = last;
@@ -101,13 +117,21 @@ internal static partial class SvekSyntax
         var position = ReadPosition(text, ref i);
         SkipSpaces(text, ref i);
         SvekName? target = null;
+        string? member = null;
         var onLink = false;
         if (position is not null && TryKeyword(text, ref i, "of"))
         {
             SkipSpaces(text, ref i);
-            if (!TryReadName(text, ref i, out var name))
+            var besideMember = position is NotePosition.Left or NotePosition.Right && !DiagramDetector.HasTextAfterColon(text);
+            if (!(besideMember && TryReadMember(text, ref i, out var name, out member)) && !TryReadName(text, ref i, out name))
             {
                 throw Error("a note needs the name of an element after 'of'", statement.Location, "write for example 'note left of A : text'");
+            }
+
+            // (A::"x" : text would else be a note on A with the text ':"x" : text')
+            if (string.CompareOrdinal(text, i, "::", 0, 2) == 0)
+            {
+                throw NoNoteOnMember(name.Text + text[i..], statement.Location);
             }
 
             target = name;
@@ -133,7 +157,22 @@ internal static partial class SvekSyntax
         }
 
         // Optional colors, then the text after a colon or a block
+        if (!onLink)
+        {
+            SkipTagsAndStereotypes(text, ref i);
+        }
+
+        var colorsAt = i;
         var colors = ElementColors.Read(text, ref i, statement.Locate(i));
+
+        // PlantUML refuses the older form '##line' here: it is then what cannot follow
+        var older = text.IndexOf("##", colorsAt, i - colorsAt, StringComparison.Ordinal);
+        i = older < 0 ? i : older;
+        if (!onLink)
+        {
+            SkipAddress(text, ref i);
+        }
+
         string value;
         var end = index;
         if (i < text.Length && text[i] == ':')
@@ -157,6 +196,7 @@ internal static partial class SvekSyntax
         {
             Position = onLink ? position ?? NotePosition.Bottom : position,
             Target = target,
+            Member = member,
             OnLink = onLink,
             Colors = onLink ? colors is null ? null : colors with { Text = null, Pattern = null } : Background(colors?.Back),
         };
@@ -165,7 +205,113 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Reads a floating note on one line: <c>note "text" as N [#color]</c>.
+    ///     Reads the target of a note beside a member: the name of an element (without a colon, or in quotes), two colons,
+    ///     and the member, in quotes when it has blanks.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index; advanced past the member when there is one.</param>
+    /// <param name="owner">Receives the name of the element.</param>
+    /// <param name="member">Receives the member, or null.</param>
+    /// <returns>True when it is read.</returns>
+    public static bool TryReadMember(string text, ref int index, out SvekName owner, out string? member)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var i = index;
+        var quoted = ReadQuoted(text, ref i);
+        while (quoted is null && i < text.Length && !char.IsWhiteSpace(text[i]) && text[i] is not ('{' or '}' or '<' or '>' or ':') && !IsQuote(text[i]))
+        {
+            i++;
+        }
+
+        owner = new SvekName(quoted ?? text[index..i], quoted is null ? SvekNameKind.Plain : SvekNameKind.Quoted);
+        member = null;
+        if (owner.Text is "" or ['[' or '(', ..] || string.CompareOrdinal(text, i, "::", 0, 2) != 0)
+        {
+            return false;
+        }
+
+        i += 2;
+        member = ReadQuoted(text, ref i);
+        if (member is null)
+        {
+            // (a brace at the end opens the text of the note)
+            var start = i;
+            while (i < text.Length && !char.IsWhiteSpace(text[i]) && !(text[i] == '{' && i == text.Length - 1))
+            {
+                i++;
+            }
+
+            member = i > start ? text[start..i] : null;
+        }
+
+        index = member is null ? index : i;
+        return member is not null;
+
+        static string? ReadQuoted(string text, ref int index)
+        {
+            var start = index + 1;
+            var close = index < text.Length && IsQuote(text[index]) ? IndexOfQuote(text, start) : -1;
+            if (close <= start)
+            {
+                return null;
+            }
+
+            index = close + 1;
+            return text[start..close];
+        }
+    }
+
+    /// <summary>
+    ///     Creates the error of a note on a member in a form that PlantUML does not know: on one line, above, or below.
+    /// </summary>
+    /// <param name="member">The element and the member as written.</param>
+    /// <param name="location">The location of the note.</param>
+    /// <returns>The exception.</returns>
+    public static PlantUmlException NoNoteOnMember(string member, PlantUmlLocation location) =>
+        Error($"this is not a note on the member '{Shorten(member)}'", location, "write 'note left of A::member' or 'note right of A::member', and the text on the lines up to 'end note'");
+
+    /// <summary>
+    ///     Refuses a note on a member in a diagram whose elements have none.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <exception cref="PlantUmlException">Thrown when the note names a member.</exception>
+    public static void RefuseMember(SvekNoteStatement note)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        if (note.Member is not null)
+        {
+            throw Error($"the elements of this diagram have no member '{Shorten(note.Member)}'", note.Location, "write 'note left of A', or draw a class diagram");
+        }
+    }
+
+    /// <summary>
+    ///     Creates the error of a note on a name that no element, frame or note has: PlantUML does not make one for it.
+    /// </summary>
+    /// <param name="target">The name.</param>
+    /// <param name="location">The location of the note.</param>
+    /// <returns>The exception.</returns>
+    public static PlantUmlException NothingToNote(SvekName target, PlantUmlLocation location) =>
+        Error($"the note is on '{Shorten(target.Text)}', but nothing has this name", location, "check the name, and write the note below the element that it is on", nextKindMayDraw: true);
+
+    /// <summary>
+    ///     Passes over the tags and the stereotypes of a note, which change nothing in the drawing.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index; advanced past them and the white space after them.</param>
+    private static void SkipTagsAndStereotypes(string text, ref int index)
+    {
+        int start;
+        do
+        {
+            start = index;
+            SkipTags(text, ref index);
+            Stereotype.ReadNames(text, ref index);
+        }
+        while (index > start);
+    }
+
+    /// <summary>
+    ///     Reads a floating note on one line: <c>note "text" as N [$tag] [&lt;&lt;S&gt;&gt;] [#color]</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="index">The index of the opening quote.</param>
@@ -188,6 +334,7 @@ internal static partial class SvekSyntax
             throw Error("a floating note needs a name", statement.Locate(close + 1), "write for example 'note \"text\" as N1'");
         }
 
+        SkipTagsAndStereotypes(text, ref i);
         var color = ReadColor(text, ref i, statement.Locate(i));
         if (i < text.Length)
         {

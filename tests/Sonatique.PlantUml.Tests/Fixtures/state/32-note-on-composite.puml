@@ -1,0 +1,46 @@
+@startuml
+state Work {
+  state Idle
+  state Busy
+  Idle --> Busy : job
+}
+note right of Work : A composite state
+note left of Work #back:LightBlue;line:red
+  points at the state
+  when nothing crosses it
+end note
+
+state Rest {
+  state Nap
+  state Sleep
+  Nap --> Sleep
+}
+state Awake
+Awake --> Nap : crosses
+note bottom of Rest <<hint>> #Wheat : A line to the border
+
+state Trip.Start
+note top of Trip $tag <<hint>> #Pink : A dotted name\nmade the state
+
+state Both {
+  state Left
+  --
+  state Right
+}
+note right of Both {
+  Two regions
+}
+
+state Alone
+note right of Alone #back:Gold;line:blue;text:green : The background alone\nis drawn
+note bottom of Alone : first
+note right : second
+note "Free text" as Free <<hint>> #Violet
+Both --> Free
+
+frame Screen {
+  state Form
+  note left of Awake : Written in the frame
+}
+note right of Screen : A frame has a line
+@enduml

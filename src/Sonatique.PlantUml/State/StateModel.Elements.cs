@@ -202,9 +202,9 @@ internal sealed class StateNote(string id, string text, PlantUmlLocation locatio
     public ElementColors? Colors { get; set; }
 
     /// <summary>
-    ///     Gets or sets the element the note is attached to, or null.
+    ///     Gets or sets the state or the note the note is attached to, or null.
     /// </summary>
-    public StateElement? Target { get; set; }
+    public StateNode? Target { get; set; }
 
     /// <summary>
     ///     Gets or sets the transition the note is attached to, or null.

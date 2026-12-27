@@ -109,7 +109,7 @@ internal sealed partial class DescriptionParser
         }
 
         // The form over several lines has the look of a rectangle in PlantUML, also for the skin parameters
-        element ??= Create(place, multiline ? DescriptionSymbol.Rectangle : DescriptionSymbol.Archimate, statement.Location);
+        element ??= Create(place, multiline ? DescriptionSymbol.Rectangle : DescriptionSymbol.Archimate, statement.Location, isContainer: container);
         if (container)
         {
             (element.IsContainer, element.Symbol) = (true, DescriptionSymbol.Archimate);
@@ -123,7 +123,6 @@ internal sealed partial class DescriptionParser
             SetStereotypes(element, stereotypes, statement);
         }
 
-        _lastElement = element;
         if (!multiline)
         {
             ReadOpener(statement, i, element, place, DescriptionSymbol.Archimate);

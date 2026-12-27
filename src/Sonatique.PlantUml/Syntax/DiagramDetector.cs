@@ -881,16 +881,16 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a note or a reference has a colon that starts its text, which the colons of a look
-    ///     (<c>#red;line:blue</c>), of a stereotype and of an address do not.
+    ///     (<c>#red;line:blue</c>), of a stereotype, of an address, and before a member (<c>note left of A::x</c>) do not.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it has one.</returns>
-    private static bool HasTextAfterColon(string text)
+    internal static bool HasTextAfterColon(string text)
     {
         // A note has one address at most, and no stereotype starts after the last end of one. Trying each bracket of a
         // long line would take seconds.
         var (quoted, mayHoldAddress, lastEnd) = (false, true, text.LastIndexOf(">>", StringComparison.Ordinal));
-        for (var i = 0; i < text.Length; i++)
+        for (var i = EndOfMember(text); i < text.Length; i++)
         {
             var at = i;
             switch (text[i])
@@ -914,6 +914,35 @@ internal static partial class DiagramDetector
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     Gets the end of the member that a note stands beside (<c>note left of A::x</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The index after the member, or 0 for any other statement.</returns>
+    private static int EndOfMember(string text)
+    {
+        var i = 0;
+        if (!SvekSyntax.TryKeyword(text, ref i, "note"))
+        {
+            return 0;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        if (!SvekSyntax.TryKeyword(text, ref i, "left") && !SvekSyntax.TryKeyword(text, ref i, "right"))
+        {
+            return 0;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        if (!SvekSyntax.TryKeyword(text, ref i, "of"))
+        {
+            return 0;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        return SvekSyntax.TryReadMember(text, ref i, out _, out _) ? i : 0;
     }
 
     /// <summary>
