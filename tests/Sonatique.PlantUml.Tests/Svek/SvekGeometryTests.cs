@@ -83,6 +83,23 @@ public class SvekGeometryTests
     }
 
     /// <summary>
+    ///     Validates that the spline of a route with thousands of points takes memory in proportion to them.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekGeometry_Spline_VeryLongRoute_TakesLittleMemory()
+    {
+        // Arrange
+        var points = Enumerable.Range(0, 5_000).Select(k => new SvekPoint(k * 20, k % 2 == 0 ? 0 : 30)).ToList();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        SvekGeometry.Spline(points);
+
+        // Assert
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+    }
+
+    /// <summary>
     ///     Validates that a route needs two points.
     /// </summary>
     [Fact]

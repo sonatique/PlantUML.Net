@@ -316,25 +316,15 @@ internal static partial class SvekGeometry
     /// <returns>The points of the Bezier segments: the first point, then three per segment.</returns>
     private static List<SvekPoint> BezierPoints(IReadOnlyList<SvekPoint> control)
     {
-        // The clamped uniform knot vector: four zeros, the interior knots 1 .. m-1, four times m
+        // Boehm's insertion raises every interior knot of the vector 0 0 0 0 1 2 .. m m m m to the multiplicity of the
+        // degree. From the lowest knot up, each insertion changes only the last points so far
         var segments = control.Count - Degree;
-        var knots = new List<double>();
-        knots.AddRange(Enumerable.Repeat(0.0, Degree + 1));
+        var points = control.Take(Degree + 1).ToList();
         for (var u = 1; u < segments; u++)
         {
-            knots.Add(u);
-        }
-
-        knots.AddRange(Enumerable.Repeat((double)segments, Degree + 1));
-        var points = control.ToList();
-
-        // Boehm's insertion: raise every interior knot to the multiplicity of the degree
-        for (var u = 1; u < segments; u++)
-        {
-            for (var times = 1; times < Degree; times++)
-            {
-                InsertKnot(knots, points, u);
-            }
+            points.Add(control[Degree + u]);
+            InsertKnot(points, 1.0 / (Math.Min(u + 1, segments) - (u - 1)), 1.0 / (Math.Min(u + 2, segments) - (u - 1)));
+            InsertKnot(points, 1.0 / (Math.Min(u + 1, segments) - (u - 1)), 0);
         }
 
         return points;
@@ -343,39 +333,15 @@ internal static partial class SvekGeometry
     /// <summary>
     ///     Inserts one knot into a cubic B-spline (Boehm's algorithm), changing its control points but not its curve.
     /// </summary>
-    /// <param name="knots">The knot vector; the knot is inserted.</param>
-    /// <param name="points">The control points; one point is added.</param>
-    /// <param name="u">The knot.</param>
-    private static void InsertKnot(List<double> knots, List<SvekPoint> points, double u)
+    /// <param name="points">The control points up to the span of the knot; one point is added.</param>
+    /// <param name="first">The share of the third last point in the first of the three new points.</param>
+    /// <param name="second">The share of the second last point in the second one; the last point has none in the third.</param>
+    private static void InsertKnot(List<SvekPoint> points, double first, double second)
     {
-        // The span the knot falls in: knots[span] <= u < knots[span + 1]
-        var span = Degree;
-        while (span + 1 < knots.Count && knots[span + 1] <= u)
-        {
-            span++;
-        }
-
-        var inserted = new List<SvekPoint>(points.Count + 1);
-        for (var i = 0; i <= points.Count; i++)
-        {
-            if (i <= span - Degree)
-            {
-                inserted.Add(points[i]);
-            }
-            else if (i > span)
-            {
-                inserted.Add(points[i - 1]);
-            }
-            else
-            {
-                var a = (u - knots[i]) / (knots[i + Degree] - knots[i]);
-                inserted.Add(new SvekPoint(((1 - a) * points[i - 1].X) + (a * points[i].X), ((1 - a) * points[i - 1].Y) + (a * points[i].Y)));
-            }
-        }
-
-        knots.Insert(span + 1, u);
-        points.Clear();
-        points.AddRange(inserted);
+        static SvekPoint Between(double a, SvekPoint p, SvekPoint q) => new(((1 - a) * p.X) + (a * q.X), ((1 - a) * p.Y) + (a * q.Y));
+        var (p, q, r, s) = (points[^4], points[^3], points[^2], points[^1]);
+        (points[^3], points[^2], points[^1]) = (Between(first, p, q), Between(second, q, r), Between(0, r, s));
+        points.Add(s);
     }
 
     /// <summary>
