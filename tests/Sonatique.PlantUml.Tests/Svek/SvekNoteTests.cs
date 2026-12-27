@@ -599,6 +599,48 @@ public class SvekNoteTests
     }
 
     /// <summary>
+    ///     Validates that a row keeps the room of what is hidden and none for what is removed, notes and elements with notes:
+    ///     everything stands where it stands without the statement, or without the lines of what is removed.
+    /// </summary>
+    /// <param name="type">The kind of diagram.</param>
+    /// <param name="name">What is hidden or removed.</param>
+    /// <param name="body">The diagram body; a <c>~</c> is before every line of what is hidden or removed.</param>
+    [Theory]
+    [InlineData("class", "*RIGHT", "class A {\nm\n}\nclass B {\nWIDE\n}\nA -> B : go\n~note right of A::m\n~t\n~end note\nnote right of A : u\nnote left of B : v")]
+    [InlineData("class", "B", "left to right direction\nclass A\n~class B\nclass C\nA -> C : go\nnote on link : w\n~A -> B\n~note top of B : t\n~note bottom of B : u\nnote top of C : v")]
+    [InlineData("class", "B", "class A\n~class B {\n~m\n~}\nclass C {\nWIDE\n}\nA -> C : go\n~A -> B\n~note left of B : t\n~note right of B : u\nnote right of A : v")]
+    [InlineData("class", "P", "class A\nclass C\nA -> C\n~package P {\n~class B\n~note right of B : t\n~}\n~note left of P : u\nnote right of A : v")]
+    [InlineData("description", "B", "left to right direction\n[A]\n~[B]\n[C]\nA -> C : go\n~B -> A\n~note top of B : t\n~note bottom of B : u\nnote bottom of A : v")]
+    [InlineData("state", "B", "state A\n~state B {\n~state D\n~}\nstate C\nA -> C : go\n~A -> B\n~note left of B : t\n~note right of B : u\nnote right of A : v")]
+    public void PlantUmlSvekNotes_HiddenOrRemovedInARow_KeepsItsRoomOrNone(string type, string name, string body)
+    {
+        // Arrange
+        var wide = string.Join('\n', Enumerable.Range(1, 4).Select(k => $"+aRatherLongNameOfAMember{k} : Text"));
+        var lines = body.Replace("WIDE", wide, StringComparison.Ordinal).Split('\n');
+        var whole = string.Join('\n', lines.Select(l => l.TrimStart('~')));
+        List<string> Places(string text)
+        {
+            var placement = Place(Lower(type, text));
+            return
+            [
+                .. placement.Entities.Select(e => $"{e.Entity.Id} {e.Box}"),
+                .. placement.Clusters.Select(c => $"{c.Cluster.Id} {c.Box}"),
+                .. placement.Notes.Select(n => $"{n.Note.Text} {n.Box} {n.PointerTip}"),
+                .. placement.Links.Where(l => l.Drawn).Select(l => $"{string.Join(' ', l.Route)} {l.Label?.Box}"),
+            ];
+        }
+
+        // Act
+        var hidden = Places($"{whole}\nhide {name}");
+        var removed = Places($"{whole}\nremove {name}");
+
+        // Assert
+        Assert.Equal(Places(whole), hidden);
+        Assert.Equal(Places(string.Join('\n', lines.Where(l => !l.StartsWith('~')))), removed);
+        Assert.True(removed.Count < hidden.Count);
+    }
+
+    /// <summary>
     ///     Validates that the note of a link in a row stands on no other note, element or label, and that no line goes
     ///     through it, where the place beside the middle of the line is taken.
     /// </summary>
