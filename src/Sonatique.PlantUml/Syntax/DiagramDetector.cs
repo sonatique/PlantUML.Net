@@ -792,12 +792,7 @@ internal static partial class DiagramDetector
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True for such an action.</returns>
-    private static bool IsDecoratedAction(string text)
-    {
-        var i = text.StartsWith('#') ? EndOfColor(text, 0) : 0;
-        Stereotype.ReadNames(text, ref i);
-        return i > 0 && i < text.Length && text[i] == ':';
-    }
+    private static bool IsDecoratedAction(string text) => ColonOfAction(text, text.StartsWith('#') ? EndOfColor(text, 0) : 0) > 0;
 
     /// <summary>
     ///     Decides whether a statement that starts with a color continues with an activity keyword
@@ -845,39 +840,64 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a line ends an action: it ends with a semicolon (possibly followed by a stereotype or a link)
-    ///     or with one of the box style characters.
+    ///     Decides whether a line ends an action (see <see cref="EndOfAction"/>).
     /// </summary>
     /// <param name="text">The line.</param>
     /// <returns>True when the line ends the action.</returns>
-    internal static bool EndsAction(string text)
+    internal static bool EndsAction(string text) => EndOfAction(text, out _) >= 0;
+
+    /// <summary>
+    ///     Finds the semicolon that ends an action: the first one after which only stereotypes and one address follow.
+    /// </summary>
+    /// <param name="text">The line.</param>
+    /// <param name="stereotypes">Receives the stereotypes after the semicolon.</param>
+    /// <returns>The index of the semicolon, or -1 when the action goes on after the line.</returns>
+    internal static int EndOfAction(string text, out IReadOnlyList<string> stereotypes)
     {
-        var trimmed = text.TrimEnd();
-        if (trimmed.EndsWith(">>", StringComparison.Ordinal) && trimmed.LastIndexOf("<<", StringComparison.Ordinal) is var open and >= 0)
+        for (var i = text.IndexOf(';', StringComparison.Ordinal); i >= 0; i = text.IndexOf(';', i + 1))
         {
-            trimmed = trimmed[..open].TrimEnd();
-        }
-        else if (trimmed.EndsWith("]]", StringComparison.Ordinal) && trimmed.LastIndexOf("[[", StringComparison.Ordinal) is var link and >= 0)
-        {
-            trimmed = trimmed[..link].TrimEnd();
+            var end = i + 1;
+            stereotypes = Stereotype.ReadNames(text, ref end);
+            SvekSyntax.SkipAddress(text, ref end);
+
+            // (An action's stereotype holds no angle bracket, so that <<b; <<c>> is a text and a stereotype)
+            if (text.AsSpan(end).IsWhiteSpace() && !stereotypes.Any(s => s.AsSpan().ContainsAny('<', '>')))
+            {
+                return i;
+            }
         }
 
-        return trimmed.EndsWith(';') || EndsWithBoxStyle(trimmed);
+        stereotypes = [];
+        return -1;
     }
 
     /// <summary>
-    ///     Decides whether a line of an action ends with a box style character, which older versions of PlantUML read. The
-    ///     bar that ends a table and the bracket that ends a tag or an icon are text.
+    ///     Finds the colon that starts an action, after the stereotypes that may come before it. As in PlantUML, these
+    ///     end at the first <c>&gt;&gt;</c> before a colon, whatever they hold.
     /// </summary>
-    /// <param name="text">The line.</param>
-    /// <returns>True when it does.</returns>
-    internal static bool EndsWithBoxStyle(string text) => text.Length > 0 && text[^1] switch
+    /// <param name="text">The statement text.</param>
+    /// <param name="start">The index after the color, or 0.</param>
+    /// <returns>The index of the colon, or -1 when the statement goes on otherwise.</returns>
+    internal static int ColonOfAction(string text, int start)
     {
-        '|' => !TextLayout.IsTable(text),
-        '>' => text.LastIndexOf('<') is var open && (open < 0 || text.IndexOf('>', open) < text.Length - 1),
-        '<' or '/' or '\\' or ']' or '}' => true,
-        _ => false,
-    };
+        SvekSyntax.SkipSpaces(text, ref start);
+        if (string.CompareOrdinal(text, start, "<<", 0, 2) != 0)
+        {
+            return start < text.Length && text[start] == ':' ? start : -1;
+        }
+
+        for (var close = start + 3 <= text.Length ? text.IndexOf(">>", start + 3, StringComparison.Ordinal) : -1; close >= 0; close = text.IndexOf(">>", close + 1, StringComparison.Ordinal))
+        {
+            var colon = close + 2;
+            SvekSyntax.SkipSpaces(text, ref colon);
+            if (colon < text.Length && text[colon] == ':')
+            {
+                return colon;
+            }
+        }
+
+        return -1;
+    }
 
     /// <summary>
     ///     Decides whether a statement is an activity connector <c>(A)</c>: a short name in parentheses alone.

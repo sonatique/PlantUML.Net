@@ -96,10 +96,9 @@ internal sealed partial class ActivityParser
         var text = statement.Text;
         var i = 0;
         var colors = ElementColors.Read(text, ref i, statement.Location);
-        var ignored = Stereotype.ReadNames(text, ref i);
-        if (i < text.Length && text[i] == ':')
+        if (DiagramDetector.ColonOfAction(text, i) is var colon and >= 0)
         {
-            return ReadAction(index, i, colors, oneLine: ignored.Count > 0);
+            return ReadAction(index, colon, colors, oneLine: !text.AsSpan(i, colon - i).IsWhiteSpace());
         }
 
         // Only an action takes several parts, or a stereotype
@@ -241,35 +240,31 @@ internal sealed partial class ActivityParser
         var statement = _statements[index];
         var first = statement.Text[(colon + 1)..];
         string label;
-        var end = 0;
-        if (TryEndAction(first, statement.Location, out var single, out var stereotypes))
+        var end = DiagramDetector.EndOfAction(first, out var stereotypes);
+        if (end >= 0)
         {
-            label = single;
-            end = colon + 1 + single.Length;
+            label = first[..end];
+            end += colon + 1;
         }
         else
         {
-            var i = index + 1;
-            string last;
-            while (true)
+            var i = index;
+            do
             {
+                i++;
                 if (i >= _statements.Count || oneLine)
                 {
                     throw NotClosed(index, i);
                 }
 
-                if (TryEndAction(_statements[i].Text, _statements[i].Location, out last, out stereotypes))
-                {
-                    end = last.Length;
-                    break;
-                }
-
-                i++;
+                end = DiagramDetector.EndOfAction(_statements[i].Text, out stereotypes);
             }
+            while (end < 0);
 
+            var last = _statements[i].Text;
             var lines = SourceStatement.BlockLines(_statements, index, i + 1, ";");
             lines[0] = first;
-            lines[^1] = lines[^1].TrimEnd()[..^_statements[i].Text.Length] + last;
+            lines[^1] = lines[^1].TrimEnd()[..^last.Length] + last[..end];
             label = SourceStatement.JoinLines(lines);
             index = i;
         }
@@ -285,7 +280,8 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Creates the exception of an action without an end: at an address without its own, when one follows a semicolon.
+    ///     Creates the exception of an action without an end: at an address without its own, or at what stands wrongly
+    ///     after a semicolon.
     /// </summary>
     /// <param name="index">The index of the statement that starts the action.</param>
     /// <param name="stop">The index after the last statement it may hold.</param>
@@ -299,6 +295,12 @@ internal sealed partial class ActivityParser
             if (address > 0 && !text[address..].Contains("]]", StringComparison.Ordinal) && text.AsSpan(0, address).TrimEnd() is [.., ';' or '>'])
             {
                 return Error("the address is not closed", statement.Locate(address), "close it with ']]'");
+            }
+
+            var rest = text[(text.LastIndexOf(';') + 1)..].Trim();
+            if (rest.Length < text.Length && (rest.StartsWith("<<", StringComparison.Ordinal) || rest.StartsWith("[[", StringComparison.Ordinal)))
+            {
+                return Error($"'{Shorten(rest)}' is not expected after an action", statement.Location, "write stereotypes and then one address, for example ':text; <<input>> [[http://a.b]]'");
             }
         }
 
@@ -314,46 +316,6 @@ internal sealed partial class ActivityParser
         stereotypes is [var only] && only.Equals("icon", StringComparison.OrdinalIgnoreCase)
             ? ActionShape.Icon
             : stereotypes.Select(s => ActionShapes.GetValueOrDefault(s.Replace("-", string.Empty, StringComparison.Ordinal))).FirstOrDefault(s => s != ActionShape.Box);
-
-    /// <summary>
-    ///     Reads the end of an action: the text up to a semicolon followed by nothing or by stereotypes and an address,
-    ///     which changes nothing in the drawing. A box style character at the end of the line is refused.
-    /// </summary>
-    /// <param name="text">The text of the line after the colon (or a continuation line).</param>
-    /// <param name="location">The location of the line.</param>
-    /// <param name="label">Receives the text of the line that belongs to the action.</param>
-    /// <param name="stereotypes">Receives the stereotypes after the semicolon.</param>
-    /// <returns>True when the line ends the action.</returns>
-    private static bool TryEndAction(string text, PlantUmlLocation location, out string label, out IReadOnlyList<string> stereotypes)
-    {
-        // The first semicolon after which only stereotypes and an address follow ends the action
-        for (var i = text.IndexOf(';', StringComparison.Ordinal); i >= 0; i = text.IndexOf(';', i + 1))
-        {
-            var end = i + 1;
-            stereotypes = Stereotype.ReadNames(text, ref end);
-            SvekSyntax.SkipAddress(text, ref end);
-
-            // (An action's stereotype holds no angle bracket, so that <<b; <<c>> is a text and a stereotype)
-            if (text.AsSpan(end).IsWhiteSpace() && !stereotypes.Any(s => s.AsSpan().ContainsAny('<', '>')))
-            {
-                label = text[..i];
-                return true;
-            }
-        }
-
-        // A box style character at the end selects one of PlantUML's SDL shapes
-        if (DiagramDetector.EndsWithBoxStyle(text))
-        {
-            var semicolon = text.LastIndexOf(';');
-            var rest = semicolon < 0 ? string.Empty : text[(semicolon + 1)..].Trim();
-            throw rest.StartsWith("<<", StringComparison.Ordinal) || rest.StartsWith("[[", StringComparison.Ordinal)
-                ? Error($"'{Shorten(rest)}' is not expected after an action", location, "write stereotypes and then one address, for example ':text; <<input>> [[http://a.b]]'")
-                : Unsupported($"the box style '{text[^1]}' is not drawn", location);
-        }
-
-        (label, stereotypes) = (text, []);
-        return false;
-    }
 
     /// <summary>
     ///     Adds a stop or an end node; right after a while loop at the top level it becomes the loop's exit (PlantUML's

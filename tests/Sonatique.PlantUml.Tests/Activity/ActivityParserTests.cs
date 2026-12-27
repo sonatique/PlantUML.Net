@@ -221,7 +221,6 @@ public class ActivityParserTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("switch (x)\ncase (1)\n:b;\nendswitch", 3, "'switch' blocks are not drawn")]
-    [InlineData(":c|", 3, "the box style '|' is not drawn")]
     [InlineData("goto here", 3, "'goto' jumps are not drawn")]
     [InlineData("label here", 3, "'label' targets of 'goto' are not drawn")]
     [InlineData("package P {\n:c;\n}", 3, "'package' frames are not drawn")]
@@ -235,7 +234,53 @@ public class ActivityParserTests
     }
 
     /// <summary>
-    ///     Validates that a table, a tag and an icon at the end of a line of an action are its text and no box style.
+    ///     Validates that only a semicolon ends an action: a line before it may end with a sign that chose a shape in
+    ///     older versions of PlantUML, or with an address, a stereotype or a table.
+    /// </summary>
+    /// <param name="line">The first line of the action.</param>
+    /// <param name="text">Its text in the drawing.</param>
+    [Theory]
+    [InlineData("a|", "a|")]
+    [InlineData("a<", "a<")]
+    [InlineData("a >", "a >")]
+    [InlineData("a/", "a/")]
+    [InlineData("a]", "a]")]
+    [InlineData("a }", "a }")]
+    [InlineData("a <b>b</b>", "a b")]
+    [InlineData("see [[http://a.b x]]", "see x")]
+    [InlineData("| a |", "a")]
+    [InlineData("a <<x>>", "a \u00ABx\u00BB")]
+    [InlineData("a; <<x>> c", "a; \u00ABx\u00BB c")]
+    [InlineData("a; <<x>> [[http://a.b]] <<y>>", "a; \u00ABx\u00BB http://a.b \u00ABy\u00BB")]
+    public void PlantUmlActivityParser_LineBeforeTheLast_MayEndWithAnySign(string line, string text)
+    {
+        foreach (var start in new[] { ":", "#pink:", "start\n:" })
+        {
+            var scene = ActivityTestHelpers.Draw($"{start}{line}\nb; <<input>>\n:c;");
+            Assert.Equal([text, "b", "c"], ActivityTestHelpers.Texts(scene, "activity-text").Select(t => t.Text.Trim()));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a stereotype before the colon of an action ends at the first brackets before a colon, as in
+    ///     PlantUML, and changes nothing.
+    /// </summary>
+    /// <param name="stereotype">The stereotype.</param>
+    [Theory]
+    [InlineData("<<x>>")]
+    [InlineData("<<a>> <<b>>")]
+    [InlineData("<<a>>>")]
+    [InlineData("<<<b>x</b>>>")]
+    [InlineData("#pink <<a>> >>")]
+    public void PlantUmlActivityParser_StereotypeBeforeTheColon_IsIgnored(string stereotype)
+    {
+        var scene = ActivityTestHelpers.Draw(stereotype + " :a;");
+        Assert.Equal(["a"], ActivityTestHelpers.Texts(scene, "activity-text").Select(t => t.Text));
+        Assert.Equal("activity", PlantUmlDocument.Parse($"@startuml\n{stereotype} :a;\n@enduml").DiagramType);
+    }
+
+    /// <summary>
+    ///     Validates that a table, a tag and an icon at the end of a line of an action are its text.
     /// </summary>
     [Fact]
     public void PlantUmlActivityParser_ActionThatEndsWithATableOrATag_IsRead()

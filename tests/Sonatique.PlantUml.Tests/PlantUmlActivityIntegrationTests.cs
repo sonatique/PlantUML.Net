@@ -98,7 +98,7 @@ public class PlantUmlActivityIntegrationTests
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("start\n:one|\n:two;\nstop", 3)]
+    [InlineData("start\n:one;\nswitch (x)\nstop", 4)]
     [InlineData("start\n:one;\ngoto there\nstop", 4)]
     public void PlantUml_Activity_UnsupportedStatement_IsRefused(string body, int line)
     {
