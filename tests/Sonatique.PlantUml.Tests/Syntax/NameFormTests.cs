@@ -234,9 +234,9 @@ public class NameFormTests
     public void PlantUml_NamesBesideClasses_StayInAClassDiagram(string text, string words) => Check(text, words, "class");
 
     /// <summary>
-    ///     Validates that a page text of one word that starts with a large <c>X</c> and a sign is drawn, alone and beside a
+    ///     Validates that a page text of one word that starts with an <c>X</c> or an <c>O</c> and a sign is drawn, alone and beside a
     ///     class. PlantUML reads a link with a cross (<c>title X-ray</c> links <c>ay</c> to the class <c>title</c>), and the
-    ///     text would be lost; a small <c>x</c> makes the link here too.
+    ///     text would be lost.
     /// </summary>
     /// <param name="keyword">The keyword of the page text.</param>
     [Theory]
@@ -246,15 +246,13 @@ public class NameFormTests
     [InlineData("caption")]
     [InlineData("legend")]
     [InlineData("mainframe")]
-    public void PlantUml_PageTextWithALargeX_IsNoLink(string keyword)
+    public void PlantUml_PageTextWithAnXOrAnO_IsNoLink(string keyword)
     {
-        foreach (var text in new[] { "X-ray", "X.509", "X=y", "X--> B", "X.509 #zz" })
+        foreach (var text in new[] { "X-ray", "X.509", "X=y", "X--> B", "X.509 #zz", "x-ray", "o-ring", "O.K" })
         {
             Check($"{keyword} {text}", text, "class");
             Check($"{keyword} {text}\nclass A", $"A|{text}", "class");
         }
-
-        Check($"{keyword} x-ray\nclass A", $"A|ay|{keyword}", "class");
     }
 
     /// <summary>
