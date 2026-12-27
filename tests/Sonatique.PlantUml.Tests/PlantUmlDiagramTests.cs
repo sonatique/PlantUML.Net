@@ -636,7 +636,6 @@ public class PlantUmlDiagramTests
     [InlineData(":a; <<x:y;z>>\n:b; <<###nope>>\n:c; <<LineColor:red;FontColor:blue>>", ":a;\n:b;\n:c;")]
     [InlineData("state A <<##nope>>\nstate B <<LineColor:red;FontColor:blue>>\nstate C <<a:b;c>>", "state A\nstate B\nstate C")]
     [InlineData("participant A << (C,red) >>\nparticipant B <<(C,red), >>\nA -> B", "participant A <<(C,red)>>\nparticipant B <<(C,red)>>\nA -> B")]
-    [InlineData("participant A\nparticipant A <<b>>\nA -> C : x\nparticipant C <<d>>", "participant A\nA -> C : x")]
     [InlineData("participant A <<O-O>>\nactor B <<o-o>>\nA -> B", "participant A\nactor B\nA -> B")]
     [InlineData("package p <<a>> [[http://x.y]] #red { /' in '/\n/' two\nlines '/\nclass A\n' one\n} /' in '/", "package p <<a>> #red {\nclass A\n}")]
     [InlineData("frame \"a (b) [c]\" as F <<a>> <<b>> [[http://x.y{tip} label]] {\n}\nclass A", "frame \"a (b) [c]\" as F <<a>> <<b>> {\n}\nclass A")]

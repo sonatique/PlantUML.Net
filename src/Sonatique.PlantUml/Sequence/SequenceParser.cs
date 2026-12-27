@@ -532,13 +532,14 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="code">The code.</param>
     /// <param name="location">The location of the use.</param>
-    /// <param name="display">The text of its head when it is new, or null for the code.</param>
+    /// <param name="display">The text of its head, or null when none is written.</param>
     /// <returns>The declared index.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the participant exists with another text.</exception>
     private int Participant(string code, PlantUmlLocation location, string? display = null)
     {
         if (_byCode.TryGetValue(code, out var index))
         {
-            return index;
+            return display is null || display == _participants[index].Display ? index : throw CannotChange(index, "text", location);
         }
 
         return Declare(new SequenceParticipant(code, display ?? code, ParticipantKind.Participant, location));
@@ -572,13 +573,58 @@ internal sealed partial class SequenceParser
 
     /// <summary>
     ///     Moves a participant to the last place, into the open box if there is one: all that PlantUML does for a
-    ///     declaration of a participant that exists. (Its text and its color stay those of the first declaration or use.)
+    ///     declaration of a participant that exists. What the declaration would change is refused, because PlantUML drops
+    ///     it. (Its <c>order</c> counts for nothing.)
     /// </summary>
     /// <param name="index">The declared index of the participant.</param>
-    private void MoveToLastPlace(int index)
+    /// <param name="again">The participant as it is declared now.</param>
+    /// <param name="hasText">Whether the declaration has a text and not only a name.</param>
+    private void DeclareAgain(int index, SequenceParticipant again, bool hasText)
     {
+        var first = _participants[index];
+        var change = again.Kind != first.Kind ? "kind"
+            : hasText && again.Display != first.Display ? "text"
+            : again.Stereotype is { } stereotype && !IsSame(stereotype, first.Stereotype) ? "stereotype"
+            : again.Address is not null && again.Address != first.Address ? "address"
+            : again.Fill is not null && again.Fill != first.Fill ? "color"
+            : null;
+        if (change is not null)
+        {
+            throw CannotChange(index, change, again.Location);
+        }
+
         _places[index] = _nextPlace++;
         _boxOf[index] = _openBox;
+
+        static bool IsSame(Stereotype a, Stereotype? b) => b is not null && a.Spot == b.Spot && a.SpotColor == b.SpotColor && a.Labels.SequenceEqual(b.Labels);
+    }
+
+    /// <summary>
+    ///     Creates the exception of a statement that gives a participant another look than it has.
+    /// </summary>
+    /// <param name="index">The declared index of the participant.</param>
+    /// <param name="change">What is different.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The exception.</returns>
+    private PlantUmlException CannotChange(int index, string change, PlantUmlLocation location) =>
+        InUse(index, $"so its {change} cannot change", location, "declare it once, with all its parts, before its first use");
+
+    /// <summary>
+    ///     Creates the exception of a statement that comes too late for a participant.
+    /// </summary>
+    /// <param name="index">The declared index of the participant.</param>
+    /// <param name="consequence">What does not work.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <param name="hint">How to write it.</param>
+    /// <returns>The exception.</returns>
+    private PlantUmlException InUse(int index, string consequence, PlantUmlLocation location, string hint)
+    {
+        var participant = _participants[index];
+        return new PlantUmlException(
+            PlantUmlDiagnosticCodes.StatementUnsupported,
+            string.Create(CultureInfo.InvariantCulture, $"the participant '{Shorten(participant.Code)}' is in use since line {participant.Location.Line}, {consequence}"),
+            location,
+            hint);
     }
 
     /// <summary>

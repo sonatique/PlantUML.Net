@@ -54,6 +54,11 @@ internal sealed record SequenceParticipant(string Code, string Display, Particip
     public Stereotype? Stereotype { get; init; }
 
     /// <summary>
+    ///     Gets the address of the declaration as it is written, which is not drawn, or null.
+    /// </summary>
+    public string? Address { get; init; }
+
+    /// <summary>
     ///     Gets the <c>order</c> value of the declaration, or null.
     /// </summary>
     public int? Order { get; init; }

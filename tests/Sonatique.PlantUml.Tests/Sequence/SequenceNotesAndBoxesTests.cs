@@ -101,7 +101,7 @@ public class SequenceNotesAndBoxesTests
         },
         {
             "a participant that is declared again moves into the open box",
-            "box one\nparticipant A\nparticipant B\nend box\nparticipant C\nbox two\nparticipant A as \"not this text\" #red\nend box\nA -> C : x",
+            "box one\nparticipant A\nparticipant B\nend box\nparticipant C\nbox two\nparticipant A\nend box\nA -> C : x",
             [172, 165],
             [39.56, 91.17, 132.41],
             [],
@@ -365,13 +365,13 @@ public class SequenceNotesAndBoxesTests
 
     /// <summary>
     ///     Validates the text blocks of participants: the lines up to the one that ends with a bracket, for a new
-    ///     participant and for one that exists (which keeps its text and moves to the last place, as with any declaration).
+    ///     participant and for one that exists with the same text (which moves to the last place, as with any declaration).
     /// </summary>
     [Fact]
     public void PlantUmlSequenceParser_ParticipantWithTextBlock_ReadsTheLines()
     {
         // Act
-        var model = SequenceTestHelpers.Parse("participant A order 2 [\n=Title\n----\ntext [1] here\n]\nparticipant B\nparticipant C[\nx\n  ]\nparticipant B [\nother\n]");
+        var model = SequenceTestHelpers.Parse("participant A order 2 [\n=Title\n----\ntext [1] here\n]\nparticipant B\nparticipant C[\nx\n  ]\nparticipant B [\nB\n]");
 
         // Assert
         Assert.Equal([("C", "x"), ("B", "B"), ("A", "=Title\n----\ntext [1] here")], model.Participants.Select(p => (p.Code, p.Display)));

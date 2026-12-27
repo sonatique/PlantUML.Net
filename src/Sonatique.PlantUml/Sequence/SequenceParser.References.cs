@@ -85,8 +85,8 @@ internal sealed partial class SequenceParser
             order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'");
         }
 
-        reader.SkipAddress();
-        reader.TryReadColor(out _, single: true);
+        var address = reader.ReadAddress();
+        Rgba32? fill = reader.TryReadColor(out var color, single: true) ? color : null;
         if (!reader.TryReadChar('[') || !reader.AtEnd)
         {
             throw Error($"'{Shorten(reader.Rest)}' is not expected before the text block of a participant", reader.Location, "write for example 'participant Alice order 10 ['");
@@ -101,13 +101,14 @@ internal sealed partial class SequenceParser
         }
 
         CheckLabel(text, statement.Location);
+        var participant = new SequenceParticipant(name.Text, text, ParticipantKind.Participant, statement.Location) { Order = order, Address = address };
         if (_byCode.TryGetValue(name.Text, out var existing))
         {
-            MoveToLastPlace(existing);
+            DeclareAgain(existing, participant with { Fill = fill }, hasText: true);
         }
         else
         {
-            Declare(new SequenceParticipant(name.Text, text, ParticipantKind.Participant, statement.Location) { Order = order });
+            Declare(participant);
         }
 
         return index;

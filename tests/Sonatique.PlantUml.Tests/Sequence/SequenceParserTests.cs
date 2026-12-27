@@ -37,18 +37,62 @@ public class SequenceParserTests
     }
 
     /// <summary>
-    ///     Validates that a participant used before it is declared is declared implicitly, and a later declaration
-    ///     changes only its place, as in PlantUML.
+    ///     Validates that a declaration of a participant that exists moves it to the last place, as in PlantUML, when it
+    ///     says nothing or the same of its look. (A later <c>order</c> counts for nothing.)
     /// </summary>
-    [Fact]
-    public void PlantUmlSequenceParser_ImplicitParticipant_LaterDeclarationMovesItOnly()
+    /// <param name="first">The first declaration or use.</param>
+    /// <param name="again">The declaration after it.</param>
+    /// <param name="display">The text of the participant.</param>
+    [Theory]
+    [InlineData("A -> B : hi", "participant A", "A")]
+    [InlineData("A -> B : hi", "participant \"A\" order -5", "A")]
+    [InlineData("A -> B : hi", "participant A as A", "A")]
+    [InlineData("actor \"One\" as A <<x>> <<(S,red) y>> order 1 [[http://a.b]] #red", "actor A", "One")]
+    [InlineData("actor \"One\" as A <<x>> <<(S,red) y>> [[http://a.b]] #red", "actor A as \"One\" <<x>> <<(S,red) y>> [[http://a.b]] #FF0000", "One")]
+    [InlineData("participant A [\none\n]", "participant A [\none\n]", "one")]
+    [InlineData("participant A [\none\n]", "participant \"one\" as A", "one")]
+    [InlineData("\"One\" as A -> B : hi", "\"One\" as A -> B : hi\nparticipant A", "One")]
+    public void PlantUmlSequenceParser_ParticipantDeclaredAgain_OnlyMoves(string first, string again, string display)
     {
         // Act
-        var model = SequenceTestHelpers.Parse("A -> B : hi\nactor \"other\" as A #red");
+        var model = SequenceTestHelpers.Parse($"{first}\nA -> B : x\n{again}");
 
         // Assert
-        Assert.Equal([("B", "B"), ("A", "A")], model.Participants.Select(p => (p.Code, p.Display)));
-        Assert.Equal(ParticipantKind.Participant, model.Participants[1].Kind);
+        Assert.Equal([("B", "B"), ("A", display)], model.Participants.OrderBy(p => p.Order).Select(p => (p.Code, p.Display)));
+        Assert.Equal(SequenceTestHelpers.Parse(first).Participants[0].Fill, model.Participants.Single(p => p.Code == "A").Fill);
+    }
+
+    /// <summary>
+    ///     Validates that a declaration that would change a participant that exists is refused at its line. (PlantUML drops
+    ///     what is new in it.)
+    /// </summary>
+    /// <param name="again">The statement after the first use of A in line 2 and the declaration of C in line 3.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("participant \"Long\" as A", "the participant 'A' is in use since line 2, so its text cannot change")]
+    [InlineData("participant A as \"Long\"", "the participant 'A' is in use since line 2, so its text cannot change")]
+    [InlineData("participant A [\ntext\n]", "the participant 'A' is in use since line 2, so its text cannot change")]
+    [InlineData("\"Long\" as A -> B : x", "the participant 'A' is in use since line 2, so its text cannot change")]
+    [InlineData("A -> B as \"Long\" : x", "the participant 'B' is in use since line 2, so its text cannot change")]
+    [InlineData("actor A", "the participant 'A' is in use since line 2, so its kind cannot change")]
+    [InlineData("participant C", "the participant 'C' is in use since line 3, so its kind cannot change")]
+    [InlineData("participant A #red", "the participant 'A' is in use since line 2, so its color cannot change")]
+    [InlineData("actor C #blue", "the participant 'C' is in use since line 3, so its color cannot change")]
+    [InlineData("participant A #red [\nA\n]", "the participant 'A' is in use since line 2, so its color cannot change")]
+    [InlineData("participant A <<x>>", "the participant 'A' is in use since line 2, so its stereotype cannot change")]
+    [InlineData("actor C <<x>> <<y>>", "the participant 'C' is in use since line 3, so its stereotype cannot change")]
+    [InlineData("actor C <<(S,red) x>>", "the participant 'C' is in use since line 3, so its stereotype cannot change")]
+    [InlineData("participant A [[http://a.b]]", "the participant 'A' is in use since line 2, so its address cannot change")]
+    [InlineData("actor C [[http://a.c]]", "the participant 'C' is in use since line 3, so its address cannot change")]
+    [InlineData("create participant A", "the participant 'A' is in use since line 2, so this creates nothing")]
+    [InlineData("create actor C", "the participant 'C' is in use since line 3, so this creates nothing")]
+    public void PlantUmlSequenceParser_ParticipantDeclaredAgainWithAnotherLook_IsRefused(string again, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse($"A -> B : hi\nactor C <<x>> [[http://a.b]] #red\n{again}\nA -> B"));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 4, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
     }
 
     /// <summary>
@@ -231,15 +275,15 @@ public class SequenceParserTests
     }
 
     /// <summary>
-    ///     Validates what creates nothing, as in PlantUML: a declaration with <c>create</c> of a participant that exists
-    ///     only moves it to the last place, a message from the border and one right after a delay draw no head, and
-    ///     neither does a <c>create</c> without a message after it.
+    ///     Validates what creates nothing, as in PlantUML: a message from the border and one right after a delay draw no
+    ///     head, and neither does a <c>create</c> without a message after it. A declaration of a participant that exists
+    ///     moves it out of its box.
     /// </summary>
     [Fact]
     public void PlantUmlSequenceParser_CreateWithoutEffect_CreatesNothing()
     {
         // Act
-        var moved = SequenceTestHelpers.Parse("box one\nparticipant A\nparticipant B\nend box\ncreate participant A\nB -> A");
+        var moved = SequenceTestHelpers.Parse("box one\nparticipant A\nparticipant B\nend box\nparticipant A\nB -> A");
         var others = SequenceTestHelpers.Parse("A -> B\ncreate C\n[-> C\n...\nA -> D **\ncreate E");
 
         // Assert
@@ -683,15 +727,15 @@ public class SequenceParserTests
 
     /// <summary>
     ///     Validates the stereotypes of a participant: every label, the spot, one written before the order, the address
-    ///     and the color, and only those of the first declaration of a participant.
+    ///     and the color.
     /// </summary>
     [Fact]
     public void PlantUmlSequenceParser_Stereotypes_AreRead()
     {
         // Act
         var model = SequenceTestHelpers.Parse(
-            "participant \"Long\" as L <<(C,red) a>> << b >> order 5 [[http://a.b x]] #blue\nactor U<<x>>\nactor U <<y>>\nactor U\n"
-            + "participant P\nparticipant P <<z>>\nurl of P is [[http://a.b]]\nurl for \"N n\" is [[http://a.b]]\nurl M [[http://a.b]]");
+            "participant \"Long\" as L <<(C,red) a>> << b >> order 5 [[http://a.b x]] #blue\nactor U<<x>>\nactor U\n"
+            + "participant P\nurl of P is [[http://a.b]]\nurl for \"N n\" is [[http://a.b]]\nurl M [[http://a.b]]");
 
         // Assert
         SequenceParticipant Of(string code) => model.Participants.Single(p => p.Code == code);
@@ -911,14 +955,14 @@ public class SequenceParserTests
 
     /// <summary>
     ///     Validates the names at an arrow: a text in quotes with its alias at both ends, the alias first, a participant
-    ///     that keeps the text it was declared with, and the further receivers, which are participants in their order.
+    ///     that is declared with the same text, and the further receivers, which are participants in their order.
     /// </summary>
     [Fact]
     public void PlantUmlSequenceParser_NamesAtAnArrow_ReadAliasesAndReceivers()
     {
         // Act
         var model = SequenceTestHelpers.Parse(
-            "participant \"The bank\" as B\n\"Long A\" as A -> \"Long B\" as B : x\nC as \"Long C\" <- B\nA -> B & D & C & D : y");
+            "participant \"The bank\" as B\n\"Long A\" as A -> \"The bank\" as B : x\nC as \"Long C\" <- B\nA -> B & D & C & D : y");
 
         // Assert
         Assert.Equal([("B", "The bank"), ("A", "Long A"), ("C", "Long C"), ("D", "D")], model.Participants.Select(p => (p.Code, p.Display)));

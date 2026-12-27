@@ -73,7 +73,8 @@ internal sealed partial class SequenceParser
 
     /// <summary>
     ///     Reads a participant declaration: <c>kind name [as alias] [&lt;&lt;S&gt;&gt;] [order N] [[[address]]]
-    ///     [#color]</c>. The address is not drawn.
+    ///     [#color]</c>. The address is not drawn. A participant that exists only moves to the last place (see
+    ///     <see cref="DeclareAgain"/>).
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="kind">The kind.</param>
@@ -84,7 +85,8 @@ internal sealed partial class SequenceParser
         var reader = new StatementReader(statement, keywordEnd);
         var first = reader.ReadName() ?? throw Error("a participant declaration needs a name", statement.Location, "write for example 'participant Alice'");
         var (code, display) = (first.Text, first.Text);
-        if (reader.TryReadWord("as"))
+        var hasText = reader.TryReadWord("as");
+        if (hasText)
         {
             var second = reader.ReadName() ?? throw Error("'as' needs an alias", reader.Location, "write for example 'participant \"Long name\" as L'");
             // The quoted name is the display; with two plain names the second is the alias
@@ -103,6 +105,7 @@ internal sealed partial class SequenceParser
 
         Rgba32? fill = null;
         int? order = null;
+        string? address = null;
         while (!reader.AtEnd)
         {
             if (reader.TryReadColor(out var color, single: true))
@@ -113,17 +116,27 @@ internal sealed partial class SequenceParser
             {
                 order = reader.ReadInteger() ?? throw Error("'order' needs a whole number", reader.Location, "write for example 'order 10'");
             }
-            else if (!reader.SkipAddress())
+            else if (reader.ReadAddress() is { } written)
+            {
+                address = written;
+            }
+            else
             {
                 throw Error($"'{Shorten(reader.Rest)}' is not expected in a participant declaration", reader.Location, "a declaration may hold 'as alias', '<<stereotype>>', 'order N', '[[address]]' and '#color', in this order");
             }
         }
 
         var stereotype = names.Count == 0 ? null : Stereotype.From(names, statement.Location, isParticipant: true);
-        var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order, Stereotype = stereotype };
+        var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order, Stereotype = stereotype, Address = address };
         if (_byCode.TryGetValue(code, out var existing))
         {
-            MoveToLastPlace(existing);
+            if (create)
+            {
+                // (PlantUML only moves it, and draws no creation)
+                throw InUse(existing, "so this creates nothing", statement.Location, "write 'create' and the name alone");
+            }
+
+            DeclareAgain(existing, participant, hasText);
             return;
         }
 
@@ -204,7 +217,7 @@ internal sealed partial class SequenceParser
             reader.Location,
             "write the label after a colon: 'A -> B : label'");
         CheckLabel(label, statement.Location);
-        int Index(SequenceMessageSyntax.Name name) => Participant(name.Code, statement.Location, name.Display);
+        int Index(SequenceMessageSyntax.Name name) => Participant(name.Code, statement.Location, name.HasAlias ? name.Display : null);
         var left = syntax.Left is null ? -1 : Index(syntax.Left);
         var right = syntax.Right is null ? left : Index(syntax.Right);
         SequenceArrow message;
@@ -1253,6 +1266,16 @@ internal sealed partial class SequenceParser
         /// </summary>
         /// <returns>True when there was one.</returns>
         public bool SkipAddress() => SvekSyntax.SkipAddress(_text, ref _pos);
+
+        /// <summary>
+        ///     Reads an address when one is next.
+        /// </summary>
+        /// <returns>The address as it is written, or null.</returns>
+        public string? ReadAddress()
+        {
+            var start = _pos;
+            return SkipAddress() ? _text[start.._pos].Trim() : null;
+        }
 
         /// <summary>
         ///     Reads a label: the rest after a colon, or nothing when the statement ends.
