@@ -869,7 +869,8 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Gets the control point of an arc between the centers of two units: beside the middle of the segment, or beside
     ///     the middle of the space between the two when a wide unit has that point inside its outline, where the line has
-    ///     no direction to end on it (<see cref="ClipEnds"/>), or when an arc past a note would end over a wide unit.
+    ///     no direction to end on it (<see cref="ClipEnds"/>), or when an arc past a note or to the point of an
+    ///     association would end over a wide unit. (At a point, half of the extra keeps it in front of a low unit.)
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
@@ -887,6 +888,8 @@ internal sealed partial class SvekLayout
             return new SvekPoint(middle.X + (offset * normal.X), middle.Y + (offset * normal.Y));
         }
 
+        var toPoint = crossed.Count == 0 && (edge.RepFrom is SvekPointNode || edge.RepTo is SvekPointNode);
+        extra = toPoint ? extra / 2 : extra;
         var up = UpNormal(a, b);
         var control = Beside(new SvekPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2), new SvekPoint(side * up.X, side * up.Y));
         if (OutlineOf(work, edge.RepFrom) is not { } from || OutlineOf(work, edge.RepTo) is not { } to)
@@ -895,7 +898,7 @@ internal sealed partial class SvekLayout
         }
 
         var inside = SvekGeometry.Contains(from.Shape, from.Box, control) || SvekGeometry.Contains(to.Shape, to.Box, control);
-        if (!inside && !crossed.Any(u => u.Node is SvekNote))
+        if (!inside && !toPoint && !crossed.Any(u => u.Node is SvekNote))
         {
             return control;
         }

@@ -163,8 +163,8 @@ public class ClassAssociationTests
     }
 
     /// <summary>
-    ///     Validates that every line of an association ends on the outline of its element and comes from outside, also the
-    ///     second one between an element and its point, when the element is wide or high.
+    ///     Validates that every line of an association ends on the outline of its element, comes from outside, and crosses
+    ///     no element, also the second one between an element and its point, when the element is wide, high or low.
     /// </summary>
     /// <param name="element">The element, which has the name <c>A</c>.</param>
     /// <param name="links">The links.</param>
@@ -175,6 +175,10 @@ public class ClassAssociationTests
     [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A -- A\n(A, A) .. C")]
     [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A - B\n(A, B) .> A")]
     [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A -- B\n(A, B) .> A")]
+    [InlineData("class \"A person with a very long name\" as A {\na\n}", "A - A\n(A, A) .. C")]
+    [InlineData("class \"A person with a very long name\" as A", "A - A\n(A, A) .. C")]
+    [InlineData("class \"A person with a very long name\" as A {\na\n}", "A [key] -> [k] A\n(A, A) .. C")]
+    [InlineData("class A", "A - A\n(A, A) .. C")]
     [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A - A\n(A, A) .. C")]
     [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A [key] -> [k] A\n(A, A) .. C")]
     [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A -- A\n(A, A) .. C")]
@@ -202,6 +206,8 @@ public class ClassAssociationTests
 
             Assert.All(placement.Links, l =>
             {
+                var curve = SvekGeometry.Flatten(l.Route, 40);
+                Assert.All(placement.Entities, e => Assert.DoesNotContain(curve, p => p.X > e.Box.X + 1 && p.X < e.Box.Right - 1 && p.Y > e.Box.Y + 1 && p.Y < e.Box.Bottom - 1));
                 AssertEnd(l.Link.From, l.TailQualifier, l.Route[0], l.Route[1]);
                 AssertEnd(l.Link.To, l.HeadQualifier, l.Route[^1], l.Route[^2]);
             });
