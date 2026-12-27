@@ -2167,7 +2167,8 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Places a label near one end of a route: beside the line, just off the end, and moved along the line until it
     ///     no longer overlaps an entity or a qualifier of the scope (PlantUML moves end labels away from the nodes). Where
-    ///     a line or another label covers it, it goes to the first clear place along the line, on either side.
+    ///     a line or another label covers it, it goes to the first clear place along the curve, on either side, and when
+    ///     there is none, to the first one straight on from the end.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="block">The label text.</param>
@@ -2177,7 +2178,7 @@ internal sealed partial class SvekLayout
     /// <param name="qualifiers">The placed qualifiers.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
     /// <param name="otherSide">Whether the label goes to the other side of the line.</param>
-    /// <param name="lines">The lines to keep clear of.</param>
+    /// <param name="lines">The lines to keep clear of, the curve of the link last; none for a link that is not drawn.</param>
     /// <param name="others">The boxes of the labels that have their place.</param>
     /// <returns>The label.</returns>
     private WLabel EndLabel(ScopeWork work, TextBlock block, double width, double height, List<SvekPoint> route, List<WLabel> qualifiers, bool atEnd, bool otherSide, List<List<SvekPoint>> lines, List<SceneRect> others)
@@ -2188,18 +2189,16 @@ internal sealed partial class SvekLayout
         var end = atEnd ? route[^1] : route[0];
         var angle = SvekGeometry.ArrivalAngle(route, atEnd) + Math.PI;
         var along = new SvekPoint(Math.Cos(angle), Math.Sin(angle));
-        var (ux, uy) = (along.X, along.Y);
-        var across = otherSide ? new SvekPoint(-uy, ux) : new SvekPoint(uy, -ux);
-        var halfAlong = ((Math.Abs(along.X) * w) + (Math.Abs(along.Y) * h)) / 2;
-        var halfAcross = ((Math.Abs(across.X) * w) + (Math.Abs(across.Y) * h)) / 2;
-        SceneRect BoxAt(double distance, int side = 1)
+        var first = (((Math.Abs(along.X) * w) + (Math.Abs(along.Y) * h)) / 2) + LabelMargin;
+        SceneRect Beside(SvekPoint point, SvekPoint direction, int side = 1)
         {
-            var aside = side * (halfAcross + LabelOffset);
-            var (cx, cy) = (end.X + (along.X * distance) + (across.X * aside), end.Y + (along.Y * distance) + (across.Y * aside));
-            return new SceneRect(cx - (w / 2), cy - (h / 2), w, h);
+            var across = otherSide ? new SvekPoint(-direction.Y, direction.X) : new SvekPoint(direction.Y, -direction.X);
+            var aside = side * ((((Math.Abs(across.X) * w) + (Math.Abs(across.Y) * h)) / 2) + LabelOffset);
+            return new SceneRect(point.X + (across.X * aside) - (w / 2), point.Y + (across.Y * aside) - (h / 2), w, h);
         }
 
-        var distance = halfAlong + LabelMargin;
+        SceneRect BoxAt(double distance, int side = 1) => Beside(new SvekPoint(end.X + (along.X * distance), end.Y + (along.Y * distance)), along, side);
+        var distance = first;
         var box = BoxAt(distance);
         for (var step = 0; step < 32 && (work.Units.Any(u => Overlaps(u.MainBox, box) || (u.NameBox is { } name && Overlaps(name, box))) || qualifiers.Exists(q => Overlaps(q.Box, box))); step++)
         {
@@ -2210,12 +2209,38 @@ internal sealed partial class SvekLayout
 
         if (IsCovered(work, lines, others, box))
         {
-            var places = new[] { 1, -1 }.SelectMany(side => Enumerable.Range(0, LabelClearSteps + 1).Select(step => BoxAt(halfAlong + LabelMargin + step, side)));
+            var curve = lines is [.., var last] ? last : route;
+            curve = atEnd ? [.. curve.AsEnumerable().Reverse()] : curve;
+            var steps = Enumerable.Range(0, LabelClearSteps + 1).Select(step => first + step).ToList();
+            _meter.Charge(steps.Count * curve.Count / 4);
+            var points = steps.Select(step => PointAlong(curve, step)).ToList();
+            var places = new[] { 1, -1 }.SelectMany(side => points.Select(p => Beside(p.Point, p.Direction, side)))
+                .Concat(new[] { 1, -1 }.SelectMany(side => steps.Select(step => BoxAt(step, side))));
             var shift = FirstClear(work, lines, others, box, places.Select(p => new SvekPoint(p.X - box.X, p.Y - box.Y)), LabelMargin) ?? default;
             box = box with { X = box.X + shift.X, Y = box.Y + shift.Y };
         }
 
         return new WLabel(block, box);
+    }
+
+    /// <summary>
+    ///     Gets the point of a line at a distance from its start, measured along it. Behind its end it goes straight on.
+    /// </summary>
+    /// <param name="line">The points of the line; at least two.</param>
+    /// <param name="distance">The distance.</param>
+    /// <returns>The point, and the direction of the line there (of length 1, or 0 when the line has no length there).</returns>
+    private static (SvekPoint Point, SvekPoint Direction) PointAlong(List<SvekPoint> line, double distance)
+    {
+        var k = 1;
+        for (; k < line.Count - 1 && distance > Distance(line[k - 1], line[k]); k++)
+        {
+            distance -= Distance(line[k - 1], line[k]);
+        }
+
+        var (a, length) = (line[k - 1], Distance(line[k - 1], line[k]));
+        var (dx, dy) = length > 0 ? (line[k].X - a.X, line[k].Y - a.Y) : (0, 0);
+        length = Math.Max(length, 1e-9);
+        return (new SvekPoint(a.X + (dx * distance / length), a.Y + (dy * distance / length)), new SvekPoint(dx / length, dy / length));
     }
 
     /// <summary>

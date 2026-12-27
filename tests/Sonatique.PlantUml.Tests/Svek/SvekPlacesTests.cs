@@ -118,9 +118,10 @@ public class SvekPlacesTests
     /// <param name="body">The diagram.</param>
     [Theory]
     [InlineData("A \"1\" -- \"0..*\" B\nB \"2\" --> \"3\" A")]
-    [InlineData("class A {\nx\ny\n}\nclass B {\nk\nl\n}\nA::x \"1\" --> \"0..*\" B::k\nA::y \"1\" --> \"0..*\" B::l\nB --> A")]
+    [InlineData("class A {\nx\ny\n}\nclass B {\nk\nl\n}\nA::x \"1\" --> \"0..*\" B::l\nA::y \"1\" --> B::k\nB --> A")]
     [InlineData("A \"1\"/+owner --> \"0..*\"/item B\nA --> C\nB --> A")]
     [InlineData("[D1]\nactor D2\nD1 -> \"many\" D2 : uses\nD2 ..> D1\nD2 ---> D1\nnote left of D1 : a note")]
+    [InlineData("class Address {\n+name : String\n+save()\n}\nclass User\nclass Customer\nAddress \"0..1\" --> User\nUser ..> Customer : uses\nAddress ..> User\nnote right of User : check this")]
     [InlineData("[D1]\nactor D2\nD2 -up-> \"many\" D2\nD2 -> D1 : on error\nD2 -> D1")]
     [InlineData("[D1]\ndatabase D2\nnode D3\nnode D4\nD4 -up-> \"many\" D1\nD4 ..> \"1\" D1\nnote on link : on it")]
     [InlineData("skinparam linetype ortho\ndatabase D1\ninterface D2\nactor D3\nD3 --> D2\nD3 --> \"0..*\" D3 : go\nD3 -> D1\nD2 --> \"1\" D3")]
@@ -139,8 +140,8 @@ public class SvekPlacesTests
     });
 
     /// <summary>
-    ///     Finds the texts and notes on links with something on them, and the labels that the line of another link is nearer
-    ///     to than their own, by more than a pixel: a reader takes them for the labels of that link. Two loops of one
+    ///     Finds the texts and notes on links with something on them, and those that the line of another link is nearer to
+    ///     than their own, by more than a pixel: a reader takes them for the texts of that link. Two loops of one
     ///     element lie in each other, so the label of the inner one can be nearer to the outer one.
     /// </summary>
     /// <param name="placement">The placement.</param>
@@ -148,16 +149,17 @@ public class SvekPlacesTests
     private static List<string> HiddenTexts(SvekPlacement placement)
     {
         var drawn = placement.Links.Where(l => l.Drawn).ToList();
-        var texts = drawn.SelectMany(l => new[] { l.Label, l.TailLabel, l.HeadLabel, l.TailRole, l.HeadRole }.Where(t => t is not null).Select(t => (Name: $"a text of {NameOf(l)}", t!.Box)))
+        var onLinks = drawn.SelectMany(l => new[] { l.Label, l.TailLabel, l.HeadLabel, l.TailRole, l.HeadRole }.Where(t => t is not null).Select(t => (Link: l, t!.Box))).ToList();
+        var texts = onLinks.Select(t => (Name: $"a text of {NameOf(t.Link)}", t.Box))
             .Concat(placement.Notes.Where(n => n.Note.Link is not null).Select(n => (Name: "a note on a link", n.Box))).ToList();
         var boxes = placement.Entities.Select(e => (Name: e.Entity.Id, e.Box)).Concat(placement.Notes.Where(n => n.Note.Link is null).Select(n => (Name: n.Note.Id, n.Box))).ToList();
         return
         [
             .. from line in drawn from text in texts where Samples(line).Any(p => IsInside(text.Box, p)) select $"the line {NameOf(line)} runs through {text.Name}",
             .. from box in boxes.Concat(texts) from text in texts where box != text && Overlap(box.Box, Smaller(text.Box)) select $"{text.Name} is on {box.Name}",
-            .. from link in drawn where link.Label is not null
-               from line in drawn where line != link && !(link.Link.From == link.Link.To && NameOf(line) == NameOf(link)) && Gap(line, link.Label!.Box) < Gap(link, link.Label.Box) - 1
-               select $"the label of {NameOf(link)} is nearer to the line {NameOf(line)}",
+            .. from text in onLinks
+               from line in drawn where line != text.Link && !(line.Link.From == line.Link.To && NameOf(line) == NameOf(text.Link)) && Gap(line, text.Box) < Gap(text.Link, text.Box) - 1
+               select $"a text of {NameOf(text.Link)} is nearer to the line {NameOf(line)}",
         ];
 
         static double Gap(PlacedLink line, SceneRect box) =>

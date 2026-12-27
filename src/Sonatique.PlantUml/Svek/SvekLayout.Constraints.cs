@@ -67,23 +67,7 @@ internal sealed partial class SvekLayout
     /// <param name="line">The points of the line.</param>
     /// <param name="part">The part, from 0 to 1.</param>
     /// <returns>The point.</returns>
-    private static SvekPoint PointAt(List<SvekPoint> line, double part)
-    {
-        var rest = part * line.Zip(line.Skip(1), Distance).Sum();
-        for (var k = 1; k < line.Count; k++)
-        {
-            var (a, b) = (line[k - 1], line[k]);
-            var length = Distance(a, b);
-            if (rest <= length && length > 0)
-            {
-                return new SvekPoint(a.X + ((b.X - a.X) * rest / length), a.Y + ((b.Y - a.Y) * rest / length));
-            }
-
-            rest -= length;
-        }
-
-        return line[^1];
-    }
+    private static SvekPoint PointAt(List<SvekPoint> line, double part) => PointAlong(line, part * line.Zip(line.Skip(1), Distance).Sum()).Point;
 
     /// <summary>
     ///     A placed constraint during the layout.
