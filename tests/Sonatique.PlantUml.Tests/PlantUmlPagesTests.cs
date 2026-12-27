@@ -132,6 +132,7 @@ public class PlantUmlPagesTests
     [InlineData("A -> B\nnewpages", 3, "'newpages' is not a statement of a sequence diagram")]
     [InlineData("A -> B\nautonewpage", 3, "'autonewpage' is not a sequence diagram statement")]
     [InlineData("A -> B\nautonewpage x", 3, "'autonewpage x' is not a sequence diagram statement")]
+    [InlineData("A -> B\nnewpage\nactor A", 4, "the participant 'A' is in use since line 2, so its kind cannot change")]
     [InlineData("A -> B\nignore newpage 2", 3, "'ignore newpage 2' is not a sequence diagram statement")]
     [InlineData("class A\nnewpage Two\nclass B", 3, "'newpage Two' is not a class diagram statement")]
     [InlineData("[A]\nignore newpage\nnewpage", 3, "'ignore newpage' is not a component diagram statement")]

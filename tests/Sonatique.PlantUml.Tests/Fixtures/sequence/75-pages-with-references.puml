@@ -1,0 +1,38 @@
+@startuml
+' Page breaks beside references, notes at messages, boxes in boxes and hidden participants
+title Orders
+hide unlinked
+box "Company" #EEF5FF
+participant Shop
+box "Back office" #FFF3D6
+participant Stock
+participant Archive
+end box
+end box
+actor Buyer
+Buyer -> Shop : order
+note top : before it starts
+note bottom : and after it
+newpage Payment
+ref over Buyer, Shop : Payment\nby card
+note right : a note at the reference
+ref over Stock
+Reserve
+the goods
+end ref
+newpage
+note right : of the message before
+Shop -> Stock : take
+note left
+two
+lines
+end note
+newpage Delivery
+note across : all of them
+Stock -> Buyer : goods
+& Buyer -> Buyer : unpacks
+note over Shop : the shop
+& note over Buyer : the buyer
+newpage
+ref over Shop, Stock, Buyer : Return
+@enduml
