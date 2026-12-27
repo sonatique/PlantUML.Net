@@ -115,9 +115,13 @@ internal static partial class DagrePositioning
     }
 
     /// <summary>
-    ///     Marks the type-2 conflicts: inner segments that cross the border segments of a cluster (dagre's
+    ///     Marks the type-2 conflicts: edges that cross the border segments of a cluster (dagre's
     ///     <c>findType2Conflicts</c>).
     /// </summary>
+    /// <remarks>
+    ///     dagre marks only the inner segments here and leaves the other edges to the type-1 conflicts. Those miss an
+    ///     edge when an inner segment crosses the same border, and the border is then not straight.
+    /// </remarks>
     /// <param name="g">The flat layout graph.</param>
     /// <param name="layering">The ranks in order.</param>
     /// <param name="meter">The work meter.</param>
@@ -150,22 +154,17 @@ internal static partial class DagrePositioning
                 Scan(southPos, south.Count, nextNorthPos, north.Count);
             }
 
-            // Mark the inner segments from the south range whose north end lies outside the borders
+            // Mark the edges from the south range whose north end lies outside the borders
             void Scan(int start, int southEnd, double prevNorthBorder, double nextNorthBorder)
             {
                 foreach (var i in Range(start, southEnd))
                 {
                     meter.Charge(1);
                     var sv = south[i];
-                    if (g.Node(sv)!.Dummy is null)
-                    {
-                        continue;
-                    }
-
                     foreach (var u in g.Predecessors(sv)!)
                     {
                         var uNode = g.Node(u)!;
-                        if (uNode.Dummy is not null && (uNode.Order < prevNorthBorder || uNode.Order > nextNorthBorder))
+                        if (uNode.Order < prevNorthBorder || uNode.Order > nextNorthBorder)
                         {
                             AddConflict(conflicts, u, sv);
                         }

@@ -95,6 +95,28 @@ public class DagreContainerTests
     }
 
     /// <summary>
+    ///     Validates the smallest known graph where a link into a box outside kept the sides of a container from being
+    ///     straight, because a second link crossed the same side.
+    /// </summary>
+    [Fact]
+    public void DagreContainers_TwoLinksAcrossOneSide_InPlace()
+    {
+        // Arrange
+        var g = Input(new DagreGraph { NodeSep = 35, RankSep = 60, EdgeSep = 10 });
+        g.SetNode("outer", new DagreNode()).SetNode("a", Node(40, 40)).SetParent("a", "outer");
+        g.SetNode("b", Node(40, 40)).SetNode("inner", new DagreNode()).SetParent("inner", "outer");
+        g.SetNode("c", Node(40, 40)).SetParent("c", "inner").SetNode("d", Node(40, 40)).SetNode("e", Node(40, 40));
+        g.SetEdge("b", "c", new DagreEdge(), "1").SetEdge("d", "b", new DagreEdge(), "2").SetEdge("d", "a", new DagreEdge { Weight = 5 }, "3");
+        g.SetEdge("e", "b", new DagreEdge { Weight = 4 }, "4").SetEdge("a", "e", new DagreEdge { Weight = 5 }, "5");
+
+        // Act
+        DagreLayout.Run(g, Meter());
+
+        // Assert
+        Assert.Null(Fault(g));
+    }
+
+    /// <summary>
     ///     Makes a graph of 5 to 40 containers, nested up to four deep, of 1 to 4 boxes each, and some boxes outside.
     ///     The links join boxes and containers (a container by a small box in it, as the diagrams do it); some are
     ///     double, to the box itself, labeled, longer or heavier.

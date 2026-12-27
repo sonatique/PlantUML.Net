@@ -45,16 +45,22 @@ public class DagrePositioningTests
     }
 
     /// <summary>
-    ///     Validates the type-2 conflicts: an inner segment that crosses a border segment is marked.
+    ///     Validates the type-2 conflicts: an edge that crosses a border segment is marked, whatever it joins.
     /// </summary>
-    [Fact]
-    public void DagrePositioning_FindType2Conflicts_InnerCrossesBorder_Marked()
+    /// <param name="north">The dummy kind of the edge's upper end, or null for a box.</param>
+    /// <param name="south">The dummy kind of its lower end, or null for a box.</param>
+    [Theory]
+    [InlineData("edge", "edge")]
+    [InlineData("edge", null)]
+    [InlineData(null, "edge")]
+    [InlineData(null, null)]
+    public void DagrePositioning_FindType2Conflicts_EdgeCrossesBorder_Marked(string? north, string? south)
     {
         // Arrange
         var g = NewLayoutGraph(multigraph: false);
         g.SetNode("a", new LayoutNode { Rank = 0, Order = 0, Dummy = "border" });
-        g.SetNode("b", new LayoutNode { Rank = 0, Order = 1, Dummy = "edge" });
-        g.SetNode("c", new LayoutNode { Rank = 1, Order = 0, Dummy = "edge" });
+        g.SetNode("b", new LayoutNode { Rank = 0, Order = 1, Dummy = north });
+        g.SetNode("c", new LayoutNode { Rank = 1, Order = 0, Dummy = south });
         g.SetNode("d", new LayoutNode { Rank = 1, Order = 1, Dummy = "border" });
         g.SetEdge("a", "d").SetEdge("b", "c");
 
