@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using Sonatique.PlantUml.Json;
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -259,18 +260,23 @@ internal static class ClassBody
     }
 
     /// <summary>
-    ///     Decides whether a body line is a line of a tree.
+    ///     Decides whether a body line is a line of a tree or a table.
     /// </summary>
     /// <param name="line">The line, with or without the blanks at its start.</param>
     /// <returns>True when it is.</returns>
-    public static bool IsTree(string line) => line.AsSpan().TrimStart(" \t").StartsWith("|_", StringComparison.Ordinal);
+    public static bool IsTreeOrTable(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        line = line.Trim();
+        return line.StartsWith("|_", StringComparison.Ordinal) || TextLayout.IsTable(line);
+    }
 
     /// <summary>
     ///     Decides whether a body line divides the body into blocks, so that it is not split into fields and methods.
     /// </summary>
     /// <param name="line">The line.</param>
-    /// <returns>True for a separator and for a line of a tree, without blanks before them.</returns>
-    public static bool StartsBlock(string line) => IsSeparator(line) || line.StartsWith("|_", StringComparison.Ordinal);
+    /// <returns>True for a separator and for a line of a tree or a table, without blanks before them.</returns>
+    public static bool StartsBlock(string line) => IsSeparator(line) || line.StartsWith("|_", StringComparison.Ordinal) || TextLayout.IsTable(line);
 
     /// <summary>
     ///     Gets the title of a separator (the text between its marks), or null when it has none.

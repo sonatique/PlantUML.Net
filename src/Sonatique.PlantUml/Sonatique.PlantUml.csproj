@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Scenegraph\widths.bin" LogicalName="widths.bin" />
+    <EmbeddedResource Include="Scenegraph\icons.txt" LogicalName="icons.txt" />
   </ItemGroup>
 
   <ItemGroup>

@@ -190,6 +190,27 @@ public class ClassRendererTests
     }
 
     /// <summary>
+    ///     Validates a table in a body: it is a block of its own without a line above it, 10 from the sides and with 5 below
+    ///     it, but it is a member when something stands before it. A static one is underlined.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_Table_IsABlockOrAMember()
+    {
+        // Act
+        var block = Draw(Parse("class T {\n|a|b|\n|c|\n}"), "T");
+        var indented = Draw(Parse("class T {\nx\n  |a|\n|b|\ny\n}"), "T");
+        var member = Draw(Parse("class T {\n{static} |a|\n}"), "T");
+
+        // Assert
+        var (box, lines) = (Scene.BoundsOf([block.First(i => i.Role == "class")])!.Value, block.OfType<ScenePath>().Where(p => p.Role == "class-member").Select(p => Scene.BoundsOf([p])!.Value).ToList());
+        Assert.Equal((3, 3), (lines.Count(l => l.Height == 0), lines.Count(l => l.Width == 0)));
+        Assert.Equal((10, 7), (lines.Min(l => l.X), Math.Round(box.Bottom - lines.Max(l => l.Bottom), 3)));
+        Assert.Single(block, i => i.Role == "class-separator");
+        Assert.Equal(["x", "a", "b", "y"], indented.OfType<SceneText>().Where(t => t.Role == "class-member").OrderBy(t => t.Baseline).Select(t => t.Text));
+        Assert.True(member.OfType<SceneText>().Single(t => t.Role == "class-member").Runs.Single().Underline);
+    }
+
+    /// <summary>
     ///     Validates an object: its centered name with a padding of 2, its fields below a line 6 from the side, and the
     ///     16 pixels of an object without fields.
     /// </summary>

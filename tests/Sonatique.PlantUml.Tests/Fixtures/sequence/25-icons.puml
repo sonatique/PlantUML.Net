@@ -1,0 +1,27 @@
+@startuml
+title <&star> Icons <&star*2>
+participant "<&cog> Engine" as A
+participant "B\n<&heart,color=red>" as B
+A -> B : <&check> done
+B --> A : <&heart*2,color=red> twice\n<#green:&heart> <#blue&heart{scale=1.5}>
+note right of B
+<&star> at the start, and <&unknown-name> without a name
+in the <b>bold <&bell></b> <size:24>large <&bell></size> text
+<color:blue>blue <&droplet></color> <#red&droplet> <&droplet,color=#00AA00>
+[[http://example.com <&link-intact> the address]] and more
+* <&task> item
+== <&key> heading
+|_ <&folder> branch
+| <&circle-x> | <&circle-check,color=green> |
+a<&minus>b <&plus{scale=0.5}> c
+end note
+== <&clock> later ==
+note over A : <&euro> <&timer> <&badge> <&moon>
+alt <&fork>
+A -> A : <&reload>
+end
+legend
+<&person*3> <&people>
+<sub><&star></sub> <sup><&star></sup> text
+end legend
+@enduml

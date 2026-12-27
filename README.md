@@ -58,8 +58,9 @@ counted from 1. Both are 0 when the reason has no place.
 A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, shadows, a `skinparam`
 that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is drawn.
 
-In a text, a table, a picture (`<img:...>`, `<qrcode:...>`, a sprite, an icon) and a formula (`<math>`, `<latex>`) are
-refused. Some marks are read in another way than by PlantUML. One example: `<text fill=red>` is drawn as written.
+In a text, a picture (`<img:...>`, `<qrcode:...>`, a sprite, an emoji such as `<:smile:>`) and a formula (`<math>`,
+`<latex>`) are refused. The icons of Open Iconic (`<&heart>`) are drawn. Some marks are read in another way than by
+PlantUML. One example: `<text fill=red>` is drawn as written.
 
 ## No files, no network
 
@@ -72,8 +73,8 @@ The SVG text does not depend on the culture, the machine or the installed fonts.
 ## Origins
 
 The code comes from CanvasNet, which ported parts of it from PlantUML, from dagre-d3-es (derived from dagre, graphlib
-and dagre-d3) and from lodash. The table of text widths comes from the Liberation fonts. `NOTICES.md` in the package
-names the versions, the copyrights and the licences.
+and dagre-d3) and from lodash. The table of text widths comes from the Liberation fonts, and the icons come from Open
+Iconic. `NOTICES.md` in the package names the versions, the copyrights and the licences.
 
 ## Licence
 

@@ -209,6 +209,11 @@ internal sealed record SceneText(double X, double Baseline, IReadOnlyList<SceneT
     ///     Gets the text of the line: its runs joined.
     /// </summary>
     public string Text => string.Concat(Runs.Select(r => r.Text));
+
+    /// <summary>
+    ///     Gets the width of the blanks before the text, which the runs leave out.
+    /// </summary>
+    public double Blanks { get; init; }
 }
 
 /// <summary>

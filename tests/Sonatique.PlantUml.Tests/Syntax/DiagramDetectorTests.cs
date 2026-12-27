@@ -841,6 +841,25 @@ public class DiagramDetectorTests
     public void PlantUmlDiagramDetector_BlockCloser_ReadsTheLookOfANote(string text, string? closer) =>
         Assert.Equal(closer, DiagramDetector.BlockCloser(text));
 
+    /// <summary>
+    ///     Validates which lines of an action end with a box style: not a table, a tag, or an icon.
+    /// </summary>
+    /// <param name="text">The line.</param>
+    /// <param name="expected">Whether it does.</param>
+    [Theory]
+    [InlineData("a|", true)]
+    [InlineData("a>", true)]
+    [InlineData("a <b> c>", true)]
+    [InlineData("a]", true)]
+    [InlineData("|a|", false)]
+    [InlineData("<#red>|a|", false)]
+    [InlineData("a <&star>", false)]
+    [InlineData("<b>a</b>", false)]
+    [InlineData("a", false)]
+    [InlineData("", false)]
+    public void PlantUmlDiagramDetector_EndsWithBoxStyle_KnowsTablesAndTags(string text, bool expected) =>
+        Assert.Equal(expected, DiagramDetector.EndsWithBoxStyle(text));
+
     /// <summary>Statements whose time is up once the first one is handed out.</summary>
     private sealed class CancelingStatements(IReadOnlyList<SourceStatement> statements, CancellationTokenSource time) : IReadOnlyList<SourceStatement>
     {

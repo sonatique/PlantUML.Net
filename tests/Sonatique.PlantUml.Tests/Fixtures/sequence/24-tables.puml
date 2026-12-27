@@ -1,0 +1,44 @@
+@startuml
+title Prices\n|= item |= price |\n| apple | 2 |\nof today
+header | page | 1 |
+participant Shop
+participant Store
+Shop -> Store : | order | 7 |\n<#lightyellow>| part | 12 |
+Store --> Shop : before\n|= a |= b |\nafter
+note right of Store
+A list of parts
+|= name |= count |= place |
+| bolt |<#red> 2 |
+<#yellow>| **nut** | 30 | shelf //one// |
+| | <r>400 |
+|<#lightblue>= washer | two\nlines | <&star> and <color:blue>blue</color> |
+after the table
+<#pink,#green>|= x | y |
+<#lightgray>| 1 |= 2 |
+end note
+note over Shop
+|_ tree
+| a |
+* item
+|| b |
+| c |||
+no table | here |
+| nor | here
+end note
+hnote over Store
+| in a | hexagon |
+end note
+rnote over Shop, Store
+|= in | a box |
+| a \| b | <r>right\n<c>middle\na wide line |
+end note
+alt | one | two |
+Shop -> Shop : self |a|
+end
+== a\n| of | two |\nlast divider ==
+legend right
+|= x |= y |
+| 1 |<#red> 2 |
+<#yellow>| 3 | 4 |
+end legend
+@enduml

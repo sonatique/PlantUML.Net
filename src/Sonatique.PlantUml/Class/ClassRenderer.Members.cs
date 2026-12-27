@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Class;
 
@@ -13,7 +14,7 @@ internal static partial class ClassRenderer
 {
     /// <summary>
     ///     Builds the compartments of a class box: the fields and the methods, or the blocks between the separators of
-    ///     a body that has separators or trees.
+    ///     a body that has separators, trees, or tables.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
@@ -42,8 +43,9 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
-    ///     Splits a body into the blocks between its separators and its trees (<c>BodyEnhanced1</c>, first block below a
-    ///     plain line); a tree is a block without line or margins, and the block after it has no line.
+    ///     Splits a body into the blocks between its separators, its trees and its tables (<c>BodyEnhanced1</c>, first
+    ///     block below a plain line). Lines of trees and tables that follow each other are a block without a line, which
+    ///     has margins when it starts with a table without blanks before it; the block after it has no line.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="body">The body lines.</param>
@@ -58,15 +60,16 @@ internal static partial class ClassRenderer
         for (var i = 0; i < body.Count; i++)
         {
             var line = body[i];
-            if (ClassBody.IsTree(line))
+            if (ClassBody.IsTreeOrTable(line))
             {
                 result.Add(MeasureCompartment(painter, separator, title, lines));
                 (separator, title, lines) = (' ', null, []);
-                var tree = body.Skip(i).TakeWhile(ClassBody.IsTree).ToList();
-                var indent = line[..line.IndexOf('|')];
+                var tree = body.Skip(i).TakeWhile(ClassBody.IsTreeOrTable).ToList();
+                var indent = line[..^line.TrimStart().Length];
                 var text = tree.Select(l => l.StartsWith(indent, StringComparison.Ordinal) ? l[indent.Length..] : l);
-                var block = painter.Layout(string.Join('\n', text), painter.TreeStyle);
-                result.Add(new Compartment(separator, null, [new MemberRow(MemberVisibility.None, false, block)], 0, 0) { MarginX = 0 });
+                var block = painter.Layout(SourceStatement.JoinLines(text), painter.TreeStyle);
+                var isTable = TextLayout.IsTable(line);
+                result.Add(new Compartment(separator, null, [new MemberRow(MemberVisibility.None, false, block)], 0, 0) { MarginX = isTable ? 10 : 0, Below = isTable ? 5 : 0 });
                 i += tree.Count - 1;
                 continue;
             }
@@ -136,7 +139,7 @@ internal static partial class ClassRenderer
         var spans = new List<(double From, double To)>();
         if (compartment.Separator == ' ')
         {
-            // The members after a tree have no line above them
+            // A tree, a table, and the members after them have no line above them
         }
         else if (compartment.Title is { } title)
         {
@@ -214,12 +217,16 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
-    ///     Underlines every run of a block (a static member).
+    ///     Underlines every run of a block (a static member), also in a table.
     /// </summary>
     /// <param name="block">The block.</param>
     /// <returns>The underlined block.</returns>
-    private static TextBlock Underlined(TextBlock block) =>
-        block with { Lines = block.Lines.Select(l => l with { Runs = l.Runs.Select(r => r with { Underline = true }).ToList() }).ToList() };
+    private static TextBlock Underlined(TextBlock block)
+    {
+        return block with { Lines = block.Lines.Select(l => l with { Runs = Lined(l.Runs), Marks = l.Marks.Select(m => m is SceneText text ? text with { Runs = Lined(text.Runs) } : m).ToList() }).ToList() };
+
+        static List<SceneTextRun> Lined(IReadOnlyList<SceneTextRun> runs) => runs.Select(r => r with { Underline = true }).ToList();
+    }
 
     /// <summary>
     ///     One member row of a compartment.
@@ -245,6 +252,9 @@ internal static partial class ClassRenderer
         /// <summary>Gets the space above and below the members, which only a line needs.</summary>
         public double MarginY => Separator == ' ' ? 0 : ClassRenderer.MarginY;
 
+        /// <summary>Gets the space below a table.</summary>
+        public double Below { get; init; }
+
         /// <summary>Gets the width of the members.</summary>
         public double AreaWidth => (Rows.Count == 0 ? 0 : Rows.Max(r => r.Text.Width)) + IconColumn;
 
@@ -256,7 +266,7 @@ internal static partial class ClassRenderer
 
         /// <summary>Gets the height of the compartment with its margins and title.</summary>
         public double Height => Title is null
-            ? AreaHeight + (2 * MarginY)
+            ? AreaHeight + (2 * MarginY) + Below
             : (Title.Height / 2) + Math.Max((Title.Height / 2) + AreaHeight + MarginY, Title.Height);
 
         /// <summary>

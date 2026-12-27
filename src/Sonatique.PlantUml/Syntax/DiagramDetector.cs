@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
@@ -756,8 +757,22 @@ internal static partial class DiagramDetector
             trimmed = trimmed[..link].TrimEnd();
         }
 
-        return trimmed.Length > 0 && trimmed[^1] is ';' or '|' or '<' or '>' or '/' or '\\' or ']' or '}';
+        return trimmed.EndsWith(';') || EndsWithBoxStyle(trimmed);
     }
+
+    /// <summary>
+    ///     Decides whether a line of an action ends with a box style character, which older versions of PlantUML read. The
+    ///     bar that ends a table and the bracket that ends a tag or an icon are text.
+    /// </summary>
+    /// <param name="text">The line.</param>
+    /// <returns>True when it does.</returns>
+    internal static bool EndsWithBoxStyle(string text) => text.Length > 0 && text[^1] switch
+    {
+        '|' => !TextLayout.IsTable(text),
+        '>' => text.LastIndexOf('<') is var open && (open < 0 || text.IndexOf('>', open) < text.Length - 1),
+        '<' or '/' or '\\' or ']' or '}' => true,
+        _ => false,
+    };
 
     /// <summary>
     ///     Decides whether a statement is an activity connector <c>(A)</c>: a short name in parentheses alone.

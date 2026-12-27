@@ -280,19 +280,19 @@ public partial class TextLayoutTests
     }
 
     /// <summary>
-    ///     Validates what is refused in the lines and in the title of a rule: a table and a picture.
+    ///     Validates what is refused in the lines, in the title of a rule and in the cells of a table: a picture.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="markup">The markup that the reason names.</param>
     [Theory]
-    [InlineData("a\n|= b |= c |", "|= b |= c |")]
-    [InlineData("|a|", "|a|")]
-    [InlineData("--|a|--", "|a|")]
+    [InlineData("a\n|= b |= <img:x> |", "<img:x>")]
+    [InlineData("| a |<#red> b\\n<qrcode:x> |", "<qrcode:x>")]
+    [InlineData("--|<:smile:>|--", "<:smile:>")]
     [InlineData("==<img:x>==", "<img:x>")]
     [InlineData("* <img:x>", "<img:x>")]
     [InlineData("|_ <img:x>", "<img:x>")]
     [InlineData("= <$x>", "<$x>")]
-    public void PlantUmlTextLayout_Layout_TableOrPicture_IsRefused(string text, string markup)
+    public void PlantUmlTextLayout_Layout_PictureInALine_IsRefused(string text, string markup)
     {
         foreach (var mode in new[] { TextMode.Full, TextMode.Body })
         {
@@ -332,6 +332,13 @@ public partial class TextLayoutTests
         { string.Concat(Enumerable.Repeat("<w><back:red><sup>a</sup><plain>", 2_000)) + "a", 1 },
         { string.Concat(Enumerable.Repeat("[[http://a b\\nc]] ", 3_000)), 1 },
         { string.Concat(Enumerable.Repeat("[[ <img: <math &# << ", 3_000)), 1 },
+        { string.Concat(Enumerable.Repeat("| a ", 20_000)) + "|", 1 },
+        { string.Join('\n', Enumerable.Repeat("|", 20_000).Select(bar => bar + "a|")), 1 },
+        { string.Join('\n', Enumerable.Repeat(string.Concat(Enumerable.Repeat("|<#red> a", 320)) + "|", 320)), 1 },
+        { new string('|', 20_000) + "a|", 1 },
+        { "|" + string.Concat(Enumerable.Repeat("a\\\\n", 20_000)) + "|", 1 },
+        { string.Concat(Enumerable.Repeat("<&cog>", 10_000)), 1 },
+        { "<l>" + string.Concat(Enumerable.Repeat("<b><r>", 1_000)) + "a", 1 },
     };
 
     /// <summary>

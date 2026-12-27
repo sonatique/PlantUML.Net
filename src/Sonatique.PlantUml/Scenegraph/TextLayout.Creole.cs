@@ -41,6 +41,40 @@ internal sealed record CreolePiece(string Text, SceneFont Font, Rgba32 Color, bo
     ///     Gets the width of a gap without text, or null for a text.
     /// </summary>
     public double? Gap { get; init; }
+
+    /// <summary>
+    ///     Gets the icon that the piece is, or null for a text.
+    /// </summary>
+    public CreoleIcon? Icon { get; init; }
+
+    /// <summary>
+    ///     Gets the lines of the label of an address that is more than one text, or null.
+    /// </summary>
+    public List<List<CreolePiece>>? Label { get; init; }
+
+    /// <summary>
+    ///     Gets the width of the piece.
+    /// </summary>
+    public double Width => Gap ?? Icon?.Width ?? Label?.Max(line => line.Sum(p => p.Width)) ?? TextLayout.WidthOf(Text, Font);
+}
+
+/// <summary>
+///     An icon in a line.
+/// </summary>
+/// <param name="Shape">The icon, with the top left corner of its box at zero.</param>
+/// <param name="Width">The width of its box.</param>
+/// <param name="Height">The height of its box.</param>
+/// <param name="Rise">How far the bottom of its box is above the bottom of the line.</param>
+internal sealed record CreoleIcon(ScenePath Shape, double Width, double Height, double Rise)
+{
+    /// <summary>
+    ///     Gets the icon at a place, and its box, which is not drawn but which PlantUML counts as a part of the picture.
+    /// </summary>
+    /// <param name="x">The left of the box.</param>
+    /// <param name="y">The top of the box.</param>
+    /// <returns>The two items.</returns>
+    public IEnumerable<SceneItem> At(double x, double y) =>
+        [new ScenePath(SceneShapes.Rect(x, y, Width, Height)) { Role = Shape.Role }, ScenePage.Translate(Shape, x, y)];
 }
 
 /// <content>
@@ -48,7 +82,8 @@ internal sealed record CreolePiece(string Text, SceneFont Font, Rgba32 Color, bo
 ///     <c>--strike--</c>, <c>~~wave~~</c>, the tags <c>&lt;b&gt;</c>, <c>&lt;i&gt;</c>, <c>&lt;u&gt;</c>, <c>&lt;s&gt;</c>,
 ///     <c>&lt;w&gt;</c>, <c>&lt;back:x&gt;</c>, <c>&lt;plain&gt;</c>, <c>&lt;sup&gt;</c>, <c>&lt;sub&gt;</c>,
 ///     <c>&lt;color:x&gt;</c>, <c>&lt;size:n&gt;</c>, <c>&lt;font:x&gt;</c> and <c>&lt;space:n&gt;</c>, addresses in double
-///     brackets, the characters <c>&lt;U+XXXX&gt;</c> and <c>&amp;#n;</c>, and the <c>~</c> escape.
+///     brackets, the characters <c>&lt;U+XXXX&gt;</c> and <c>&amp;#n;</c>, the icons <c>&lt;&amp;name&gt;</c>, the
+///     <c>~</c> escape, and the tags <c>&lt;l&gt;</c>, <c>&lt;c&gt;</c> and <c>&lt;r&gt;</c> that align a line.
 /// </content>
 internal sealed partial class TextLayout
 {
@@ -64,11 +99,18 @@ internal sealed partial class TextLayout
     private const char LastHidden = '\uFDDA';
 
     /// <summary>
-    ///     Reads the tag of an icon (<c>&lt;&amp;name&gt;</c>) or a sprite (<c>&lt;$name&gt;</c>), as PlantUML: with a color
-    ///     before its name, and a scale and a color after it.
+    ///     Reads the tag of an icon (<c>&lt;&amp;name&gt;</c>), a sprite (<c>&lt;$name&gt;</c>), or an emoji
+    ///     (<c>&lt;:name:&gt;</c>), as PlantUML: with a color before its name, and a scale and a color after it.
     /// </summary>
-    [GeneratedRegex(@"\G<(#[A-Za-z0-9_]+)?(?:&[-A-Za-z0-9_]+|\$[-\p{L}0-9_/]+)[{,]?(?:(?:scale=|\*)[0-9.]+)?(?:,?color[= :](?:#[0-9a-f]{1,8}|[a-z0-9_]+))?\}?>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\G<(?<before>#[A-Za-z0-9_]+)?(?:&(?<icon>[-A-Za-z0-9_]+)|\$[-\p{L}0-9_/]+|:[0-9a-z][0-9a-z_]*:)[{,]?(?:(?:scale=|\*)(?<scale>[0-9.]+))?(?:,?color[= :](?<after>#[0-9a-f]{1,8}|[a-z0-9_]+))?\}?>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PictureTag();
+
+    /// <summary>
+    ///     Reads a color; as in PlantUML, one that is not known is white.
+    /// </summary>
+    /// <param name="value">The color as written.</param>
+    /// <returns>The color.</returns>
+    private static Rgba32 ColorOrWhite(string value) => SkinParams.TryParseColor(value, out var color) ? color : new Rgba32(255, 255, 255, 255);
 
     /// <summary>
     ///     Parses the creole markup of one line into styled pieces. A pair such as <c>**</c> is markup only when its
@@ -78,7 +120,7 @@ internal sealed partial class TextLayout
     ///     on to the end of the line, and a closing tag without its tag is text.
     /// </summary>
     /// <remarks>
-    ///     Markup outside the subset (images, sprites, icons, and formulas) is remembered in <see cref="Unsupported"/>,
+    ///     Markup outside the subset (images, sprites, emoji, and formulas) is remembered in <see cref="Unsupported"/>,
     ///     which ends the layout. The parser is used by one layout on one thread.
     /// </remarks>
     /// <param name="font">The base font.</param>
@@ -92,8 +134,18 @@ internal sealed partial class TextLayout
         /// <summary>The largest font size a size tag may set, in pixels.</summary>
         private const int MaxSize = 500;
 
+        /// <summary>The largest scale of an icon; a larger one makes it wider than any picture that is drawn.</summary>
+        private const double MaxScale = 100_000;
+
         /// <summary>The color of an address.</summary>
         private static readonly Rgba32 LinkColor = new(0, 0, 255, 255);
+
+        /// <summary>The tags that align a line.</summary>
+        private static readonly (string Tag, TextAlign Align)[] AlignTags =
+        [
+            ("<l>", TextAlign.Left), ("<left>", TextAlign.Left), ("<c>", TextAlign.Center), ("<center>", TextAlign.Center),
+            ("<r>", TextAlign.Right), ("<right>", TextAlign.Right),
+        ];
 
         /// <summary>The tags that end a struck text.</summary>
         private static readonly string[] StrikeClosers = ["</s>", "</strike>", "</del>"];
@@ -120,6 +172,14 @@ internal sealed partial class TextLayout
         /// </summary>
         private SceneFont? _heading;
 
+        /// <summary>Whether a tag can align the line here: only at its start and at the start of a part inside it.</summary>
+        private bool _isStart;
+
+        /// <summary>
+        ///     Gets the alignment of the line that was read last, or null when it has no tag for it.
+        /// </summary>
+        public TextAlign? Align { get; private set; }
+
         /// <summary>
         ///     Gets the first markup outside the subset that was met, or null.
         /// </summary>
@@ -136,9 +196,11 @@ internal sealed partial class TextLayout
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="lineFont">The font of the line, or null for the base font.</param>
+        /// <param name="hasAlign">Whether a tag at the start of the line can align it.</param>
         /// <returns>The pieces of the line.</returns>
-        public List<CreolePiece> Parse(string line, SceneFont? lineFont = null)
+        public List<CreolePiece> Parse(string line, SceneFont? lineFont = null, bool hasAlign = true)
         {
+            (Align, _isStart) = (null, hasAlign);
             _pieces.Clear();
             _style = new CreolePiece(string.Empty, lineFont ?? font, color, false, false);
             _heading = _style.Font == font ? null : _style.Font;
@@ -154,6 +216,7 @@ internal sealed partial class TextLayout
 
                 Flush();
                 (end, i, _style) = _outer.Pop();
+                _isStart = false;
             }
 
             Flush();
@@ -176,6 +239,7 @@ internal sealed partial class TextLayout
                 ? style
                 : style with { Font = inner with { Size = inner.Size + _heading.Size - font.Size, Bold = inner.Bold || _heading.Bold, Italic = inner.Italic || _heading.Italic } };
             end = close;
+            _isStart = true;
         }
 
         /// <summary>
@@ -189,6 +253,13 @@ internal sealed partial class TextLayout
         {
             var c = line[i];
             var next = i + 1 < end ? line[i + 1] : '\0';
+            var (isStart, last) = (_isStart, end);
+            _isStart = false;
+            if (isStart && c == '<' && Array.Find(AlignTags, t => line.AsSpan(i, last - i).StartsWith(t.Tag)) is { Tag: { } tag } found)
+            {
+                Align = found.Align;
+                return i + tag.Length;
+            }
 
             // Of three brackets, the first is text
             var after = 0;
@@ -317,13 +388,46 @@ internal sealed partial class TextLayout
         private void AddLabel(string label)
         {
             Flush();
-            for (var i = label.IndexOf('<'); i >= 0; i = label.IndexOf('<', i + 1))
+            var style = _style with { Color = LinkColor, Underline = true };
+            var lines = new List<List<CreolePiece>>();
+            foreach (var source in SplitLines(label, out _) is { Count: > 1 } sources ? sources : [label])
             {
-                RefusePicture(label, i, label.Length);
+                var (line, start) = (new List<CreolePiece>(), 0);
+                for (var i = source.IndexOf('<'); i >= 0; i = source.IndexOf('<', Math.Max(i + 1, start)))
+                {
+                    if (PictureAt(source, i, source.Length, style, isLabel: true, out var icon) is var length and > 0)
+                    {
+                        AddPart(source[start..i], icon);
+                        start = i + length;
+                    }
+                }
+
+                AddPart(source[start..], null);
+                if (line.Count > 0)
+                {
+                    lines.Add(line);
+                }
+
+                void AddPart(string text, CreolePiece? icon)
+                {
+                    if (text.Length > 0)
+                    {
+                        line.Add(TextOf(style, text));
+                    }
+
+                    if (icon is not null)
+                    {
+                        line.Add(icon);
+                    }
+                }
             }
 
-            var lines = SplitLines(label, out _);
-            Add(_style with { Color = LinkColor, Underline = true }, lines.Count > 1 ? string.Join('\n', lines) : label);
+            _pieces.Add(lines switch
+            {
+                [] => style,
+                [[var single]] => single,
+                _ => style with { Label = lines },
+            });
         }
 
         /// <summary>
@@ -374,8 +478,18 @@ internal sealed partial class TextLayout
         /// <returns>True when a tag was read.</returns>
         private bool TryTag(string line, int i, ref int end, out int after)
         {
-            after = i;
-            RefusePicture(line, i, end);
+            after = i + PictureAt(line, i, end, _style, isLabel: false, out var icon);
+            if (after > i)
+            {
+                Flush();
+                if (icon is not null)
+                {
+                    _pieces.Add(icon);
+                }
+
+                return true;
+            }
+
             var close = line.IndexOf('>', i + 1, Math.Min(end - i - 1, MaxTagLength));
             if (close < 0)
             {
@@ -432,27 +546,51 @@ internal sealed partial class TextLayout
         }
 
         /// <summary>
-        ///     Refuses what draws a picture: an image, a QR code, a sprite, or an icon.
+        ///     Reads an icon, and refuses what draws another picture: an image, a QR code, a sprite, or an emoji.
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="i">The position of an opening bracket.</param>
         /// <param name="end">The position after the part being read.</param>
-        private void RefusePicture(string line, int i, int end)
+        /// <param name="style">The style of the text around it.</param>
+        /// <param name="isLabel">Whether it is in the label of an address, which gives it its color.</param>
+        /// <param name="icon">Receives the icon, or null: as in PlantUML, an unknown name draws nothing.</param>
+        /// <returns>The length of the tag, or zero.</returns>
+        private int PictureAt(string line, int i, int end, CreolePiece style, bool isLabel, out CreolePiece? icon)
         {
+            icon = null;
             if (PictureTag().Match(line, i, end - i) is { Success: true } tag)
             {
-                Refuse(tag.Value);
-                return;
+                var (name, scale, before, after) = (tag.Groups["icon"], tag.Groups["scale"], tag.Groups["before"], tag.Groups["after"]);
+                var factor = style.Font.Size / 12;
+                if (scale.Success)
+                {
+                    factor *= double.TryParse(scale.ValueSpan, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
+                }
+
+                if (!name.Success || !(factor <= MaxScale))
+                {
+                    Refuse(tag.Value);
+                }
+                else if (OpenIconic.TryGet(name.Value, out var outline, out var width, out var height))
+                {
+                    var iconColor = isLabel ? style.Color : before.Success ? ColorOrWhite(before.Value) : after.Success ? ColorOrWhite(after.Value) : style.Color;
+                    var shape = outline.Select(s => s with { X = (s.X * factor) + 1, Y = s.Y * factor, X1 = (s.X1 * factor) + 1, Y1 = s.Y1 * factor, X2 = (s.X2 * factor) + 1, Y2 = s.Y2 * factor });
+                    icon = style with { Icon = new CreoleIcon(new ScenePath([.. shape]) { Role = string.Empty, Fill = iconColor }, (width * factor) + 2, height * factor, 3 * factor) };
+                }
+
+                return tag.Length;
             }
 
             // An image may have a long path, or hold the picture itself
             var rest = line.AsSpan(i + 1, end - i - 1);
-            var name = rest.StartsWith("img") ? 3 : rest.StartsWith("qrcode") ? 6 : 0;
-            var close = name > 0 && rest.Length > name && rest[name] is ':' or ' ' or '\t' ? rest.IndexOf('>') : -1;
-            if (close > name + 1)
+            var word = rest.StartsWith("img") ? 3 : rest.StartsWith("qrcode") ? 6 : 0;
+            var close = word > 0 && rest.Length > word && rest[word] is ':' or ' ' or '\t' ? rest.IndexOf('>') : -1;
+            if (close > word + 1)
             {
                 Refuse(line.Substring(i, close + 2));
             }
+
+            return 0;
         }
 
         /// <summary>
@@ -561,7 +699,7 @@ internal sealed partial class TextLayout
         private static Rgba32? MarkColorOf(string value)
         {
             var isColor = value.StartsWith('#') ? value.Length == 7 && value.Skip(1).All(char.IsAsciiHexDigit) : IsWord(value);
-            return !isColor ? null : SkinParams.TryParseColor(value, out var color) ? color : new Rgba32(255, 255, 255, 255);
+            return isColor ? ColorOrWhite(value) : null;
         }
 
         private static bool IsGradient(string value) =>
@@ -576,20 +714,21 @@ internal sealed partial class TextLayout
         {
             if (_text.Length > 0)
             {
-                Add(_style, _text.ToString());
+                _pieces.Add(TextOf(_style, _text.ToString()));
                 _text.Clear();
             }
         }
 
         /// <summary>
-        ///     Adds a piece. A raised or lowered text is three smaller than the text around it.
+        ///     Makes a piece. A raised or lowered text is three smaller than the text around it.
         /// </summary>
         /// <param name="style">The style.</param>
         /// <param name="text">The text without marks.</param>
-        private void Add(CreolePiece style, string text)
+        /// <returns>The piece.</returns>
+        private static CreolePiece TextOf(CreolePiece style, string text)
         {
             var size = style.Rise == 0 ? style.Font.Size : Math.Max(2, Math.Floor(style.Font.Size) - 3);
-            _pieces.Add(style with { Text = Decode(text), Font = style.Font with { Size = size } });
+            return style with { Text = Decode(text), Font = style.Font with { Size = size } };
         }
     }
 }

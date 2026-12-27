@@ -277,6 +277,7 @@ public class PlantUmlHardeningTests
         string[] tokens =
         [
             "->", "-->", "<-", "->>", "-[#red]->", "++", "--", "**", ":", ";", "|", "|Lane|", "(", ")", "{", "}", "[", "]", "#", "#red",
+            "| a |", "\n|= a |<#red> b|\n<#red,blue>|c|\n", "<&star>", "<#red&heart*2>", "<:smile:>", "<r>",
             "start\n", "stop\n", "end\n", "if (x) then (yes)\n", "else (no)\n", "elseif (y) then\n", "endif\n", "while (w)\n",
             "endwhile\n", "repeat\n", "repeat while (r)\n", "backward :b;\n", "fork\n", "fork again\n", "end fork\n", "end merge\n",
             "split\n", "split again\n", "end split\n", "partition P {\n", "detach\n", "kill\n", "note left\n", "end note\n",

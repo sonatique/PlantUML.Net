@@ -12,9 +12,6 @@ namespace Sonatique.PlantUml.Activity;
 /// </content>
 internal sealed partial class ActivityParser
 {
-    /// <summary>The characters that end an action other than the semicolon (box styles PlantUML draws with SDL shapes).</summary>
-    private const string StyleTerminators = "|<>/\\]}";
-
     /// <summary>The keywords of statements PlantUML accepts that this version does not draw, with what is not drawn.</summary>
     private static readonly Dictionary<string, string> UnsupportedKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -297,7 +294,7 @@ internal sealed partial class ActivityParser
         }
 
         // A box style character at the end selects one of PlantUML's SDL shapes
-        if (text.Length > 0 && StyleTerminators.Contains(text[^1], StringComparison.Ordinal))
+        if (DiagramDetector.EndsWithBoxStyle(text))
         {
             throw Unsupported($"the box style '{text[^1]}' is not drawn", location);
         }

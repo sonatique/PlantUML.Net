@@ -96,7 +96,7 @@ internal sealed record TextRule(char Style, TextBlock? Title, double Inset, Rgba
 
 /// <content>
 ///     The markup of whole lines: headings (<c>= a</c>), rules (<c>----</c>, <c>--a--</c>), lists (<c>* a</c>,
-///     <c># a</c>), trees (<c>|_ a</c>), and <c>&lt;code&gt;</c>.
+///     <c># a</c>), trees (<c>|_ a</c>), and <c>&lt;code&gt;</c>. Tables are in their own file.
 /// </content>
 internal sealed partial class TextLayout
 {
@@ -112,12 +112,12 @@ internal sealed partial class TextLayout
     /// <param name="color">The base color.</param>
     /// <param name="wrapWidth">The width at which lines are wrapped, or zero.</param>
     /// <param name="mode">The markup that the text has.</param>
-    private sealed class BlockReader(TextLayout layout, SceneFont font, Rgba32 color, double wrapWidth, TextMode mode)
+    private sealed partial class BlockReader(TextLayout layout, SceneFont font, Rgba32 color, double wrapWidth, TextMode mode)
     {
         /// <summary>The size of a level of a tree.</summary>
         private const double TreeStep = 8;
 
-        /// <summary>The space above and below a tree, and between a branch and its text.</summary>
+        /// <summary>The space above and below a tree or a table, and between a branch and its text.</summary>
         private const double TreeMargin = 2;
 
         /// <summary>The space above and below the text of a section.</summary>
@@ -131,6 +131,9 @@ internal sealed partial class TextLayout
 
         /// <summary>The last number of every level of the numbered lists.</summary>
         private readonly List<int> _numbers = [];
+
+        /// <summary>The alignment of the line before, which the next line keeps, or null.</summary>
+        private TextAlign? _align;
 
         /// <summary>
         ///     Gets the first markup that is not drawn, or null.
@@ -167,27 +170,37 @@ internal sealed partial class TextLayout
         private void ReadSection(List<string> sources, int start, int end)
         {
             _numbers.Clear();
+            _align = null;
+            var first = _lines.Count;
             if (mode != TextMode.Body || start == end || !IsSectionRule(sources[start]))
             {
                 ReadLines(sources, start, end);
+                SetSection(first, null, new TextBlock(_lines[first..]).Width);
                 return;
             }
 
             var source = sources[start];
             var title = source.Length > 4 ? TitleOf(source[2..^2].Trim()) : null;
-            var first = _lines.Count;
             _lines.Add(new TextLine([], 0, title?.Height ?? 0, 0) { Rule = new TextRule(source[0], title, 1, color), Below = title is null ? SectionMargin : 0 });
             ReadLines(sources, start + 1, end);
             var text = new TextBlock(_lines[(first + 1)..]);
             _lines[^1] = _lines[^1] with { Below = _lines[^1].Below + Math.Max(SectionMargin, title is null ? 0 : (title.Height / 2) - text.Height) };
-            if (title is not null)
+            SetSection(first, title, text.Width);
+        }
+
+        /// <summary>
+        ///     Gives the lines of a section the width in which they are aligned. A section is as wide as its title needs, and
+        ///     its text starts at its left.
+        /// </summary>
+        /// <param name="first">The index of the first line of the section.</param>
+        /// <param name="title">The title, or null.</param>
+        /// <param name="width">The width of the text of the section.</param>
+        private void SetSection(int first, TextBlock? title, double width)
+        {
+            var section = (title is null ? width : Math.Max(width + 6, title.Width + 8), width);
+            for (var i = first; i < _lines.Count; i++)
             {
-                // The section is as wide as its title needs, and its text starts at its left
-                var section = (Math.Max(text.Width + 6, title.Width + 8), text.Width);
-                for (var i = first; i < _lines.Count; i++)
-                {
-                    _lines[i] = _lines[i] with { Section = section };
-                }
+                _lines[i] = _lines[i] with { Section = section };
             }
         }
 
@@ -207,7 +220,19 @@ internal sealed partial class TextLayout
                 {
                     AddText(source, font);
                 }
-                else if ((source.Length > 1 && source[0] == '|' && source[^1] == '|') || source == "<latex>")
+                else if (IsTable(source))
+                {
+                    var next = i + 1;
+                    while (next < end && IsTable(sources[next]))
+                    {
+                        next++;
+                    }
+
+                    AddTable(sources.GetRange(i, next - i));
+                    i = next;
+                    continue;
+                }
+                else if (source == "<latex>")
                 {
                     _parser.Refuse(source);
                 }
@@ -250,6 +275,7 @@ internal sealed partial class TextLayout
             if (isBar || IsRule(source, '-') || IsRule(source, '=') || IsRule(source, '.'))
             {
                 var title = isBar || source.Length == 4 ? null : TitleOf(source[2..^2]);
+                _align = title?.Lines.LastOrDefault()?.Align ?? _align;
                 _lines.Add(new TextLine([], title?.Width ?? 10, title?.Height ?? 10, 0) { Rule = new TextRule(source[0], title, 0, color) });
                 return;
             }
@@ -299,10 +325,11 @@ internal sealed partial class TextLayout
         /// <param name="mark">The mark in that space, for a line whose top is at zero, or null.</param>
         private void AddText(string text, SceneFont lineFont, double indent = 0, SceneItem? mark = null)
         {
-            foreach (var pieces in Wrap(_parser.Parse(text, lineFont), wrapWidth, indent))
+            var parsed = _parser.Parse(text, lineFont);
+            _align = _parser.Align ?? _align;
+            foreach (var pieces in Wrap(parsed, wrapWidth, indent))
             {
-                var line = Measure(pieces, lineFont, mark);
-                _lines.Add(line with { Width = indent + line.Width, Indent = indent });
+                _lines.Add(Measure(pieces, lineFont, indent, mark) with { Align = _align });
                 mark = null;
             }
         }
@@ -313,6 +340,7 @@ internal sealed partial class TextLayout
         /// <param name="sources">The lines as written.</param>
         private void AddCode(List<string> sources)
         {
+            _align = null;
             var mono = font with { Family = MonospacedFamily };
             var (height, descent) = layout.LineMetrics(mono);
 
@@ -332,12 +360,13 @@ internal sealed partial class TextLayout
         /// <param name="sources">The lines as written; two blanks or a tab before <c>|_</c> are one level.</param>
         private void AddTree(List<string> sources)
         {
+            _align = null;
             var first = _lines.Count;
             var ends = new Dictionary<int, double>();
             double top = 0;
 
             // PlantUML breaks the line of a tree at \n also in a block
-            foreach (var source in sources.SelectMany(s => s.Split("\\n")))
+            foreach (var source in sources.SelectMany(SplitWritten))
             {
                 var (i, level) = (0, 1);
                 while (i < source.Length && (source[i] == '\t' || (source[i] == ' ' && i + 1 < source.Length && source[i + 1] == ' ')))
@@ -348,20 +377,20 @@ internal sealed partial class TextLayout
 
                 var rest = source.AsSpan().TrimStart(" \t");
                 var text = rest.StartsWith("|_", StringComparison.Ordinal) ? rest[2..].ToString() : source;
-                var line = Measure(_parser.Parse(text.Length == 0 ? " " : text), font);
-                var (x, y) = (level * TreeStep, line.Height / 2);
+                var x = level * TreeStep;
+                var line = Measure(_parser.Parse(text.Length == 0 ? " " : text, hasAlign: false), font, x + TreeStep + TreeMargin);
+                var y = line.Height / 2;
                 var from = Math.Max(ends.GetValueOrDefault(level), ends.GetValueOrDefault(level - 1));
                 ends[level] = top + y;
                 var stroke = new SceneStroke(color, 1);
                 _lines.Add(line with
                 {
-                    Width = x + TreeStep + TreeMargin + line.Width,
-                    Indent = x + TreeStep + TreeMargin,
                     Marks =
                     [
                         new ScenePath(SceneShapes.Rect(x + TreeStep - 1, y - 1, 2, 2)) { Role = string.Empty, Stroke = stroke },
                         new ScenePath(SceneShapes.Line(x, y, x + TreeStep, y)) { Role = string.Empty, Stroke = stroke },
                         new ScenePath(SceneShapes.Line(x, from - top, x, y)) { Role = string.Empty, Stroke = stroke },
+                        .. line.Marks,
                     ],
                 });
                 top += line.Height;

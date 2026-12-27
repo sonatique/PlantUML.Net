@@ -74,6 +74,22 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
+    ///     Validates the width of the lines of a table: that of the outline, but 1 in a hexagon, as PlantUML draws it.
+    /// </summary>
+    /// <param name="keyword">The keyword of the element.</param>
+    /// <param name="width">The width of the lines.</param>
+    [Theory]
+    [InlineData("rectangle", 0.5)]
+    [InlineData("hexagon", 1)]
+    public void PlantUmlDescriptionRenderer_Image_Table_HasTheLinesOfItsShape(string keyword, double width)
+    {
+        var (_, items) = Draw(Parse($"{keyword} \"|a|\" as T"), "T");
+        var lines = items.OfType<ScenePath>().Where(p => p.Role == "description-name").ToList();
+        Assert.Equal(4, lines.Count);
+        Assert.All(lines, l => Assert.Equal(width, l.Stroke!.Width));
+    }
+
+    /// <summary>
     ///     Validates that the stereotypes (italic, one per line, with a margin of 1 on each side) are centered over the
     ///     name, as PlantUML's picture places <c>«S1»</c>, <c>«S2»</c>, and <c>C4</c>.
     /// </summary>
@@ -161,7 +177,7 @@ public class DescriptionRendererTests
     ///     Validates the use case ellipses against PlantUML's pictures: the size of the smallest ellipse of the texts'
     ///     proportions around every line, grown by 6, and the offset of each line, for a name (<c>Browse</c>), a business
     ///     use case (<c>Audit</c>, margins of 7), stereotypes over a name (<c>«main»</c>, <c>U1</c>), and lines of
-    ///     different widths, centered.
+    ///     different widths, centered. The blanks before a text, an icon and a table count too.
     /// </summary>
     /// <param name="body">The declaration.</param>
     /// <param name="id">The element id.</param>
@@ -177,6 +193,9 @@ public class DescriptionRendererTests
     [InlineData("usecase \"line one\\nsecond line is longer\\n3\" as M", "M", 141.100, 61.918, "line one", 46.030, 19.016)]
     [InlineData("usecase \"= Tit **x** y\" as U", "U", 76.756, 42.100, "Tit x y", 11.259, 29.141)]
     [InlineData("usecase \"a\\nH<sub>2</sub>O\\n<sup>x</sup>\" as U", "U", 72.236, 58.990, "a", 32.225, 17.293)]
+    [InlineData("usecase \"   a\" as U", "U", 35.378, 29.502, "a", 19.630, 20.056)]
+    [InlineData("usecase \"a <&star*3>\" as U", "U", 58.798, 48.238, "a ", 12.496, 36.842)]
+    [InlineData("usecase \"a\\n| b | c |\" as U", "U", 57.734, 47.388, "a", 24.974, 17.345)]
     public void PlantUmlDescriptionRenderer_Image_UseCase_HasPlantUmlEllipse(string body, string id, double width, double height, string text, double x, double baseline)
     {
         // Arrange

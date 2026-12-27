@@ -565,7 +565,7 @@ public partial class PlantUmlReferenceShapeTests
         // The same primitives: spots, visibility icons, and lines (separators, and the branches and rules of members)
         Assert.Equal(group.Elements(Svg + "ellipse").Count(), items.Count(i => i.Role == "class-spot"));
         Assert.Equal(group.Elements(Svg + "g").Count(g => g.Attribute("data-visibility-modifier") is not null), items.Count(i => i.Role == "class-icon"));
-        Assert.Equal(group.Elements(Svg + "line").Count(HasLength), items.Count(i => i.Role is "class-separator" or "map-separator" or "json-separator" || i is ScenePath { Role: "class-member", Segments.Count: 2 }));
+        Assert.Equal(group.Elements(Svg + "line").Count(HasLength), items.Count(i => i is ScenePath { Segments.Count: 2 }));
 
         // The rules of a JSON table: each from the same place to the same place
         var rules = items.OfType<ScenePath>().Where(p => p.Role == "json-separator").ToList();
@@ -579,6 +579,13 @@ public partial class PlantUmlReferenceShapeTests
             Assert.Equal(Color(StyleOf(line, "stroke")!), rule.Stroke!.Color);
             Assert.Equal(double.Parse(StyleOf(line, "stroke-width")!, CultureInfo.InvariantCulture), rule.Stroke.Width);
         }
+
+        // The separators, the branches of trees, the tables and the icons at their offsets from the box. Behind the sign of
+        // a member with an address, PlantUML draws a box of 20 x 10 in the color of the entity, which nobody sees, and an
+        // empty JSON value has lines without a length.
+        var parts = PlantUmlReferenceMarkTests.PartsOf(items.Where(i => i.Role != "class-icon")).ConvertAll(p => (p.What, p.Box with { X = p.Box.X - bounds.X, Y = p.Box.Y - bounds.Y }));
+        PlantUmlReferenceMarkTests.AssertParts(PlantUmlReferenceMarkTests.PartsOf(group.Elements()).Where(p => p.Box is not ({ Width: 20, Height: 10 } or { Width: 0, Height: 0 })).Select(p => (p.What, p.Box with { X = p.Box.X - x, Y = p.Box.Y - y })).ToList(), parts, Tolerance, id);
+        Assert.Empty(parts);
     }
 
     /// <summary>
@@ -632,7 +639,7 @@ public partial class PlantUmlReferenceShapeTests
         var labels = link.Elements(Svg + "text").Where(t => !notes.Contains(t)).Select(t => t.Value).Order(StringComparer.Ordinal).ToList();
         var drawn = Texts(scene.Items).Where(t => t.Id == id && t.Role.StartsWith("link-", StringComparison.Ordinal)).Select(TextOf);
         Assert.Equal(labels, drawn.Order(StringComparer.Ordinal));
-        Assert.Equal(link.Elements(Svg + "line").Count(IsLevel), scene.Items.Count(i => i is ScenePath && i.Id == id && i.Role is "link-label" or "link-tail-label" or "link-head-label"));
+        Assert.Equal(link.Elements(Svg + "line").Count(IsLevel), scene.Items.Count(i => i is ScenePath && i.Id == id && i.Role is "link-label" or "link-tail-label" or "link-head-label" && Scene.BoundsOf([i]) is { Height: 0, Width: > 0 }));
     }
 
     /// <summary>
@@ -732,7 +739,7 @@ public partial class PlantUmlReferenceShapeTests
     /// </summary>
     /// <param name="d">The path data.</param>
     /// <returns>The points.</returns>
-    private static List<(double X, double Y)> PathPoints(string d)
+    internal static List<(double X, double Y)> PathPoints(string d)
     {
         var result = new List<(double X, double Y)>();
         foreach (var command in d.Split(['M', 'L', 'A', 'C', 'Q', 'Z'], StringSplitOptions.RemoveEmptyEntries))

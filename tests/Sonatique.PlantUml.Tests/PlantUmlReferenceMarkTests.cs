@@ -94,6 +94,61 @@ public class PlantUmlReferenceMarkTests
         return golden;
     }
 
+    /// <summary>
+    ///     Gets the straight lines, the boxes behind the cells of tables, and the icons of a drawing of PlantUML, each with
+    ///     its color. The letter in a circle is a shape too, but no icon. The place of a curve is the place of its ends.
+    /// </summary>
+    /// <param name="elements">The elements of the drawing.</param>
+    /// <returns>The places.</returns>
+    internal static List<(string What, SceneRect Box)> PartsOf(IEnumerable<XElement> elements)
+    {
+        static string Style(XElement e) => (string?)e.Attribute("style") ?? string.Empty;
+        return elements.SelectMany<XElement, (string, SceneRect)>(e => e.Name.LocalName switch
+        {
+            "line" when !Style(e).Contains("dash", StringComparison.Ordinal) => [($"line {Long(Style(e).Split(':', ';')[1])}", BoxOf([Number(e, "x1"), Number(e, "y1"), Number(e, "x2"), Number(e, "y2")]))],
+            "rect" when Style(e) == "stroke:none;" && (string?)e.Attribute("fill") != "none" => [($"fill {Long((string?)e.Attribute("fill"))}", new SceneRect(Number(e, "x"), Number(e, "y"), Number(e, "width"), Number(e, "height")))],
+            "path" when Style(e).Length == 0 && e.ElementsBeforeSelf().LastOrDefault()?.Name.LocalName != "ellipse" =>
+                [($"fill {Long((string?)e.Attribute("fill"))}", BoxOf(PlantUmlReferenceShapeTests.PathPoints((string)e.Attribute("d")!).SelectMany(p => new[] { p.X, p.Y }).ToList()))],
+            _ => [],
+        }).ToList();
+    }
+
+    /// <summary>
+    ///     Gets the same parts of our drawing.
+    /// </summary>
+    /// <param name="items">The items of the drawing.</param>
+    /// <returns>The places.</returns>
+    internal static List<(string What, SceneRect Box)> PartsOf(IEnumerable<SceneItem> items) =>
+        items.OfType<ScenePath>()
+            .Where(p => p.Stroke is null ? p.Fill is not null : p.Segments.Count == 2 && p.Stroke.Dash is null)
+            .Select(p => (
+                p.Stroke is { } stroke ? $"line {Hex(stroke.Color)}" : $"fill {Hex(p.Fill!.Value)}",
+                BoxOf(p.Segments.Where(s => s.Kind != SceneSegmentKind.Close).SelectMany(s => new[] { s.X, s.Y }).ToList())))
+            .ToList();
+
+    /// <summary>
+    ///     Checks that every part of PlantUML's drawing is in ours at its place and in its color.
+    /// </summary>
+    /// <param name="expected">The parts of PlantUML's drawing.</param>
+    /// <param name="actual">The parts of ours; the ones that were found are removed.</param>
+    /// <param name="tolerance">The tolerance of a place.</param>
+    /// <param name="what">What is compared.</param>
+    internal static void AssertParts(List<(string What, SceneRect Box)> expected, List<(string What, SceneRect Box)> actual, double tolerance, string what)
+    {
+        foreach (var (name, box) in expected)
+        {
+            var index = actual.FindIndex(a => a.What == name && Math.Abs(a.Box.X - box.X) <= tolerance && Math.Abs(a.Box.Y - box.Y) <= tolerance && Math.Abs(a.Box.Right - box.Right) <= tolerance && Math.Abs(a.Box.Bottom - box.Bottom) <= tolerance);
+            Assert.True(index >= 0, string.Create(CultureInfo.InvariantCulture, $"{what}: no '{name}' at ({box.X}, {box.Y}) of {box.Width} x {box.Height}"));
+            actual.RemoveAt(index);
+        }
+    }
+
+    private static SceneRect BoxOf(List<double> places)
+    {
+        var (xs, ys) = (places.Where((_, i) => i % 2 == 0).ToList(), places.Where((_, i) => i % 2 == 1).ToList());
+        return new SceneRect(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
+    }
+
     private static string MarksOf(XElement text)
     {
         var color = (string)text.Attribute("fill")!;
@@ -112,7 +167,6 @@ public class PlantUmlReferenceMarkTests
 
     private static string MarksOf(SceneTextRun run)
     {
-        static string Hex(Rgba32 color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
         var color = Hex(run.MarkColor ?? run.Color);
         return Describe(
             run.Text,
@@ -128,11 +182,14 @@ public class PlantUmlReferenceMarkTests
 
     private static string Describe(string text, double size, bool bold, bool italic, string color, string? underline, string? strike, bool wave, string? box)
     {
-        static string? Long(string? color) => color is { Length: 4 } ? string.Concat("#", string.Concat(color.Skip(1).Select(c => new string(c, 2)))) : color;
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{text} | {size}{(bold ? " bold" : "")}{(italic ? " italic" : "")} {Long(color)} under {Long(underline)} strike {Long(strike)} box {Long(box)}{(wave ? " wave" : "")}");
     }
+
+    private static string? Long(string? color) => color is { Length: 4 } ? string.Concat("#", string.Concat(color.Skip(1).Select(c => new string(c, 2)))) : color;
+
+    private static string Hex(Rgba32 color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
     private static double Number(XElement element, string name) => double.Parse((string)element.Attribute(name)!, CultureInfo.InvariantCulture);
 }

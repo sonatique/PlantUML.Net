@@ -1,0 +1,32 @@
+@startuml
+object A {
+|= x | y |
+| 1 | 2 |
+}
+object B {
+  first
+  |= key |= value |
+  |<#lightyellow> a | <&star> one\ntwo |
+  <#pink>| b |
+  last
+--
+|_ tree
+| c | d |
+}
+class C {
++ field
+<#lightblue,#red>| <&key> | id |
+{static} | s | t |
+- method()
+}
+class D {
++ <&bell> bell
+# ring() <&heart*2,color=red>
+}
+map M {
+  k => | v |
+  <&star> => w
+}
+A --> B : | on a | link |
+C --> D : <&check>
+@enduml

@@ -140,8 +140,8 @@ public partial class TextLayoutTests
     }
 
     /// <summary>
-    ///     Validates what is refused, with the reason: pictures, formulas, a box without one color, and an unknown color
-    ///     in a font tag, with both of which PlantUML fails.
+    ///     Validates what is refused, with the reason: pictures, formulas, an icon whose scale is no number or far too
+    ///     large, a box without one color, and an unknown color in a font tag, with both of which PlantUML fails.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="markup">The markup that the reason names.</param>
@@ -158,7 +158,13 @@ public partial class TextLayoutTests
     [InlineData("a <font color=nocolor>b</font>", "<font color=nocolor>")]
     [InlineData("a [[http://b.c <img:d.png>]]", "<img:d.png>")]
     [InlineData("a [[http://b.c <$d>]]", "<$d>")]
-    [InlineData("a <&star> b", "<&star>")]
+    [InlineData("a <:smile:> b", "<:smile:>")]
+    [InlineData("a <:1f600:> b", "<:1f600:>")]
+    [InlineData("a <#red:heart:> b", "<#red:heart:>")]
+    [InlineData("a [[http://b.c d <:smile:>]]", "<:smile:>")]
+    [InlineData("a <&star*1.2.3> b", "<&star*1.2.3>")]
+    [InlineData("a <&star{scale=999999}> b", "<&star{scale=999999}>")]
+    [InlineData("a <&star*.> b", "<&star*.>")]
     [InlineData("a <#red$b{scale=2,color=blue}> c", "<#red$b{scale=2,color=blue}>")]
     public void PlantUmlTextLayout_Layout_MarkThatIsNotDrawn_IsRefused(string text, string markup)
     {
@@ -175,6 +181,7 @@ public partial class TextLayoutTests
     [InlineData("a <&b & c> d")]
     [InlineData("if a <$5, b >$6")]
     [InlineData("a <&b*> <& c> <$> <&>")]
+    [InlineData("a <: b :> <::> <:-)> <#red> std::vector<int>")]
     public void PlantUmlTextLayout_Layout_NoTagOfAPicture_IsText(string text) => Assert.Equal(text, Block(text).Text);
 
     /// <summary>

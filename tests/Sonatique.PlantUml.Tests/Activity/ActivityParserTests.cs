@@ -172,6 +172,16 @@ public class ActivityParserTests
     }
 
     /// <summary>
+    ///     Validates that a table, a tag and an icon at the end of a line of an action are its text and no box style.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_ActionThatEndsWithATableOrATag_IsRead()
+    {
+        var scene = ActivityTestHelpers.Draw(":| a |\n| b |;\n:c <&star>;\n:<b>d</b>;");
+        Assert.Equal(["a", "b", "c", "d"], ActivityTestHelpers.Texts(scene, "activity-text").Select(t => t.Text.Trim()));
+    }
+
+    /// <summary>
     ///     Validates that a malformed or misplaced statement fails with a located syntax error and a hint.
     /// </summary>
     /// <param name="body">The statements.</param>

@@ -36,6 +36,7 @@ public class PlantUmlReferenceColorTests
     [InlineData("class", "20-names-in-links")]
     [InlineData("class", "40-json")]
     [InlineData("object", "05-trees")]
+    [InlineData("object", "06-table")]
     [InlineData("object", "20-json")]
     [InlineData("state", "08-notes")]
     [InlineData("component", "05-notes")]

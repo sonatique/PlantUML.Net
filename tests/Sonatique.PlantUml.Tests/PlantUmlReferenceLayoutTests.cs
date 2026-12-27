@@ -215,17 +215,21 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks that every level line has its line, and that the marks of lists and trees (boxes and circles of a few
-    ///     pixels) are the same. The two lines of a divider are the edges of a box in our picture.
+    ///     Checks that every level line has its line, that the marks of lists and trees (boxes and circles of a few
+    ///     pixels) are the same, and that the upright lines, the boxes of cells and the icons are at their places in their
+    ///     colors. The two lines of a divider are the edges of a box in our picture.
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
     private static void AssertLinesAndMarks(XDocument golden, Scene scene)
     {
+        var parts = PlantUmlReferenceMarkTests.PartsOf(golden.Descendants());
+        parts.RemoveAll(p => p.What.StartsWith("line", StringComparison.Ordinal) && p.Box.Width > 0);
+        PlantUmlReferenceMarkTests.AssertParts(parts, PlantUmlReferenceMarkTests.PartsOf(scene.Items), Tolerance, "picture");
         static bool IsMark(SceneRect box) => box.Width is > 0 and <= 5 && box.Height is > 0 and <= 5;
         static double Of(XElement element, string name) => Number(element.Attribute(name)!.Value);
         var ours = scene.Items.OfType<ScenePath>()
-            .Where(p => p.Segments.Count > 0)
+            .Where(p => p.Segments.Count > 0 && (p.Fill is not null || p.Stroke is not null))
             .Select(p => (p.Role, Box: Scene.BoundsOf([p])!.Value))
             .SelectMany(p => p.Role == "divider" ? new[] { p.Box with { Height = 0 }, p.Box with { Y = p.Box.Bottom, Height = 0 } } : [p.Box])
             .ToList();
@@ -234,6 +238,7 @@ public class PlantUmlReferenceLayoutTests
             .Where(l => l.Height == 0);
         var marks = golden.Descendants(Svg + "rect").Select(r => new SceneRect(Of(r, "x"), Of(r, "y"), Of(r, "width"), Of(r, "height")))
             .Concat(golden.Descendants(Svg + "ellipse").Select(e => new SceneRect(Of(e, "cx") - Of(e, "rx"), Of(e, "cy") - Of(e, "ry"), 2 * Of(e, "rx"), 2 * Of(e, "ry"))))
+            .Concat(parts.Where(p => p.What.StartsWith("fill", StringComparison.Ordinal)).Select(p => p.Box))
             .Where(IsMark)
             .ToList();
         foreach (var box in lines.Concat(marks))
@@ -292,7 +297,8 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks the lines of the messages, in order.
+    ///     Checks the lines of the messages, in order. The lines of a table in a text are black, and those of a message
+    ///     are not.
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
@@ -300,6 +306,7 @@ public class PlantUmlReferenceLayoutTests
     {
         var expected = Groups(golden, "message")
             .SelectMany(g => g.Elements(Svg + "line"))
+            .Where(l => !l.Attribute("style")!.Value.Contains("stroke:#000;", StringComparison.Ordinal))
             .Select(l => (X1: Number(l.Attribute("x1")!.Value), Y1: Number(l.Attribute("y1")!.Value), X2: Number(l.Attribute("x2")!.Value), Y2: Number(l.Attribute("y2")!.Value)))
             .Where(l => Math.Abs(l.Y1 - l.Y2) < 1e-9 || Math.Abs(l.X1 - l.X2) < 1e-9)
             .Where(l => Math.Abs(l.X2 - l.X1) > 10 || Math.Abs(l.Y2 - l.Y1) > 11)
