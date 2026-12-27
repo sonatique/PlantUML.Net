@@ -179,7 +179,8 @@ internal sealed partial class ClassParser
             var next = parser.ReadPage(start, cancellationToken);
 
             // Only at the end it is known whether the page has the element before the '::' of a name in quotes
-            var members = parser._wholeNames.Where(n => parser._names.Get(n.Place, n.Owner) is not null).Select(n => n.Name).ToHashSet(StringComparer.Ordinal);
+            // (a table cannot be declared after a link to it, so PlantUML draws the whole name beside the table)
+            var members = parser._wholeNames.Where(n => parser._names.Get(n.Place, n.Owner) is not (null or ClassEntity { Kind: ClassKind.Map or ClassKind.Json })).Select(n => n.Name).ToHashSet(StringComparer.Ordinal);
             if (members.Count > 0)
             {
                 parser = new ClassParser(source.Block.Statements, limits, members);

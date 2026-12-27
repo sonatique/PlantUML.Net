@@ -83,6 +83,29 @@ public class ClassMemberLinkTests
     }
 
     /// <summary>
+    ///     Validates that a name in quotes stays whole when only a later map or json table has the name before the
+    ///     <c>::</c>: PlantUML draws both, and refuses such a table after a link to it.
+    /// </summary>
+    /// <param name="body">The diagram body after the link <c>"M::k" --&gt; B</c>.</param>
+    /// <param name="entities">The elements.</param>
+    [Theory]
+    [InlineData("map M {\nk => v\n}", "M::k B M")]
+    [InlineData("map \"Long\" as M {\nk => v\n}\n\"M::k\" --> C", "M::k B M C")]
+    [InlineData("json M {\n\"k\": 1\n}", "M::k B M")]
+    [InlineData("json M 1", "M::k B M")]
+    [InlineData("package p {\nmap M {\nk => v\n}\n}", "M::k B p.M")]
+    [InlineData("\"A::x\" --> B\nmap M {\nk => v\n}\nclass A {\nx\n}", "M::k B A M")]
+    public void PlantUmlClass_QuotedName_BeforeATable_StaysWhole(string body, string entities)
+    {
+        // Act
+        var model = Parse($"\"M::k\" --> B\n{body}");
+
+        // Assert
+        Assert.Equal(entities, string.Join(' ', model.Entities.Select(e => e.Id)));
+        Assert.All(model.Links, l => Assert.True(l.FromMember is null || l.From.Id == "A"));
+    }
+
+    /// <summary>
     ///     Validates that a mistake after such a link is reported at its own line, and a statement about an element that is
     ///     never declared at that statement.
     /// </summary>
