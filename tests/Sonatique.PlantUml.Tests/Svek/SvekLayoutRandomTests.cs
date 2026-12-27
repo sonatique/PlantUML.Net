@@ -106,27 +106,48 @@ public class SvekLayoutRandomTests
     }
 
     /// <summary>
-    ///     Validates the space between two linked containers side by side, each with others nested in it: from three deep on
-    ///     it stays <see cref="SvekLayout.EdgeSep"/> at least, and with less nesting it is what dagre leaves.
+    ///     Validates the space between two linked containers side by side, each with others nested in it: it is what dagre
+    ///     leaves, or <see cref="SvekLayout.EdgeSep"/> at least where the paddings of one of them do not fit in.
     /// </summary>
-    /// <param name="kind">The kind of the containers.</param>
+    /// <param name="kinds">The kinds of the containers, from the outside.</param>
     /// <param name="left">How deep the first one is nested.</param>
     /// <param name="right">How deep the second one is nested.</param>
     /// <param name="space">The expected space.</param>
+    /// <param name="nodeSep">The value of <c>skinparam nodesep</c>, or 0 for none.</param>
     [Theory]
     [InlineData("package", 1, 1, 23)]
     [InlineData("package", 2, 2, 11)]
     [InlineData("package", 3, 3, 10)]
     [InlineData("package", 1, 5, 20)]
     [InlineData("package", 6, 6, 10)]
+    [InlineData("package", 2, 2, 10, 22)]
+    [InlineData("package", 2, 2, 4, 28)]
+    [InlineData("package", 3, 3, 4, 40)]
     [InlineData("node", 1, 1, 15)]
+    [InlineData("node", 1, 2, 16.25)]
+    [InlineData("node", 2, 2, 10)]
     [InlineData("node", 3, 3, 10)]
-    public void PlantUmlSvekLayout_Run_NestedClusters_StayApart(string kind, int left, int right, double space)
+    [InlineData("node package", 2, 2, 3)]
+    [InlineData("folder", 2, 2, 11)]
+    [InlineData("frame", 2, 2, 11)]
+    [InlineData("rectangle", 2, 2, 11)]
+    [InlineData("database", 2, 2, 11)]
+    [InlineData("cloud", 2, 2, 11)]
+    [InlineData("queue", 2, 2, 11)]
+    [InlineData("storage", 2, 2, 11)]
+    [InlineData("card", 2, 2, 11)]
+    [InlineData("artifact", 2, 2, 11)]
+    [InlineData("file", 2, 2, 11)]
+    [InlineData("stack", 2, 2, 11)]
+    [InlineData("hexagon", 2, 2, 11)]
+    [InlineData("component", 2, 2, 11)]
+    public void PlantUmlSvekLayout_Run_NestedClusters_StayApart(string kinds, int left, int right, double space, int nodeSep = 0)
     {
         // Arrange
+        var kind = kinds.Split(' ');
         string Nested(string name, int depth) =>
-            string.Concat(Enumerable.Range(0, depth).Select(i => $"{kind} {name}{i} {{\n")) + $"class {name}\n" + string.Concat(Enumerable.Repeat("}\n", depth));
-        var text = Nested("A", left) + Nested("B", right) + "A -> B\n@enduml\n";
+            string.Concat(Enumerable.Range(0, depth).Select(i => $"{kind[i % kind.Length]} {name}{i} {{\n")) + $"class {name}\n" + string.Concat(Enumerable.Repeat("}\n", depth));
+        var text = (nodeSep == 0 ? string.Empty : $"skinparam nodesep {nodeSep}\n") + Nested("A", left) + Nested("B", right) + "A -> B\n@enduml\n";
 
         // Act
         var down = PlaceText("@startuml\n" + text).Clusters.Where(c => c.Cluster.Parent is null).Select(c => c.Box).OrderBy(b => b.X).ToList();
@@ -138,7 +159,7 @@ public class SvekLayoutRandomTests
     }
 
     /// <summary>
-    ///     Validates that no package lies on another one or on a class that it does not hold, however deep they are nested.
+    ///     Validates that no container lies on another one or on a class that it does not hold, however deep they are nested.
     /// </summary>
     /// <param name="direction">The direction line, or none.</param>
     [Theory]
@@ -328,8 +349,8 @@ public class SvekLayoutRandomTests
     }
 
     /// <summary>
-    ///     Writes packages side by side, each with up to four others nested in it and a class in the innermost, with links
-    ///     between any two classes.
+    ///     Writes packages, nodes, or both side by side, each with up to four others nested in it and a class in the
+    ///     innermost, with links between any two classes.
     /// </summary>
     /// <param name="seed">The number of the diagram.</param>
     /// <param name="direction">The direction line, or none.</param>
@@ -337,13 +358,13 @@ public class SvekLayoutRandomTests
     private static string NestedPackages(int seed, string direction)
     {
         var random = new Random(seed);
-        var (text, count) = (new StringBuilder("@startuml\n" + direction), 0);
+        var (text, count, most, nodes) = (new StringBuilder("@startuml\n" + direction), 0, random.Next(2, 6), random.Next(3));
         for (var i = random.Next(2, 7); i > 0; i--)
         {
-            var depth = random.Next(1, 6);
+            var depth = random.Next(1, most + 1);
             for (var level = 0; level < depth; level++)
             {
-                text.Append($"package P{i}{level} {{\n");
+                text.Append($"{(random.Next(2) < nodes ? "node" : "package")} P{i}{level} {{\n");
                 if (level == depth - 1 || random.Next(3) == 0)
                 {
                     text.Append($"class C{count++}\n");
