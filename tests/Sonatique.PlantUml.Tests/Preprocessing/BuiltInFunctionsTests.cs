@@ -110,6 +110,35 @@ public class BuiltInFunctionsTests
     [InlineData("%splitstr_regex(\"a\U0001F600b\U0001F60Ec\U0001F64Fd\", \"[\U0001F600-\U0001F60E]\")", "[\"a\",\"b\",\"c\U0001F64Fd\"]")]
     [InlineData("%splitstr_regex(\"aB1C2\", \"\\P{L}+\")", "[\"aB\",\"C\"]")]
     [InlineData("%splitstr_regex(\"aB1C2\", \"[^\\p{Lu}]\")", "[\"\",\"B\",\"C\"]")]
+    [InlineData("%splitstr_regex(\"snake_case-Kebab Other\", \"[\\s-_]+\")", "[\"snake\",\"case\",\"Kebab\",\"Other\"]")]
+    [InlineData("%splitstr_regex(\"Order 66 - Knight\", \"[\\s-:]+\")", "[\"Order\",\"66\",\"Knight\"]")]
+    [InlineData("%splitstr_regex(\"a1-_B\", \"[\\d-_]+\")", "[\"a\",\"B\"]")]
+    [InlineData("%splitstr_regex(\"a-b.c d\", \"[\\w-.]+\")", "[\"\",\" \"]")]
+    [InlineData("%splitstr_regex(\"truck and book\", \"(?i)\\W+and\\W+\")", "[\"truck\",\"book\"]")]
+    [InlineData("%splitstr_regex(\"make tea\", \"(?i)\\W+\")", "[\"make\",\"tea\"]")]
+    [InlineData("%splitstr_regex(\"a\u00c9b\", \"(?i)\u00e9\")", "[\"a\u00c9b\"]")]
+    [InlineData("%splitstr_regex(\"aBc\", \"(?i)\\p{Lu}\")", "[\"a\",\"c\"]")]
+    [InlineData("%splitstr_regex(\"aBC aBc\", \"(a(?i)b)c\")", "[\"aBC \"]")]
+    [InlineData("%splitstr_regex(\"Team A,B,C\", \"\\s?,\\s?\")", "[\"Team A\",\"B\",\"C\"]")]
+    [InlineData("%splitstr_regex(\"a,b  c\", \",?\\s\")", "[\"a,b\",\"\",\"c\"]")]
+    [InlineData("%splitstr_regex(\"a 2026-12-27 10:30 b\", \"\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\")", "[\"a \",\" b\"]")]
+    [InlineData("%splitstr_regex(\"at 10.0.0.255, x\", \"\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\")", "[\"at \",\", x\"]")]
+    [InlineData("%splitstr_regex(\"1 ab_9 2\", \"[A-Za-z_][A-Za-z0-9_]{0,63}\")", "[\"1 \",\" 2\"]")]
+    [InlineData("%splitstr_regex(\"a , b;c |d\", \"\\s*[,;|]\\s*\")", "[\"a\",\"b\",\"c\",\"d\"]")]
+    [InlineData("%splitstr_regex(\"a-b.c?d@e\", \"[\\--?]\")", "[\"a\",\"b\",\"c\",\"d@e\"]")]
+    [InlineData("%splitstr_regex(\"xaabby\", \"a.*?b\")", "[\"x\",\"by\"]")]
+    [InlineData("%splitstr_regex(\"aab\", \"^a\")", "[\"\",\"ab\"]")]
+    [InlineData("%splitstr_regex(\"abab\", \"b$\")", "[\"aba\"]")]
+    [InlineData("%splitstr_regex(\"a foo foob\", \"\\bfoo\\b\")", "[\"a \",\" foob\"]")]
+    [InlineData("%splitstr_regex(\"abc\", \"\\B\")", "[\"a\",\"b\",\"c\"]")]
+    [InlineData("%splitstr_regex(\"aaab\", \"(|a){3}\")", "[\"a\",\"a\",\"a\",\"b\"]")]
+    [InlineData("%splitstr_regex(\"aab\", \"(a|){2}b\")", "[]")]
+    [InlineData("%splitstr_regex(\"bab\", \"a{1}?\")", "[\"b\",\"b\"]")]
+    [InlineData("%splitstr_regex(\"bab\", \"|a\")", "[\"b\",\"a\",\"b\"]")]
+    [InlineData("%splitstr_regex(\"x]a\", \"[^]a]\")", "[\"\",\"]a\"]")]
+    [InlineData("%splitstr_regex(\"xa]b}y\", \"a]b}\")", "[\"x\",\"y\"]")]
+    [InlineData("%splitstr_regex(\"1a2\", \"\\pL\")", "[\"1\",\"2\"]")]
+    [InlineData("%splitstr_regex(\"a😀b\", \"\\p{So}\")", "[\"a\",\"b\"]")]
     [InlineData("%splitstr_regex(\"baac\", \"a*\")", "[\"b\",\"\",\"c\"]")]
     [InlineData("%splitstr_regex(\"a1b\", \"(1)\")", "[\"a\",\"b\"]")]
     [InlineData("%splitstr_regex(\"a.b\", \"\\.\")", "[\"a\",\"b\"]")]
@@ -184,6 +213,8 @@ public class BuiltInFunctionsTests
     [InlineData("%reverse_color(\"transparent\")", "#FFFFFF")]
     [InlineData("%hsl_color(120, 50, 50)", "#40BF40")]
     [InlineData("%hsl_color(-20, 100, 50)", "#FF0055")]
+    [InlineData("%hsl_color(-120, 100, 65)", "#4C4DFF")]
+    [InlineData("%hsl_color(-359, 40, 60)", "#C27200")]
     [InlineData("%hsl_color(400, 101, 50)", "#FFAA00")]
     [InlineData("%hsl_color(2147483647, 50, 50)", "#40BF51")]
     [InlineData("%hsl_color(10, 50, 101)", "#FFFFFF")]
@@ -228,16 +259,34 @@ public class BuiltInFunctionsTests
     [InlineData("%substr(\"abc\", 1, -1)", "the length is -1")]
     [InlineData("%chr(1114112)", "1114112 is no character")]
     [InlineData("%chr(-1)", "-1 is no character")]
-    [InlineData("%splitstr_regex(\"a\", \"(\")", "the regular expression '('")]
-    [InlineData("%splitstr_regex(\"a\", \"(?=[A-Z])\")", "the regular expression '(?=[A-Z])'")]
-    [InlineData("%splitstr_regex(\"a\", \"a{\")", "the regular expression 'a{'")]
-    [InlineData("%splitstr_regex(\"a\", \"(?s).\")", "the regular expression '(?s).'")]
-    [InlineData("%splitstr_regex(\"a\", \"(a)\\1\")", "the regular expression '(a)\\1'")]
-    [InlineData("%splitstr_regex(\"a\", \"[a-z&&[^b]]\")", "the regular expression '[a-z&&[^b]]'")]
-    [InlineData("%splitstr_regex(\"a\", \"\\p{Punct}\")", "the regular expression '\\p{Punct}'")]
-    [InlineData("%splitstr_regex(\"a\", \"\\p{L\")", "the regular expression '\\p{L'")]
-    [InlineData("%splitstr_regex(\"\U0001F600\", \"\\p{So}\")", "the regular expression '\\p{So}'")]
-    [InlineData("%splitstr_regex(\"a\", \"(?i)\\p{Lu}\")", "the regular expression '(?i)\\p{Lu}'")]
+    [InlineData("%splitstr_regex(\"a\", \"(\")", "character 1 of the regular expression '(': '(' is not closed")]
+    [InlineData("%splitstr_regex(\"a\", \"a)\")", "character 2 of the regular expression 'a)': ')' closes nothing")]
+    [InlineData("%splitstr_regex(\"a\", \"[a\")", "'[' is not closed")]
+    [InlineData("%splitstr_regex(\"a\", \"a(?=[A-Z])\")", "character 2 of the regular expression 'a(?=[A-Z])': '(?=' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"(?s).\")", "'(?s' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"(?<n>a)\")", "'(?<' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"(a)\\1\")", "'\\1' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"\\c[|(.*a.{10}){9}c\")", "character 1 of the regular expression '\\c[|(.*a.{10}){9}c': '\\c' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"\\0101\")", "'\\0' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"[\\b]\")", "character 2 of the regular expression '[\\b]': '\\b' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"a\\\")", "'\\' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"[a-z&&[^b]]\")", "character 5 of the regular expression '[a-z&&[^b]]': '&&' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"[a[b]]\")", "'[' inside [ ] is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"\\p{Punct}\")", "'\\p{Punct}' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"\\p{L\")", "'\\p' is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"\\ud83d\")", "'\\u' needs 4 hexadecimal digits")]
+    [InlineData("%splitstr_regex(\"a\", \"[ -\\w]\")", "the range")]
+    [InlineData("%splitstr_regex(\"a\", \"[+-\\d]\")", "the range")]
+    [InlineData("%splitstr_regex(\"a\", \"[z-a]\")", "the range")]
+    [InlineData("%splitstr_regex(\"a\", \"a{\")", "'{' is no count")]
+    [InlineData("%splitstr_regex(\"a\", \"a{2,1}\")", "'{' is no count")]
+    [InlineData("%splitstr_regex(\"a\", \"*a\")", "'*' has nothing to repeat")]
+    [InlineData("%splitstr_regex(\"a\", \"a**\")", "'*' has nothing to repeat")]
+    [InlineData("%splitstr_regex(\"a\", \"a++\")", "'+' after a repetition is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"a{1}+\")", "'+' after a repetition is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"a{2}{3}\")", "'{' after a repetition is not supported")]
+    [InlineData("%splitstr_regex(\"a\", \"(a{200}){200}\")", "the regular expression '(a{200}){200}' is too large")]
+    [InlineData("%splitstr_regex(\"a\", \"(((((((((((((((((((((((((((((((((a)))))))))))))))))))))))))))))))))\")", "too deep")]
     // JSON values
     [InlineData("%json_add(\"a\", \"b\")", "'%json_add' needs a JSON value")]
     [InlineData("%json_add($q, \"b\")", "'%json_add' needs a key and a value")]
@@ -281,8 +330,8 @@ public class BuiltInFunctionsTests
         var refused = new Dictionary<string, string>
         {
             ["%getenv(\"HOME\")"] = "the computer", ["%dirpath()"] = "no file", ["%filename()"] = "no file", ["%filename_no_extension()"] = "no file",
-            ["%filedate()"] = "no file", ["%file_exists(\"a\")"] = "reads no files", ["%load_json(\"a\")"] = "reads no files", ["%date()"] = "the time",
-            ["%now()"] = "the time", ["%random()"] = "chance", ["%xargs(\"a\")"] = "'%xargs()' is not supported", ["%reverse_hsluv_color(\"red\")"] = "is not supported",
+            ["%filedate()"] = "no file", ["%file_exists(\"a\")"] = "opens no file", ["%load_json(\"a\")"] = "opens no file", ["%date()"] = "the time",
+            ["%now()"] = "the time", ["%random()"] = "chance", ["%xargs(\"a\")"] = "@startuml", ["%reverse_hsluv_color(\"red\")"] = "HSLuv",
             ["%get_all_theme()"] = "not supported yet", ["%get_current_theme()"] = "not supported yet", ["%get_all_stdlib()"] = "not supported yet",
             ["%get_stdlib()"] = "not supported yet",
         };
@@ -345,8 +394,8 @@ public class BuiltInFunctionsTests
     }
 
     /// <summary>
-    ///     Validates that a function charges for the characters that it looks at, and for those of a long match, and that
-    ///     one that needs only a length does not: a loop over the characters of a text calls it each time.
+    ///     Validates that a function charges for the characters that it looks at, for those of a long match, and for the
+    ///     counts of a pattern, and that one that needs only a length does not: a loop over a text calls it each time.
     /// </summary>
     /// <param name="name">The function.</param>
     /// <param name="second">The second argument, or null.</param>
@@ -359,7 +408,8 @@ public class BuiltInFunctionsTests
     [InlineData("%str2json", null, 160_000, 1_000_000)]
     [InlineData("%splitstr", "b", 10_000, 100_000)]
     [InlineData("%splitstr_regex", "b", 10_000, 100_000)]
-    [InlineData("%splitstr_regex", "a+", 8_000_000, 20_000_000)]
+    [InlineData("%splitstr_regex", "a+", 40_000, 400_000)]
+    [InlineData("%splitstr_regex", "b{9000}", 69_000, 100_000)]
     public void BuiltInFunctions_Call_ChargesItsWork(string name, string? second, long least, long most)
     {
         var text = PreprocessorValue.Of(new string('a', 40_000));
@@ -375,6 +425,17 @@ public class BuiltInFunctionsTests
     }
 
     /// <summary>
+    ///     Validates that a part of a JSON list, which has to be written for it, charges the length of the list.
+    /// </summary>
+    [Fact]
+    public void BuiltInFunctions_Substr_OfAList_ChargesItsLength()
+    {
+        var units = 0L;
+        BuiltInFunctions.Call("%substr", new CallArguments([Variables["$l"], PreprocessorValue.Of(0), PreprocessorValue.Of(1)], new Dictionary<string, PreprocessorValue>()), new PlantUmlLocation(1, 1), u => units += u);
+        Assert.InRange(units, Variables["$l"].Length / 4, 100);
+    }
+
+    /// <summary>
     ///     Validates that a pattern of a stranger ends: one that is slow for a program that tries every way, one that
     ///     looks at the rest of the text for each cut, and one that is large or nests deep.
     /// </summary>
@@ -385,11 +446,13 @@ public class BuiltInFunctionsTests
         foreach (var (text, pattern, code) in new[]
         {
             (letters, "(a+)+$", null),
-            (letters + "b", "(a+)+$", null),
+            (letters + "b", "(a+)+$", PlantUmlDiagnosticCodes.LimitExceeded),
             (letters, "a(.*b)?", PlantUmlDiagnosticCodes.LimitExceeded),
             (letters, "(.*a.{10}){5}c", PlantUmlDiagnosticCodes.LimitExceeded),
+            (letters, "(" + string.Concat(Enumerable.Repeat("b??", 900)) + "a)*", PlantUmlDiagnosticCodes.LimitExceeded),
+            (new string('\u0301', 40_000), "\\B", PlantUmlDiagnosticCodes.LimitExceeded),
+            ("a", string.Concat(Enumerable.Repeat("(((((a{1999}))))){0}", 2_400)), PlantUmlDiagnosticCodes.SyntaxError),
             (letters, "(a{1000}){1000}", PlantUmlDiagnosticCodes.SyntaxError),
-            ("ba", new string('(', 499) + "a" + new string(')', 499), null),
             (letters, new string('(', 20_000) + "a" + new string(')', 20_000), PlantUmlDiagnosticCodes.SyntaxError),
         })
         {

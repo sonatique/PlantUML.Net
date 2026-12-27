@@ -2,7 +2,6 @@
 using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Svek;
@@ -27,21 +26,6 @@ internal static partial class BuiltInFunctions
 
     /// <summary>The units for an item of a new list.</summary>
     private const long UnitsOfItem = 6;
-
-    /// <summary>The largest size of a regular expression: its length, times all its counts <c>{n}</c>.</summary>
-    private const int LargestRegex = 1_000;
-
-    /// <summary>
-    ///     The largest size of a regular expression that keeps all its states, of which there are at most as many as sets of
-    ///     its characters. A larger one can get too many, and then works each of them out again and again.
-    /// </summary>
-    private const int LargestQuickRegex = 13;
-
-    /// <summary>The units for making a regular expression ready: about 200 microseconds.</summary>
-    private const long UnitsOfRegex = 7_000;
-
-    /// <summary>The units for a character that a match of a regular expression takes: about 5 microseconds.</summary>
-    private const long UnitsOfMatched = 200;
 
     /// <summary>The names with the smallest and the largest number of their arguments.</summary>
     private static readonly FrozenDictionary<string, (int Least, int Most)> Counts = new Dictionary<string, (int Least, int Most)>
@@ -156,8 +140,8 @@ internal static partial class BuiltInFunctions
         {
             CheckArguments(name, arguments);
 
-            // These four look at no more than a length, so a loop over a long text stays cheap
-            var isShort = name is "%size" or "%strlen" or "%get_json_type" or "%substr";
+            // These four look at no more than a length, so a loop over a long text stays cheap. A list has to be written first
+            var isShort = name is "%size" or "%strlen" or "%get_json_type" || (name == "%substr" && arguments.Values[0].Json is null or JsonScalar);
             charge(1 + (isShort ? 0 : arguments.Values.Sum(value => (long)value.Length) / CharactersOfUnit));
             var result = Call(name, arguments.Values, charge);
             charge(result.Length / CharactersOfUnit);
@@ -209,7 +193,7 @@ internal static partial class BuiltInFunctions
         "%upper" => PreprocessorValue.Of(a[0].ToString().ToUpperInvariant().Replace("\u00df", "SS", StringComparison.Ordinal).Replace('\u0131', 'I')),
         "%lower" => PreprocessorValue.Of(LastSigma().Replace(a[0].ToString(), "\u03c2").ToLowerInvariant().Replace("\u0130", "i\u0307", StringComparison.Ordinal)),
         "%splitstr" => ListOf(Split(a[0].ToString(), a[1].ToString()), charge),
-        "%splitstr_regex" => ListOf(SplitByRegex(a[0].ToString(), a[1].ToString(), charge), charge),
+        "%splitstr_regex" => ListOf(new SplitPattern(a[1].ToString(), charge).Split(a[0].ToString()), charge),
         "%chr" => PreprocessorValue.Of(NumberOf(a[0]) is >= 0 and <= 0x10FFFF and var code
             ? code is >= 0xD800 and <= 0xDFFF ? ((char)code).ToString() : char.ConvertFromUtf32(code)
             : throw Error($"{a[0]} is no character", "give a number from 0 to 1114111")),
@@ -241,10 +225,11 @@ internal static partial class BuiltInFunctions
         "%version" => PreprocessorValue.Of("1.2026.10"),
         "%getenv" => throw NotSupported(name, " (it reads the environment of the computer)"),
         "%dirpath" or "%filename" or "%filename_no_extension" or "%filedate" => throw NotSupported(name, " (the text of the diagram has no file here)"),
-        "%file_exists" or "%load_json" => throw NotSupported(name, " (the library reads no files)"),
+        "%file_exists" or "%load_json" => throw NotSupported(name, " (the library opens no file by itself)"),
         "%date" or "%now" => throw NotSupported(name, " (the drawing would change with the time)"),
         "%random" => throw NotSupported(name, " (the drawing would change by chance)"),
-        "%xargs" or "%reverse_hsluv_color" => throw NotSupported(name, string.Empty),
+        "%xargs" => throw NotSupported(name, " (it reads the rest of the line of @startuml)"),
+        "%reverse_hsluv_color" => throw NotSupported(name, " (it needs the colors of HSLuv; %reverse_color is supported)"),
         "%get_all_theme" or "%get_current_theme" or "%get_all_stdlib" or "%get_stdlib" => throw NotSupported(name, " yet"),
         _ => throw new UnreachableException(name),
     };
@@ -342,13 +327,6 @@ internal static partial class BuiltInFunctions
     private static partial Regex LastSigma();
 
     /// <summary>
-    ///     Finds how often a part of a regular expression repeats at most, or at least when it has no end.
-    /// </summary>
-    /// <returns>The pattern.</returns>
-    [GeneratedRegex(@"\G\{(?:(?<count>[0-9]+),?|[0-9]+,(?<count>[0-9]+))\}", RegexOptions.CultureInvariant)]
-    private static partial Regex Repetition();
-
-    /// <summary>
     ///     Cuts a text at each of some characters (Java's <c>StringTokenizer</c>).
     /// </summary>
     /// <param name="text">The text.</param>
@@ -381,195 +359,6 @@ internal static partial class BuiltInFunctions
 
         return pieces;
     }
-
-    /// <summary>
-    ///     Cuts a text at each match of a regular expression (Java's <c>String.split</c>).
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="pattern">The regular expression, in the syntax of Java.</param>
-    /// <param name="charge">Charges work to the budget of the call.</param>
-    /// <returns>The pieces, without the empty ones at the end.</returns>
-    private static List<string> SplitByRegex(string text, string pattern, Action<long> charge)
-    {
-        Regex regex;
-        Dictionary<Rune, Rune> standIns;
-        long size;
-        bool isEndless;
-        try
-        {
-            standIns = StandIns(text, pattern);
-            (var translated, size, isEndless) = ToDotNet(Swap(pattern, standIns));
-            charge(UnitsOfRegex + UnitsOfSearch(text.Length, size));
-            regex = new Regex(translated, RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
-        }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException)
-        {
-            throw Error(
-                $"the regular expression '{DiagramDetector.Shorten(pattern)}' is wrong, too large, or not supported",
-                "write it with [ ], ( ), |, ., *, +, ?, { }, and \\d, \\s, \\w; look-around and back references are not supported");
-        }
-
-        text = Swap(text, standIns);
-        var pieces = new List<string>();
-        var start = 0;
-        foreach (var match in regex.EnumerateMatches(text))
-        {
-            var end = match.Index + match.Length;
-
-            // With a loop without an end, a match may need a look at the whole rest of the text, however short it is
-            var rest = isEndless ? text.Length - end : 0;
-            charge(size + (UnitsOfMatched * match.Length) + (size > LargestQuickRegex ? UnitsOfSearch(rest, size) : rest / CharactersOfUnit));
-
-            // An empty match at the start cuts nothing
-            if (end > 0)
-            {
-                pieces.Add(text[start..match.Index]);
-                start = end;
-            }
-        }
-
-        // The empty pieces at the end are left out, but not the only one
-        pieces.Add(text[start..]);
-        while (start > 0 && pieces.Count > 0 && pieces[^1].Length == 0)
-        {
-            pieces.RemoveAt(pieces.Count - 1);
-        }
-
-        var originals = standIns.ToDictionary(pair => pair.Value, pair => pair.Key);
-        return pieces.ConvertAll(piece => Swap(piece, originals));
-    }
-
-    /// <summary>
-    ///     Chooses an unused character of the private area for each character beyond U+FFFF, such as an emoji: a regular
-    ///     expression of .NET takes such a character for two.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="pattern">The regular expression.</param>
-    /// <returns>The characters in place of others, in the same order, so that a range keeps its meaning.</returns>
-    /// <exception cref="NotSupportedException">Thrown when there are too many, or the pattern asks for their kind (<c>\p{So}</c>).</exception>
-    private static Dictionary<Rune, Rune> StandIns(string text, string pattern)
-    {
-        var all = text + pattern;
-        var pairs = all.EnumerateRunes().Where(rune => !rune.IsBmp).Distinct().Order().ToList();
-        if (pairs.Count == 0)
-        {
-            return [];
-        }
-
-        var used = all.ToHashSet();
-        var free = Enumerable.Range(0xE000, 0x1900).Where(c => !used.Contains((char)c)).Select(c => new Rune(c)).ToList();
-        return pairs.Count > free.Count || pattern.Contains(@"\p", StringComparison.OrdinalIgnoreCase)
-            ? throw new NotSupportedException()
-            : pairs.Zip(free).ToDictionary(pair => pair.First, pair => pair.Second);
-    }
-
-    /// <summary>
-    ///     Puts characters in the place of others.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="others">The characters with those that take their place.</param>
-    /// <returns>The new text.</returns>
-    private static string Swap(string text, Dictionary<Rune, Rune> others)
-    {
-        if (others.Count == 0)
-        {
-            return text;
-        }
-
-        var result = new StringBuilder(text.Length);
-        foreach (var rune in text.EnumerateRunes())
-        {
-            result.Append(others.GetValueOrDefault(rune, rune).ToString());
-        }
-
-        return result.ToString();
-    }
-
-    /// <summary>
-    ///     Writes a regular expression of Java as one of .NET. What .NET would read in another way is refused; what it
-    ///     does not know, its own reader refuses.
-    /// </summary>
-    /// <param name="pattern">The regular expression.</param>
-    /// <returns>The regular expression for .NET, its size, and whether it has a loop without an end.</returns>
-    /// <exception cref="NotSupportedException">Thrown for a form that .NET reads in another way, and for a pattern that needs much memory.</exception>
-    private static (string Pattern, long Size, bool IsEndless) ToDotNet(string pattern)
-    {
-        var result = new StringBuilder();
-        var (inClass, isEndless) = (false, false);
-        long size = pattern.Length;
-        for (var i = 0; i < pattern.Length; i++)
-        {
-            var rest = pattern.AsSpan(i);
-
-            // In Java the short forms know ASCII only, and '.' knows more line ends
-            var ranges = rest switch
-            {
-                ['\\', 'd', ..] => "0-9",
-                ['\\', 'D', ..] => @"\0-/:-\uffff",
-                ['\\', 's', ..] => @"\t-\r ",
-                ['\\', 'S', ..] => @"\0-\x08\x0e-\x1f!-\uffff",
-                ['\\', 'w', ..] => "0-9A-Z_a-z",
-                ['\\', 'W', ..] => @"\0-/:-@\[-^`{-\uffff",
-                ['.', ..] when !inClass => @"^\n\r\u0085\u2028\u2029",
-                _ => null,
-            };
-            if (ranges is not null)
-            {
-                result.Append(inClass ? ranges : $"[{ranges}]");
-                i += rest[0] == '\\' ? 1 : 0;
-                continue;
-            }
-
-            var isOther = rest switch
-            {
-                ['\\', 'v' or (>= '1' and <= '9'), ..] or ['\\', 'p' or 'P', '{', 'I', ..] => true,
-
-                // Without the difference of upper and lower case, a kind of letters is another set here
-                ['\\', 'p' or 'P', ..] => pattern.Contains("(?i", StringComparison.Ordinal),
-                ['[', ..] or ['&', '&', ..] => inClass,
-                ['(', '?', ':' or '<', ..] or ['(', '?', 'i', ':' or ')', ..] => false,
-                ['(', '?', ..] => !inClass,
-                _ => false,
-            };
-            isEndless |= !inClass && rest[0] is '*' or '+';
-            if (!inClass && rest[0] == '{')
-            {
-                var count = Repetition().Match(pattern, i);
-                isEndless |= count.Value.EndsWith(",}", StringComparison.Ordinal);
-                isOther = !int.TryParse(count.Groups["count"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number);
-                size *= Math.Max(1, number);
-            }
-
-            if (isOther || size > LargestRegex)
-            {
-                throw new NotSupportedException();
-            }
-
-            inClass = rest[0] == '[' || (inClass && rest[0] != ']');
-
-            // A ']' that comes first in a class is a character of it
-            var length = rest switch
-            {
-                ['\\', 'p' or 'P', '{', ..] => Math.Max(rest.IndexOf('}') + 1, 2),
-                ['\\', _, ..] or ['[', ']', ..] => 2,
-                ['[', '^', ']', ..] => 3,
-                _ => 1,
-            };
-            result.Append(rest[..length]);
-            i += length - 1;
-        }
-
-        return (result.ToString(), size, isEndless);
-    }
-
-    /// <summary>
-    ///     Gets the work for looking for a regular expression in a text. The states that the text leads to are worked out on
-    ///     the way, and each needs time for all its parts.
-    /// </summary>
-    /// <param name="length">The length of the text.</param>
-    /// <param name="size">The size of the regular expression.</param>
-    /// <returns>The units.</returns>
-    private static long UnitsOfSearch(long length, long size) => length * size * size / 24;
 
     /// <summary>
     ///     Makes a JSON list of texts.

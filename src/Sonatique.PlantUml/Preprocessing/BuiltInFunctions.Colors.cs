@@ -69,8 +69,8 @@ internal static partial class BuiltInFunctions
     /// <returns>The text of the color.</returns>
     private static string FromHsl(float hue, float saturation, float lightness, float alpha)
     {
-        hue %= 360;
-        hue = (hue < 0 ? hue + 360 : hue) / 360;
+        // Below -240 degrees, one turn more is not enough for the blue: PlantUML gives too little of it, and so do we
+        hue = hue % 360 / 360;
         var (s, l) = (Math.Clamp(saturation / 100, 0, 1), Math.Clamp(lightness / 100, 0, 1));
         var high = l < 0.5f ? l * (1 + s) : l + s - (s * l);
         var low = (2 * l) - high;
