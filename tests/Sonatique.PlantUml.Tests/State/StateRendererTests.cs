@@ -200,6 +200,26 @@ public class StateRendererTests
     }
 
     /// <summary>
+    ///     Validates two skin parameters of a state: a transparent border is not drawn, nor a rule in the descriptions,
+    ///     and the font of the descriptions is that of the name too.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateRenderer_Image_TransparentBorderAndAttributeFont()
+    {
+        // Arrange
+        var model = Parse("skinparam stateBorderColor transparent\nskinparam stateAttributeFontColor red\nstate A : text\\n----");
+
+        // Act
+        var (_, items) = Draw(model, "A");
+
+        // Assert
+        Assert.Equal(3, items.OfType<ScenePath>().Count());
+        Assert.All(items.OfType<ScenePath>(), p => Assert.Equal(0, p.Stroke!.Color.A));
+        Assert.Equal(2, items.OfType<SceneText>().Count());
+        Assert.All(items.OfType<SceneText>(), t => Assert.Equal(new Rgba32(255, 0, 0, 255), t.Runs[0].Color));
+    }
+
+    /// <summary>
     ///     Validates the image of a composite state: the header as tall as the name with margins of 5, at least as wide
     ///     as the name with margins of 10, padded 10, drawn as a filled header band, a rounded outline, a line under the
     ///     name, and the centered title; a composite state with its own color is filled whole.

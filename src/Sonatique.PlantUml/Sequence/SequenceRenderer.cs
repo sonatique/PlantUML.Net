@@ -100,8 +100,7 @@ internal static partial class SequenceRenderer
     /// </summary>
     /// <param name="style">The style.</param>
     /// <returns>The stroke.</returns>
-    private static SceneStroke? StrokeOf(ElementStyle style) =>
-        style.Line is { } line && style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) { Dash = style.Dash } : null;
+    private static SceneStroke? StrokeOf(ElementStyle style) => style.Stroke;
 
     /// <summary>
     ///     Draws the boxes around participants.
@@ -122,7 +121,7 @@ internal static partial class SequenceRenderer
             });
             if (box.Title is { } title)
             {
-                items.AddRange(title.Draw(box.X + ((box.Width - title.Width) / 2), box.Y, TextAlign.Left, "box-text", title.Width + 6, StrokeOf(style), 3));
+                items.AddRange(title.Draw(box.X + ((box.Width - title.Width) / 2), box.Y, TextAlign.Left, "box-text", title.Width + 6, StrokeOf(style), 3, box.Box.Fill ?? style.Fill));
             }
         }
     }

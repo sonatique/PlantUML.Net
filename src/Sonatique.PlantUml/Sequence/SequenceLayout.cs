@@ -456,7 +456,10 @@ internal sealed partial class SequenceLayout
             _ => SkinElement.Participant,
         };
         var style = Theme[element];
-        var text = Text(participant.Display, style, participant.Location);
+
+        // The name of a figure stands on the page, the others in their box
+        var fill = participant.Kind is ParticipantKind.Participant or ParticipantKind.Collections or ParticipantKind.Queue ? participant.Fill ?? style.Fill : null;
+        var text = Text(participant.Display, style with { Fill = fill }, participant.Location);
         var (w, h) = (text.Width, text.Height);
         var pad = style.Padding;
         var (width, height) = participant.Kind switch

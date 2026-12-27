@@ -210,11 +210,11 @@ internal static partial class DescriptionRenderer
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
         var title = element.Text.Length == 0 ? null : element.Text;
-        var colors = ContainerColors(element, theme);
+        theme = ContainerTheme(element, theme);
         if (element.Symbol is DescriptionSymbol.Component or DescriptionSymbol.Artifact or DescriptionSymbol.Storage or DescriptionSymbol.File
             or DescriptionSymbol.Queue or DescriptionSymbol.Stack or DescriptionSymbol.Hexagon)
         {
-            return new DescriptionContainerImage(element, title, colors, theme, text);
+            return new DescriptionContainerImage(element, title, theme, text);
         }
 
         var symbol = element.Symbol switch
@@ -227,25 +227,28 @@ internal static partial class DescriptionRenderer
             DescriptionSymbol.Card => ClusterSymbol.Card,
             _ => ClusterSymbol.Rectangle,
         };
-        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, colors, stereotypeSize: 14);
+        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, element.Colors, stereotypeSize: 14);
     }
 
     /// <summary>
-    ///     Gets the colors of a container: its own, else the background and the line that a skin parameter of its symbol
-    ///     sets (<c>skinparam nodeBackgroundColor</c> colors node containers too, as PlantUML's style of the symbol
-    ///     applies to its groups), else none (the cluster style's).
+    ///     Gives the cluster styles the background and the line that a skin parameter of the container's symbol sets
+    ///     (<c>skinparam nodeBackgroundColor</c> colors node containers too, as PlantUML's style of the symbol applies to
+    ///     its groups).
     /// </summary>
     /// <param name="element">The container.</param>
     /// <param name="theme">The look.</param>
-    /// <returns>The colors, each null for the cluster style's.</returns>
-    public static ElementColors ContainerColors(DescriptionElement element, SkinTheme theme)
+    /// <returns>The look for the container.</returns>
+    private static SkinTheme ContainerTheme(DescriptionElement element, SkinTheme theme)
     {
-        ArgumentNullException.ThrowIfNull(element);
-        ArgumentNullException.ThrowIfNull(theme);
-        var styleElement = StyleOf(element.Symbol);
-        var (set, defaults) = (theme[styleElement], SkinTheme.Description[styleElement]);
-        var skin = new ElementColors(set.Fill != defaults.Fill ? set.Fill : null, set.Line != defaults.Line ? set.Line : null, null, null, null);
-        return skin.With(element.Colors);
+        var symbol = StyleOf(element.Symbol);
+        var (set, defaults) = (theme[symbol], SkinTheme.Description[symbol]);
+        ElementStyle Change(ElementStyle cluster) => cluster with
+        {
+            Fill = set.Fill != defaults.Fill ? set.Fill : cluster.Fill,
+            Line = set.Line != defaults.Line ? set.Line : cluster.Line,
+            LineWidth = set.LineWidth != defaults.LineWidth ? set.LineWidth : cluster.LineWidth,
+        };
+        return theme.With(SkinElement.Container, Change).With(SkinElement.Package, Change);
     }
 
     /// <summary>
@@ -343,6 +346,9 @@ internal static partial class DescriptionRenderer
         /// <summary>The stroke, or null.</summary>
         private readonly SceneStroke? _stroke;
 
+        /// <summary>The style around the texts, which gives their trees the line and the fill.</summary>
+        private readonly ElementStyle _around;
+
         /// <summary>
         ///     Initializes a painter: lays out the stereotypes and the name or description of an element.
         /// </summary>
@@ -355,16 +361,19 @@ internal static partial class DescriptionRenderer
             var skin = theme[StyleOf(element.Symbol)];
             Style = element.Colors?.Over(skin) ?? skin;
             _fill = Style.Fill;
-            _stroke = Style.LineWidth > 0 ? new SceneStroke(Style.Line ?? SkinTheme.LineColor, Style.LineWidth) { Dash = Style.Dash } : null;
+            _stroke = Style.Stroke;
+
+            // (PlantUML draws the texts of these three without the line and the fill of the shape)
+            _around = element.Symbol is DescriptionSymbol.Interface or DescriptionSymbol.Circle or DescriptionSymbol.Hexagon ? Style with { Fill = null, LineWidth = 0 } : Style;
             RuleStroke = _stroke is null ? null : _stroke with { Width = skin.LineWidth };
             Radius = Style.RoundCorner / 2;
-            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), Style.FontColor, 0, element.Location, TextMode.Body);
-            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), Style.FontColor, 0, element.Location, TextMode.Body);
+            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
+            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
 
             // (PlantUML does not color the stereotypes)
             Stereotypes = element.Stereotypes.Count == 0
                 ? null
-                : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), skin.FontColor, 0, element.Location);
+                : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), (skin with { Fill = _around.Fill }).FontColor, 0, element.Location);
         }
 
         /// <summary>Gets the style.</summary>
@@ -447,7 +456,7 @@ internal static partial class DescriptionRenderer
         /// <param name="drawRule">Draws a rule at a y, or null for one as wide as the text.</param>
         /// <returns>The items.</returns>
         public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role, Func<TextRule, double, IEnumerable<SceneItem>>? drawRule = null) =>
-            block.Draw(x, y, align, role, _stroke, drawRule ?? ((rule, ruleY) => rule.Draw(x, x + block.Width, ruleY, RuleStroke, role)))
+            block.Draw(x, y, align, role, _around.Stroke, drawRule ?? ((rule, ruleY) => rule.Draw(x, x + block.Width, ruleY, RuleStroke, role)), _around.Fill)
                 .Select(t => t with { Id = _element.Id });
 
         /// <summary>

@@ -325,11 +325,7 @@ internal static partial class DescriptionRenderer
             var center = kind == ParticipantKind.Boundary ? circleCenter - 8.5 : circleCenter;
             foreach (var path in SequenceRenderer.Symbol(kind, center, y + stereoHeight + SymbolMargin, p.Fill, p.Stroke))
             {
-                var circle = path.Segments.Any(s => s.Kind == SceneSegmentKind.CubicTo);
-                var item = p.Own(path, circle ? "description" : "description-detail");
-
-                // The arrow of a control is outlined one pixel wide (UStroke.simple)
-                items.Add(kind == ParticipantKind.Control && !circle && item.Stroke is { } s ? item with { Stroke = s with { Width = 1 } } : item);
+                items.Add(p.Own(path, path.Segments.Any(s => s.Kind == SceneSegmentKind.CubicTo) ? "description" : "description-detail"));
             }
 
             if (p.Stereotypes is { } stereo)

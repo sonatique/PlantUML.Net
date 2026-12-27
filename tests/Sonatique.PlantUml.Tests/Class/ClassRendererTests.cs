@@ -58,8 +58,8 @@ public class ClassRendererTests
     [InlineData("stereotype", "S", 0xFF77FF, false)]
     [InlineData("dataclass", "D", 0x7E57C2, false)]
     [InlineData("record", "R", 0xFF8F00, false)]
-    [InlineData("struct", "S", 0xFFFFFF, false)]
-    [InlineData("protocol", "P", 0xFFFFFF, false)]
+    [InlineData("struct", "S", 0xF1F1F1, false)]
+    [InlineData("protocol", "P", 0xF1F1F1, false)]
     public void PlantUmlClassRenderer_Spot_HasTheKindsCharacterAndColor(string keyword, string character, int rgb, bool italic)
     {
         // Act
@@ -240,6 +240,76 @@ public class ClassRendererTests
         Assert.All(items.OfType<SceneText>().Where(t => t.Role == "map-value"), v => Assert.Equal(columnA + 5, v.X, 3));
         Assert.Equal(4, items.Count(i => i.Role == "map-separator"));
         Assert.All(items.OfType<ScenePath>().Where(p => p.Role == "map-separator"), p => Assert.Equal(1, p.Stroke!.Width));
+    }
+
+    /// <summary>
+    ///     Validates the font of the members in the skin (<c>classAttribute</c>): PlantUML gives it to the name and the
+    ///     stereotypes of a class too, and not to the letter of the spot, nor to an object.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_AttributeFont_IsTheFontOfTheWholeClass()
+    {
+        // Arrange
+        var maroon = new Rgba32(0x80, 0, 0, 255);
+        var model = Parse("skinparam class {\nAttributeFontColor maroon\nAttributeFontSize 20\n}\nclass A <<s>> {\nf\n}\nobject O <<s>> {\na = 1\n}");
+
+        // Act
+        var box = Draw(model, "A").OfType<SceneText>().ToLookup(t => t.Role == "class-spot-text");
+        var other = Draw(model, "O").OfType<SceneText>().ToList();
+
+        // Assert
+        Assert.Equal(["class-stereotype", "class-name", "class-member"], box[false].Select(t => t.Role));
+        Assert.All(box[false], t => Assert.Equal((maroon, 20.0), (t.Runs[0].Color, t.Runs[0].Font.Size)));
+        Assert.Equal(SkinTheme.Black, Assert.Single(box[true]).Runs[0].Color);
+        Assert.Equal(3, other.Count);
+        Assert.All(other, t => Assert.Equal(SkinTheme.Black, t.Runs[0].Color));
+    }
+
+    /// <summary>
+    ///     Validates the text color <c>automatic</c> in a class: the fill of the box decides it, and for the generic
+    ///     parameters and the letter of the spot the fill of their own.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_AutomaticFontColor_IsSeenOnTheFill()
+    {
+        // Act
+        var texts = Draw(Parse("skinparam defaultFontColor automatic\nclass A<T> <<s>> #navy {\nf\n}"), "A").OfType<SceneText>().ToLookup(t => t.Runs[0].Color, t => t.Role);
+
+        // Assert
+        Assert.Equal(["class-member", "class-name", "class-stereotype"], texts[SkinTheme.White].Order(StringComparer.Ordinal));
+        Assert.Equal(["class-generic-text", "class-spot-text"], texts[SkinTheme.Black].Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    ///     Validates that the parameters of maps and of objects do not change the other one.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_MapAndObject_HaveTheirOwnParameters()
+    {
+        // Arrange
+        var model = Parse("skinparam mapBackgroundColor yellow\nskinparam objectAttributeFontSize 20\nobject O {\na = 1\n}\nmap M {\nk => v\n}");
+
+        // Act
+        var (o, m) = (Draw(model, "O"), Draw(model, "M"));
+
+        // Assert
+        Assert.Equal((SkinTheme.CommonBackground, new Rgba32(255, 255, 0, 255)), (((ScenePath)o[0]).Fill, ((ScenePath)m[0]).Fill));
+        Assert.All(o.OfType<SceneText>(), t => Assert.Equal(20, t.Runs[0].Font.Size));
+        Assert.All(m.OfType<SceneText>(), t => Assert.Equal(14, t.Runs[0].Font.Size));
+    }
+
+    /// <summary>
+    ///     Validates that a tree among the members stays black in a class with a text color.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_TextColor_LeavesTheTreeBlack()
+    {
+        // Act
+        var texts = Draw(Parse("class A #text:blue {\nfield\n--\n|_ leaf\n}"), "A").OfType<SceneText>().ToList();
+
+        // Assert
+        Assert.Equal(new Rgba32(0, 0, 0xFF, 255), texts.Single(t => TextOf(t) == "field").Runs[0].Color);
+        Assert.Equal(SkinTheme.Black, texts.Single(t => TextOf(t) == "leaf").Runs[0].Color);
     }
 
     /// <summary>

@@ -413,8 +413,9 @@ internal sealed class TileCanvas
     /// <param name="width">The width of the box that holds the text, or null for the width of the block.</param>
     /// <param name="line">The outline of the box, or null for rules without a color.</param>
     /// <param name="margin">The space between the left of the box and the left of the block.</param>
-    public void Text(TextBlock block, double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0) =>
-        Add(block.Draw(x, top, align, role, width, line ?? TextRule.Hidden, margin));
+    /// <param name="fill">The fill of the box, or null.</param>
+    public void Text(TextBlock block, double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0, Rgba32? fill = null) =>
+        Add(block.Draw(x, top, align, role, width, line ?? TextRule.Hidden, margin, fill));
 
     /// <summary>
     ///     Records the items of a text block.

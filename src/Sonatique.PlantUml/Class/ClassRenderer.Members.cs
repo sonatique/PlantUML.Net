@@ -65,7 +65,7 @@ internal static partial class ClassRenderer
                 var tree = body.Skip(i).TakeWhile(ClassBody.IsTree).ToList();
                 var indent = line[..line.IndexOf('|')];
                 var text = tree.Select(l => l.StartsWith(indent, StringComparison.Ordinal) ? l[indent.Length..] : l);
-                var block = painter.Layout(string.Join('\n', text), painter.MemberStyle);
+                var block = painter.Layout(string.Join('\n', text), painter.TreeStyle);
                 result.Add(new Compartment(separator, null, [new MemberRow(MemberVisibility.None, false, block)], 0, 0) { MarginX = 0 });
                 i += tree.Count - 1;
                 continue;
@@ -171,12 +171,10 @@ internal static partial class ClassRenderer
         foreach (var row in compartment.Rows)
         {
             var height = compartment.RowHeight(row);
-            if (compartment.IconColumn > 0)
+            if (compartment.IconColumn > 0 && row.Visibility != MemberVisibility.None)
             {
-                foreach (var icon in DrawIcon(painter, row, areaX, y + 2 + ((height - (compartment.IconSize + 1)) / 2), compartment.IconSize))
-                {
-                    yield return icon;
-                }
+                yield return Icon(row.Visibility, row.IsMethod || row.Visibility == MemberVisibility.Mandatory, areaX, y + 2 + ((height - (compartment.IconSize + 1)) / 2), compartment.IconSize)
+                    with { Id = painter.Id };
             }
 
             foreach (var item in painter.DrawText(row.Text, areaX + compartment.IconColumn, y + ((height - row.Text.Height) / 2), TextAlign.Left, "class-member"))
@@ -189,37 +187,30 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
-    ///     Draws the visibility icon of a member (<c>VisibilityModifier.drawInternal</c>): a square (private), a diamond
+    ///     Builds the icon of a visibility (<c>VisibilityModifier.drawInternal</c>): a square (private), a diamond
     ///     (protected), a triangle (package), or a circle (public, and black for mandatory), hollow for a field and
-    ///     filled for a method.
+    ///     filled for a method. The labels of links have it too.
     /// </summary>
-    /// <param name="painter">The painter of the entity.</param>
-    /// <param name="row">The member.</param>
+    /// <param name="visibility">The visibility.</param>
+    /// <param name="filled">Whether the icon is filled.</param>
     /// <param name="x">The left of the icon.</param>
     /// <param name="y">The top of the icon.</param>
     /// <param name="iconSize">The icon size (<c>classAttributeIconSize</c>).</param>
-    /// <returns>The items; none for a member without a visibility.</returns>
-    private static IEnumerable<SceneItem> DrawIcon(Painter painter, MemberRow row, double x, double y, double iconSize)
+    /// <returns>The icon.</returns>
+    internal static ScenePath Icon(MemberVisibility visibility, bool filled, double x, double y, double iconSize)
     {
-        if (row.Visibility == MemberVisibility.None)
-        {
-            yield break;
-        }
-
         var size = (int)iconSize;
         size -= size % 2;
-        var (line, back) = IconColors(row.Visibility);
-        Rgba32? fill = row.IsMethod || row.Visibility == MemberVisibility.Mandatory ? back : null;
-        var stroke = new SceneStroke(line, 1);
+        var (line, back) = IconColors(visibility);
         var d = size - 2;
-        IReadOnlyList<SceneSegment> shape = row.Visibility switch
+        IReadOnlyList<SceneSegment> shape = visibility switch
         {
             MemberVisibility.Private => SceneShapes.Rect(x + 2, y + 2, size - 4, size - 4),
             MemberVisibility.Protected => SceneShapes.Polygon((x + 1 + (d / 2.0), y), (x + 1 + d, y + (d / 2.0)), (x + 1 + (d / 2.0), y + d), (x + 1, y + (d / 2.0))),
             MemberVisibility.Package => SceneShapes.Polygon((x + 1 + (d / 2.0), y + 1), (x + 1, y + d - 1), (x + 1 + d, y + d - 1)),
             _ => SceneShapes.Ellipse(x + 2 + ((size - 4) / 2.0), y + 2 + ((size - 4) / 2.0), (size - 4) / 2.0, (size - 4) / 2.0),
         };
-        yield return painter.Path(shape, "class-icon", fill, stroke);
+        return new ScenePath(shape) { Role = "class-icon", Fill = filled ? back : null, Stroke = new SceneStroke(line, 1) };
     }
 
     /// <summary>

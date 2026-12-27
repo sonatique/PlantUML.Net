@@ -1,4 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Scenegraph;
+
 namespace Sonatique.PlantUml.Styling;
 
 /// <summary>
@@ -108,14 +110,20 @@ internal enum SkinElement
     /// <summary>A class box of a class diagram: its outline, its fill, its name, and its members.</summary>
     Class,
 
-    /// <summary>The stereotypes and the generic parameters of a class or an object.</summary>
+    /// <summary>The stereotypes and the generic parameters of a class.</summary>
     ClassStereotype,
 
-    /// <summary>The members (fields and methods) of a class or an object, and the titles of its separators.</summary>
+    /// <summary>The stereotypes of an object or a map.</summary>
+    ObjectStereotype,
+
+    /// <summary>The members (fields and methods) of a class, and the titles of its separators.</summary>
     ClassAttribute,
 
-    /// <summary>An object or a map box of an object diagram: its outline, its fill, its name, and its fields.</summary>
+    /// <summary>An object box of an object diagram: its outline, its fill, its name, and its fields.</summary>
     Object,
+
+    /// <summary>A map box of an object diagram: its outline, its fill, its name, and its entries.</summary>
+    Map,
 
     /// <summary>A state box and a composite state of a state diagram: its outline, its fill, and its name.</summary>
     State,
@@ -189,7 +197,7 @@ internal enum SkinElement
 /// </summary>
 /// <param name="FontFamily">The font family name as PlantUML writes it (<c>SansSerif</c> by default).</param>
 /// <param name="FontSize">The font size in pixels.</param>
-/// <param name="FontColor">The text color.</param>
+/// <param name="FontColor">The text color, or <see cref="AutomaticText"/>.</param>
 /// <param name="Bold">Whether the text is bold.</param>
 /// <param name="Fill">The fill color, or null for none.</param>
 /// <param name="Line">The outline or line color, or null for none.</param>
@@ -207,6 +215,24 @@ internal sealed record ElementStyle(
     double RoundCorner,
     double Padding)
 {
+    /// <summary>The text color <c>automatic</c>: black on a light fill, and white on a dark one.</summary>
+    public static readonly Rgba32 AutomaticText = new(1, 1, 1, 0);
+
+    /// <summary>
+    ///     Gets the text color; <see cref="AutomaticText"/> gives black or white, whichever is seen on the fill (on the
+    ///     page for an element without a fill).
+    /// </summary>
+    public Rgba32 FontColor
+    {
+        get => field != AutomaticText ? field : IsDark(Fill is { A: > 0 } fill ? fill : Page) ? SkinTheme.White : SkinTheme.Black;
+        init;
+    } = FontColor;
+
+    /// <summary>
+    ///     Gets the color of the page behind the element.
+    /// </summary>
+    public Rgba32 Page { get; init; } = SkinTheme.White;
+
     /// <summary>
     ///     Gets a value indicating whether the text is italic.
     /// </summary>
@@ -216,6 +242,19 @@ internal sealed record ElementStyle(
     ///     Gets the dash pattern of the line (lengths in pixels), or null for a solid line.
     /// </summary>
     public IReadOnlyList<double>? Dash { get; init; }
+
+    /// <summary>
+    ///     Gets the stroke of the line, or null for a width of zero. Without a line it is transparent, which also hides
+    ///     the rules in the text of the element, as in PlantUML.
+    /// </summary>
+    public SceneStroke? Stroke => LineWidth > 0 ? new SceneStroke(Line ?? default, LineWidth) { Dash = Dash } : null;
+
+    /// <summary>
+    ///     Decides whether a color is dark, by PlantUML's gray value of it.
+    /// </summary>
+    /// <param name="color">The color.</param>
+    /// <returns>Whether the color is dark.</returns>
+    private static bool IsDark(Rgba32 color) => ((color.R * 299) + (color.G * 587) + (color.B * 114)) / 1000 < 128;
 }
 
 /// <summary>
@@ -349,7 +388,7 @@ internal sealed record SkinTheme
     public bool Footbox { get; init; } = true;
 
     /// <summary>
-    ///     Gets the line width of message arrows (<c>sequenceArrowThickness</c>); 1 by default.
+    ///     Gets the line width of message arrows and of plain links (<c>arrowThickness</c>); 1 by default.
     /// </summary>
     public double ArrowThickness { get; init; } = 1;
 
@@ -438,8 +477,10 @@ internal sealed record SkinTheme
             [SkinElement.Container] = root with { Bold = true, LineWidth = 1, RoundCorner = 5 },
             [SkinElement.Class] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
             [SkinElement.ClassStereotype] = root with { FontSize = 12, Italic = true },
+            [SkinElement.ObjectStereotype] = root with { FontSize = 12, Italic = true },
             [SkinElement.ClassAttribute] = root,
             [SkinElement.Object] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
+            [SkinElement.Map] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
             [SkinElement.State] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 25 },
             [SkinElement.StateAttribute] = root,
             [SkinElement.StateStart] = root with { Fill = Rgb(0x22, 0x22, 0x22), Line = Rgb(0x22, 0x22, 0x22) },

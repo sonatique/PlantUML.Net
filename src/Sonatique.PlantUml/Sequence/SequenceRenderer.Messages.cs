@@ -86,7 +86,7 @@ internal static partial class SequenceRenderer
         if (circle)
         {
             var center = x + (inward * 0.5);
-            items.Add(new ScenePath(SceneShapes.Ellipse(center, y, 4, 4)) { Role = "message-head", Fill = color, Stroke = new SceneStroke(color, 1.5) });
+            items.Add(new ScenePath(SceneShapes.Ellipse(center, y, 4, 4)) { Role = "message-head", Fill = SkinTheme.Black, Stroke = new SceneStroke(color, 1.5) });
         }
 
         double gap = side > 0 ? 2 : 1;

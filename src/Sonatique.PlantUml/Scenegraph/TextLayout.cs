@@ -94,7 +94,7 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
 
     /// <summary>
     ///     Gets the alignment that the text itself asks for with <c>\l</c> or <c>\r</c>, or null. It wins over the one of
-    ///     <see cref="Draw(double, double, TextAlign, string, double?, SceneStroke?, double)"/>; the texts that PlantUML
+    ///     <see cref="Draw(double, double, TextAlign, string, double?, SceneStroke?, double, Rgba32?)"/>; the texts that PlantUML
     ///     sets without it are laid out with it removed.
     /// </summary>
     public TextAlign? Natural { get; init; }
@@ -124,11 +124,12 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     /// <param name="width">The width of the box that holds the text, or null for the width of the block.</param>
     /// <param name="line">The outline of the box, which gives the rules their color; null for the color of the text.</param>
     /// <param name="margin">The space between the left of the box and the left of the block.</param>
+    /// <param name="fill">The fill of the box, which the small boxes of a tree have too, or null.</param>
     /// <returns>One text item per non-empty line, and the shapes of rules, lists, and trees.</returns>
-    public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0)
+    public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0, Rgba32? fill = null)
     {
         var (left, right) = (x - margin, x - margin + (width ?? Width));
-        return Draw(x, top, align, role, line, (rule, y) => rule.Draw(left, right, y, line, role));
+        return Draw(x, top, align, role, line, (rule, y) => rule.Draw(left, right, y, line, role), fill);
     }
 
     /// <summary>
@@ -145,8 +146,9 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     /// <param name="role">The role of the items.</param>
     /// <param name="line">The outline of the box, which gives the branches of a tree their width and their dashes, or null for solid lines of 1.</param>
     /// <param name="drawRule">Draws a rule at a y.</param>
+    /// <param name="fill">The fill of the box, which the small boxes of a tree have too, or null.</param>
     /// <returns>The items, as of the other method.</returns>
-    public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, SceneStroke? line, Func<TextRule, double, IEnumerable<SceneItem>> drawRule)
+    public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, SceneStroke? line, Func<TextRule, double, IEnumerable<SceneItem>> drawRule, Rgba32? fill = null)
     {
         var width = Width;
         var y = top;
@@ -168,7 +170,9 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
             foreach (var mark in textLine.Marks)
             {
                 var item = ScenePage.Translate(mark, lineX, y) with { Role = role };
-                yield return item is ScenePath { Stroke: { } stroke } path ? path with { Stroke = stroke with { Width = line?.Width ?? 1, Dash = line?.Dash } } : item;
+                yield return item is ScenePath { Stroke: { } stroke } path
+                    ? path with { Fill = path.Segments[^1].Kind == SceneSegmentKind.Close ? fill : null, Stroke = stroke with { Width = line?.Width ?? 1, Dash = line?.Dash } }
+                    : item;
             }
 
             // As in PlantUML, a text starts after the blanks at its start

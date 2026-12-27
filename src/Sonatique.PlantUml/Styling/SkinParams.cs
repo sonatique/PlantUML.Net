@@ -20,10 +20,11 @@ internal sealed record SkinParamEntry(string Name, string Value);
 ///         inner names are joined to the block's name (<c>skinparam participant {</c> ... <c>BackgroundColor #EEE</c>
 ///         ... <c>}</c>). Names are not case-sensitive. The supported subset is the document settings
 ///         (<c>backgroundColor</c>, <c>defaultFontName</c>, <c>defaultFontSize</c>, <c>defaultFontColor</c>,
-///         <c>roundCorner</c>, <c>shadowing</c>), the sequence settings (<c>sequenceArrowThickness</c>,
-///         <c>sequenceMessageAlign</c>, <c>responseMessageBelowArrow</c>, <c>maxMessageSize</c>, <c>footbox</c>), and the
-///         colors, fonts, and line widths of the elements: the eight participant kinds (each also with the
-///         <c>sequence</c> prefix in sequence diagrams only, as in <c>sequenceParticipantBackgroundColor</c> or
+///         <c>roundCorner</c>, <c>shadowing</c>), the width of messages and links (<c>arrowThickness</c>,
+///         also <c>sequenceArrowThickness</c>), the sequence settings (<c>sequenceMessageAlign</c>,
+///         <c>responseMessageBelowArrow</c>, <c>maxMessageSize</c>, <c>footbox</c>), and the colors,
+///         fonts, and line widths of the elements: the eight participant kinds (each also with the <c>sequence</c> prefix
+///         in sequence diagrams only, as in <c>sequenceParticipantBackgroundColor</c> or
 ///         <c>sequenceDatabaseBorderColor</c>, or the block
 ///         <c>skinparam sequence { ParticipantBackgroundColor ... }</c>), <c>arrow</c> (also
 ///         <c>sequenceArrow</c>, which styles the messages of sequence diagrams only), <c>lifeLine</c>,
@@ -31,11 +32,10 @@ internal sealed record SkinParamEntry(string Name, string Value);
 ///         <c>activityDiamond</c>, <c>swimlane</c>, <c>partition</c>, <c>title</c>, <c>header</c>, <c>footer</c>,
 ///         <c>legend</c>, and <c>caption</c>. The diagrams PlantUML lays out with Graphviz (class, object, state, and
 ///         description diagrams) also read <c>class</c>, <c>classStereotype</c>, <c>classAttribute</c>, <c>object</c>,
-///         <c>objectStereotype</c>, <c>map</c>, <c>package</c>, <c>interface</c> (the circles), <c>state</c>, and
-///         <c>stateAttribute</c>, apply <c>arrow</c>
-///         to their links, and read <c>classAttributeIconSize</c>, <c>circledCharacterRadius</c>, <c>stateStartColor</c>,
-///         and <c>stateEndColor</c>; description diagrams also read <c>component</c>, <c>node</c>,
-///         <c>rectangle</c>, <c>folder</c>, <c>frame</c>, <c>cloud</c>, <c>card</c>, <c>artifact</c>, <c>storage</c>,
+///         <c>objectAttribute</c>, <c>objectStereotype</c>, <c>map</c>, <c>package</c>, <c>interface</c> (the circles),
+///         <c>state</c>, and <c>stateAttribute</c>, apply <c>arrow</c> to their links, and read
+///         <c>classAttributeIconSize</c>, <c>circledCharacterRadius</c>, <c>stateStartColor</c>, and <c>stateEndColor</c>;
+///         description diagrams also read <c>component</c>, <c>node</c>, <c>rectangle</c>, <c>folder</c>, <c>frame</c>, <c>cloud</c>, <c>card</c>, <c>artifact</c>, <c>storage</c>,
 ///         <c>file</c>, <c>stack</c>, <c>agent</c>, <c>hexagon</c>, <c>person</c>, <c>label</c>, and <c>usecase</c> (and
 ///         draw their actors, databases, queues, boundaries, controls, entities, and collections with the shared
 ///         prefixes). Every other parameter, a stereotyped parameter, and a value that cannot be
@@ -93,7 +93,7 @@ internal static partial class SkinParams
     [
         SkinElement.Participant, SkinElement.Actor, SkinElement.Boundary, SkinElement.Control, SkinElement.Entity,
         SkinElement.Database, SkinElement.Collections, SkinElement.Queue, SkinElement.Legend, SkinElement.Caption,
-        SkinElement.Class, SkinElement.ClassAttribute, SkinElement.Object, SkinElement.Package, SkinElement.Container,
+        SkinElement.Class, SkinElement.ClassAttribute, SkinElement.Object, SkinElement.Map, SkinElement.Package, SkinElement.Container,
         SkinElement.State, SkinElement.StateAttribute, SkinElement.StatePseudo, SkinElement.Component, SkinElement.Interface,
         SkinElement.Node, SkinElement.Rectangle, SkinElement.Folder, SkinElement.Frame, SkinElement.Cloud, SkinElement.Card,
         SkinElement.Artifact, SkinElement.Storage, SkinElement.File, SkinElement.Stack, SkinElement.Agent,
@@ -127,9 +127,10 @@ internal static partial class SkinParams
         ("classStereotype", [SkinElement.ClassStereotype]),
         ("classAttribute", [SkinElement.ClassAttribute]),
         ("class", [SkinElement.Class]),
-        ("objectStereotype", [SkinElement.ClassStereotype]),
+        ("objectStereotype", [SkinElement.ObjectStereotype]),
+        ("objectAttribute", [SkinElement.Object]),
         ("object", [SkinElement.Object]),
-        ("map", [SkinElement.Object]),
+        ("map", [SkinElement.Map]),
         ("package", [SkinElement.Package]),
         ("interface", [SkinElement.Interface]),
         ("stateAttribute", [SkinElement.StateAttribute]),
@@ -487,7 +488,9 @@ internal static partial class SkinParams
         switch (setting)
         {
             case Setting.BackgroundColor:
-                return Color(value) is { } background ? theme with { Background = Visible(background) } : null;
+                return Color(value) is { } background
+                    ? AllElements(theme, s => s with { Page = Visible(background) ?? SkinTheme.White }) with { Background = Visible(background) }
+                    : null;
             case Setting.DefaultFontName:
                 return AllElements(theme, s => s with { FontFamily = value });
             case Setting.DefaultFontSize:
@@ -495,7 +498,7 @@ internal static partial class SkinParams
                     ? RootSizedElements.Aggregate(theme, (t, e) => t.With(e, s => s with { FontSize = size }))
                     : null;
             case Setting.DefaultFontColor:
-                return Color(value) is { } fontColor ? AllElements(theme, s => s with { FontColor = fontColor }) : null;
+                return TextColor(value) is { } fontColor ? AllElements(theme, s => s with { FontColor = fontColor }) : null;
             case Setting.RoundCorner:
                 return Number(value, 0, MaxWrapWidth) is { } corner
                     ? SkinTheme.ParticipantElements.Aggregate(theme, (t, e) => t.With(e, s => s with { RoundCorner = corner }))
@@ -547,6 +550,18 @@ internal static partial class SkinParams
             return [SkinElement.Group];
         }
 
+        // PlantUML gives the font of the members to the whole box of a class, and has one font for a state
+        if (property is Property.FontSize or Property.FontColor or Property.FontName or Property.FontStyle)
+        {
+            switch (prefix)
+            {
+                case "classAttribute":
+                    return [SkinElement.Class, SkinElement.ClassStereotype, SkinElement.ClassAttribute];
+                case "state" or "stateAttribute":
+                    return [SkinElement.State, SkinElement.StateAttribute];
+            }
+        }
+
         return prefix is "lifeLine" or "sequenceLifeLine" && property == Property.Fill ? [SkinElement.ActivationBox] : elements;
     }
 
@@ -564,7 +579,7 @@ internal static partial class SkinParams
         {
             Property.Fill => Color(value) is { } fill ? s => s with { Fill = Visible(fill) } : null,
             Property.Line => Color(value) is { } line ? s => s with { Line = Visible(line) } : null,
-            Property.FontColor => Color(value) is { } font ? s => s with { FontColor = font } : null,
+            Property.FontColor => TextColor(value) is { } font ? s => s with { FontColor = font } : null,
             Property.FontSize => Number(value, 1, MaxFontSize) is { } size ? s => s with { FontSize = size } : null,
             Property.FontName => s => s with { FontFamily = value },
             Property.FontStyle => FontStyle(value) is { } style ? s => s with { Bold = style.Bold, Italic = style.Italic } : null,
@@ -603,6 +618,14 @@ internal static partial class SkinParams
 
         return null;
     }
+
+    /// <summary>
+    ///     Reads the color of a text: a color, or <c>automatic</c>.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The color, or null.</returns>
+    private static Rgba32? TextColor(string value) =>
+        value.TrimStart('#').Equals("automatic", StringComparison.OrdinalIgnoreCase) ? ElementStyle.AutomaticText : Color(value);
 
     /// <summary>
     ///     Reads a number within a range.

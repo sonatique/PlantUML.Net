@@ -110,7 +110,12 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
     public ElementStyle Over(ElementStyle style)
     {
         ArgumentNullException.ThrowIfNull(style);
-        var painted = style with { Fill = Back ?? style.Fill, Line = Line ?? style.Line, FontColor = Text ?? style.FontColor };
+        var painted = style with { Fill = Back ?? style.Fill, Line = Line ?? style.Line };
+        if (Text is { } text)
+        {
+            painted = painted with { FontColor = text };
+        }
+
         return Pattern switch
         {
             LinePattern.Dashed => painted with { LineWidth = 1, Dash = [7, 7] },

@@ -372,6 +372,63 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
+    ///     Validates that a tree in an interface, a circle, or a hexagon is solid and one pixel wide, whatever line the
+    ///     outline has.
+    /// </summary>
+    /// <param name="keyword">The keyword.</param>
+    [Theory]
+    [InlineData("interface")]
+    [InlineData("circle")]
+    [InlineData("hexagon")]
+    public void PlantUmlDescriptionRenderer_Image_LineStyle_LeavesTheTreeSolid(string keyword)
+    {
+        // Act
+        var (_, items) = Draw(Parse(keyword + " \"a\\n|_ b\" as A #line:red;line.dashed"), "A");
+
+        // Assert
+        var branches = items.OfType<ScenePath>().Where(p => p.Role == "description-name").Select(p => p.Stroke!).ToList();
+        Assert.NotEmpty(branches);
+        Assert.All(branches, s => Assert.Equal((SkinTheme.Black, 1.0, null), (s.Color, s.Width, s.Dash)));
+    }
+
+    /// <summary>
+    ///     Validates the text color <c>automatic</c>: white on the dark fill of the element or of the skin, else black, as
+    ///     for the name below a circle.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionRenderer_Image_AutomaticFontColor_IsSeenOnTheFill()
+    {
+        // Arrange
+        var model = Parse("skinparam defaultFontColor automatic\nskinparam nodeBackgroundColor navy\ncomponent A <<s>> #black\ncomponent B <<s>>\nnode C <<s>>\nnode D <<s>> #yellow\ninterface E <<s>> #black");
+        Rgba32[] ColorsOf(string id) => Draw(model, id).Items.OfType<SceneText>().Select(t => t.Runs[0].Color).Distinct().ToArray();
+
+        // Act / Assert
+        Assert.Equal([SkinTheme.White], ColorsOf("A"));
+        Assert.Equal([SkinTheme.Black], ColorsOf("B"));
+        Assert.Equal([SkinTheme.White], ColorsOf("C"));
+        Assert.Equal([SkinTheme.Black], ColorsOf("D"));
+        Assert.Equal([SkinTheme.Black], ColorsOf("E"));
+    }
+
+    /// <summary>
+    ///     Validates the line that a skin parameter gives to a component container, and that the icon has the fill of
+    ///     the container.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionRenderer_ContainerImage_Component_HasTheLineOfTheSkin()
+    {
+        // Arrange
+        var model = Parse("skinparam component {\nBorderThickness 3\nBorderColor red\n}\ncomponent K #pink {\n[A]\n}");
+
+        // Act
+        var paths = DescriptionRenderer.ContainerImage(ElementOf(model, "K"), model.Theme, new TextLayout()).Draw(new SceneRect(0, 0, 100, 120)).OfType<ScenePath>().ToList();
+
+        // Assert
+        Assert.Equal(4, paths.Count);
+        Assert.All(paths, p => Assert.Equal((new Rgba32(0xFF, 0xC0, 0xCB, 255), new Rgba32(255, 0, 0, 255), 3.0), (p.Fill!.Value, p.Stroke!.Color, p.Stroke.Width)));
+    }
+
+    /// <summary>
     ///     Validates the component container: a rectangle cluster's header and padding, an outline without fill one
     ///     pixel wide with the component icon, the stereotypes 13 from the top, and the bold title below them.
     /// </summary>
@@ -413,13 +470,13 @@ public class DescriptionRendererTests
         // Act
         var node = DescriptionRenderer.ContainerImage(ElementOf(model, "N"), model.Theme, text);
         var items = node.Draw(new SceneRect(0, 0, 100, 120));
+        Rgba32? FillOf(string id) => DescriptionRenderer.ContainerImage(ElementOf(model, id), model.Theme, text).Draw(new SceneRect(0, 0, 100, 120)).OfType<ScenePath>().First().Fill;
 
         // Assert
         Assert.IsType<SvekClusterImage>(node);
+        Assert.Equal((new Rgba32(0xFF, 0xC0, 0xCB, 255), null), (FillOf("K"), FillOf("C")));
         Assert.Equal(14, items.OfType<SceneText>().Single(t => t.Role == "cluster-stereotype").Runs[0].Font.Size);
         Assert.Equal(new Rgba32(0xFF, 0xEE, 0xDD, 255), items.OfType<ScenePath>().First().Fill);
-        Assert.Equal(new ElementColors(new Rgba32(0xFF, 0xC0, 0xCB, 255), null, null, null, null), DescriptionRenderer.ContainerColors(ElementOf(model, "K"), model.Theme));
-        Assert.Equal(new ElementColors(null, null, null, null, null), DescriptionRenderer.ContainerColors(ElementOf(model, "C"), model.Theme));
     }
 
     /// <summary>

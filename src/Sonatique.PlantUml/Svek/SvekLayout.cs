@@ -1,15 +1,24 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 
 namespace Sonatique.PlantUml.Svek;
 
 /// <summary>
+///     The icon that PlantUML draws for a <c>+</c>, <c>-</c>, <c>#</c>, <c>~</c>, or <c>*</c> at the start of the label of
+///     a link.
+/// </summary>
+/// <param name="Visibility">The visibility of the character.</param>
+/// <param name="Size">The size (<c>classAttributeIconSize</c>).</param>
+internal sealed record LabelIcon(MemberVisibility Visibility, double Size);
+
+/// <summary>
 ///     A text placed by the layout: a link label, an end label, with its box and, for a label with a direction mark,
 ///     the direction of its triangle.
 /// </summary>
 /// <param name="Text">The laid-out text.</param>
-/// <param name="Box">The box of the label (the text with a margin of 1 on every side, and the triangle at its left).</param>
+/// <param name="Box">The box of the label (the text with a margin of 1 on every side, and the triangle and the icon at its left).</param>
 internal sealed record PlacedLabel(TextBlock Text, SceneRect Box)
 {
     /// <summary>
@@ -17,6 +26,11 @@ internal sealed record PlacedLabel(TextBlock Text, SceneRect Box)
     ///     direction mark.
     /// </summary>
     public double? ArrowAngle { get; init; }
+
+    /// <summary>
+    ///     Gets the icon left of the text, or null.
+    /// </summary>
+    public LabelIcon? Icon { get; init; }
 }
 
 /// <summary>
@@ -385,10 +399,17 @@ internal sealed partial class SvekLayout
         double vertical = 0;
         foreach (var link in _diagram.Links)
         {
-            var sizes = new (string? Text, TextMode Mode)[] { (link.Label, TextMode.NoUnderscores), (link.TailLabel, TextMode.Full), (link.HeadLabel, TextMode.Full) }
-                .Where(s => s.Text is not null)
-                .Select(s => Measure(s.Text!, SkinElement.SvekArrow, link.Location, s.Mode))
+            var sizes = new[] { link.TailLabel, link.HeadLabel }
+                .OfType<string>()
+                .Select(s => Measure(s, SkinElement.SvekArrow, link.Location, TextMode.Full))
+                .Select(t => (t.Width, t.Height))
                 .ToList();
+            if (link.Label is not null)
+            {
+                var label = MeasureLabel(link);
+                sizes.Add((label.Width, label.Height));
+            }
+
             var decor = SvekGeometry.Margin(link.TailDecor) + SvekGeometry.Margin(link.HeadDecor);
             if (ReferenceEquals(link.From, link.To))
             {
@@ -412,6 +433,34 @@ internal sealed partial class SvekLayout
         var padding = _diagram.Clusters.Select(c => c.Image?.Padding ?? 0).DefaultIfEmpty(0).Max();
         NodeSep = Math.Max(NodeSep, (2 * padding) - EdgeSep);
         RankSep = Math.Max(RankSep, 2 * padding);
+    }
+
+    /// <summary>
+    ///     Measures the label in the middle of a link; a visibility character at its start becomes an icon left of the
+    ///     text (<c>SvekEdge.addVisibilityModifier</c>).
+    /// </summary>
+    /// <param name="link">The link, which has a label.</param>
+    /// <returns>The text, its icon, and the size of both side by side.</returns>
+    private (TextBlock Text, LabelIcon? Icon, double Width, double Height) MeasureLabel(SvekLink link)
+    {
+        var label = link.Label!;
+        var size = _diagram.Theme.ClassAttributeIconSize;
+        var visibility = size > 0 ? ClassMember.VisibilityOf(TextLayout.SplitLines(label, out _)[0]) : MemberVisibility.None;
+        var text = Measure(visibility == MemberVisibility.None ? label : label[1..].TrimStart(), SkinElement.SvekArrow, link.Location, TextMode.NoUnderscores, link.TextColor);
+        return visibility == MemberVisibility.None
+            ? (text, null, text.Width, text.Height)
+            : (text, new LabelIcon(visibility, size), text.Width + size + 2, Math.Max(text.Height, size + 3));
+    }
+
+    /// <summary>
+    ///     Measures the text of a note; the fill of the note decides an automatic text color.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <returns>The laid-out text.</returns>
+    private TextBlock MeasureNote(SvekNote note)
+    {
+        var style = _diagram.Theme[SkinElement.Note];
+        return Measure(note.Text, SkinElement.Note, note.Location, TextMode.Body, (style with { Fill = note.Colors?.Back ?? style.Fill }).FontColor);
     }
 
     /// <summary>

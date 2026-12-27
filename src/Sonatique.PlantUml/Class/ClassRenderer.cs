@@ -137,11 +137,10 @@ internal static partial class ClassRenderer
     {
         const double Half = DiamondSize / 2;
         var style = p.Theme[SkinElement.ActivityDiamond];
-        var stroke = style.LineWidth > 0 ? new SceneStroke(style.Line ?? SkinTheme.LineColor, style.LineWidth) : null;
         return new ClassImage(
             DiamondSize,
             DiamondSize,
-            (x, y) => [p.Path(SceneShapes.Polygon((x + Half, y), (x + DiamondSize, y + Half), (x + Half, y + DiamondSize), (x, y + Half)), "class-diamond", style.Fill, stroke)],
+            (x, y) => [p.Path(SceneShapes.Polygon((x + Half, y), (x + DiamondSize, y + Half), (x + Half, y + DiamondSize), (x, y + Half)), "class-diamond", style.Fill, style.Stroke)],
             ClipShape.Diamond);
     }
 
@@ -161,7 +160,7 @@ internal static partial class ClassRenderer
         ClassKind.Stereotype => Rgb(0xFF77FF),
         ClassKind.DataClass => Rgb(0x7E57C2),
         ClassKind.Record => Rgb(0xFF8F00),
-        ClassKind.Struct or ClassKind.Protocol => SkinTheme.White,
+        ClassKind.Struct or ClassKind.Protocol => SkinTheme.CommonBackground,
         _ => Rgb(0xADD1B2),
     };
 
@@ -221,14 +220,16 @@ internal static partial class ClassRenderer
         public Painter(ClassEntity entity, SkinTheme theme, TextLayout text)
         {
             (Entity, Theme, Text) = (entity, theme, text);
-            Skin = theme[entity.IsObjectLike ? SkinElement.Object : SkinElement.Class];
-            StereotypeStyle = theme[SkinElement.ClassStereotype];
-            MemberStyle = theme[SkinElement.ClassAttribute];
+            Skin = theme[entity.Kind == ClassKind.Map ? SkinElement.Map : entity.IsObjectLike ? SkinElement.Object : SkinElement.Class];
 
             // PlantUML draws no text color and no line style at a map
             var colors = entity is { Kind: ClassKind.Map, Colors: { } ofMap } ? ofMap with { Text = null, Pattern = null } : entity.Colors;
             Style = colors?.Over(Skin) ?? Skin;
-            MemberStyle = MemberStyle with { FontColor = colors?.Text ?? MemberStyle.FontColor };
+
+            // (the fill of the box decides an automatic text color)
+            StereotypeStyle = theme[entity.IsObjectLike ? SkinElement.ObjectStereotype : SkinElement.ClassStereotype] with { Fill = Style.Fill };
+            TreeStyle = (entity.IsObjectLike ? Skin : theme[SkinElement.ClassAttribute]) with { Fill = Style.Fill };
+            MemberStyle = TreeStyle with { FontColor = colors?.Text ?? TreeStyle.FontColor };
         }
 
         /// <summary>Gets the entity.</summary>
@@ -251,6 +252,9 @@ internal static partial class ClassRenderer
 
         /// <summary>Gets the style of the members, the separator titles, and the map entries.</summary>
         public ElementStyle MemberStyle { get; }
+
+        /// <summary>Gets the style of the trees and tables among the members, which PlantUML draws without the text color of the entity.</summary>
+        public ElementStyle TreeStyle { get; }
 
         /// <summary>Gets the fill of the box, or null.</summary>
         public Rgba32? Fill => Style.Fill;
@@ -285,7 +289,7 @@ internal static partial class ClassRenderer
         /// <param name="role">The role.</param>
         /// <returns>The items.</returns>
         public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role) =>
-            block.Draw(x, y, align, role, line: new SceneStroke(Style.Line ?? SkinTheme.LineColor, 1)).Select(t => t with { Id = Id });
+            block.Draw(x, y, align, role, line: Stroke(1), fill: Fill).Select(t => t with { Id = Id });
 
         /// <summary>
         ///     Creates a path item that carries the entity's id.
@@ -303,8 +307,8 @@ internal static partial class ClassRenderer
         /// </summary>
         /// <param name="width">The width.</param>
         /// <param name="dash">The dash pattern, or null.</param>
-        /// <returns>The stroke, or null when the width is zero.</returns>
+        /// <returns>The stroke, transparent for a box without a line, or null when the width is zero.</returns>
         public SceneStroke? Stroke(double width, IReadOnlyList<double>? dash = null) =>
-            width > 0 ? new SceneStroke(Style.Line ?? SkinTheme.LineColor, width) { Dash = dash } : null;
+            width > 0 ? new SceneStroke(Style.Line ?? default, width) { Dash = dash } : null;
     }
 }

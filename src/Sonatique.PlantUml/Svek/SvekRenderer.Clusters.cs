@@ -51,7 +51,7 @@ internal sealed class SvekClusterImage : ISvekClusterImage
         ArgumentNullException.ThrowIfNull(style);
         (_symbol, _id, _title, _stereotype) = (symbol, id, title, stereotype);
         _fill = style.Fill;
-        _stroke = SvekRenderer.StrokeOf(style);
+        _stroke = style.Stroke;
         _roundCorner = style.RoundCorner;
         var (titleW, titleH) = (title?.Width ?? 0, title?.Height ?? 0);
         var (stereoW, stereoH) = (stereotype?.Width ?? 0, stereotype?.Height ?? 0);
@@ -181,7 +181,7 @@ internal sealed class SvekClusterImage : ISvekClusterImage
 
         if (_title is not null)
         {
-            items.AddRange(_title.Draw(x + title.X, y + title.Y, TextAlign.Center, "cluster-title", line: _stroke).Select(t => t with { Id = _id }));
+            items.AddRange(_title.Draw(x + title.X, y + title.Y, TextAlign.Center, "cluster-title", line: _stroke, fill: _fill).Select(t => t with { Id = _id }));
         }
 
         return items;
@@ -236,7 +236,7 @@ internal static partial class SvekRenderer
             : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
         var stereoBlock = stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), skin.FontColor, 0, location);
+            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), (skin with { Fill = style.Fill }).FontColor, 0, location);
         return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style);
     }
 

@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 
@@ -110,7 +111,7 @@ internal static partial class SvekRenderer
         var model = link.Link;
         var style = theme[SkinElement.SvekArrow];
         var color = model.Color ?? style.Line ?? SkinTheme.LineColor;
-        var width = model.Style == LinkStyle.Bold ? 2 : model.Thickness ?? style.LineWidth;
+        var width = model.Style == LinkStyle.Bold ? 2 : model.Thickness ?? theme.ArrowThickness;
         IReadOnlyList<double>? dash = model.Style switch
         {
             LinkStyle.Dashed => [7, 7],
@@ -133,13 +134,6 @@ internal static partial class SvekRenderer
             },
         };
 
-        // Each further color is one more line, 2 right of and 2 below the last one, without decorations
-        items.AddRange(model.Colors.Select((further, i) => new ScenePath(SvekGeometry.Spline(line.Select(p => new SvekPoint(p.X + (2 * (i + 1)), p.Y + (2 * (i + 1)))).ToList()))
-        {
-            Role = "link",
-            Id = model.Id,
-            Stroke = width > 0 ? new SceneStroke(further, width) { Dash = dash } : null,
-        }));
         var background = theme.Background ?? SkinTheme.White;
         foreach (var (extremity, role) in new[] { (tail, "link-tail"), (head, "link-head") })
         {
@@ -161,6 +155,15 @@ internal static partial class SvekRenderer
                 Stroke = new SceneStroke(color, part.StrokeWidth ?? 1),
             }));
         }
+
+        // Each further color is one more line, 2 right of and 2 below the last one, without decorations,
+        // above the decorations of the first
+        items.AddRange(model.Colors.Select((further, i) => new ScenePath(SvekGeometry.Spline(line.Select(p => new SvekPoint(p.X + (2 * (i + 1)), p.Y + (2 * (i + 1)))).ToList()))
+        {
+            Role = "link",
+            Id = model.Id,
+            Stroke = width > 0 ? new SceneStroke(further, width) { Dash = dash } : null,
+        }));
 
         // The labels: the middle one with its triangle, then the end labels
         if (link.Label is { } label)
@@ -184,7 +187,7 @@ internal static partial class SvekRenderer
     /// <summary>
     ///     Draws a placed label: its text inside its margin, after the triangle of its direction mark (PlantUML's
     ///     <c>TextBlockArrow2</c>: a filled triangle of 80 % of the font size in a square of the font size, centered on
-    ///     the text, pointing along the link).
+    ///     the text, pointing along the link) and its hollow icon.
     /// </summary>
     /// <param name="label">The label.</param>
     /// <param name="link">The link.</param>
@@ -198,8 +201,15 @@ internal static partial class SvekRenderer
     {
         var box = Shift(label.Box, dx, dy);
         var arrowSize = label.ArrowAngle is null ? 0 : style.FontSize;
+        var left = box.X + SvekLayout.LabelMargin + arrowSize;
+        if (label.Icon is { } icon)
+        {
+            yield return ClassRenderer.Icon(icon.Visibility, filled: false, left, box.Y + ((box.Height - icon.Size + 1) / 2), icon.Size) with { Role = "link-label-icon", Id = link.Id };
+            left += icon.Size + 2;
+        }
+
         var top = box.Y + ((box.Height - label.Text.Height) / 2);
-        foreach (var item in label.Text.Draw(box.X + SvekLayout.LabelMargin + arrowSize, top, TextAlign.Center, role, line: new SceneStroke(color, 1)))
+        foreach (var item in label.Text.Draw(left, top, TextAlign.Center, role, line: new SceneStroke(color, 1)))
         {
             yield return item with { Id = link.Id };
         }
@@ -230,12 +240,4 @@ internal static partial class SvekRenderer
     /// <param name="dy">The vertical offset.</param>
     /// <returns>The moved rectangle.</returns>
     private static SceneRect Shift(SceneRect box, double dx, double dy) => box with { X = box.X + dx, Y = box.Y + dy };
-
-    /// <summary>
-    ///     Creates the stroke of a style, or null for no line.
-    /// </summary>
-    /// <param name="style">The style.</param>
-    /// <returns>The stroke.</returns>
-    internal static SceneStroke? StrokeOf(ElementStyle style) =>
-        style.Line is { } line && style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) { Dash = style.Dash } : null;
 }

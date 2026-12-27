@@ -56,15 +56,15 @@ internal static partial class SequenceRenderer
                 var front = top + 4;
                 parts.Add(new ScenePath(SceneShapes.Rect(x + 4, front - 4, w - 4, boxHeight)) { Role = "participant", Fill = fill, Stroke = stroke });
                 parts.Add(new ScenePath(SceneShapes.Rect(x, front, w - 4, boxHeight)) { Role = "participant", Fill = fill, Stroke = stroke });
-                parts.AddRange(text.Draw(x + style.Padding, front + style.Padding, TextAlign.Center, role, w - 4, rule, style.Padding));
+                parts.AddRange(text.Draw(x + style.Padding, front + style.Padding, TextAlign.Center, role, w - 4, rule, style.Padding, fill));
                 break;
             case ParticipantKind.Queue:
                 parts.AddRange(Queue(x, top, text.Width + 10, participant.PrefHeight, fill, stroke));
-                parts.AddRange(text.Draw(x + 5, top + 5, TextAlign.Center, role, text.Width + 6, stroke, 3));
+                parts.AddRange(text.Draw(x + 5, top + 5, TextAlign.Center, role, text.Width + 6, stroke, 3, fill));
                 break;
             default:
                 parts.Add(new ScenePath(SceneShapes.Rect(x, top, w, participant.PrefHeight - 1, style.RoundCorner / 2)) { Role = "participant", Fill = fill, Stroke = stroke });
-                parts.AddRange(text.Draw(x + style.Padding, top + style.Padding, TextAlign.Center, role, w, rule, style.Padding));
+                parts.AddRange(text.Draw(x + style.Padding, top + style.Padding, TextAlign.Center, role, w, rule, style.Padding, fill));
                 break;
         }
 
@@ -131,7 +131,9 @@ internal static partial class SequenceRenderer
             {
                 Role = "participant",
                 Fill = stroke?.Color,
-                Stroke = stroke,
+
+                // (the arrow has PlantUML's simple stroke, whatever the outline has)
+                Stroke = stroke is null ? null : new SceneStroke(stroke.Color, 1),
             };
         }
         else

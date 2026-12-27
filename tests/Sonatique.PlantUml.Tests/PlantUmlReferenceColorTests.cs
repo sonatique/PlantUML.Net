@@ -28,7 +28,20 @@ public class PlantUmlReferenceColorTests
     [InlineData("state", "20-colors")]
     [InlineData("component", "21-colors")]
     [InlineData("sequence", "41-note-colors")]
+    [InlineData("activity", "23-text-blocks")]
     [InlineData("activity", "30-colors")]
+    [InlineData("class", "02-kinds")]
+    [InlineData("class", "15-text-blocks")]
+    [InlineData("class", "20-names-in-links")]
+    [InlineData("object", "05-trees")]
+    [InlineData("state", "08-notes")]
+    [InlineData("component", "05-notes")]
+    [InlineData("component", "08-page-skinparam")]
+    [InlineData("component", "09-lines-inside")]
+    [InlineData("sequence", "02-participants")]
+    [InlineData("sequence", "08-arrows")]
+    [InlineData("sequence", "11-all-shapes")]
+    [InlineData("sequence", "18-arrow-heads")]
     public void PlantUml_ReferenceColors_MatchPlantUml(string type, string name)
     {
         // Arrange
@@ -56,7 +69,7 @@ public class PlantUmlReferenceColorTests
         text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => w + " " + color);
 
     private static string LookOf(ScenePath path) =>
-        Hex(path.Fill) + " " + (path.Stroke is { } s ? Look(Hex(s.Color), s.Width, s.Dash) : "none");
+        Hex(path.Fill) + " " + (path.Stroke is { Color.A: > 0 } s ? Look(Hex(s.Color), s.Width, s.Dash) : "none");
 
     private static string LookOf(XElement shape)
     {

@@ -53,10 +53,41 @@ public class SkinParamsTests
         Assert.Equal(new Rgba32(0x88, 0x88, 0x88, 255), gray);
         Assert.True(SkinParams.TryParseColor("transparent", out var clear));
         Assert.Equal(0, clear.A);
+        Assert.True(SkinParams.TryParseColor("#background", out var background));
+        Assert.Equal(0, background.A);
+        Assert.True(SkinParams.TryParseColor("MediumPurple", out var purple));
+        Assert.Equal(new Rgba32(0x93, 0x70, 0xD8, 255), purple);
+        Assert.True(SkinParams.TryParseColor("PaleVioletRed", out var violet));
+        Assert.Equal(new Rgba32(0xD8, 0x70, 0x93, 255), violet);
         Assert.True(SkinParams.TryParseColor("#red/blue", out var gradient));
         Assert.Equal(new Rgba32(255, 0, 0, 255), gradient);
         Assert.False(SkinParams.TryParseColor("not a color", out _));
         Assert.False(SkinParams.TryParseColor(" ", out _));
+        Assert.False(SkinParams.TryParseColor("#automatic", out _));
+    }
+
+    /// <summary>
+    ///     Validates the text color <c>automatic</c>: black on a light fill, white on a dark one, and the page counts for
+    ///     an element without a fill; a fill has no such color.
+    /// </summary>
+    /// <param name="value">The color as written.</param>
+    [Theory]
+    [InlineData("automatic")]
+    [InlineData("#Automatic")]
+    public void PlantUmlSkinParams_Apply_AutomaticFontColor(string value)
+    {
+        // Arrange
+        var entries = new SkinParamEntry[] { new("defaultFontColor", "red"), new("defaultFontColor", value), new("participantBackgroundColor", value), new("noteBackgroundColor", "navy") };
+
+        // Act
+        var light = SkinParams.Apply(SkinTheme.Default, entries);
+        var dark = SkinParams.Apply(SkinTheme.Default, [.. entries, new("backgroundColor", "#222222")]);
+
+        // Assert
+        Assert.Equal((SkinTheme.Default[SkinElement.Participant].Fill, SkinTheme.Black), (light[SkinElement.Participant].Fill, light[SkinElement.Participant].FontColor));
+        Assert.Equal(SkinTheme.White, light[SkinElement.Note].FontColor);
+        Assert.Equal((SkinTheme.Black, SkinTheme.White), (light[SkinElement.Arrow].FontColor, dark[SkinElement.Arrow].FontColor));
+        Assert.Equal(SkinTheme.Black, dark[SkinElement.Participant].FontColor);
     }
 
     /// <summary>

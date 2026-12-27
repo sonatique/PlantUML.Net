@@ -71,7 +71,9 @@ internal static partial class SvekRenderer
                 break;
         }
 
-        var stroke = StrokeOf(style);
+        // PlantUML draws the fold and the trees of a floating note with a solid line, 1 wide
+        var stroke = style.Stroke;
+        var floating = note.PointerSide is null && note.Note.Link is null;
         var items = new List<SceneItem>
         {
             new ScenePath(SceneShapes.Polygon(outline.Select(p => (x + p.X, y + p.Y)).ToArray()))
@@ -86,13 +88,13 @@ internal static partial class SvekRenderer
                 Role = "note",
                 Id = note.Note.Id,
                 Fill = style.Fill,
-                Stroke = stroke,
+                Stroke = floating && style.Line is { } line ? new SceneStroke(line, 1) : stroke,
             },
         };
 
         // A rule is as long as the note that the text needs, also in a wider note
         var ruleWidth = note.Text.Width + SvekLayout.NoteMarginLeft + SvekLayout.NoteMarginRight;
-        items.AddRange(note.Text.Draw(x + SvekLayout.NoteMarginLeft, y + SvekLayout.NoteMarginY, TextAlign.Left, "note-text", ruleWidth, stroke, SvekLayout.NoteMarginLeft)
+        items.AddRange(note.Text.Draw(x + SvekLayout.NoteMarginLeft, y + SvekLayout.NoteMarginY, TextAlign.Left, "note-text", floating ? null : stroke, (rule, ruleY) => rule.Draw(x, x + ruleWidth, ruleY, stroke, "note-text"), style.Fill)
             .Select(t => t with { Id = note.Note.Id }));
         return items;
     }

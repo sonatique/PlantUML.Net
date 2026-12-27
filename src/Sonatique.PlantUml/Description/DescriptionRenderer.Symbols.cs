@@ -54,22 +54,21 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
     /// </summary>
     /// <param name="element">The container.</param>
     /// <param name="title">The title, or null.</param>
-    /// <param name="colors">The colors.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    public DescriptionContainerImage(DescriptionElement element, string? title, ElementColors colors, SkinTheme theme, TextLayout text)
+    public DescriptionContainerImage(DescriptionElement element, string? title, SkinTheme theme, TextLayout text)
     {
         _element = element;
         var skin = theme[SkinElement.Container];
-        var style = colors.Over(skin);
+        var style = element.Colors?.Over(skin) ?? skin;
         _title = title is null
             ? null
             : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, element.Location);
         _stereotype = element.Stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), skin.FontColor, 0, element.Location);
+            : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), (skin with { Fill = style.Fill }).FontColor, 0, element.Location);
         _fill = style.Fill;
-        _stroke = style.LineWidth > 0 ? new SceneStroke(style.Line ?? SkinTheme.LineColor, style.LineWidth) { Dash = style.Dash } : null;
+        _stroke = style.Stroke;
         _radius = style.RoundCorner / 2;
         _sizes = new SvekClusterImage(ClusterSymbol.Rectangle, element.Id, _title, _stereotype, style);
     }
@@ -98,7 +97,7 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
         {
             case DescriptionSymbol.Component:
                 items.Add(Shape(SceneShapes.Rect(x, y, w, h, _radius)));
-                DescriptionRenderer.ComponentIcon(items, x + w, y, (segments, _) => Shape(segments, filled: false));
+                DescriptionRenderer.ComponentIcon(items, x + w, y, (segments, _) => Shape(segments));
                 stereoTop = 13;
                 break;
             case DescriptionSymbol.Artifact:
@@ -134,7 +133,7 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
 
         if (_title is not null)
         {
-            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + stereoTop + titleGap + stereoHeight, TextAlign.Center, "cluster-title", line: _stroke).Select(t => t with { Id = id }));
+            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + stereoTop + titleGap + stereoHeight, TextAlign.Center, "cluster-title", line: _stroke, fill: _fill).Select(t => t with { Id = id }));
         }
 
         return items;

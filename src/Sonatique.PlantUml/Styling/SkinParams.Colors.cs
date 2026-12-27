@@ -15,7 +15,7 @@ internal static partial class SkinParams
     /// <remarks>
     ///     PlantUML writes a color as an HTML color name (<c>LightBlue</c>, with or without a leading <c>#</c>), as
     ///     <c>#RRGGBB</c> or <c>#RRGGBBAA</c>, as <c>#RGB</c>, as a single hexadecimal digit for a gray (<c>#8</c> is
-    ///     <c>#888888</c>, <c>#D</c> is <c>#DDDDDD</c>), or as <c>transparent</c>. A gradient (<c>#red/blue</c>,
+    ///     <c>#888888</c>, <c>#D</c> is <c>#DDDDDD</c>), or as <c>transparent</c> or <c>background</c>. A gradient (<c>#red/blue</c>,
     ///     <c>#red|blue</c>, <c>#red\blue</c>, <c>#red-blue</c>) is read as its first color, because gradients are not
     ///     drawn. The method is pure and thread-safe.
     /// </remarks>

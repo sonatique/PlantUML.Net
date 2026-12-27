@@ -36,9 +36,9 @@ internal sealed class BoxTile(ActivityLayout layout, string text, ElementColors?
     public override void Draw(TileCanvas canvas, double x, double y)
     {
         var geometry = Geometry;
-        var stroke = ActivityLayout.StrokeOf(_style);
+        var stroke = _style.Stroke;
         canvas.Rect("activity", x, y, geometry.Width, geometry.Height, _style.RoundCorner / 2, _style.Fill, stroke);
-        canvas.Text(Block, x + _style.Padding, y + _style.Padding, TextAlign.Left, "activity-text", geometry.Width, stroke, _style.Padding);
+        canvas.Text(Block, x + _style.Padding, y + _style.Padding, TextAlign.Left, "activity-text", geometry.Width, stroke, _style.Padding, _style.Fill);
     }
 
     /// <inheritdoc/>
@@ -152,7 +152,7 @@ internal sealed class CircleTile(ActivityLayout layout, CircleKind kind, Activit
     private void DrawSpot(TileCanvas canvas, double x, double y)
     {
         var style = Layout.Theme[SkinElement.Activity];
-        canvas.Ellipse("connector", x, y, Size, Size, SpotFill ?? style.Fill, ActivityLayout.StrokeOf(style));
+        canvas.Ellipse("connector", x, y, Size, Size, SpotFill ?? style.Fill, style.Stroke);
 
         // The character is drawn in the 14-pixel activity font, centered on its glyph
         var font = new SceneFont(style.FontFamily, 14, false, false);
@@ -237,7 +237,7 @@ internal sealed class DiamondTile(ActivityLayout layout, Rgba32? fill, ActivityL
         const double half = ActivityLayout.HexagonHalfSize;
         var style = Layout.Theme[SkinElement.ActivityDiamond];
         var top = y + (North?.Height ?? 0);
-        canvas.Polygon("diamond", x, top, [(half, 0), (half * 2, half), (half, half * 2), (0, half), (half, 0)], fill ?? style.Fill, ActivityLayout.StrokeOf(style));
+        canvas.Polygon("diamond", x, top, [(half, 0), (half * 2, half), (half, half * 2), (0, half), (half, 0)], fill ?? style.Fill, style.Stroke);
         if (North is { } north)
         {
             canvas.Text(north, x + (half * 1.5), top - north.Height, TextAlign.Left, "diamond-text");
@@ -348,23 +348,24 @@ internal sealed class HexagonTile(ActivityLayout layout, TextBlock label, Rgba32
     {
         const double half = ActivityLayout.HexagonHalfSize;
         var style = Layout.Theme[SkinElement.ActivityDiamond];
-        var stroke = ActivityLayout.StrokeOf(style);
+        var stroke = style.Stroke;
+        var back = fill ?? style.Fill;
         var (width, height) = Alone;
         canvas.Polygon(
             "diamond",
             x,
             y,
             [(half, 0), (width - half, 0), (width, height / 2), (width - half, height), (half, height), (0, height / 2), (half, 0)],
-            fill ?? style.Fill,
+            back,
             stroke);
         if (North is { } north)
         {
-            canvas.Text(north, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", line: stroke);
+            canvas.Text(north, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", line: stroke, fill: back);
         }
 
         if (South is { } south)
         {
-            canvas.Text(south, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", line: stroke);
+            canvas.Text(south, x + 4 + (width / 2), y + height, TextAlign.Left, "arrow-text", line: stroke, fill: back);
         }
 
         var (left, top) = (x + ((width - label.Width) / 2), y + ((height - label.Height) / 2));
@@ -375,15 +376,15 @@ internal sealed class HexagonTile(ActivityLayout layout, TextBlock label, Rgba32
             return (left - reach, left + label.Width + reach);
         }
 
-        canvas.Add(label.Draw(left, top, TextAlign.Left, "diamond-text", stroke, (rule, ruleY) => rule.Draw(Sides, ruleY, stroke, "diamond-text")));
+        canvas.Add(label.Draw(left, top, TextAlign.Left, "diamond-text", stroke, (rule, ruleY) => rule.Draw(Sides, ruleY, stroke, "diamond-text"), back));
         if (West is { } west)
         {
-            canvas.Text(west, x - west.Width, y - west.Height + (height / 2), TextAlign.Left, "arrow-text", line: stroke);
+            canvas.Text(west, x - west.Width, y - west.Height + (height / 2), TextAlign.Left, "arrow-text", line: stroke, fill: back);
         }
 
         if (East is { } east)
         {
-            canvas.Text(east, x + width, y - east.Height + (height / 2), TextAlign.Left, "arrow-text", line: stroke);
+            canvas.Text(east, x + width, y - east.Height + (height / 2), TextAlign.Left, "arrow-text", line: stroke, fill: back);
         }
     }
 

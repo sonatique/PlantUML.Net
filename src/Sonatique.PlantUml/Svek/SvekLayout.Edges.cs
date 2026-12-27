@@ -351,23 +351,23 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Measures the label slot of a link: its label with a margin and its direction triangle, and the note on the
-    ///     link beside it.
+    ///     Measures the label slot of a link: its label with a margin, its icon, and its direction triangle, and the note
+    ///     on the link beside it.
     /// </summary>
     /// <param name="link">The link.</param>
     /// <returns>The slot, or null for a link without label or note.</returns>
     private LabelSlot? MeasureSlot(SvekLink link)
     {
         var style = _diagram.Theme[SkinElement.SvekArrow];
-        TextBlock? text = link.Label is null ? null : Measure(link.Label, SkinElement.SvekArrow, link.Location, TextMode.NoUnderscores, link.TextColor);
+        (TextBlock? text, var icon, var labelW, var labelH) = link.Label is null ? default : MeasureLabel(link);
         var arrow = text is not null && link.LabelArrow != LinkLabelArrow.None;
         var arrowSize = arrow ? style.FontSize : 0;
         var (textW, textH) = text is null
             ? (0.0, 0.0)
-            : (text.Width + (2 * LabelMargin) + arrowSize, Math.Max(text.Height + (2 * LabelMargin), arrowSize));
+            : (labelW + (2 * LabelMargin) + arrowSize, Math.Max(labelH + (2 * LabelMargin), arrowSize));
 
         _linkNotes.TryGetValue(link, out var note);
-        var noteText = note is null ? null : Measure(note.Text, SkinElement.Note, note.Location, TextMode.Body);
+        var noteText = note is null ? null : MeasureNote(note);
         var (noteW, noteH) = noteText is null ? (0.0, 0.0) : (noteText.Width + NoteMarginLeft + NoteMarginRight, noteText.Height + (2 * NoteMarginY));
         if (text is null && note is null)
         {
@@ -393,7 +393,7 @@ internal sealed partial class SvekLayout
             NotePosition.Top => new SceneRect((width - noteW) / 2, 0, noteW, noteH),
             _ => new SceneRect((width - noteW) / 2, textH, noteW, noteH),
         };
-        return new LabelSlot(width, height, text, textBox, arrowSize, note, noteText, noteBox);
+        return new LabelSlot(width, height, text, icon, textBox, arrowSize, note, noteText, noteBox);
     }
 
     /// <summary>
@@ -782,7 +782,7 @@ internal sealed partial class SvekLayout
                 angle = edge.Link.LabelArrow == LinkLabelArrow.Backward ? direction + Math.PI : direction;
             }
 
-            placed.Label = new WLabel(text, box) { ArrowAngle = angle };
+            placed.Label = new WLabel(text, box) { ArrowAngle = angle, Icon = slot.Icon };
             placedBox = box;
         }
 
@@ -1206,12 +1206,13 @@ internal sealed partial class SvekLayout
     /// <param name="Width">The width.</param>
     /// <param name="Height">The height.</param>
     /// <param name="Text">The label text, or null.</param>
-    /// <param name="TextBox">The box of the label (with its margin and triangle) in the slot.</param>
+    /// <param name="Icon">The icon left of the label text, or null.</param>
+    /// <param name="TextBox">The box of the label (with its margin, triangle, and icon) in the slot.</param>
     /// <param name="ArrowSize">The size of the triangle at the left of the label, or zero.</param>
     /// <param name="Note">The note on the link, or null.</param>
     /// <param name="NoteText">The text of the note.</param>
     /// <param name="NoteBox">The box of the note in the slot.</param>
-    private sealed record LabelSlot(double Width, double Height, TextBlock? Text, SceneRect TextBox, double ArrowSize, SvekNote? Note, TextBlock? NoteText, SceneRect NoteBox);
+    private sealed record LabelSlot(double Width, double Height, TextBlock? Text, LabelIcon? Icon, SceneRect TextBox, double ArrowSize, SvekNote? Note, TextBlock? NoteText, SceneRect NoteBox);
 
     /// <summary>
     ///     The edge of a link in a scope's graph.

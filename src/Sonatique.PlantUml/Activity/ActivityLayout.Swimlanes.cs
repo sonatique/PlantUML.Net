@@ -68,7 +68,7 @@ internal sealed partial class ActivityLayout
         // Each lane: its fill, its tiles, and the divider on its left
         var output = new TileCanvas(this);
         var style = Theme[SkinElement.Swimlane];
-        var dividerStroke = StrokeOf(style) ?? new SceneStroke(SkinTheme.Black, 1.5);
+        var dividerStroke = style.Stroke ?? new SceneStroke(SkinTheme.Black, 1.5);
 
         // The unpainted background of the titles, which spans every lane and sets the width of the page
         var firstDivider = translates[0] + extents[0].X - dividers[0].X2;

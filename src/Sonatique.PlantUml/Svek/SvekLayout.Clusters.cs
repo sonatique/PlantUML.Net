@@ -209,7 +209,7 @@ internal sealed partial class SvekLayout
     /// <returns>The unit.</returns>
     private Unit NoteUnit(SvekNote note)
     {
-        var text = Measure(note.Text, SkinElement.Note, note.Location, TextMode.Body);
+        var text = MeasureNote(note);
         var unit = new Unit(note, _ids[note]) { NoteText = text };
         (unit.Width, unit.Height) = (text.Width + NoteMarginLeft + NoteMarginRight, text.Height + (2 * NoteMarginY));
         return unit;
@@ -760,6 +760,9 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the direction of the triangle, or null.</summary>
         public double? ArrowAngle { get; set; }
+
+        /// <summary>Gets or sets the icon left of the text, or null.</summary>
+        public LabelIcon? Icon { get; set; }
     }
 
     /// <summary>
@@ -861,9 +864,11 @@ internal sealed partial class SvekLayout
 
             foreach (var link in Links.Where(l => l.Drawn))
             {
+                // (the lines of the further colors go down to the right)
+                var shift = 2 * link.Link.Colors.Count;
                 foreach (var p in link.Route)
                 {
-                    Include(new SceneRect(p.X, p.Y, 0, 0));
+                    Include(new SceneRect(p.X, p.Y, shift, shift));
                 }
 
                 foreach (var label in new[] { link.Label, link.Tail, link.Head }.OfType<WLabel>())
@@ -889,7 +894,7 @@ internal sealed partial class SvekLayout
         /// <returns>The placement.</returns>
         public SvekPlacement ToPlacement(SvekDiagram diagram)
         {
-            static PlacedLabel? Label(WLabel? label) => label is null ? null : new PlacedLabel(label.Text, label.Box) { ArrowAngle = label.ArrowAngle };
+            static PlacedLabel? Label(WLabel? label) => label is null ? null : new PlacedLabel(label.Text, label.Box) { ArrowAngle = label.ArrowAngle, Icon = label.Icon };
             static Dictionary<T, int> IndexOf<T>(IReadOnlyList<T> list)
                 where T : class
             {

@@ -79,6 +79,6 @@ internal static partial class SequenceRenderer
             Fill = back,
             Stroke = new SceneStroke(line, style.LineWidth),
         });
-        items.AddRange(text.Draw(rectX + 6, rectY + style.Padding, TextAlign.Left, "divider-text", text.Width + 8, new SceneStroke(line, style.LineWidth), 4));
+        items.AddRange(text.Draw(rectX + 6, rectY + style.Padding, TextAlign.Left, "divider-text", text.Width + 8, new SceneStroke(line, style.LineWidth), 4, back));
     }
 }

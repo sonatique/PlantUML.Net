@@ -125,14 +125,6 @@ internal sealed partial class ActivityLayout
     }
 
     /// <summary>
-    ///     Creates a stroke from a style, or null when the style has no line.
-    /// </summary>
-    /// <param name="style">The style.</param>
-    /// <returns>The stroke.</returns>
-    public static SceneStroke? StrokeOf(ElementStyle style) =>
-        style.Line is { } line && style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) { Dash = style.Dash } : null;
-
-    /// <summary>
     ///     Counts work and checks the limit and the cancellation.
     /// </summary>
     /// <param name="units">The units of work.</param>

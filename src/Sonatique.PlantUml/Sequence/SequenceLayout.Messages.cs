@@ -17,7 +17,7 @@ internal sealed partial class SequenceLayout
     private SequenceGeometry PlaceRows(double[] positions)
     {
         var n = _columns.Length;
-        var titles = _model.Boxes.Select(b => b.Title is null ? null : Text(b.Title, Theme[SkinElement.Box], b.Location)).ToArray();
+        var titles = _model.Boxes.Select(b => b.Title is null ? null : Text(b.Title, Theme[SkinElement.Box] with { Fill = b.Fill ?? Theme[SkinElement.Box].Fill }, b.Location)).ToArray();
         var titleHeight = titles.Length == 0 ? 0 : titles.Max(t => t?.Height ?? 0);
         var headTop = _model.Boxes.Count == 0 ? Margin : Margin + 1 + titleHeight + 4;
         var headHeight = n == 0 ? 0 : _columns.Max(c => c.Height);

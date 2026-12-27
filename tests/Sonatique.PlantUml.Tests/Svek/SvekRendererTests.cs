@@ -160,7 +160,8 @@ public class SvekRendererTests
         // Act
         var items = SvekRenderer.DrawLink(placed, SkinTheme.Default, 0, 0);
 
-        // Assert
+        // Assert: the further lines are above the decorations
+        Assert.Equal(["link", "link-head", "link", "link"], items.OfType<ScenePath>().Take(4).Select(i => i.Role));
         var lines = items.OfType<ScenePath>().Where(i => i.Role == "link").ToList();
         Assert.Equal([red, green, blue], lines.Select(l => l.Stroke!.Color));
         Assert.All(lines, l => Assert.Equal([7, 7], l.Stroke!.Dash!));
@@ -169,6 +170,79 @@ public class SvekRendererTests
         Assert.Equal((boxes[0].X + 4, boxes[0].Y + 4), (boxes[2].X, boxes[2].Y));
         Assert.Equal(blue, ((SceneText)items.Single(i => i.Role == "link-label")).Runs[0].Color);
         Assert.Equal(blue, ((ScenePath)items.Single(i => i.Role == "link-label-arrow")).Fill);
+    }
+
+    /// <summary>
+    ///     Validates that the size of the page counts the lines of the further colors: the loop of a link is its right
+    ///     end.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekRenderer_SeveralColors_WidenThePage()
+    {
+        // Arrange
+        SvekPlacement Loop(params Rgba32[] further)
+        {
+            var a = Entity("A");
+            return Place(new SvekDiagram { Entities = [a], Links = [new SvekLink("l", a, a) { Color = SkinTheme.Black, Colors = further }] });
+        }
+
+        // Act
+        var (one, three) = (Loop(), Loop(SkinTheme.White, SkinTheme.LineColor));
+
+        // Assert
+        Assert.Equal((one.Width + 4, one.Height), (three.Width, three.Height));
+    }
+
+    /// <summary>
+    ///     Validates the line width of the skin (<c>arrowThickness</c>): a link has it, except a bold one and one with a
+    ///     width of its own.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekRenderer_DrawLink_ArrowThickness()
+    {
+        // Arrange
+        var theme = SkinTheme.Default with { ArrowThickness = 3 };
+        double WidthOf(SvekLink link) => ((ScenePath)SvekRenderer.DrawLink(new PlacedLink(link, [new(0, 0), new(0, 100)]), theme, 0, 0).Single(i => i.Role == "link")).Stroke!.Width;
+        var (a, b) = (Entity("A"), Entity("B"));
+
+        // Act / Assert
+        Assert.Equal(3, WidthOf(new SvekLink("s", a, b)));
+        Assert.Equal(3, WidthOf(new SvekLink("d", a, b) { Style = LinkStyle.Dashed }));
+        Assert.Equal(2, WidthOf(new SvekLink("b", a, b) { Style = LinkStyle.Bold }));
+        Assert.Equal(5, WidthOf(new SvekLink("t", a, b) { Thickness = 5 }));
+    }
+
+    /// <summary>
+    ///     Validates a visibility character at the start of a label: PlantUML draws its icon, hollow, left of the text.
+    /// </summary>
+    /// <param name="label">The label as written.</param>
+    /// <param name="shown">The text of the label.</param>
+    /// <param name="rgb">The color of the icon.</param>
+    /// <param name="inset">The space left of the icon.</param>
+    [Theory]
+    [InlineData("* one", "one", 0x000000, 2)]
+    [InlineData("#foo", "foo", 0xB38D22, 1)]
+    [InlineData("# foo", "foo", 0xB38D22, 1)]
+    [InlineData("- a - b", "a - b", 0xC82930, 2)]
+    public void PlantUmlSvekRenderer_DrawLink_LabelWithIcon(string label, string shown, int rgb, double inset)
+    {
+        // Arrange
+        var (a, b) = (Entity("A"), Entity("B"));
+        SvekPlacement Labeled(double iconSize) =>
+            Place(new SvekDiagram { Entities = [a, b], Links = [new SvekLink("l", a, b) { Label = label }], Theme = SkinTheme.Default with { ClassAttributeIconSize = iconSize } });
+        var placed = LinkOf(Labeled(10), "l");
+
+        // Act
+        var items = SvekRenderer.DrawLink(placed, SkinTheme.Default, 0, 0);
+        var plain = SvekRenderer.DrawLink(LinkOf(Labeled(0), "l"), SkinTheme.Default, 0, 0);
+
+        // Assert
+        var text = (SceneText)items.Single(i => i.Role == "link-label");
+        Assert.Equal((shown, label), (text.Text, ((SceneText)plain.Single(i => i.Role == "link-label")).Text));
+        var icon = (ScenePath)items.Single(i => i.Role == "link-label-icon");
+        Assert.Equal((null, new Rgba32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255), 1.0), (icon.Fill, icon.Stroke!.Color, icon.Stroke.Width));
+        Assert.Equal(placed.Label!.Box.X + 1 + inset, Scene.BoundsOf([icon with { Stroke = null }])!.Value.X, 9);
+        Assert.Equal(placed.Label.Box.X + 1 + 12, text.X, 9);
     }
 
     /// <summary>
@@ -315,7 +389,42 @@ public class SvekRendererTests
 
         var fold = Scene.BoundsOf([items[1]])!.Value;
         Assert.Equal(new SceneRect(150, 100, 10, 10), fold);
+        Assert.Equal((0.5, position is null ? 1 : 0.5), (outline.Stroke!.Width, ((ScenePath)items[1]).Stroke!.Width));
         var noteText = (SceneText)items.Single(i => i.Role == "note-text");
         Assert.Equal(106, noteText.X);
+    }
+
+    /// <summary>
+    ///     Validates the lines in the text of a note with a dashed outline: a floating note draws its trees solid and one
+    ///     pixel wide, a note on a link and a note with a pointer draw them as the outline, and in all a rule
+    ///     <c>____</c> is as wide as the outline.
+    /// </summary>
+    /// <param name="kind">The kind of the note.</param>
+    /// <param name="width">The width of the lines of the tree.</param>
+    /// <param name="dash">The dashes of the lines of the tree.</param>
+    [Theory]
+    [InlineData("floating", 1, "")]
+    [InlineData("pointer", 0.5, "7 7")]
+    [InlineData("link", 0.5, "7 7")]
+    public void PlantUmlSvekRenderer_DrawNote_LinesOfTheText(string kind, double width, string dash)
+    {
+        // Arrange
+        var theme = SkinTheme.Default.With(SkinElement.Note, s => s with { Dash = [7, 7] });
+        var note = new SvekNote("N", "a\n|_ b\n____\nc") { Link = kind == "link" ? new SvekLink("l", Entity("A"), Entity("B")) : null };
+        var text = Text.Layout(note.Text, new SceneFont("SansSerif", 13, false, false), SkinColors.Black, 0, default, TextMode.Body);
+        var placed = new PlacedNote(note, text, new SceneRect(100, 100, 60, 90));
+        if (kind == "pointer")
+        {
+            placed = placed with { PointerSide = NotePosition.Left, PointerBase = new(100, 115), PointerTip = new(80, 115) };
+        }
+
+        // Act
+        var lines = SvekRenderer.DrawNote(placed, theme, 0, 0).OfType<ScenePath>().Where(p => p.Role == "note-text").ToList();
+
+        // Assert: only the rule starts left of the text
+        var tree = lines.Where(l => l.Segments[0].X >= 106).ToList();
+        Assert.NotEmpty(tree);
+        Assert.All(tree, l => Assert.Equal((width, dash), (l.Stroke!.Width, string.Join(' ', l.Stroke.Dash ?? []))));
+        Assert.Equal(0.5, Assert.Single(lines.Except(tree)).Stroke!.Width);
     }
 }

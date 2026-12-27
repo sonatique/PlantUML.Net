@@ -108,7 +108,7 @@ internal static class CssColor
         ("MediumAquaMarine", 0x66CDAA),
         ("MediumBlue", 0x0000CD),
         ("MediumOrchid", 0xBA55D3),
-        ("MediumPurple", 0x9370DB),
+        ("MediumPurple", 0x9370D8),
         ("MediumSeaGreen", 0x3CB371),
         ("MediumSlateBlue", 0x7B68EE),
         ("MediumSpringGreen", 0x00FA9A),
@@ -129,7 +129,7 @@ internal static class CssColor
         ("PaleGoldenRod", 0xEEE8AA),
         ("PaleGreen", 0x98FB98),
         ("PaleTurquoise", 0xAFEEEE),
-        ("PaleVioletRed", 0xDB7093),
+        ("PaleVioletRed", 0xD87093),
         ("PapayaWhip", 0xFFEFD5),
         ("PeachPuff", 0xFFDAB9),
         ("Peru", 0xCD853F),
@@ -177,7 +177,7 @@ internal static class CssColor
         ("IMPLEMENTATION", 0xFFE0E0),
     ];
 
-    /// <summary>The named colors by case-insensitive name, <c>transparent</c> included; built once and never changed.</summary>
+    /// <summary>The named colors by case-insensitive name, <c>transparent</c> and <c>background</c> included; built once and never changed.</summary>
     private static readonly FrozenDictionary<string, Rgba32> Named = BuildNamedColors();
 
     /// <summary>
@@ -230,7 +230,7 @@ internal static class CssColor
     /// </summary>
     /// <param name="name">The name, in any letter case, without surrounding white space.</param>
     /// <param name="color">The color when the name is known; otherwise the default value.</param>
-    /// <returns><see langword="true"/> for one of the 148 CSS color names, a layer name of PlantUML, or <c>transparent</c>; otherwise <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> for one of the 148 CSS color names, a layer name of PlantUML, <c>transparent</c>, or <c>background</c>; otherwise <see langword="false"/>.</returns>
     public static bool TryGetNamedColor(string? name, out Rgba32 color)
     {
         if (name is not null && Named.TryGetValue(name, out color))
@@ -262,7 +262,7 @@ internal static class CssColor
     /// <summary>
     ///     Builds the table of named colors.
     /// </summary>
-    /// <returns>The table, with <c>transparent</c> added.</returns>
+    /// <returns>The table, with <c>transparent</c> and PlantUML's other name for it, <c>background</c>, added.</returns>
     private static FrozenDictionary<string, Rgba32> BuildNamedColors()
     {
         var table = new Dictionary<string, Rgba32>(StringComparer.OrdinalIgnoreCase);
@@ -271,7 +271,7 @@ internal static class CssColor
             table[name] = new Rgba32((byte)(value >> 16), (byte)(value >> 8), (byte)value, 255);
         }
 
-        table["transparent"] = new Rgba32(0, 0, 0, 0);
+        table["transparent"] = table["background"] = new Rgba32(0, 0, 0, 0);
         return table.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
 }
