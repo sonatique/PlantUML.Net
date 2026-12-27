@@ -56,10 +56,8 @@ internal sealed partial class SequenceParser
     {
         ["newpage"] = "page breaks (newpage) are not drawn",
         ["create"] = "participant creation (create) is not drawn",
-        ["mainframe"] = "the main frame (mainframe) is not drawn",
         ["autoactivate"] = "automatic activation (autoactivate) is not drawn",
         ["ignore"] = "'ignore newpage' is not drawn",
-        ["skin"] = "'skin' is not drawn",
         ["also"] = "'also' is not drawn",
         ["par2"] = "par2 groups are not drawn",
         ["ref"] = "references (ref over) are not drawn",
@@ -101,14 +99,14 @@ internal sealed partial class SequenceParser
     /// <summary>The event index of the last message that later life changes may attach to, or -1.</summary>
     private int _lastMessage = -1;
 
-    /// <summary>The page texts read so far.</summary>
-    private PageTexts _page = PageTexts.None;
+    /// <summary>The page texts and the size read so far.</summary>
+    private readonly CommonStatements _common;
 
     /// <summary>Whether the foot box is hidden.</summary>
     private bool _hideFootbox;
 
-    /// <summary>The diagram's own scale.</summary>
-    private double _scale = 1;
+    /// <summary>Whether the stereotypes of the participants are hidden.</summary>
+    private bool _hideStereotypes;
 
     /// <summary>
     ///     Initializes a parser.
@@ -119,6 +117,7 @@ internal sealed partial class SequenceParser
     {
         _statements = statements;
         _limits = limits;
+        _common = new CommonStatements(limits);
     }
 
     /// <summary>
@@ -197,7 +196,7 @@ internal sealed partial class SequenceParser
             return index;
         }
 
-        if (TryReadSeparator(statement))
+        if (TryReadHideShow(text) || _common.TryRead(_statements, ref index) || TryReadSeparator(statement))
         {
             return index;
         }
@@ -231,8 +230,6 @@ internal sealed partial class SequenceParser
         {
             case "note" or "hnote" or "rnote":
                 return ReadNote(index);
-            case "title" or "header" or "footer" or "caption" or "legend" or "left" or "right" or "center":
-                return ReadPageText(index, word);
             case "activate" or "deactivate" or "destroy":
                 ReadLifeStatement(statement, word);
                 return index;
@@ -254,11 +251,8 @@ internal sealed partial class SequenceParser
             case "endbox":
                 CloseBox(statement);
                 return index;
-            case "hide" or "show":
-                ReadHideShow(statement, word);
-                return index;
-            case "scale":
-                ReadScale(statement);
+            case "set" when CommonStatements.SetsSeparator(text):
+                // (Only the names of classes hold their packages)
                 return index;
             case "url" when SvekSyntax.IsUrl(text, out var name):
                 // As in PlantUML, this declares a new participant, and the quotes are a part of the name
@@ -283,7 +277,7 @@ internal sealed partial class SequenceParser
             throw Unsupported("messages from or to the diagram border ([->, ->], ?->) are not drawn", statement.Location);
         }
 
-        throw Error(
+        throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not a sequence diagram statement",
             statement.Location,
             "write a message such as 'A -> B : text', a participant declaration, or a keyword statement");
@@ -311,7 +305,7 @@ internal sealed partial class SequenceParser
     private static bool IsMessage(string text, string word)
     {
         // A keyword statement whose text holds an arrow-like run (a note's text, a group condition) is not a message
-        if (word is "note" or "hnote" or "rnote" or "title" or "header" or "footer" or "caption" or "legend" or "alt" or "else" or
+        if (word is "note" or "hnote" or "rnote" or "alt" or "else" or
             "opt" or "loop" or "par" or "break" or "critical" or "group" or "box" or "ref" or "return" or "skinparam")
         {
             return false;
@@ -341,7 +335,7 @@ internal sealed partial class SequenceParser
             map[sorted[position]] = position;
         }
 
-        var participants = sorted.Select(i => _participants[i]).ToList();
+        var participants = sorted.Select(i => _hideStereotypes ? _participants[i] with { Stereotype = null } : _participants[i]).ToList();
         var events = new List<SequenceEvent>(_events.Count);
         for (var i = 0; i < _events.Count; i++)
         {
@@ -359,7 +353,7 @@ internal sealed partial class SequenceParser
             theme = theme with { Footbox = false };
         }
 
-        return new SequenceModel(participants, boxes, events, _page, theme, keywordLocation) { Scale = _scale };
+        return new SequenceModel(participants, boxes, events, _common.Page, theme, keywordLocation) { Scale = _common.Scale };
     }
 
     /// <summary>

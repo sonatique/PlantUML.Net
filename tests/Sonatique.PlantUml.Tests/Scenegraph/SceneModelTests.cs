@@ -121,7 +121,7 @@ public class SceneModelTests
         Assert.Equal(5, Text(activity, "header").Baseline - Text(sequence, "header").Baseline, 3);
         Assert.Equal(5, Text(activity, "title").Baseline - Text(sequence, "title").Baseline, 3);
         Assert.Equal(0, activity.ViewBox.Height - sequence.ViewBox.Height, 3);
-        Assert.Equal(PageMetrics.Sequence, new PageMetrics(0, 0, 46));
+        Assert.Equal(PageMetrics.Sequence, new PageMetrics(5, 6, 0));
     }
 
     /// <summary>
@@ -159,6 +159,70 @@ public class SceneModelTests
         Assert.Equal((12.0, 134.188), (Math.Round(legend.X, 3), Math.Round(legend.Y, 3)));
         var moved = Scene.BoundsOf(scene.Items.Where(i => i.Role == "body"))!.Value;
         Assert.Equal(64.188, moved.Y, 3);
+    }
+
+    /// <summary>
+    ///     Validates a main frame whose text has several lines, with the numbers of PlantUML's picture: the lines are
+    ///     centered in the tab, and a rule has the color of the frame.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSceneModel_ScenePage_MainFrameOfSeveralLines()
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("mainframe one\\n----\\ntwo words\nA -> B : hello").LayoutScene();
+
+        // Assert
+        var items = scene.Items.Where(i => i.Role == "main-frame").ToList();
+        Assert.Equal(new[] { ("one", 32.83, 30.53), ("two words", 13, 58.14) }, items.OfType<SceneText>().Select(t => (t.Text, Math.Round(t.X, 2), Math.Round(t.Baseline, 2))));
+        var rule = items.OfType<ScenePath>().Last();
+        Assert.Equal((13, 38.61, 63.02), (Math.Round(rule.Segments[0].X, 2), Math.Round(rule.Segments[0].Y, 2), Math.Round(Scene.BoundsOf([rule])!.Value.Width, 2)));
+        Assert.Equal(SkinTheme.LineColor, rule.Stroke!.Color);
+    }
+
+    /// <summary>
+    ///     Validates a diagram of page texts alone, with the numbers of PlantUML's picture: the frame and the legend box
+    ///     stand around a small empty body.
+    /// </summary>
+    /// <param name="legend">The first line of the legend.</param>
+    /// <param name="frameY">The top of the frame.</param>
+    /// <param name="legendY">The top of the legend box.</param>
+    [Theory]
+    [InlineData("legend", 62.188, 131.406)]
+    [InlineData("legend top", 114.797, 64.188)]
+    public void PlantUmlSceneModel_ScenePage_PageTextsAlone(string legend, double frameY, double legendY)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"title T\ncaption C\nheader H\nfooter F\n{legend}\nL\nend legend\nmainframe m").LayoutScene();
+
+        // Assert
+        SceneText Text(string text) => scene.Items.OfType<SceneText>().Single(t => t.Text == text);
+        var shapes = scene.Items.OfType<ScenePath>().Select(p => (p.Role, Box: Scene.BoundsOf([p])!.Value)).ToList();
+        SceneRect Box(string role) => shapes.First(s => s.Role == role).Box;
+        Assert.Equal(["legend", "main-frame", "main-frame"], shapes.Select(s => s.Role).Order());
+        Assert.Equal((48, 212), (Math.Ceiling(scene.ViewBox.Width), Math.Ceiling(scene.ViewBox.Height)));
+        Assert.Equal((5.562, frameY, 31.662, 47.219), (Math.Round(Box("main-frame").X, 3), Math.Round(Box("main-frame").Y, 3), Math.Round(Box("main-frame").Width, 3), Math.Round(Box("main-frame").Height, 3)));
+        Assert.Equal((12, legendY, 17.786, 27.609), (Math.Round(Box("legend").X, 3), Math.Round(Box("legend").Y, 3), Math.Round(Box("legend").Width, 3), Math.Round(Box("legend").Height, 3)));
+        Assert.Equal((8.562, Math.Round(frameY + 15.533, 3)), (Math.Round(Text("m").X, 3), Math.Round(Text("m").Baseline, 3)));
+        Assert.Equal((15.838, 187.549), (Math.Round(Text("C").X, 3), Math.Round(Text("C").Baseline, 3)));
+        Assert.Equal((17.839, 203.006), (Math.Round(Text("F").X, 3), Math.Round(Text("F").Baseline, 3)));
+    }
+
+    /// <summary>
+    ///     Validates that the frame takes the font, the colors, and the corners of the settings, but not their font size,
+    ///     as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSceneModel_ScenePage_FrameTakesTheSettings()
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("skinparam backgroundColor #FFEECC\nskinparam defaultFontSize 20\nskinparam defaultFontColor #FF0000\nskinparam roundCorner 20\nmainframe m\nA -> B").LayoutScene();
+
+        // Assert
+        var frame = scene.Items.OfType<ScenePath>().First(p => p.Role == "main-frame");
+        var run = scene.Items.OfType<SceneText>().First(t => t.Role == "main-frame").Runs[0];
+        Assert.Equal(new Rgba32(0xFF, 0xEE, 0xCC, 0xFF), frame.Fill);
+        Assert.Contains(frame.Segments, s => s.Kind == SceneSegmentKind.CubicTo);
+        Assert.Equal((14, new Rgba32(0xFF, 0, 0, 0xFF)), (run.Font.Size, run.Color));
     }
 
     /// <summary>

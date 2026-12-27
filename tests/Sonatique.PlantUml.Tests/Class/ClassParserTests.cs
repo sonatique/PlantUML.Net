@@ -856,7 +856,7 @@ public class ClassParserTests
         var model = Parse("left to right direction\nscale 2\nskinparam nodesep 50\nskinparam ranksep 70\nskinparam classBackgroundColor #FFEEDD\nskinparam wobble 4\ntitle T\nclass A");
 
         // Assert
-        Assert.Equal((SvekRankDir.LeftToRight, 2.0, 50.0, 70.0), (model.RankDir, model.Scale, model.NodeSep!.Value, model.RankSep!.Value));
+        Assert.Equal((SvekRankDir.LeftToRight, 2.0, 50.0, 70.0), (model.RankDir, model.Scale!.Factor!.Value, model.NodeSep!.Value, model.RankSep!.Value));
         Assert.Equal(new Rgba32(0xFF, 0xEE, 0xDD, 255), model.Theme[SkinElement.Class].Fill);
         Assert.Equal("T", model.Title);
     }
@@ -870,8 +870,7 @@ public class ClassParserTests
     [Theory]
     [InlineData("remove A", 3, "'remove' is not drawn")]
     [InlineData("allowmixing", 3, "'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps")]
-    [InlineData("skin rose", 3, "'skin' is not drawn")]
-    [InlineData("scale max 200 width", 3, "this 'scale' form is not drawn")]
+    [InlineData("skin Rose", 3, "'skin Rose' is not drawn")]
     [InlineData("A -() B", 3, "the circle '() B' at the end of a link is not drawn")]
     [InlineData("-package V {\n}", 3, "the visibility of a package is not drawn")]
     [InlineData("hide @unlinked", 3, "'hide @unlinked' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]

@@ -55,8 +55,8 @@ Anything else ends in a `PlantUmlException`: another kind of diagram, a statemen
 supported, or a diagram that is too large. Its `Message` is the reason. `Line` and `Column` give the place in your text,
 counted from 1. Both are 0 when the reason has no place.
 
-A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, shadows, a `skinparam`
-that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is drawn.
+A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, `skin rose`,
+shadows, a `skinparam` that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is drawn.
 
 In a text, a picture (`<img:...>`, `<qrcode:...>`, a sprite, an emoji such as `<:smile:>`) and a formula (`<math>`,
 `<latex>`) are refused. The icons of Open Iconic (`<&heart>`) are drawn. Some marks are read in another way than by

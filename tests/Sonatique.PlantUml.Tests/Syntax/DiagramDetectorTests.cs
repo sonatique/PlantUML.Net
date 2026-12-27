@@ -386,6 +386,16 @@ public class DiagramDetectorTests
     [InlineData("hnote over A\nt\nendhnote", "sequence")]
     [InlineData("title x\nnote left of A\nt\nend note", "sequence")]
     [InlineData("A -> B\nnote right : t", "sequence")]
+    [InlineData("set namespaceSeparator none\nA -> B : x", "sequence")]
+    [InlineData("scale 0.5\nA -> B : x", "sequence")]
+    [InlineData("scale -> B : x", "sequence")]
+    [InlineData("page -> B : x", "sequence")]
+    [InlineData("title->B : x", "sequence")]
+    [InlineData("mainframe -> B\nA -> B : x", "sequence")]
+    [InlineData("mainframe m\nhide stereotype", "class")]
+    [InlineData("legend class A\nstart\n:a;", "activity")]
+    [InlineData("set separator none\nclass A", "class")]
+    [InlineData("rotate --|> page", "class")]
     [InlineData("A -> B\nnote right #aqua : t", "sequence")]
     [InlineData("A -> B\nnote right of A #aqua;line:red : t", "sequence")]
     [InlineData("A -> B\nnote left : t {", "sequence")]
@@ -668,18 +678,19 @@ public class DiagramDetectorTests
     }
 
     /// <summary>
-    ///     Validates that a diagram with nothing to draw is a syntax error.
+    ///     Validates that a diagram without a statement is a syntax error, and that page texts and settings alone are a
+    ///     class diagram, as in PlantUML.
     /// </summary>
     [Fact]
     public void PlantUmlDiagramDetector_Detect_EmptyDiagram_Throws()
     {
         // Arrange / Act
         var empty = Assert.Throws<PlantUmlException>(() => Detect("@startuml\n@enduml\n"));
-        var titleOnly = Assert.Throws<PlantUmlException>(() => Detect("@startuml\ntitle Only\n@enduml\n"));
+        var titleOnly = Detect("@startuml\n\ntitle Only\nhide footbox\n@enduml\n");
 
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, empty.Code);
-        Assert.Equal(2, titleOnly.Line);
+        Assert.Equal(("class", "title", 3), (titleOnly.DiagramType, titleOnly.Keyword, titleOnly.Location.Line));
     }
 
     /// <summary>
@@ -821,7 +832,9 @@ public class DiagramDetectorTests
     {
         // Act and Assert
         Assert.Equal("endlegend", DiagramDetector.BlockCloser("legend right"));
-        Assert.True(DiagramDetector.IsCloser("end legend", "endlegend"));
+        Assert.Equal("endlegend", DiagramDetector.BlockCloser("Legend top left"));
+        Assert.Null(DiagramDetector.BlockCloser("legend right of it"));
+        Assert.True(DiagramDetector.IsCloser("end \t legend", "endlegend"));
         Assert.True(DiagramDetector.IsCloser("endlegend", "endlegend"));
         Assert.False(DiagramDetector.IsCloser("end legends", "endlegend"));
         Assert.Equal("endfooter", DiagramDetector.BlockCloser("left footer"));

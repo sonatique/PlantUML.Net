@@ -677,62 +677,10 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
-    ///     Validates the page texts: a title, an aligned header and footer, a caption, and a legend block.
+    ///     Validates the direction, and the <c>hide</c> and <c>show</c> statements.
     /// </summary>
     [Fact]
-    public void PlantUmlSvekSyntax_TryReadPageText_EveryKind_IsRead()
-    {
-        // Arrange
-        var statements = Statements("title The title\nleft header head\nright footer foot\ncaption cap\nlegend right\nleg\nendlegend\nclass A");
-        var page = PageTexts.None;
-        var read = new List<bool>();
-
-        // Act
-        var i = 0;
-        while (i < statements.Count)
-        {
-            read.Add(SvekSyntax.TryReadPageText(statements, ref i, ref page, PlantUmlLimits.Default));
-            i++;
-        }
-
-        // Assert
-        Assert.Equal([true, true, true, true, true, false], read);
-        Assert.Equal(("The title", TextAlign.Center), (page.Title!.Text, page.Title.Align));
-        Assert.Equal(("head", TextAlign.Left), (page.Header!.Text, page.Header.Align));
-        Assert.Equal(("foot", TextAlign.Right), (page.Footer!.Text, page.Footer.Align));
-        Assert.Equal("cap", page.Caption!.Text);
-        Assert.Equal(("leg", TextAlign.Right), (page.Legend!.Text, page.Legend.Align));
-    }
-
-    /// <summary>
-    ///     Validates that a title block without its end is a located syntax error and that a title over the label limit
-    ///     is a located limit error.
-    /// </summary>
-    [Fact]
-    public void PlantUmlSvekSyntax_TryReadPageText_UnclosedOrTooLong_Throws()
-    {
-        // Arrange
-        var unclosed = Statements("title\nline");
-        var tooLong = Statements("title " + new string('x', 20));
-        var limits = new PlantUmlLimits { MaxLabelLength = 10 };
-        var page = PageTexts.None;
-        var (i, j) = (0, 0);
-
-        // Act
-        var notClosed = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadPageText(unclosed, ref i, ref page, PlantUmlLimits.Default));
-        var overLimit = Assert.Throws<PlantUmlException>(() => SvekSyntax.TryReadPageText(tooLong, ref j, ref page, limits));
-
-        // Assert
-        Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, notClosed.Code);
-        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, overLimit.Code);
-        Assert.Equal("a text is 20 characters long, more than the limit of 10", overLimit.Message);
-    }
-
-    /// <summary>
-    ///     Validates the direction, scale, and <c>hide</c> and <c>show</c> statements.
-    /// </summary>
-    [Fact]
-    public void PlantUmlSvekSyntax_DirectionScaleHideShow_AreRead()
+    public void PlantUmlSvekSyntax_DirectionHideShow_AreRead()
     {
         // Act
         var leftToRight = SvekSyntax.TryReadDirection("left  to right direction", out var lr);
@@ -744,9 +692,6 @@ public class SvekSyntaxTests
 
         // Assert
         Assert.Equal((true, SvekRankDir.LeftToRight, true, SvekRankDir.TopToBottom, false), (leftToRight, lr, topToBottom, tb, other));
-        Assert.Equal((2.0, 0.5), (SvekSyntax.ReadScale("scale 2"), SvekSyntax.ReadScale("scale 1/2")));
-        Assert.Null(SvekSyntax.ReadScale("scale 200 width"));
-        Assert.Null(SvekSyntax.ReadScale("scale 1000"));
         Assert.Equal((true, false, "empty members"), (hidden, hide.Show, hide.What));
         Assert.Equal((true, true, "circle"), (shown, show.Show, show.What));
         Assert.False(bare);

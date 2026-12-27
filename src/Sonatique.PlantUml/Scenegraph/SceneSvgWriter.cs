@@ -146,7 +146,7 @@ internal static class SceneSvgWriter
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.RenderFailed,
                 string.Create(CultureInfo.InvariantCulture, $"the diagram is {width} by {height} pixels; each side must be between 1 and {MaxSide}"),
-                default);
+                scene.ScaleLocation);
         }
 
         return ((int)width, (int)height);

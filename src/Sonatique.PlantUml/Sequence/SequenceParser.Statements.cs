@@ -16,9 +16,6 @@ internal sealed partial class SequenceParser
     /// <summary>The height of a <c>|||</c> space, in pixels.</summary>
     private const double DefaultSpace = 25;
 
-    /// <summary>The largest diagram scale that is accepted.</summary>
-    private const double MaxScale = 100;
-
     /// <summary>The event index of the last message of the diagram, or -1.</summary>
     private int _previousMessage = -1;
 
@@ -552,87 +549,6 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads a page text: <c>title</c>, <c>header</c>, <c>footer</c>, <c>caption</c> (on one line or as a block),
-    ///     <c>left|center|right header|footer</c>, or <c>legend [left|right|center]</c> ... <c>endlegend</c>.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <param name="word">The first word in lower case.</param>
-    /// <returns>The index of the last statement read.</returns>
-    private int ReadPageText(int index, string word)
-    {
-        var statement = _statements[index];
-        var reader = new StatementReader(statement, word.Length);
-        TextAlign? align = null;
-        if (word is "left" or "right" or "center")
-        {
-            align = ParseAlign(word);
-            if (reader.TryReadWord("header"))
-            {
-                word = "header";
-            }
-            else if (reader.TryReadWord("footer"))
-            {
-                word = "footer";
-            }
-            else
-            {
-                throw Error($"'{word}' must be followed by 'header' or 'footer'", reader.Location, $"write for example '{word} header text'");
-            }
-        }
-
-        string text;
-        if (word == "legend")
-        {
-            align = PageText.LegendAlign(reader.Rest, statement.Location);
-            (text, index) = ReadBlock(index, "endlegend", "the legend");
-        }
-        else if (reader.AtEnd)
-        {
-            (text, index) = ReadBlock(index, "end" + word, $"the {word}");
-        }
-        else
-        {
-            reader.TryReadChar(':');
-            text = reader.Rest;
-        }
-
-        CheckLabel(text, statement.Location);
-        SetPageText(word, text, align, statement.Location);
-        return index;
-    }
-
-    /// <summary>
-    ///     Stores a page text.
-    /// </summary>
-    /// <param name="word">The kind of page text.</param>
-    /// <param name="text">The text.</param>
-    /// <param name="align">The written alignment, or null for the default.</param>
-    /// <param name="location">The location.</param>
-    private void SetPageText(string word, string text, TextAlign? align, PlantUmlLocation location)
-    {
-        _page = word switch
-        {
-            "title" => _page with { Title = new PageText(text, TextAlign.Center, location) },
-            "header" => _page with { Header = new PageText(text, align ?? TextAlign.Right, location) },
-            "footer" => _page with { Footer = new PageText(text, align ?? TextAlign.Center, location) },
-            "caption" => _page with { Caption = new PageText(text, TextAlign.Center, location) },
-            _ => _page with { Legend = new PageText(text, align ?? TextAlign.Center, location) },
-        };
-    }
-
-    /// <summary>
-    ///     Reads an alignment word.
-    /// </summary>
-    /// <param name="word">The word.</param>
-    /// <returns>The alignment.</returns>
-    private static TextAlign ParseAlign(string word) => word.ToLowerInvariant() switch
-    {
-        "left" => TextAlign.Left,
-        "right" => TextAlign.Right,
-        _ => TextAlign.Center,
-    };
-
-    /// <summary>
     ///     Reads a group start: <c>alt|opt|loop|par|break|critical [#color] [condition]</c> or
     ///     <c>group [title] [[condition]]</c>.
     /// </summary>
@@ -812,52 +728,30 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads <c>hide footbox</c> and <c>show footbox</c>; other <c>hide</c> and <c>show</c> statements are not
-    ///     drawn.
+    ///     Reads the statements that hide or show the foot boxes or the stereotypes of all participants.
     /// </summary>
-    /// <param name="statement">The statement.</param>
-    /// <param name="word">The keyword.</param>
-    private void ReadHideShow(SourceStatement statement, string word)
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when the statement is one.</returns>
+    private bool TryReadHideShow(string text)
     {
-        var rest = statement.Text[word.Length..].Trim();
-        if (rest.Equals("footbox", StringComparison.OrdinalIgnoreCase))
+        switch (SvekSyntax.Compact(text))
         {
-            _hideFootbox = word == "hide";
-            return;
+            case "hide footbox" or "footbox" or "footbox off":
+                _hideFootbox = true;
+                return true;
+            case "show footbox" or "footbox on":
+                _hideFootbox = false;
+                return true;
         }
 
-        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
-    }
-
-    /// <summary>
-    ///     Reads <c>scale N</c> or <c>scale N/M</c>; other forms are not drawn.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    private void ReadScale(SourceStatement statement)
-    {
-        var rest = statement.Text["scale".Length..].Trim();
-        var slash = rest.IndexOf('/', StringComparison.Ordinal);
-        double value;
-        bool ok;
-        if (slash > 0)
+        // (As in PlantUML, the names before 'stereotype' count for nothing, and a participant has no other portion)
+        if (!CommonStatements.HidesPortion(text, out var ofStereotypes))
         {
-            var numeratorOk = double.TryParse(rest[..slash], NumberStyles.Float, CultureInfo.InvariantCulture, out var numerator);
-            var denominatorOk = double.TryParse(rest[(slash + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out var denominator);
-            value = numerator / denominator;
-            ok = numeratorOk && denominatorOk && double.IsFinite(value);
-        }
-        else
-        {
-            ok = double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+            return false;
         }
 
-        if (ok && value > 0 && value <= MaxScale)
-        {
-            _scale = value;
-            return;
-        }
-
-        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn; only 'scale N' from 0 to {MaxScale.ToString(CultureInfo.InvariantCulture)} is", statement.Location);
+        _hideStereotypes = ofStereotypes ? text.StartsWith("hide", StringComparison.OrdinalIgnoreCase) : _hideStereotypes;
+        return true;
     }
 
     /// <summary>

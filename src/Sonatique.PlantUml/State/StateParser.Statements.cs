@@ -56,7 +56,18 @@ internal sealed partial class StateParser
             return index;
         }
 
-        if (SvekSyntax.TryReadPageText(_statements, ref index, ref _page, _limits))
+        if (SvekSyntax.Compact(text) is "hide empty description" or "show empty description")
+        {
+            _hideEmptyDescription = SvekSyntax.FirstWord(text) == "hide";
+            return index;
+        }
+
+        // (As in PlantUML, 'title : x' describes a state of that name, and 'title --> B' is a transition from it)
+        var word = SvekSyntax.FirstWord(text);
+        var isName = DiagramDetector.PageKeywords.Contains(word)
+            && (text.AsSpan(word.Length).TrimStart().StartsWith(":")
+                || (SvekSyntax.TryReadLink(statement, out var link) && link is { TailLabel: null, Arrow: { HeadDecor: LinkDecor.Arrow } or { TailDecor: LinkDecor.Arrow } }));
+        if (!isName && _common.TryRead(_statements, ref index))
         {
             return index;
         }
@@ -67,15 +78,14 @@ internal sealed partial class StateParser
             return index;
         }
 
-        var word = SvekSyntax.FirstWord(text);
         if (ReadKeywordStatement(index, word) is { } last)
         {
             return last;
         }
 
-        if (!SvekSyntax.IsTextOfDottedName(text, spaces: false) && SvekSyntax.TryReadLink(statement, out var link))
+        if (!SvekSyntax.IsTextOfDottedName(text, spaces: false) && SvekSyntax.TryReadLink(statement, out var transition))
         {
-            ReadTransition(statement, link);
+            ReadTransition(statement, transition);
             return index;
         }
 
@@ -84,7 +94,7 @@ internal sealed partial class StateParser
             return index;
         }
 
-        throw Error(
+        throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not a state diagram statement",
             statement.Location,
             "declare a state with 'state Name', a description with 'Name : text', and a transition with 'A --> B : event'");
@@ -110,25 +120,19 @@ internal sealed partial class StateParser
                 return index;
             case "note":
                 return ReadNote(index);
-            case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow):
-                if (hideShow.What != "empty description")
-                {
-                    throw Unsupported($"'{Shorten(text)}' is not supported; only 'hide empty description' is", statement.Location);
-                }
-
-                _hideEmptyDescription = !hideShow.Show;
-                return index;
-            case "scale":
-                _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
+            case "hide" or "show" when CommonStatements.HidesPortion(text, out _):
+                // (Only the elements of a class diagram have members and circles)
                 return index;
             case "set":
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
+            case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out _):
+                throw Unsupported($"'{Shorten(text)}' is not supported; only 'hide empty description' is", statement.Location);
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a state diagram", statement.Location);
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOfUse(CurrentPlace, name.Text, statement.Location).Data is not null):
                 return index;
-            case "remove" or "restore" or "skin" or "newpage" or "mainframe" or "allowmixing" or "allow_mixing":
+            case "remove" or "restore" or "newpage" or "allowmixing" or "allow_mixing":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 

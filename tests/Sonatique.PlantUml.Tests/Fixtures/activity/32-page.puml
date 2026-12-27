@@ -1,0 +1,16 @@
+@startuml
+mainframe Kitchen
+title: "A title that is wider than the diagram below it"
+left header Monday
+right footer Page 1
+caption Figure 3
+legend top left
+  Warm dishes
+end legend
+hide footbox
+hide empty description
+hide empty members
+start
+:Cook the soup;
+stop
+@enduml

@@ -133,7 +133,7 @@ public class SvekTests
         var entities = new Dictionary<string, SvekEntity>(StringComparer.Ordinal);
         var notes = new List<SvekNote>();
         var links = new List<SvekLink>();
-        var page = PageTexts.None;
+        var common = new CommonStatements(PlantUmlLimits.Default);
         SvekNode Node(string name)
         {
             if (notes.FirstOrDefault(n => n.Id == name) is { } found)
@@ -152,7 +152,7 @@ public class SvekTests
 
         for (var i = 0; i < statements.Count; i++)
         {
-            if (SvekSyntax.TryReadPageText(statements, ref i, ref page, PlantUmlLimits.Default))
+            if (common.TryRead(statements, ref i))
             {
                 continue;
             }
@@ -182,6 +182,6 @@ public class SvekTests
         }
 
         var diagram = new SvekDiagram { Entities = [.. entities.Values], Notes = notes, Links = links, Location = statements[0].Location };
-        return (diagram, page);
+        return (diagram, common.Page);
     }
 }

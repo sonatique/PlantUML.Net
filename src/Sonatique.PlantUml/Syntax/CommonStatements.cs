@@ -1,0 +1,309 @@
+// Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Globalization;
+using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
+
+namespace Sonatique.PlantUml.Syntax;
+
+/// <summary>
+///     Reads the statements that every kind of diagram has: the page texts (<c>title</c>, <c>header</c>, <c>footer</c>,
+///     <c>caption</c>, <c>legend</c>, <c>mainframe</c>), <c>scale</c>, and those that change nothing in the drawing
+///     (<c>skin</c>, <c>minwidth</c>, <c>page</c>, <c>rotate</c>, and <c>hide</c> of what only another kind has).
+/// </summary>
+/// <remarks>
+///     A parser asks it for each statement outside its own blocks. A statement in another form than PlantUML's is not
+///     read, because its first word may be a name (<c>page -&gt; B</c>); <see cref="Mistake"/> then says what is wrong.
+/// </remarks>
+/// <param name="limits">The limits of the call (the label length).</param>
+internal sealed class CommonStatements(PlantUmlLimits limits)
+{
+    /// <summary>
+    ///     Gets the page texts read so far.
+    /// </summary>
+    public PageTexts Page { get; private set; } = PageTexts.None;
+
+    /// <summary>
+    ///     Gets the size that the last <c>scale</c> asks for, or null without one.
+    /// </summary>
+    public SceneScale? Scale { get; private set; }
+
+    /// <summary>
+    ///     Reads a statement (and the lines of its block) when it is a common one.
+    /// </summary>
+    /// <param name="statements">The statements of the diagram.</param>
+    /// <param name="index">The index of the statement; advanced to the last statement read.</param>
+    /// <returns>True when the statement was read.</returns>
+    /// <exception cref="PlantUmlException">Thrown, located, when a block is not closed, a text is too long, or a scale is zero.</exception>
+    public bool TryRead(IReadOnlyList<SourceStatement> statements, ref int index)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        var statement = statements[index];
+        var text = statement.Text;
+        var word = DiagramDetector.FirstWord(text);
+        var rest = text[word.Length..].Trim();
+        switch (word.ToLowerInvariant())
+        {
+            case "title" or "header" or "footer" or "caption" or "legend" or "left" or "right" or "center" or "mainframe" when !DiagramDetector.IsNameBeforeArrow(text, word):
+                return TryReadPageText(statements, ref index);
+            case "scale" when char.IsWhiteSpace(text.ElementAtOrDefault(word.Length)) && ReadScale(rest, statement.Location) is { } scale:
+                Scale = scale;
+                return true;
+            case "skin":
+                // (The look of 'skin rose' is passed over, like the other settings of the look that are not drawn)
+                return rest is "rose" or "plantuml";
+            case "minwidth":
+                return IsNumber(rest, 0);
+            case "page":
+                return rest.Split(['x', 'X'], StringSplitOptions.TrimEntries) is [var across, var down] && IsNumber(across, 1) && IsNumber(down, 1);
+            case "rotate":
+                return rest.Length == 0;
+            case "hide" or "show" or "footbox":
+                return SvekSyntax.Compact(text) is "hide footbox" or "show footbox" or "footbox" or "hide empty description" or "show empty description";
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    ///     Decides whether a statement hides or shows a portion of the elements of a class diagram:
+    ///     <c>hide|show [kinds, names, stereotypes or visibilities] [empty] members|fields|methods|circle|stereotype</c>.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="ofStereotypes">Receives whether the portion is the stereotypes, which other kinds have too.</param>
+    /// <returns>True when it does.</returns>
+    public static bool HidesPortion(string text, out bool ofStereotypes)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var last = text.LastIndexOfAny([' ', '\t']) + 1;
+        var portion = text[last..].ToLowerInvariant();
+        ofStereotypes = portion is "stereotype" or "stereotypes";
+        var i = 0;
+        if ((!SvekSyntax.TryKeyword(text, ref i, "hide") && !SvekSyntax.TryKeyword(text, ref i, "show")) || last < i ||
+            !(ofStereotypes || portion is "member" or "members" or "attribute" or "attributes" or "field" or "fields" or "method" or "methods"
+                or "circle" or "circles" or "circled"))
+        {
+            return false;
+        }
+
+        // What stands between: words, names in quotes, and stereotypes
+        while (i < last)
+        {
+            var start = i;
+            if (text[i] == '"')
+            {
+                i = text.IndexOf('"', i + 1) + 1;
+            }
+            else if (string.CompareOrdinal(text, i, "<<", 0, 2) == 0)
+            {
+                i = text.LastIndexOf(">>", StringComparison.Ordinal) + 2;
+            }
+            else if (char.IsLetterOrDigit(text[i]) || char.IsWhiteSpace(text[i]) || text[i] is '_' or '.' or ',')
+            {
+                i++;
+            }
+
+            if (i <= start)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement sets the sign between the names of packages: <c>set namespaceSeparator</c> (or
+    ///     <c>set separator</c>) with one sign, <c>::</c>, <c>none</c> or <c>null</c>.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    public static bool SetsSeparator(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return SvekSyntax.Compact(text).Split(' ') is ["set", "namespaceseparator" or "separator", var sign]
+            && (sign is "none" or "null" or "::" or @"\\" || (sign.Length == 1 && !char.IsLetterOrDigit(sign[0]) && sign[0] != '#'));
+    }
+
+    /// <summary>
+    ///     Decides whether words after <c>legend</c> are its position (<c>left</c>, <c>top right</c>, or none), so that its
+    ///     text is on the next lines.
+    /// </summary>
+    /// <param name="words">The words.</param>
+    /// <returns>The alignment and whether the legend is above the diagram, or null when the words are the text of the legend.</returns>
+    public static (TextAlign Align, bool Top)? LegendPosition(string words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        TextAlign? align = null;
+        bool? top = null;
+        foreach (var word in words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            switch (word.ToLowerInvariant())
+            {
+                case "left" or "right" or "center" when align is null:
+                    align = ParseAlign(word);
+                    break;
+                case "top" or "bottom" when top is null:
+                    top = word.Equals("top", StringComparison.OrdinalIgnoreCase);
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return (align ?? TextAlign.Center, top ?? false);
+    }
+
+    /// <summary>
+    ///     Explains what is wrong with a statement that starts with a word of the common statements and that nothing read.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The exception, or null when the statement does not start with such a word.</returns>
+    public static PlantUmlException? Mistake(SourceStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        var word = DiagramDetector.FirstWord(statement.Text).ToLowerInvariant();
+        var shown = $"'{DiagramDetector.Shorten(statement.Text)}'";
+        return word switch
+        {
+            "left" or "right" or "center" =>
+                SvekSyntax.Error($"'{word}' must be followed by 'header' or 'footer'", statement.Location, $"write for example '{word} header text'"),
+            "mainframe" => SvekSyntax.Error("the main frame has no text", statement.Location, "write for example 'mainframe Overview'"),
+            "scale" => SvekSyntax.Error($"{shown} is not a size", statement.Location, "write for example 'scale 1.5', 'scale 2/3', 'scale 200 width' or 'scale max 800*600'"),
+            "skin" or "hide" or "show" => SvekSyntax.Unsupported($"{shown} is not drawn", statement.Location),
+            "minwidth" => SvekSyntax.Error($"{shown} is not a width", statement.Location, "write for example 'minwidth 300'"),
+            "page" => SvekSyntax.Error($"{shown} is not a number of pages", statement.Location, "write for example 'page 2x1'"),
+            "rotate" => SvekSyntax.Error("'rotate' has text after it", statement.Location, "write 'rotate' alone on its line"),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    ///     Reads a page text: on one line after its word (with an optional colon, and without the quotes around it), or
+    ///     as a block up to <c>end title</c>, ...
+    /// </summary>
+    /// <param name="statements">The statements of the diagram.</param>
+    /// <param name="index">The index of the statement; advanced to the last statement read.</param>
+    /// <returns>True when the statement is a page text.</returns>
+    private bool TryReadPageText(IReadOnlyList<SourceStatement> statements, ref int index)
+    {
+        var statement = statements[index];
+        var text = statement.Text;
+        var word = DiagramDetector.FirstWord(text).ToLowerInvariant();
+        var i = word.Length;
+        TextAlign? align = null;
+        if (word is "left" or "right" or "center")
+        {
+            align = ParseAlign(word);
+            SvekSyntax.SkipSpaces(text, ref i);
+            word = SvekSyntax.TryKeyword(text, ref i, "header") ? "header" : SvekSyntax.TryKeyword(text, ref i, "footer") ? "footer" : string.Empty;
+            if (word.Length == 0)
+            {
+                return false;
+            }
+        }
+
+        string value;
+        var rest = text[i..].Trim();
+        var position = word == "legend" ? LegendPosition(rest) : null;
+        if (position is not null || (rest.Length == 0 && word != "mainframe"))
+        {
+            (value, index) = SvekSyntax.ReadBlock(statements, index, "end" + word, $"the {word}");
+        }
+        else
+        {
+            value = rest.StartsWith(':') ? rest[1..].TrimStart() : rest;
+            if (value.Length == 0 || (word == "mainframe" && !value.Any(c => char.IsLetterOrDigit(c) || c is '_' or '.')))
+            {
+                return false;
+            }
+
+            // (As in PlantUML, the frame keeps its quotes)
+            value = word != "mainframe" && value.Length > 1 && SvekSyntax.IsQuote(value[0]) && SvekSyntax.IsQuote(value[^1]) ? value[1..^1] : value;
+        }
+
+        SvekSyntax.CheckLabel(value, statement.Location, limits);
+
+        // (An empty text takes the room of a line)
+        var page = new PageText(value.Length == 0 ? " " : value, TextAlign.Center, statement.Location);
+        Page = word switch
+        {
+            // (An empty title leaves the one before it)
+            "title" => string.IsNullOrWhiteSpace(value) ? Page : Page with { Title = page },
+            "header" => Page with { Header = page with { Align = align ?? TextAlign.Right } },
+            "footer" => Page with { Footer = page with { Align = align ?? TextAlign.Center } },
+            "caption" => Page with { Caption = page },
+            "mainframe" => Page with { MainFrame = page with { Align = TextAlign.Left } },
+            _ => Page with { Legend = page with { Align = position?.Align ?? TextAlign.Center }, LegendOnTop = position?.Top ?? false },
+        };
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads the size after <c>scale</c>: <c>N</c>, <c>N/M</c>, or <c>[max] N width</c>, <c>[max] N height</c> and
+    ///     <c>[max] W*H</c> (also <c>WxH</c>).
+    /// </summary>
+    /// <param name="size">The text after the keyword.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The scale, or null when the text has another form.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the scale is zero, or a fraction has no value.</exception>
+    private static SceneScale? ReadScale(string size, PlantUmlLocation location)
+    {
+        var i = 0;
+        var onlySmaller = SvekSyntax.TryKeyword(size, ref i, "max");
+        var rest = size[i..].Trim().ToLowerInvariant();
+        var end = rest.AsSpan().IndexOfAnyExcept("0123456789.");
+        if (!TryNumber(end < 0 ? rest : rest[..end], out var first))
+        {
+            return null;
+        }
+
+        var unit = end < 0 ? string.Empty : rest[end..].Trim();
+        var hasBlank = end >= 0 && char.IsWhiteSpace(rest[end]);
+        SceneScale? scale = unit switch
+        {
+            "" when !onlySmaller => new SceneScale(first, null, null, false),
+            "width" when hasBlank => new SceneScale(null, first, null, onlySmaller),
+            "height" when hasBlank => new SceneScale(null, null, first, onlySmaller),
+            ['*' or 'x', ..] when TryNumber(unit[1..].Trim(), out var height) => new SceneScale(null, first, height, onlySmaller),
+            ['/', ..] when !onlySmaller && TryNumber(unit[1..].Trim(), out var divisor) => new SceneScale(divisor == 0 ? double.NaN : first / divisor, null, null, false),
+            _ => null,
+        };
+        if (scale is { Factor: 0 or double.NaN })
+        {
+            throw SvekSyntax.Error("the scale must be above zero", location, "write for example 'scale 1.5'");
+        }
+
+        return scale is null ? null : scale with { Location = location };
+    }
+
+    /// <summary>
+    ///     Reads a number of digits with at most one point, without a sign or an exponent.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="value">Receives the number.</param>
+    /// <returns>True when the text is one.</returns>
+    private static bool TryNumber(ReadOnlySpan<char> text, out double value) =>
+        double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
+
+    /// <summary>
+    ///     Decides whether a text is a whole number.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="least">The smallest number that counts.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsNumber(string text, int least) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= least;
+
+    /// <summary>
+    ///     Reads an alignment word.
+    /// </summary>
+    /// <param name="word">The word.</param>
+    /// <returns>The alignment.</returns>
+    private static TextAlign ParseAlign(string word) => word.ToLowerInvariant() switch
+    {
+        "left" => TextAlign.Left,
+        "right" => TextAlign.Right,
+        _ => TextAlign.Center,
+    };
+}

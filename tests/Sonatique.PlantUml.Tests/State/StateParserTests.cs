@@ -578,7 +578,7 @@ public class StateParserTests
         // Assert
         Assert.True(model.HideEmptyDescription);
         Assert.Equal("Door", model.Title);
-        Assert.Equal((SvekRankDir.LeftToRight, 2.0, 50.0), (model.RankDir, model.Scale, model.NodeSep!.Value));
+        Assert.Equal((SvekRankDir.LeftToRight, 2.0, 50.0), (model.RankDir, model.Scale!.Factor!.Value, model.NodeSep!.Value));
         Assert.Equal(new Rgba32(0xEE, 0xEE, 0xFF, 255), model.Theme[SkinElement.State].Fill);
         Assert.Equal(new Rgba32(0, 0x80, 0, 255), model.Theme[SkinElement.StateStart].Fill);
     }
@@ -597,7 +597,7 @@ public class StateParserTests
     [InlineData("--", 3, "a concurrent separator outside a composite state is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a state diagram")]
     [InlineData("remove B", 3, "'remove' is not drawn")]
-    [InlineData("hide stereotype", 3, "'hide stereotype' is not supported; only 'hide empty description' is")]
+    [InlineData("hide A", 3, "'hide A' is not supported; only 'hide empty description' is")]
     [InlineData("state J <<join>>\nJ : text", 4, "the description of the pseudo-state 'J' is not drawn")]
     [InlineData("state C {\nstate X\n}\nnote top of C : on composite", 6, "a note on the composite state 'C' is not supported")]
     [InlineData("frame F {\nstate X\n}\nF : text", 6, "the description of the frame 'F' is not drawn")]

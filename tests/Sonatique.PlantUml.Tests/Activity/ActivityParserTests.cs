@@ -209,7 +209,7 @@ public class ActivityParserTests
 
         // Assert
         Assert.Equal(("Flow", "Draft", "Page", "Fig", "Key"), (model.Page.Title!.Text, model.Page.Header!.Text, model.Page.Footer!.Text, model.Page.Caption!.Text, model.Page.Legend!.Text));
-        Assert.Equal(1.5, model.Scale);
+        Assert.Equal(1.5, model.Scale!.Factor);
         Assert.Equal(new Rgba32(0, 0xFF, 0, 255), model.Theme[SkinElement.Activity].Fill);
     }
 

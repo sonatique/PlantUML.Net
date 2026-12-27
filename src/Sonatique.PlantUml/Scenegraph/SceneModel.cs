@@ -235,6 +235,19 @@ internal sealed record Scene(SceneRect ViewBox, IReadOnlyList<SceneItem> Items)
     public double Scale { get; init; } = 1;
 
     /// <summary>
+    ///     Gets the location of the <c>scale</c> statement, for a picture that it makes too large or too small.
+    /// </summary>
+    public PlantUmlLocation ScaleLocation { get; init; }
+
+    /// <summary>
+    ///     Applies the diagram's own scale.
+    /// </summary>
+    /// <param name="scale">The size asked for, or null.</param>
+    /// <returns>The scene with its factor.</returns>
+    public Scene Scaled(SceneScale? scale) =>
+        scale is null ? this : this with { Scale = scale.For(ViewBox.Width, ViewBox.Height), ScaleLocation = scale.Location };
+
+    /// <summary>
     ///     Gets the bounds of items: the union of the points of every path (strokes not included) and the box of every
     ///     text line.
     /// </summary>

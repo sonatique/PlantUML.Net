@@ -94,8 +94,8 @@ internal sealed class ClassModel : IPlantUmlDiagram
     /// <summary>Gets the space between ranks (<c>skinparam ranksep</c>), or null.</summary>
     public double? RankSep { get; init; }
 
-    /// <summary>Gets the diagram's own scale (its <c>scale</c> statement); 1 by default.</summary>
-    public double Scale { get; init; } = 1;
+    /// <summary>Gets the diagram's own scale (its <c>scale</c> statement), or null.</summary>
+    public SceneScale? Scale { get; init; }
 
     /// <inheritdoc/>
     public string? Title => Page.Title?.Text;
@@ -113,11 +113,21 @@ internal sealed class ClassModel : IPlantUmlDiagram
     public Scene Layout(DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var diagram = Lower(context);
-        var placement = SvekLayout.Run(diagram, context);
-        var body = SvekRenderer.Render(diagram, placement);
+        Scene body;
+        if (Entities.Count == 0 && Packages.Count == 0 && Notes.Count == 0)
+        {
+            // Page texts alone: PlantUML draws them around a small empty square
+            var side = Page == PageTexts.None ? 10 : 6;
+            body = new Scene(new SceneRect(0, 0, side, side), []);
+        }
+        else
+        {
+            var diagram = Lower(context);
+            body = SvekRenderer.Render(diagram, SvekLayout.Run(diagram, context));
+        }
+
         var scene = ScenePage.Decorate(body, Page, Theme, context.Text, PageMetrics.Svek);
-        return scene with { Background = Theme.Background, Scale = Scale };
+        return (scene with { Background = Theme.Background }).Scaled(Scale);
     }
 
     /// <summary>

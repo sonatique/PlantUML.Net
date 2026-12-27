@@ -93,14 +93,11 @@ internal sealed partial class StateParser
     /// <summary>Whether another kind of diagram refused the text (see <see cref="DetectedDiagram.FollowsRefusal"/>).</summary>
     private readonly bool _followsRefusal;
 
-    /// <summary>The page texts read so far.</summary>
-    private PageTexts _page = PageTexts.None;
+    /// <summary>The page texts and the size read so far.</summary>
+    private readonly CommonStatements _common;
 
     /// <summary>The rank direction.</summary>
     private SvekRankDir _rankDir;
-
-    /// <summary>The diagram's own scale.</summary>
-    private double _scale = 1;
 
     /// <summary>Whether states without descriptions are drawn without their line.</summary>
     private bool _hideEmptyDescription;
@@ -129,6 +126,7 @@ internal sealed partial class StateParser
         _statements = statements;
         _limits = limits;
         _names = new NameTree<StateNode>(NameSeparator.Dot, limits);
+        _common = new CommonStatements(limits);
     }
 
     /// <summary>
@@ -246,12 +244,12 @@ internal sealed partial class StateParser
         var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
         var elements = _elements.OrderBy(e => _firstUses[e]).ToList();
         var notes = _notes.OrderBy(n => _firstUses[n]).ToList();
-        return new StateModel(elements, notes, _transitions, _page, theme, keywordLocation)
+        return new StateModel(elements, notes, _transitions, _common.Page, theme, keywordLocation)
         {
             RankDir = _rankDir,
             NodeSep = nodeSep,
             RankSep = rankSep,
-            Scale = _scale,
+            Scale = _common.Scale,
             HideEmptyDescription = _hideEmptyDescription,
         };
     }

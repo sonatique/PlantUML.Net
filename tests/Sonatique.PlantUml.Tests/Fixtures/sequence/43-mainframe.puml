@@ -1,0 +1,13 @@
+@startuml
+/' the morning shift '/ mainframe **Baking** day
+title "Rye bread"
+header One batch
+footer "Page 1"
+caption Figure 2
+hide stereotype
+participant Baker <<person>>
+Baker -> Oven : heat /' slowly '/ to 240
+Oven --> Baker : ready /' at last '/
+Oven -> Oven : keep warm
+legend Times in minutes
+@enduml

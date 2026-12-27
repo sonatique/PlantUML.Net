@@ -1,0 +1,18 @@
+@startuml
+set namespaceSeparator none
+minwidth 300
+page 2x1
+rotate
+!assume transparent dark
+hide empty members
+hide empty description
+footbox off
+legend top right
+  Soup is hot,
+  salad is cold
+end legend
+title A title that is wider than the diagram below it
+left header Monday
+Cook -> Waiter : soup
+Waiter -> Guest : serve
+@enduml

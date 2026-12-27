@@ -16,7 +16,7 @@ internal static partial class DiagramDetector
     {
         "class", "abstract", "interface", "enum", "annotation", "entity", "exception", "struct", "protocol", "metaclass",
         "stereotype", "record", "dataclass", "static", "circle", "diamond", "object", "map", "json", "package",
-        "namespace", "together", "set", "remove", "restore", "allowmixing", "allow_mixing", "url",
+        "namespace", "together", "remove", "restore", "allowmixing", "allow_mixing", "url",
     };
 
     /// <summary>
@@ -41,17 +41,18 @@ internal static partial class DiagramDetector
         "actor", "usecase", "component", "interface", "node", "artifact", "cloud", "folder", "frame", "storage",
         "rectangle", "card", "file", "stack", "agent", "hexagon", "person", "boundary", "control", "entity",
         "collections", "queue", "database", "label", "port", "portin", "portout", "package", "together", "action",
-        "process", "archimate", "allowmixing", "allow_mixing", "set", "remove", "restore", "circle",
+        "process", "archimate", "allowmixing", "allow_mixing", "remove", "restore", "circle",
     };
 
     /// <summary>
     ///     The keywords that take any text after them, wherever they stand (<c>skinparam</c> is among them because every
-    ///     parser reads it as a setting, so a link that starts with it would get lost).
+    ///     parser reads it as a setting, so a link that starts with it would get lost, and <c>scale</c> because
+    ///     <c>scale 0.5</c> would read as a link from 0 to 5).
     /// </summary>
     private static readonly HashSet<string> TextKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "alt", "opt", "loop", "par", "par2", "break", "critical", "group", "box", "newpage", "mainframe", "title",
-        "header", "footer", "caption", "legend", "skinparam",
+        "header", "footer", "caption", "legend", "skinparam", "scale",
     };
 
     /// <summary>The keywords that name a use case diagram among the description family.</summary>
@@ -93,7 +94,7 @@ internal static partial class DiagramDetector
         if (classOuter.All(AcceptsClass))
         {
             var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter.First();
-            var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together" or "set") && DeclaresClass(s));
+            var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together") && DeclaresClass(s));
             var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
             yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
@@ -148,7 +149,7 @@ internal static partial class DiagramDetector
         foreach (var statement in outer)
         {
             var word = FirstWord(statement.Text).ToLowerInvariant();
-            if (TextKeywords.Contains(word) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup))
+            if ((TextKeywords.Contains(word) && !IsNameBeforeArrow(statement.Text, word)) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup))
             {
                 found.Add(statement);
                 inGroup |= SequenceKeywords.Contains(word);

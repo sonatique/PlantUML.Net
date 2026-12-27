@@ -36,11 +36,7 @@ internal sealed partial class ActivityParser
         ["goto"] = "'goto' jumps are not drawn",
         ["label"] = "'label' targets of 'goto' are not drawn",
         ["break"] = "'break' is not drawn",
-        ["hide"] = "'hide' is not drawn",
-        ["show"] = "'show' is not drawn",
-        ["skin"] = "'skin' is not drawn",
         ["switch"] = "'switch' blocks are not drawn",
-        ["mainframe"] = "the main frame (mainframe) is not drawn",
     };
 
     /// <summary>
@@ -53,6 +49,11 @@ internal sealed partial class ActivityParser
         var statement = _statements[index];
         var text = statement.Text;
         if (SkinParams.TryRead(_statements, ref index, _skin, _limits))
+        {
+            return index;
+        }
+
+        if (_common.TryRead(_statements, ref index))
         {
             return index;
         }
@@ -189,10 +190,9 @@ internal sealed partial class ActivityParser
             case "swimlane":
                 ReadSwimlaneKeyword(statement, rest);
                 return index;
-            case "title" or "header" or "footer" or "caption" or "legend" or "left" or "right" or "center":
-                return ReadPageText(index, word);
-            case "scale":
-                ReadScale(statement);
+            case "hide" or "show" when CommonStatements.HidesPortion(text, out _):
+            case "set" when CommonStatements.SetsSeparator(text):
+                // (Only the elements of a class diagram have members, circles, stereotypes and packages in their names)
                 return index;
         }
 
@@ -201,7 +201,7 @@ internal sealed partial class ActivityParser
             throw Unsupported(reason, statement.Location);
         }
 
-        throw Error(
+        throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not an activity diagram statement",
             statement.Location,
             "write an action as ':text;' and use start, stop, if, while, repeat, fork, split and partition");
@@ -1443,7 +1443,7 @@ internal sealed partial class ActivityParser
         }
         else if (i == text.Length)
         {
-            (note, index) = ReadBlock(index, "end note", "the note");
+            (note, index) = SvekSyntax.ReadBlock(_statements, index, "end note", "the note");
         }
         else
         {
@@ -1486,129 +1486,4 @@ internal sealed partial class ActivityParser
     /// <returns>The rendering.</returns>
     private static ActivityLink Label(string? label, PlantUmlLocation location) =>
         label is { Length: > 0 } ? ActivityLink.None with { Label = label, Location = location } : ActivityLink.None;
-
-    /// <summary>
-    ///     Reads the lines of a text block up to its closing keyword.
-    /// </summary>
-    /// <param name="index">The index of the opening statement.</param>
-    /// <param name="closer">The closing keyword.</param>
-    /// <param name="what">What the block is, for the error.</param>
-    /// <returns>The text (lines joined with line feeds) and the index of the closing statement.</returns>
-    private (string Text, int Index) ReadBlock(int index, string closer, string what)
-    {
-        var i = index + 1;
-        while (i < _statements.Count && !DiagramDetector.IsCloser(_statements[i].Text, closer))
-        {
-            i++;
-        }
-
-        if (i >= _statements.Count)
-        {
-            throw Error($"{what} is not closed", _statements[index].Location, $"close it with '{closer}'");
-        }
-
-        return (SourceStatement.JoinLines(SourceStatement.BlockLines(_statements, index + 1, i, closer)), i);
-    }
-
-    /// <summary>
-    ///     Reads a page text: <c>title</c>, <c>header</c>, <c>footer</c>, <c>caption</c> (on one line or as a block),
-    ///     <c>left|center|right header|footer</c>, or <c>legend [left|right|center]</c> ... <c>endlegend</c>.
-    /// </summary>
-    /// <param name="index">The index of the statement.</param>
-    /// <param name="word">The first word in lower case.</param>
-    /// <returns>The index of the last statement read.</returns>
-    private int ReadPageText(int index, string word)
-    {
-        var statement = _statements[index];
-        var text = statement.Text;
-        var i = word.Length;
-        TextAlign? align = null;
-        if (word is "left" or "right" or "center")
-        {
-            align = ParseAlign(word);
-            SkipSpace(text, ref i);
-            if (TryWord(text, ref i, "header"))
-            {
-                word = "header";
-            }
-            else if (TryWord(text, ref i, "footer"))
-            {
-                word = "footer";
-            }
-            else
-            {
-                throw Error($"'{word}' must be followed by 'header' or 'footer'", statement.Location, $"write for example '{word} header text'");
-            }
-        }
-
-        string value;
-        var rest = text[i..].Trim();
-        if (word == "legend")
-        {
-            align = PageText.LegendAlign(rest, statement.Location);
-            (value, index) = ReadBlock(index, "endlegend", "the legend");
-        }
-        else if (rest.Length == 0)
-        {
-            (value, index) = ReadBlock(index, "end" + word, $"the {word}");
-        }
-        else
-        {
-            value = rest.StartsWith(':') ? rest[1..].TrimStart() : rest;
-        }
-
-        CheckLabel(value, statement.Location);
-        _page = word switch
-        {
-            "title" => _page with { Title = new PageText(value, TextAlign.Center, statement.Location) },
-            "header" => _page with { Header = new PageText(value, align ?? TextAlign.Right, statement.Location) },
-            "footer" => _page with { Footer = new PageText(value, align ?? TextAlign.Center, statement.Location) },
-            "caption" => _page with { Caption = new PageText(value, TextAlign.Center, statement.Location) },
-            _ => _page with { Legend = new PageText(value, align ?? TextAlign.Center, statement.Location) },
-        };
-        return index;
-    }
-
-    /// <summary>
-    ///     Reads an alignment word.
-    /// </summary>
-    /// <param name="word">The word.</param>
-    /// <returns>The alignment.</returns>
-    private static TextAlign ParseAlign(string word) => word.ToLowerInvariant() switch
-    {
-        "left" => TextAlign.Left,
-        "right" => TextAlign.Right,
-        _ => TextAlign.Center,
-    };
-
-    /// <summary>
-    ///     Reads <c>scale N</c> or <c>scale N/M</c>; other forms are not drawn.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    private void ReadScale(SourceStatement statement)
-    {
-        var rest = statement.Text["scale".Length..].Trim();
-        var slash = rest.IndexOf('/', StringComparison.Ordinal);
-        double value;
-        bool ok;
-        if (slash > 0)
-        {
-            var numeratorOk = double.TryParse(rest[..slash], NumberStyles.Float, CultureInfo.InvariantCulture, out var numerator);
-            var denominatorOk = double.TryParse(rest[(slash + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out var denominator);
-            value = numerator / denominator;
-            ok = numeratorOk && denominatorOk && double.IsFinite(value);
-        }
-        else
-        {
-            ok = double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-        }
-
-        if (ok && value > 0 && value <= MaxScale)
-        {
-            _scale = value;
-            return;
-        }
-
-        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn; only 'scale N' from 0 to {MaxScale.ToString(CultureInfo.InvariantCulture)} is", statement.Location);
-    }
 }

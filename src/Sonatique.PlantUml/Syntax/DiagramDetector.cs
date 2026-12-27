@@ -102,7 +102,7 @@ internal static partial class DiagramDetector
     private static readonly HashSet<string> SequenceKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "activate", "deactivate", "destroy", "create", "return", "autonumber", "alt", "opt", "loop", "par", "par2",
-        "break", "critical", "group", "box", "ref", "newpage", "mainframe", "autoactivate", "hnote", "rnote",
+        "break", "critical", "group", "box", "ref", "newpage", "autoactivate", "hnote", "rnote",
         "also", "ignore", "endbox",
     };
 
@@ -120,12 +120,24 @@ internal static partial class DiagramDetector
         "return", "skinparam", "end",
     };
 
-    /// <summary>The keywords that both drawn types accept (titles, notes, styling, blocks).</summary>
+    /// <summary>The keywords that every type accepts (titles, notes, styling, blocks, and what changes nothing in the drawing).</summary>
     private static readonly HashSet<string> CommonKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "title", "header", "footer", "caption", "legend", "endlegend", "skinparam", "scale", "hide", "show", "note",
         "end", "else", "endheader", "endfooter", "endtitle", "endcaption", "skin", "endnote", "endhnote",
-        "endrnote",
+        "endrnote", "mainframe", "minwidth", "page", "rotate", "footbox", "set",
+    };
+
+    /// <summary>The common keywords whose statement holds a text, which may start with an arrow (<c>title -&gt; the end</c>).</summary>
+    internal static readonly HashSet<string> PageKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "title", "header", "footer", "caption", "legend", "mainframe",
+    };
+
+    /// <summary>The common keywords whose statement holds a setting, so that an arrow after them makes them a name.</summary>
+    private static readonly HashSet<string> SettingKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "scale", "hide", "show", "skin", "minwidth", "page", "rotate", "footbox", "set",
     };
 
     /// <summary>The keywords that only another (not drawn) type uses, with that type, in the order they are tried.</summary>
@@ -237,13 +249,19 @@ internal static partial class DiagramDetector
                 throw KeywordNeedsQuotes(FirstWord(message.Text), message.Location);
             }
 
-            if (outer.All(s => FormOfNote(s.Text) is null))
+            if (statements.Count == 0)
             {
                 throw new PlantUmlException(
                     PlantUmlDiagnosticCodes.SyntaxError,
                     "the diagram has no statement that draws something",
-                    outer.FirstOrDefault()?.Location ?? location,
+                    location,
                     "add a participant and a message, for example 'Alice -> Bob : hello'");
+            }
+
+            // As in PlantUML, page texts alone are drawn as a class diagram without classes
+            if (outer.All(s => FormOfNote(s.Text) is null))
+            {
+                return new DetectedDiagram("class", FirstWord(statements[0].Text), statements[0].Location);
             }
         }
 
@@ -461,7 +479,7 @@ internal static partial class DiagramDetector
                 // A note with its text after a colon, or in quotes (note "text" as N), is on one line
                 return HasTextAfterColon(text) || (text[word.Length..].TrimStart() is { Length: > 0 } rest && SvekSyntax.IsQuote(rest[0])) ? null : "end note";
             case "legend":
-                return "endlegend";
+                return CommonStatements.LegendPosition(text[word.Length..]) is null ? null : "endlegend";
             case "title" or "header" or "footer" or "caption":
                 // A keyword alone on its line opens a block; with text it is one line
                 return text.Trim().Length == word.Length ? "end" + word : null;
@@ -604,7 +622,7 @@ internal static partial class DiagramDetector
             return EndsAction(text);
         }
 
-        var compact = string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+        var compact = SvekSyntax.Compact(text);
         return closer switch
         {
             "end note" => compact is "end note" or "endnote" or "end hnote" or "endhnote" or "end rnote" or "endrnote",
@@ -681,7 +699,7 @@ internal static partial class DiagramDetector
             return StatementFamily.Activity;
         }
 
-        if (CommonKeywords.Contains(word) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
+        if ((CommonKeywords.Contains(word) && !IsNameBeforeArrow(text, word)) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
             text.StartsWith("</style", StringComparison.OrdinalIgnoreCase) || text.StartsWith('!'))
         {
             return StatementFamily.Common;
@@ -695,6 +713,17 @@ internal static partial class DiagramDetector
 
         return StatementFamily.Other;
     }
+
+    /// <summary>
+    ///     Decides whether a common keyword is the name of an element at the start of an arrow: <c>page -&gt; B</c>, or
+    ///     <c>title-&gt;B</c> (with white space, <c>title -&gt; B</c> is a title, as in PlantUML).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="word">Its first word.</param>
+    /// <returns>True when it is a name.</returns>
+    internal static bool IsNameBeforeArrow(string text, string word) =>
+        (SettingKeywords.Contains(word) || (PageKeywords.Contains(word) && text.Length > word.Length && !char.IsWhiteSpace(text[word.Length])))
+        && StartsWithArrowFromFirstWord(text);
 
     /// <summary>
     ///     Decides whether a statement is an aligned header or footer (<c>left header</c>, <c>right footer</c>, ...).

@@ -11,35 +11,33 @@ namespace Sonatique.PlantUml.Scenegraph;
 /// <param name="Text">The display text (creole markup and <c>\n</c> allowed).</param>
 /// <param name="Align">The horizontal alignment on the page.</param>
 /// <param name="Location">The location of the statement.</param>
-internal sealed record PageText(string Text, TextAlign Align, PlantUmlLocation Location)
-{
-    /// <summary>
-    ///     Reads the words after <c>legend</c> on its line. <c>top</c> and <c>bottom</c> are read and change nothing.
-    /// </summary>
-    /// <param name="words">The words.</param>
-    /// <param name="location">The location of the statement.</param>
-    /// <returns>The horizontal alignment, or null when there is none.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a word is no position: it would be lost.</exception>
-    public static TextAlign? LegendAlign(string words, PlantUmlLocation location)
-    {
-        TextAlign? align = null;
-        foreach (var word in words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-        {
-            align = word.ToLowerInvariant() switch
-            {
-                "left" => TextAlign.Left,
-                "right" => TextAlign.Right,
-                "center" => TextAlign.Center,
-                "top" or "bottom" => align,
-                _ => throw new PlantUmlException(
-                    PlantUmlDiagnosticCodes.SyntaxError,
-                    $"'{DiagramDetector.Shorten(words)}' is not a position of the legend",
-                    location,
-                    "write 'legend', 'legend left' or 'legend right', and the text on the lines after it"),
-            };
-        }
+internal sealed record PageText(string Text, TextAlign Align, PlantUmlLocation Location);
 
-        return align;
+/// <summary>
+///     The size that a <c>scale</c> statement asks for: a factor, or a width, a height or both in pixels.
+/// </summary>
+/// <param name="Factor">The factor, or null for a size.</param>
+/// <param name="Width">The width in pixels, or null.</param>
+/// <param name="Height">The height in pixels, or null.</param>
+/// <param name="OnlySmaller">Whether the picture is made smaller only (<c>scale max ...</c>).</param>
+internal sealed record SceneScale(double? Factor, double? Width, double? Height, bool OnlySmaller)
+{
+    /// <summary>The largest factor; PlantUML draws no picture larger than that either.</summary>
+    private const double Largest = 4;
+
+    /// <summary>Gets the location of the statement.</summary>
+    public PlantUmlLocation Location { get; init; }
+
+    /// <summary>
+    ///     Gets the factor for a picture. As in PlantUML, a size of zero has no effect.
+    /// </summary>
+    /// <param name="width">The width of the picture.</param>
+    /// <param name="height">The height of the picture.</param>
+    /// <returns>The factor, above zero.</returns>
+    public double For(double width, double height)
+    {
+        var factor = Factor ?? Math.Min((Width ?? double.PositiveInfinity) / width, (Height ?? double.PositiveInfinity) / height);
+        return factor > 0 ? Math.Min(factor, OnlySmaller ? 1 : Largest) : 1;
     }
 }
 
@@ -67,81 +65,49 @@ internal sealed record PageTexts
 
     /// <summary>Gets the legend, drawn in a rounded box below the diagram (centered by default).</summary>
     public PageText? Legend { get; init; }
+
+    /// <summary>Gets whether the legend is above the diagram, below the title.</summary>
+    public bool LegendOnTop { get; init; }
+
+    /// <summary>Gets the text of the frame around the diagram, drawn in a tab at its top left.</summary>
+    public PageText? MainFrame { get; init; }
 }
 
 /// <summary>
-///     The spacing of the page texts that differs between diagram types: PlantUML frames the body of an activity
-///     diagram 5 pixels further from its header, title, footer and side margins, and counts its body 5 pixels shorter,
-///     because the body of an activity diagram already ends with 5 pixels of its own margin.
+///     The spacing of the page that differs between diagram types: the margins around the drawing, which its body holds
+///     already, and what the body of the type has more or less than PlantUML counts.
 /// </summary>
-/// <param name="Inset">The space added above the header and the title, beside the header and footer, and below the page.</param>
-/// <param name="BodyTrim">The space at the bottom of the body that the texts below it may overlap.</param>
-/// <param name="LegendWidth">The space the page keeps beside the text of the legend.</param>
-internal sealed record PageMetrics(double Inset, double BodyTrim, double LegendWidth)
+/// <param name="Left">The margin at the left and at the top.</param>
+/// <param name="Right">The margin at the right.</param>
+/// <param name="Bottom">The space at the end of the body that the texts below it may overlap, and that follows them.</param>
+internal sealed record PageMetrics(double Left, double Right, double Bottom)
 {
     /// <summary>
     ///     Gets the spacing of a sequence diagram.
     /// </summary>
-    public static PageMetrics Sequence { get; } = new(0, 0, 46);
+    public static PageMetrics Sequence { get; } = new(5, 6, 0);
 
     /// <summary>
     ///     Gets the spacing of an activity diagram.
     /// </summary>
-    public static PageMetrics Activity { get; } = new(5, 5, 55);
+    public static PageMetrics Activity { get; } = new(10, 11, 5) { FrameTrim = (30, 30) };
 
     /// <summary>
     ///     Gets the spacing of a diagram that PlantUML lays out with Graphviz (class, object, state, and description
-    ///     diagrams): the header is
-    ///     at the very top, the title 10 below the header, the centered texts are centered 6 left of the middle of the
-    ///     page (the body ends with a wider margin on the right), and the legend follows the body 6 below it (measured
-    ///     from the pictures the jar draws).
+    ///     diagrams), measured from the pictures the jar draws.
     /// </summary>
-    public static PageMetrics Svek { get; } = new(0, 1, 40)
-    {
-        HeaderTop = 0,
-        TitleTop = 10,
-        CenterTrim = 6,
-        TitleExtra = 26,
-        SideExtra = 6,
-        CaptionExtra = 8,
-        LegendLeft = 12,
-    };
+    public static PageMetrics Svek { get; } = new(0, 6, 0) { BodyExtra = 1, FrameTrim = (15, 16) };
 
     /// <summary>
-    ///     Gets the space above the header (before <see cref="Inset"/>); 5 by default.
+    ///     Gets the pixels that the body of the type is too high; 0 by default.
     /// </summary>
-    public double HeaderTop { get; init; } = 5;
+    public double BodyExtra { get; init; }
 
     /// <summary>
-    ///     Gets the space between the header (or the top) and the title (before <see cref="Inset"/>); 15 by default.
+    ///     Gets what the main frame counts less than the size of the body, or null (the default) when it counts the ends
+    ///     of what is drawn.
     /// </summary>
-    public double TitleTop { get; init; } = 15;
-
-    /// <summary>
-    ///     Gets the width that the centered texts are centered without: they are centered in the page width minus it;
-    ///     1 by default.
-    /// </summary>
-    public double CenterTrim { get; init; } = 1;
-
-    /// <summary>
-    ///     Gets the space the page keeps beside the title; 31 by default.
-    /// </summary>
-    public double TitleExtra { get; init; } = 31;
-
-    /// <summary>
-    ///     Gets the space the page keeps beside the header and the footer; 12 by default.
-    /// </summary>
-    public double SideExtra { get; init; } = 12;
-
-    /// <summary>
-    ///     Gets the space the page keeps beside the caption; 12 by default.
-    /// </summary>
-    public double CaptionExtra { get; init; } = 12;
-
-    /// <summary>
-    ///     Gets the left edge of a legend aligned left; 17 by default.
-    /// </summary>
-    public double LegendLeft { get; init; } = 17;
+    public (double Width, double Height)? FrameTrim { get; init; }
 }
 
 /// <summary>
@@ -150,11 +116,11 @@ internal sealed record PageMetrics(double Inset, double BodyTrim, double LegendW
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The body is the diagram scene without page texts, whose view box starts at the origin. The page is as wide as
-///         the widest of the body and the page texts; the body and the centered texts are centered in it. The spacing
-///         follows PlantUML: the header is 10 pixels of the document font in gray, right aligned 6 pixels from the
-///         edge; the title is bold with a margin of 10 and a padding of 5; the legend is a box with rounded corners 7
-///         pixels below the body; the caption follows the legend; the footer is last.
+///         The body is the diagram scene without page texts, whose view box starts at the origin. The main frame is
+///         drawn around it first. The page is as wide as the widest of the body and the page texts; the body and the
+///         centered texts are centered in it. The spacing follows PlantUML: the header is 10 pixels of the document font
+///         in gray, right aligned at the margin; the title is bold with a margin of 10; the legend is a box with rounded
+///         corners 12 pixels from the body, above or below it; the caption follows; the footer is last.
 ///     </para>
 ///     <para>
 ///         The class is stateless and safe for concurrent use.
@@ -178,9 +144,16 @@ internal static class ScenePage
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
-        if (page.Title is null && page.Header is null && page.Footer is null && page.Caption is null && page.Legend is null)
+        if (page == PageTexts.None)
         {
             return body;
+        }
+
+        var trim = spacing.Bottom + spacing.BodyExtra;
+        if (page.MainFrame is not null)
+        {
+            body = Frame(body, page.MainFrame, theme, text, spacing);
+            trim = spacing.Bottom;
         }
 
         var header = Layout(page.Header, theme[SkinElement.Header], text);
@@ -189,68 +162,120 @@ internal static class ScenePage
         var caption = Layout(page.Caption, theme[SkinElement.Caption], text);
         var footer = Layout(page.Footer, theme[SkinElement.Footer], text);
 
-        // The page is as wide as its widest part
-        var width = body.ViewBox.Width;
-        width = Math.Max(width, (title?.Width ?? 0) + spacing.TitleExtra);
-        width = Math.Max(width, (header?.Width ?? 0) + spacing.SideExtra);
-        width = Math.Max(width, (footer?.Width ?? 0) + spacing.SideExtra);
-        width = Math.Max(width, (caption?.Width ?? 0) + spacing.CaptionExtra);
-        width = Math.Max(width, (legend?.Width ?? 0) + spacing.LegendWidth);
-        var trim = spacing.CenterTrim;
+        // The page is as wide as its widest part; a legend at a side stays at the side of the body
+        var margins = spacing.Left + spacing.Right;
+        var legendStyle = theme[SkinElement.Legend];
+        var legendWidth = Math.Max(body.ViewBox.Width, legend?.Width + (2 * legendStyle.Padding) + 24 + margins ?? 0);
+        var width = legendWidth;
+        width = Math.Max(width, title?.Width + margins + 20 ?? 0);
+        width = Math.Max(width, header?.Width + margins ?? 0);
+        width = Math.Max(width, footer?.Width + margins ?? 0);
+        width = Math.Max(width, caption?.Width + margins + 2 ?? 0);
+
+        double X(TextAlign align, double itemWidth, double outer, double margin) => ((width - outer) / 2) + align switch
+        {
+            TextAlign.Left => spacing.Left + margin,
+            TextAlign.Right => outer - spacing.Right - margin - itemWidth,
+            _ => spacing.Left + ((outer - margins - itemWidth) / 2),
+        };
 
         var items = new List<SceneItem>();
         double y = 0;
         if (header is not null)
         {
-            items.AddRange(header.Draw(AlignedX(page.Header!.Align, width, header.Width, spacing.Inset, trim), spacing.HeaderTop + spacing.Inset, TextAlign.Right, "header", line: TextRule.Hidden));
+            items.AddRange(header.Draw(X(page.Header!.Align, header.Width, width, 0), spacing.Left, TextAlign.Right, "header", line: TextRule.Hidden));
             y += header.Height + 1;
         }
 
         if (title is not null)
         {
-            items.AddRange(title.Draw((width - trim - title.Width) / 2, y + spacing.TitleTop + spacing.Inset, TextAlign.Center, "title", line: TextRule.Hidden));
+            items.AddRange(title.Draw(X(TextAlign.Center, title.Width, width, 0), y + spacing.Left + 10, TextAlign.Center, "title", line: TextRule.Hidden));
             y += title.Height + 21;
+        }
+
+        void DrawLegend(double top)
+        {
+            var (boxWidth, boxHeight) = (legend!.Width + (2 * legendStyle.Padding), legend.Height + (2 * legendStyle.Padding));
+            var boxX = X(page.Legend!.Align, boxWidth, legendWidth, 12);
+            var stroke = legendStyle.Line is { } line ? new SceneStroke(line, legendStyle.LineWidth) : null;
+            items.Add(new ScenePath(SceneShapes.Rect(boxX, top, boxWidth, boxHeight, legendStyle.RoundCorner / 2))
+            {
+                Role = "legend",
+                Fill = legendStyle.Fill,
+                Stroke = stroke,
+            });
+            items.AddRange(legend.Draw(boxX + legendStyle.Padding, top + legendStyle.Padding, TextAlign.Left, "legend", boxWidth, stroke ?? TextRule.Hidden, legendStyle.Padding));
+            y += boxHeight + 25;
+        }
+
+        if (legend is not null && page.LegendOnTop)
+        {
+            DrawLegend(y + spacing.Left + 12);
         }
 
         // The body, centered
         var dx = (width - body.ViewBox.Width) / 2;
         items.AddRange(body.Items.Select(item => Translate(item, dx, y)));
-        y += body.ViewBox.Height - spacing.BodyTrim;
+        y += body.ViewBox.Height - trim;
 
-        if (legend is not null)
+        if (legend is not null && !page.LegendOnTop)
         {
-            var style = theme[SkinElement.Legend];
-            var (boxWidth, boxHeight) = (legend.Width + (2 * style.Padding), legend.Height + (2 * style.Padding));
-            var boxX = page.Legend!.Align switch
-            {
-                TextAlign.Left => spacing.LegendLeft,
-                TextAlign.Right => width - 18 - boxWidth,
-                _ => (width - trim - boxWidth) / 2,
-            };
-            var stroke = style.Line is { } line ? new SceneStroke(line, style.LineWidth) : null;
-            items.Add(new ScenePath(SceneShapes.Rect(boxX, y + 7, boxWidth, boxHeight, style.RoundCorner / 2))
-            {
-                Role = "legend",
-                Fill = style.Fill,
-                Stroke = stroke,
-            });
-            items.AddRange(legend.Draw(boxX + style.Padding, y + 7 + style.Padding, TextAlign.Left, "legend", boxWidth, stroke ?? TextRule.Hidden, style.Padding));
-            y += boxHeight + 25;
+            DrawLegend(y + 7);
         }
 
         if (caption is not null)
         {
-            items.AddRange(caption.Draw((width - trim - caption.Width) / 2, y - 4, TextAlign.Center, "caption", line: TextRule.Hidden));
+            items.AddRange(caption.Draw(X(TextAlign.Center, caption.Width, width, 0), y - 4, TextAlign.Center, "caption", line: TextRule.Hidden));
             y += caption.Height + 3;
         }
 
         if (footer is not null)
         {
-            items.AddRange(footer.Draw(AlignedX(page.Footer!.Align, width, footer.Width, spacing.Inset, trim), y - 5, TextAlign.Center, "footer", line: TextRule.Hidden));
+            items.AddRange(footer.Draw(X(page.Footer!.Align, footer.Width, width, 0), y - 5, TextAlign.Center, "footer", line: TextRule.Hidden));
             y += footer.Height + 1;
         }
 
-        return body with { ViewBox = new SceneRect(0, 0, width, y + spacing.Inset), Items = items };
+        return body with { ViewBox = new SceneRect(0, 0, width, y + spacing.Bottom), Items = items };
+    }
+
+    /// <summary>
+    ///     Draws the main frame around a body: a rectangle with the text in a tab at its top left.
+    /// </summary>
+    /// <param name="body">The body scene (view box at the origin).</param>
+    /// <param name="page">The text of the frame.</param>
+    /// <param name="theme">The theme.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <param name="spacing">The spacing of the diagram type.</param>
+    /// <returns>The scene with the frame.</returns>
+    private static Scene Frame(Scene body, PageText page, SkinTheme theme, TextLayout text, PageMetrics spacing)
+    {
+        var style = theme[SkinElement.MainFrame];
+        var label = Layout(page, style, text)!;
+
+        // PlantUML counts a box one pixel narrower than it is, and every last line one pixel higher
+        static double RightOf(SceneItem item) => Scene.BoundsOf([item]) is { } b ? b.Right - (item is ScenePath { Role: "participant-head" or "participant-tail" or "box" } ? 1 : 0) : 0;
+        var (bodyWidth, bodyHeight) = spacing.FrameTrim is { } less
+            ? (body.ViewBox.Width - less.Width, body.ViewBox.Height - less.Height)
+            : (body.Items.Select(RightOf).DefaultIfEmpty().Max() - spacing.Left, (Scene.BoundsOf(body.Items)?.Bottom ?? 0) - 1 - spacing.Left);
+
+        var (x, y) = (spacing.Left + 5, spacing.Left + 10);
+        var width = Math.Max(Math.Max(bodyWidth, 0) + 12, label.Width + 10) + 10;
+        var height = Math.Max(bodyHeight, 0) + (2 * label.Height) + 12;
+        var (tabRight, tabBottom) = (x + label.Width + 10, y + label.Height + 3);
+        var line = new SceneStroke(style.Line ?? SkinTheme.LineColor, style.LineWidth);
+        var items = new List<SceneItem>
+        {
+            new ScenePath(SceneShapes.Rect(x, y, width, height, style.RoundCorner / 2)) { Role = "main-frame", Fill = theme.Background, Stroke = line },
+            new ScenePath([SceneSegment.Move(tabRight, y), SceneSegment.Line(tabRight, tabBottom - 10), SceneSegment.Line(tabRight - 10, tabBottom), SceneSegment.Line(x, tabBottom)])
+            {
+                Role = "main-frame",
+                Stroke = line,
+            },
+        };
+        items.AddRange(label.Draw(x + 3, y + 1, TextAlign.Center, "main-frame", line: line, fill: theme.Background));
+        items.AddRange(body.Items.Select(item => Translate(item, 10, label.Height + 21)));
+        var after = spacing.Right - 1;
+        return body with { ViewBox = new SceneRect(0, 0, x + width + 5 + after, y + height + 10 + after), Items = items };
     }
 
     /// <summary>
@@ -300,24 +325,5 @@ internal static class ScenePage
 
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
         return text.Layout(page.Text, font, style.FontColor, 0, page.Location);
-    }
-
-    /// <summary>
-    ///     Gets the x of a small page text (header or footer) by its alignment.
-    /// </summary>
-    /// <param name="align">The alignment.</param>
-    /// <param name="width">The page width.</param>
-    /// <param name="textWidth">The text width.</param>
-    /// <param name="inset">The extra space from the side.</param>
-    /// <param name="trim">The width the centered texts are centered without.</param>
-    /// <returns>The x.</returns>
-    private static double AlignedX(TextAlign align, double width, double textWidth, double inset, double trim)
-    {
-        return align switch
-        {
-            TextAlign.Left => 6 + inset,
-            TextAlign.Right => width - 6 - inset - textWidth,
-            _ => (width - trim - textWidth) / 2,
-        };
     }
 }

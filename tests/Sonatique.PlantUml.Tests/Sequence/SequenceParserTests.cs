@@ -338,7 +338,7 @@ public class SequenceParserTests
 
         // Assert
         Assert.False(model.Theme.Footbox);
-        Assert.Equal(1.5, model.Scale);
+        Assert.Equal(1.5, model.Scale!.Factor);
         Assert.Equal(new Rgba32(0xFF, 0, 0, 255), model.Theme[SkinElement.Participant].Fill);
     }
 
@@ -393,7 +393,7 @@ public class SequenceParserTests
     [InlineData("newpage", 3, "page breaks (newpage) are not drawn")]
     [InlineData("[-> A : in", 3, "messages from or to the diagram border ([->, ->], ?->) are not drawn")]
     [InlineData("hide unlinked", 3, "'hide unlinked' is not drawn")]
-    [InlineData("scale 200 width", 3, "'scale 200 width' is not drawn; only 'scale N' from 0 to 100 is")]
+    [InlineData("skin debug", 3, "'skin debug' is not drawn")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
     [InlineData("autonumber 1.1", 3, "'autonumber 1.1' is not drawn")]
     [InlineData("ref over A, B #red;line:blue\nthe text\nend ref", 3, "references (ref over) are not drawn")]

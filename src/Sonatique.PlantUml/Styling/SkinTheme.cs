@@ -77,6 +77,9 @@ internal enum SkinElement
     /// <summary>The caption.</summary>
     Caption,
 
+    /// <summary>The frame of <c>mainframe</c> around the diagram, and its text.</summary>
+    MainFrame,
+
     /// <summary>An action box of an activity diagram.</summary>
     Activity,
 
@@ -480,6 +483,7 @@ internal sealed record SkinTheme
             [SkinElement.Footer] = root with { FontSize = 10, FontColor = gray8, Line = null },
             [SkinElement.Legend] = root with { Fill = grayD, Line = Black, RoundCorner = 15, Padding = 5 },
             [SkinElement.Caption] = root with { Line = null },
+            [SkinElement.MainFrame] = root with { LineWidth = 1.5 },
             [SkinElement.Activity] = root with { FontSize = 12, Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 25, Padding = 10 },
             [SkinElement.ActivityDiamond] = root with { FontSize = 11, Fill = CommonBackground, LineWidth = 0.5 },
             [SkinElement.ActivityArrow] = root with { FontSize = 11 },

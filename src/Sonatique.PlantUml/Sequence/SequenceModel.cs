@@ -85,9 +85,9 @@ internal sealed class SequenceModel : IPlantUmlDiagram
     public PlantUmlLocation KeywordLocation { get; }
 
     /// <summary>
-    ///     Gets the diagram's own scale (its <c>scale</c> statement); 1 by default.
+    ///     Gets the diagram's own scale (its <c>scale</c> statement), or null.
     /// </summary>
-    public double Scale { get; init; } = 1;
+    public SceneScale? Scale { get; init; }
 
     /// <inheritdoc/>
     public string? Title => Page.Title?.Text;
@@ -108,6 +108,6 @@ internal sealed class SequenceModel : IPlantUmlDiagram
         var geometry = SequenceLayout.Run(this, context);
         var body = SequenceRenderer.Render(this, geometry);
         var scene = ScenePage.Decorate(body, Page, Theme, context.Text);
-        return scene with { Background = Theme.Background, Scale = Scale };
+        return (scene with { Background = Theme.Background }).Scaled(Scale);
     }
 }

@@ -1,0 +1,18 @@
+@startuml
+mainframe Shop <i>plan</i>
+title "Bread and cake"
+right header Draft
+left footer Page 1
+caption Figure 4
+legend top
+  A legend that is wider than the classes below it
+end legend
+hide footbox
+hide empty description
+page 1x1
+class Bread {
+  weight : int
+}
+class Cake
+Bread --> Cake
+@enduml

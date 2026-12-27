@@ -81,8 +81,8 @@ internal sealed record SvekHideShow(bool Show, string What, PlantUmlLocation Loc
 
 /// <summary>
 ///     The statement readers that every diagram PlantUML lays out with Graphviz shares: names, aliases, stereotypes,
-///     colors, page texts, the direction, the scale, <c>hide</c> and <c>show</c>, the layout skin parameters, the link
-///     arrow grammar (<c>SvekSyntax.Links.cs</c>), and the notes (<c>SvekSyntax.Notes.cs</c>).
+///     colors, the direction, <c>hide</c> and <c>show</c>, the layout skin parameters, the link arrow grammar
+///     (<c>SvekSyntax.Links.cs</c>), and the notes (<c>SvekSyntax.Notes.cs</c>).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -100,9 +100,6 @@ internal sealed record SvekHideShow(bool Show, string What, PlantUmlLocation Loc
 /// </remarks>
 internal static partial class SvekSyntax
 {
-    /// <summary>The largest scale factor that is drawn.</summary>
-    public const double MaxScale = 100;
-
     /// <summary>The hint of a statement that is not drawn.</summary>
     public const string UnsupportedHint = "remove the statement, or render the diagram with PlantUML itself";
 
@@ -582,33 +579,6 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Reads the factor of a <c>scale N</c> or <c>scale N/M</c> statement.
-    /// </summary>
-    /// <param name="text">The statement text (starting with <c>scale</c>).</param>
-    /// <returns>The factor, or null when the form is not drawn (another form, or a factor outside 0 to <see cref="MaxScale"/>).</returns>
-    public static double? ReadScale(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        var rest = text.Length > 5 ? text[5..].Trim() : string.Empty;
-        var slash = rest.IndexOf('/', StringComparison.Ordinal);
-        double value;
-        bool ok;
-        if (slash > 0)
-        {
-            var numeratorOk = double.TryParse(rest[..slash], NumberStyles.Float, CultureInfo.InvariantCulture, out var numerator);
-            var denominatorOk = double.TryParse(rest[(slash + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out var denominator);
-            value = numerator / denominator;
-            ok = numeratorOk && denominatorOk && double.IsFinite(value);
-        }
-        else
-        {
-            ok = double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-        }
-
-        return ok && value > 0 && value <= MaxScale ? value : null;
-    }
-
-    /// <summary>
     ///     Reads a <c>hide</c> or <c>show</c> statement.
     /// </summary>
     /// <param name="statement">The statement.</param>
@@ -629,82 +599,6 @@ internal static partial class SvekSyntax
         var what = Compact(text[i..]);
         command = new SvekHideShow(show, what, statement.Location);
         return what.Length > 0;
-    }
-
-    /// <summary>
-    ///     Reads a page text: <c>title</c>, <c>header</c>, <c>footer</c>, <c>caption</c> (on one line or as a block up to
-    ///     <c>end title</c>, ...), <c>left|center|right header|footer</c>, or <c>legend [left|right|center]</c> ...
-    ///     <c>endlegend</c>.
-    /// </summary>
-    /// <param name="statements">The statements of the diagram.</param>
-    /// <param name="index">The index of the statement; advanced to the last statement read when it is a page text.</param>
-    /// <param name="page">The page texts; the text read replaces the one of its kind.</param>
-    /// <param name="limits">The limits of the call (the label length).</param>
-    /// <returns>True when the statement is a page text.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a block is not closed, an alignment has no header or footer, a legend has no such position, or the text is too long.</exception>
-    public static bool TryReadPageText(IReadOnlyList<SourceStatement> statements, ref int index, ref PageTexts page, PlantUmlLimits limits)
-    {
-        ArgumentNullException.ThrowIfNull(statements);
-        ArgumentNullException.ThrowIfNull(page);
-        ArgumentNullException.ThrowIfNull(limits);
-        var statement = statements[index];
-        var text = statement.Text;
-        var word = FirstWord(text);
-        if (word is not ("title" or "header" or "footer" or "caption" or "legend" or "left" or "right" or "center"))
-        {
-            return false;
-        }
-
-        // An alignment applies to the header or footer that follows it
-        var i = word.Length;
-        TextAlign? align = null;
-        if (word is "left" or "right" or "center")
-        {
-            align = ParseAlign(word);
-            SkipSpaces(text, ref i);
-            if (TryKeyword(text, ref i, "header"))
-            {
-                word = "header";
-            }
-            else if (TryKeyword(text, ref i, "footer"))
-            {
-                word = "footer";
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        // The text: one line after the keyword (with an optional colon), or a block up to its closer
-        string value;
-        var rest = text[i..].Trim();
-        var last = index;
-        if (word == "legend")
-        {
-            align = PageText.LegendAlign(rest, statement.Location);
-            (value, last) = ReadBlock(statements, index, "endlegend", "the legend");
-        }
-        else if (rest.Length == 0)
-        {
-            (value, last) = ReadBlock(statements, index, "end" + word, $"the {word}");
-        }
-        else
-        {
-            value = rest.StartsWith(':') ? rest[1..].TrimStart() : rest;
-        }
-
-        CheckLabel(value, statement.Location, limits);
-        page = word switch
-        {
-            "title" => page with { Title = new PageText(value, TextAlign.Center, statement.Location) },
-            "header" => page with { Header = new PageText(value, align ?? TextAlign.Right, statement.Location) },
-            "footer" => page with { Footer = new PageText(value, align ?? TextAlign.Center, statement.Location) },
-            "caption" => page with { Caption = new PageText(value, TextAlign.Center, statement.Location) },
-            _ => page with { Legend = new PageText(value, align ?? TextAlign.Center, statement.Location) },
-        };
-        index = last;
-        return true;
     }
 
     /// <summary>
@@ -903,18 +797,6 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>The compact text.</returns>
-    private static string Compact(string text) =>
+    internal static string Compact(string text) =>
         string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
-
-    /// <summary>
-    ///     Reads an alignment word.
-    /// </summary>
-    /// <param name="word">The word.</param>
-    /// <returns>The alignment.</returns>
-    private static TextAlign ParseAlign(string word) => word.ToLowerInvariant() switch
-    {
-        "left" => TextAlign.Left,
-        "right" => TextAlign.Right,
-        _ => TextAlign.Center,
-    };
 }

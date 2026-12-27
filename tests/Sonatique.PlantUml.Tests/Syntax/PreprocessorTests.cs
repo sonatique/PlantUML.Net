@@ -134,6 +134,17 @@ public class PreprocessorTests
     }
 
     /// <summary>
+    ///     Validates that <c>!assume transparent</c> changes nothing in its full form only.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPreprocessor_Run_AssumeTransparent_IsIgnored()
+    {
+        Assert.Equal(["A -> B"], Texts(Run("!assume transparent dark\n!ASSUME  Transparent light\nA -> B")));
+        var error = Assert.Throws<PlantUmlException>(() => Run("A -> B\n!assume transparent"));
+        Assert.Equal((2, "the preprocessor directive '!assume' is not supported"), (error.Line, error.Message));
+    }
+
+    /// <summary>
     ///     Validates that a commented-out diagram in a block comment over several lines before the real one does not
     ///     open the block: the real <c>@startuml</c> is the start, located on its own line.
     /// </summary>

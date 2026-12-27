@@ -76,7 +76,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(155, sources.Length);
+        Assert.Equal(159, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -103,10 +103,16 @@ public class PlantUmlDiagramTests
     [Fact]
     public void ToSvg_SideOverTheLimit_IsRefused()
     {
-        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nscale 100\nA -> B\n@enduml"));
+        var wide = string.Concat(Enumerable.Range(0, 150).Select(i => $"participant participant{i}\n"));
+        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{wide}@enduml"));
+        var scaled = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{wide}scale 4\n@enduml"));
+        var tiny = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\n scale 0.0001\n@enduml"));
 
         Assert.Equal((PlantUmlDiagnosticCodes.RenderFailed, 0, 0), (error.Code, error.Line, error.Column));
-        Assert.Contains("each side must be between 1 and 8192", error.Message);
+        Assert.Equal((PlantUmlDiagnosticCodes.RenderFailed, 152, 1), (scaled.Code, scaled.Line, scaled.Column));
+        Assert.Equal((PlantUmlDiagnosticCodes.RenderFailed, 3, 2), (tiny.Code, tiny.Line, tiny.Column));
+        Assert.All([error, scaled, tiny], e => Assert.Contains("each side must be between 1 and 8192", e.Message));
+        PlantUmlDiagram.ToSvg($"@startuml\n{wide}scale max 8000 width\n@enduml");
     }
 
     [Fact]
@@ -210,10 +216,20 @@ public class PlantUmlDiagramTests
     [InlineData("class A\nskinparam a {\nclass B", 3, "the skinparam block is not closed")]
     [InlineData("[A]\nskinparam a {\n[B]", 3, "the skinparam block is not closed")]
     [InlineData("state A\nskinparam a {\nstate B", 3, "the skinparam block is not closed")]
-    [InlineData("A -> B\nlegend this text\nx\nendlegend", 3, "'this text' is not a position of the legend")]
-    [InlineData("A -> B\nlegend left: x\nx\nendlegend", 3, "'left: x' is not a position of the legend")]
-    [InlineData("start\n:a;\nlegend right of it\nx\nendlegend", 4, "'right of it' is not a position of the legend")]
-    [InlineData("class A\nlegend #red\nx\nendlegend", 3, "'#red' is not a position of the legend")]
+    [InlineData("A -> B\nlegend this text\nx\nendlegend", 4, "'x' is not a statement of a sequence diagram")]
+    [InlineData("A -> B\nlegend left: x\nx\nendlegend", 4, "'x' is not a statement of a sequence diagram")]
+    [InlineData("start\n:a;\nlegend right of it\nx\nendlegend", 5, "'x' is not a statement of an activity diagram")]
+    [InlineData("class A\nlegend #red\nx\nendlegend", 4, "'x' is not a class diagram statement")]
+    [InlineData("A -> B\nlegend left", 3, "the legend is not closed")]
+    [InlineData("start\n:a;\nscale 0", 4, "the scale must be above zero")]
+    [InlineData("[A]\nscale 3/0", 3, "the scale must be above zero")]
+    [InlineData("state A\nmainframe", 3, "the main frame has no text")]
+    [InlineData("start\n:a;\nhide me", 4, "'hide me' is not drawn")]
+    [InlineData("start\n:a;\nfootbox off", 4, "'footbox off' is not an activity diagram statement")]
+    [InlineData("A -> B\nminwidth wide", 3, "'minwidth wide' is not a width")]
+    [InlineData("class A\npage 2", 3, "'page 2' is not a number of pages")]
+    [InlineData("A -> B\nset namespaceSeparator", 3, "'set namespaceSeparator' is not a sequence diagram statement")]
+    [InlineData("A -> B\n!assume transparent", 3, "the preprocessor directive '!assume' is not supported")]
     [InlineData("A -[#zz]> B : x", 2, "'#zz' is not a color")]
     [InlineData("A -> B\nalt #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
     [InlineData("participant A #aqua;line:red", 2, "'#aqua;line:red' is not a color")]
@@ -304,12 +320,12 @@ public class PlantUmlDiagramTests
     [InlineData("start\npartition A <<x>> {\n:a;\n}", 3, "stereotypes of groups are not drawn")]
     [InlineData("start\n-[#red,#blue]->\n:a;", 3, "arrows with several colors are not supported")]
     [InlineData("start\n-[wavy]->\n:a;", 3, "the arrow option 'wavy' is not drawn")]
-    [InlineData("start\n:a;\nscale max 100", 4, "'scale max 100' is not drawn; only 'scale N' from 0 to 100 is")]
+    [InlineData("start\n:a;\nscale max 100", 4, "'scale max 100' is not a size")]
     [InlineData("class A\nset foo bar", 3, "'set foo bar' is not drawn")]
     [InlineData("class A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("package p {\nclass A\n}\nnote right of p : t", 5, "a note on a package is not supported")]
     [InlineData("component A\nallowmixing", 3, "'allowmixing' is not supported; a component diagram draws only its own elements")]
-    [InlineData("component A\nskin rose", 3, "'skin' is not drawn")]
+    [InlineData("component A\nskin debug", 3, "'skin debug' is not drawn")]
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("component A\ncomponent B\nA /x --> B", 4, "roles of a link ('/role') are not drawn")]
     [InlineData("node N {\nA --> B", 2, "the node is not closed")]
@@ -354,6 +370,53 @@ public class PlantUmlDiagramTests
     [InlineData("database D #red;line:blue\nD --> A")]
     [InlineData("partition p #1: x {\n:a;\n}")]
     public void ToSvg_WhatIsNearIt_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
+    [Theory]
+    [InlineData("A -> B : x", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide empty description|show empty members|hide circle|hide A methods|set namespaceSeparator none|show footbox|footbox on|show stereotype")]
+    [InlineData("start\n:a;", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent light|hide footbox|hide empty description|hide empty members|hide stereotype|hide circle|set separator ::")]
+    [InlineData("class A\nA --> B", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide footbox|hide empty description")]
+    [InlineData("state A\nA --> [*]", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|show footbox|hide empty members|hide stereotype|hide circle")]
+    [InlineData("actor A\nA --> (B)", "skin rose|minwidth 300|page 2x1|rotate|!assume transparent dark|hide footbox|hide empty description|hide empty members|hide circle")]
+    public void ToSvg_StatementWithoutEffect_ChangesNothing(string body, string statements)
+    {
+        var plain = PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
+        Assert.All(statements.Split('|'), s => Assert.Equal(plain, PlantUmlDiagram.ToSvg($"@startuml\n{s}\n{body}\n{s}\n@enduml")));
+    }
+
+    [Theory]
+    [InlineData("hide footbox\nA -> B : a", "footbox off\nA -> B : a")]
+    [InlineData("hide footbox\nA -> B : a", "footbox on\nfootbox\nA -> B : a")]
+    [InlineData("participant A #red\nA -> B", "participant A <<x>> #red\nA -> B\nhide stereotype")]
+    [InlineData("participant A #red\nA -> B", "hide <<x>> stereotypes\nparticipant A <<(C,red) x>> #red\nA -> B")]
+    [InlineData("participant A <<x>>\nA -> B", "hide stereotype\nshow stereotype\nparticipant A <<x>>\nA -> B")]
+    [InlineData("title one\nA -> B", "title \"one\"\nA -> B")]
+    [InlineData("legend\nsome text\nend legend\nclass A", "legend some text\nclass A")]
+    [InlineData("scale 0.5\nstart\n:a;", "scale 1/2\nstart\n:a;")]
+    [InlineData("scale 4\nstart\n:a;", "scale 100\nstart\n:a;")]
+    [InlineData("class A\nclass title\ntitle : x\ntitle -- A", "class A\ntitle : x\ntitle -- A")]
+    [InlineData("state A\nstate title\ntitle : x\ntitle --> A", "state A\ntitle : x\ntitle --> A")]
+    public void ToSvg_TwoWaysToWriteIt_SameDrawing(string one, string other) =>
+        Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{one}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{other}\n@enduml"));
+
+    [Fact]
+    public void ToSvg_CommonStatements_DoNotDependOnTheCulture()
+    {
+        const string Page = "MAINFRAME Main title\nTITLE \"Title\"\nRIGHT HEADER Hi\nLEGEND TOP RIGHT\nin it\nEND LEGEND\nCAPTION Caption\nSCALE MAX 50 WIDTH\nMINWIDTH 3\nHIDE EMPTY DESCRIPTION\nHIDE FOOTBOX\n";
+        string[] sources = [.. new[] { "A -> B : hi", "start\n:hi;", "class A", "state A", "[A]", "" }.Select(b => $"@startuml\n{Page}{b}\n@enduml")];
+        var expected = sources.Select(s => PlantUmlDiagram.ToSvg(s)).ToList();
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            Assert.Equal(expected, sources.Select(s => PlantUmlDiagram.ToSvg(s)));
+            Assert.Equal(expected, sources.Select(s => PlantUmlDiagram.ToSvg(s.Replace("\n", "\r\n", StringComparison.Ordinal))));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
 
     [Theory]
     [InlineData("participant A\nnote over A #pink;shadowing:true : words")]

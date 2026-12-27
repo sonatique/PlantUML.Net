@@ -32,9 +32,6 @@ namespace Sonatique.PlantUml.Activity;
 /// </remarks>
 internal sealed partial class ActivityParser
 {
-    /// <summary>The largest diagram scale that is accepted.</summary>
-    private const double MaxScale = 100;
-
     /// <summary>The statements of the diagram.</summary>
     private readonly IReadOnlyList<SourceStatement> _statements;
 
@@ -68,11 +65,8 @@ internal sealed partial class ActivityParser
     /// <summary>The number of nodes read so far.</summary>
     private int _nodes;
 
-    /// <summary>The page texts read so far.</summary>
-    private PageTexts _page = PageTexts.None;
-
-    /// <summary>The diagram's own scale.</summary>
-    private double _scale = 1;
+    /// <summary>The page texts and the size read so far.</summary>
+    private readonly CommonStatements _common;
 
     /// <summary>
     ///     Initializes a parser.
@@ -85,6 +79,7 @@ internal sealed partial class ActivityParser
         _statements = statements;
         _limits = limits;
         _cancellationToken = cancellationToken;
+        _common = new CommonStatements(limits);
     }
 
     /// <summary>
@@ -153,7 +148,7 @@ internal sealed partial class ActivityParser
     private ActivityModel Build(PlantUmlLocation keywordLocation)
     {
         var theme = SkinParams.Apply(SkinTheme.Default, _skin);
-        var model = new ActivityModel(_root, _lanes, _page, theme, keywordLocation) { Scale = _scale };
+        var model = new ActivityModel(_root, _lanes, _common.Page, theme, keywordLocation) { Scale = _common.Scale };
         if (model.EdgeCount > _limits.MaxEdges)
         {
             throw new PlantUmlException(

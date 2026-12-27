@@ -510,7 +510,7 @@ internal static partial class SkinParams
                 return TextColor(value) is { } fontColor ? AllElements(theme, s => s with { FontColor = fontColor }) : null;
             case Setting.RoundCorner:
                 return Number(value, 0, MaxWrapWidth) is { } corner
-                    ? SkinTheme.ParticipantElements.Aggregate(theme, (t, e) => t.With(e, s => s with { RoundCorner = corner }))
+                    ? SkinTheme.ParticipantElements.Append(SkinElement.MainFrame).Aggregate(theme, (t, e) => t.With(e, s => s with { RoundCorner = corner }))
                     : null;
             case Setting.Shadowing:
                 return Flag(value) is { } shadowing ? theme with { Shadowing = shadowing } : null;

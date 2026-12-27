@@ -83,14 +83,11 @@ internal sealed partial class ClassParser
     /// <summary>The open blocks (packages, namespaces, frames, and <c>together</c>), innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
 
-    /// <summary>The page texts read so far.</summary>
-    private PageTexts _page = PageTexts.None;
+    /// <summary>The page texts and the size read so far.</summary>
+    private readonly CommonStatements _common;
 
     /// <summary>The rank direction.</summary>
     private SvekRankDir _rankDir;
-
-    /// <summary>The diagram's own scale.</summary>
-    private double _scale = 1;
 
     /// <summary>The entity declared or first named last (the target of a note without <c>of</c>), or null.</summary>
     private ClassEntity? _lastEntity;
@@ -117,6 +114,7 @@ internal sealed partial class ClassParser
         _statements = statements;
         _limits = limits;
         _names = new NameTree<ClassNode>(NameSeparator.Dot, limits);
+        _common = new CommonStatements(limits);
     }
 
     /// <summary>
@@ -202,12 +200,12 @@ internal sealed partial class ClassParser
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
         var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
-        return new ClassModel(_entities, _packages, _notes, _links, _rules, _page, theme, keywordLocation)
+        return new ClassModel(_entities, _packages, _notes, _links, _rules, _common.Page, theme, keywordLocation)
         {
             RankDir = _rankDir,
             NodeSep = nodeSep,
             RankSep = rankSep,
-            Scale = _scale,
+            Scale = _common.Scale,
         };
     }
 
@@ -231,7 +229,9 @@ internal sealed partial class ClassParser
             return index;
         }
 
-        if (SvekSyntax.TryReadPageText(_statements, ref index, ref _page, _limits))
+        // (As in PlantUML, 'title : x' adds a member to a class of that name, and 'title -- B' links it)
+        var isName = DiagramDetector.PageKeywords.Contains(SvekSyntax.FirstWord(text)) && (HasSpacedColon(text) || SvekSyntax.TryReadLink(statement, out _));
+        if (!isName && _common.TryRead(_statements, ref index))
         {
             return index;
         }
@@ -293,10 +293,23 @@ internal sealed partial class ClassParser
             throw Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint);
         }
 
-        throw Error(
+        throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not a class diagram statement",
             statement.Location,
             "declare a class with 'class Name', a member with 'Name : member', and a relationship with 'A <|-- B'");
+    }
+
+    /// <summary>
+    ///     Decides whether a statement is a word, a colon with white space at both sides, and a text.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it is.</returns>
+    private static bool HasSpacedColon(string text)
+    {
+        var word = SvekSyntax.FirstWord(text).Length;
+        var i = word;
+        SvekSyntax.SkipSpaces(text, ref i);
+        return i > word && i + 1 < text.Length && text[i] == ':' && char.IsWhiteSpace(text[i + 1]);
     }
 
     /// <summary>
@@ -326,9 +339,6 @@ internal sealed partial class ClassParser
             case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow):
                 ReadHideShow(statement, hideShow);
                 return index;
-            case "scale":
-                _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
-                return index;
             case "together" when SvekSyntax.OpensTogether(text):
                 Open(new OpenBlock(CurrentPackage, CurrentPlace, new SvekTogether(CurrentTogether), statement.Location, "together group"));
                 return index;
@@ -341,7 +351,7 @@ internal sealed partial class ClassParser
                 throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name, reuse: true, statement).Data is not null):
                 return index;
-            case "remove" or "restore" or "skin" or "newpage" or "mainframe":
+            case "remove" or "restore" or "newpage":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 

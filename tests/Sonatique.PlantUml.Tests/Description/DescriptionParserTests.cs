@@ -515,7 +515,7 @@ public class DescriptionParserTests
         // Assert
         Assert.Equal("Services", model.Title);
         Assert.Equal(SvekRankDir.LeftToRight, model.RankDir);
-        Assert.Equal(2, model.Scale);
+        Assert.Equal(2, model.Scale!.Factor);
         Assert.Equal((40, 50), (model.NodeSep!.Value, model.RankSep!.Value));
         Assert.Equal(new Rgba32(0xAB, 0xCD, 0xEF, 255), model.Theme[SkinElement.Component].Fill);
         Assert.Equal(new Rgba32(0xFF, 0, 0, 255), model.Theme[SkinElement.Node].Line);

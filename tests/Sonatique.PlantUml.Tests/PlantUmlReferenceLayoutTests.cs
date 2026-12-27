@@ -11,9 +11,9 @@ namespace Sonatique.PlantUml.Tests;
 /// </summary>
 /// <remarks>
 ///     Positions agree within 1.5 pixels and sizes within 3 % (and at least 2 pixels): the diagram size, the anchor of
-///     every text (matched by its content, in document order), the boxes of the participant heads and tails, the life
-///     lines, and the message lines of a sequence diagram; the action boxes, the circles, and the diamonds and
-///     hexagons of an activity diagram.
+///     every text (matched by its content, in document order), the main frame and the legend box, the boxes of the
+///     participant heads and tails, the life lines, and the message lines of a sequence diagram; the action boxes, the
+///     circles, and the diamonds and hexagons of an activity diagram.
 /// </remarks>
 public class PlantUmlReferenceLayoutTests
 {
@@ -95,6 +95,7 @@ public class PlantUmlReferenceLayoutTests
         AssertSize(golden, scene.ViewBox);
         AssertTexts(golden, scene);
         AssertLinesAndMarks(golden, scene);
+        AssertPageShapes(golden, scene);
         AssertActivityShapes(golden, scene);
     }
 
@@ -167,6 +168,7 @@ public class PlantUmlReferenceLayoutTests
         // Assert
         AssertSize(golden, scene.ViewBox);
         AssertTexts(golden, scene);
+        AssertPageShapes(golden, scene);
         AssertParticipants(golden, scene);
         AssertLifelines(golden, scene);
         AssertMessageLines(golden, scene);
@@ -215,6 +217,42 @@ public class PlantUmlReferenceLayoutTests
         var height = Number(root.Attribute("height")!.Value.Replace("px", string.Empty, StringComparison.Ordinal));
         Assert.InRange(size.Width, width - Math.Max(2, width * 0.03), width + Math.Max(2, width * 0.03));
         Assert.InRange(size.Height, height - Math.Max(2, height * 0.03), height + Math.Max(2, height * 0.03));
+    }
+
+    /// <summary>
+    ///     Checks the main frame, its tab, and the box of the legend: the same shapes, at PlantUML's places.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">The scene.</param>
+    private static void AssertPageShapes(XDocument golden, Scene scene)
+    {
+        const string FrameStyle = "stroke:#181818;stroke-width:1.5;";
+        var expected = new List<SceneRect>();
+        foreach (var shape in golden.Descendants().Where(e =>
+            (e.Name.LocalName is "rect" or "path" && (string?)e.Attribute("style") == FrameStyle)
+            || (e.Name.LocalName == "rect" && (string?)e.Attribute("fill") == "#DDD" && (string?)e.Attribute("rx") == "7.5")))
+        {
+            if (shape.Name.LocalName == "rect")
+            {
+                expected.Add(new SceneRect(Number(shape.Attribute("x")!.Value), Number(shape.Attribute("y")!.Value), Number(shape.Attribute("width")!.Value), Number(shape.Attribute("height")!.Value)));
+                continue;
+            }
+
+            // The line of the tab: down its right side, across its corner, and back to the frame
+            var corners = shape.Attribute("d")!.Value.Split(' ').Select(c => c[1..].Split(',').Select(Number).ToArray()).ToList();
+            expected.Add(new SceneRect(corners[3][0], corners[0][1], corners[0][0] - corners[3][0], corners[3][1] - corners[0][1]));
+        }
+
+        // (The frame, its tab and the box of a legend are drawn first; the rules and marks of their texts have the same role)
+        var paths = scene.Items.OfType<ScenePath>().ToList();
+        var ours = paths.Where(p => p.Role == "main-frame").Take(2).Concat(paths.Where(p => p.Role == "legend").Take(1)).Select(p => Scene.BoundsOf([p])!.Value).ToList();
+        Assert.Equal(expected.Count, ours.Count);
+        foreach (var box in expected)
+        {
+            Assert.True(
+                ours.Exists(b => Math.Abs(b.X - box.X) <= Tolerance && Math.Abs(b.Y - box.Y) <= Tolerance && Math.Abs(b.Right - box.Right) <= Tolerance && Math.Abs(b.Bottom - box.Bottom) <= Tolerance),
+                string.Create(CultureInfo.InvariantCulture, $"no page shape at ({box.X}, {box.Y}) of {box.Width} x {box.Height}"));
+        }
     }
 
     /// <summary>

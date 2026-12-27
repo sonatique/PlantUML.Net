@@ -129,8 +129,9 @@ public partial class PlantUmlReferenceShapeTests
             AssertEntity(group, scene, QualifiedName(group));
         }
 
-        // The packages without members: PlantUML writes the folders without a group
-        var folders = golden.Descendants(Svg + "path").Where(p => p.Parent!.Attribute("font-family") is not null).ToList();
+        // The packages without members: PlantUML writes the folders without a group (and also the main frame, which has no
+        // line below its name)
+        var folders = golden.Descendants(Svg + "path").Where(p => p.Parent!.Attribute("font-family") is not null && p.ElementsAfterSelf().First().Name == Svg + "line").ToList();
         Assert.Equal(empty.Count, frames.Count + folders.Count);
         Assert.All(frames, group => AssertDescriptionElement(group, scene, QualifiedName(group)));
         Assert.All(folders, folder => AssertEmptyPackage(folder, scene, empty.Single(p => p.Title == folder.ElementsAfterSelf(Svg + "text").First().Value).Id));

@@ -91,7 +91,7 @@ internal sealed partial class DescriptionParser
             return index;
         }
 
-        if (SvekSyntax.TryReadPageText(_statements, ref index, ref _page, _limits))
+        if (_common.TryRead(_statements, ref index))
         {
             return index;
         }
@@ -128,7 +128,7 @@ internal sealed partial class DescriptionParser
             throw Error($"'{word}' is not an element of a {_type} diagram", statement.Location, MixingHint);
         }
 
-        throw Error(
+        throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not a {_type} diagram statement",
             statement.Location,
             "declare an element with 'component Name' or '[Name]', and a link with 'A --> B : label'");
@@ -157,15 +157,13 @@ internal sealed partial class DescriptionParser
                 return ReadArchimate(index);
             case "note":
                 return ReadNote(index);
-            case "scale":
-                _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
-                return index;
             case "together" when SvekSyntax.OpensTogether(text):
                 Open(new OpenBlock(CurrentContainer, CurrentPlace, new SvekTogether(CurrentTogether), statement.Location, "together group"));
                 return index;
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a {_type} diagram", statement.Location);
-            case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow) && HidesNothing(hideShow.What):
+            case "hide" or "show" when CommonStatements.HidesPortion(text, out var ofStereotypes) && !ofStereotypes:
+                // (Only the elements of a class diagram have members and circles)
                 return index;
             case "hide" or "show":
                 throw Unsupported($"'{Shorten(text)}' is not supported", statement.Location);
@@ -178,21 +176,12 @@ internal sealed partial class DescriptionParser
                 return index;
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name.Text, reuse: true, statement.Location).Data is not null):
                 return index;
-            case "skin" or "newpage" or "mainframe":
+            case "newpage":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
         return null;
     }
-
-    /// <summary>
-    ///     Decides whether a <c>hide</c> or <c>show</c> is about a part that no element of a description diagram has.
-    /// </summary>
-    /// <param name="what">What follows the keyword, in lower case.</param>
-    /// <returns>True when the statement changes nothing.</returns>
-    private static bool HidesNothing(string what) =>
-        what == "empty description" || (what.StartsWith("empty ", StringComparison.Ordinal) ? what[6..] : what)
-            is "member" or "members" or "attribute" or "attributes" or "field" or "fields" or "method" or "methods" or "circle" or "circles" or "circled";
 
     /// <summary>
     ///     Decides whether a statement that starts with a keyword is a declaration: the keyword is followed by white

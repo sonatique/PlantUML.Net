@@ -81,8 +81,8 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
     /// <summary>Gets the space between ranks (<c>skinparam ranksep</c>), or null.</summary>
     public double? RankSep { get; init; }
 
-    /// <summary>Gets the diagram's own scale (its <c>scale</c> statement); 1 by default.</summary>
-    public double Scale { get; init; } = 1;
+    /// <summary>Gets the diagram's own scale (its <c>scale</c> statement), or null.</summary>
+    public SceneScale? Scale { get; init; }
 
     /// <inheritdoc/>
     public string? Title => Page.Title?.Text;
@@ -104,7 +104,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         var placement = SvekLayout.Run(diagram, context);
         var body = SvekRenderer.Render(diagram, placement);
         var scene = ScenePage.Decorate(body, Page, Theme, context.Text, PageMetrics.Svek);
-        return scene with { Background = Theme.Background, Scale = Scale };
+        return (scene with { Background = Theme.Background }).Scaled(Scale);
     }
 
     /// <summary>

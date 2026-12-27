@@ -82,14 +82,11 @@ internal sealed partial class DescriptionParser
     /// <summary>The open containers and <c>together</c> blocks, innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
 
-    /// <summary>The page texts read so far.</summary>
-    private PageTexts _page = PageTexts.None;
+    /// <summary>The page texts and the size read so far.</summary>
+    private readonly CommonStatements _common;
 
     /// <summary>The rank direction.</summary>
     private SvekRankDir _rankDir;
-
-    /// <summary>The diagram's own scale.</summary>
-    private double _scale = 1;
 
     /// <summary>The element declared or linked last (the target of a note without <c>of</c>), or null.</summary>
     private DescriptionElement? _lastElement;
@@ -116,6 +113,7 @@ internal sealed partial class DescriptionParser
         _type = detected.DiagramType;
         _followsRefusal = detected.FollowsRefusal;
         _names = new NameTree<DescriptionNode>(NameSeparator.None, limits);
+        _common = new CommonStatements(limits);
     }
 
     /// <summary>
@@ -202,12 +200,12 @@ internal sealed partial class DescriptionParser
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
         var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true, description: true);
-        return new DescriptionModel(_elements, _notes, _links, _page, theme, keywordLocation)
+        return new DescriptionModel(_elements, _notes, _links, _common.Page, theme, keywordLocation)
         {
             RankDir = _rankDir,
             NodeSep = nodeSep,
             RankSep = rankSep,
-            Scale = _scale,
+            Scale = _common.Scale,
         };
     }
 
