@@ -61,7 +61,7 @@ internal sealed partial class StateParser
 
     /// <summary>
     ///     What is left to do for the transitions and the notes on them once all declarations are read, each with its
-    ///     <see cref="_position"/>.
+    ///     <see cref="_position"/>. The declarations are read again among them (see <see cref="ReadEachTime"/>).
     /// </summary>
     private readonly List<(int Position, Action Read)> _readAfterDeclarations = [];
 
@@ -70,9 +70,6 @@ internal sealed partial class StateParser
 
     /// <summary>Where the text names each node first (see <see cref="_position"/>).</summary>
     private readonly Dictionary<StateNode, int> _firstUses = [];
-
-    /// <summary>The composite states with a title from the opener of their block, which no other declaration changes.</summary>
-    private readonly HashSet<StateElement> _titledByBlock = [];
 
     /// <summary>The notes in order.</summary>
     private readonly List<StateNote> _notes = [];
@@ -88,6 +85,12 @@ internal sealed partial class StateParser
     ///     transition.
     /// </summary>
     private int _position;
+
+    /// <summary>Whether the text was read to its end once, and the transitions or the notes are read now.</summary>
+    private bool _isReadAgain;
+
+    /// <summary>Whether another kind of diagram refused the text (see <see cref="DetectedDiagram.FollowsRefusal"/>).</summary>
+    private readonly bool _followsRefusal;
 
     /// <summary>The page texts read so far.</summary>
     private PageTexts _page = PageTexts.None;
@@ -118,8 +121,10 @@ internal sealed partial class StateParser
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="limits">The limits.</param>
-    private StateParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits)
+    /// <param name="detected">The detected type.</param>
+    private StateParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, DetectedDiagram detected)
     {
+        _followsRefusal = detected.FollowsRefusal;
         _statements = statements;
         _limits = limits;
         _names = new NameTree<StateNode>(NameSeparator.Dot, limits);
@@ -150,7 +155,7 @@ internal sealed partial class StateParser
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        var parser = new StateParser(source.Block.Statements, limits);
+        var parser = new StateParser(source.Block.Statements, limits, detected);
         parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }
@@ -181,12 +186,40 @@ internal sealed partial class StateParser
             throw Error($"the {Called(composite)} is not closed", location, "close it with '}'");
         }
 
-        foreach (var (position, read) in _readAfterDeclarations.Concat(_readAfterTransitions))
+        _isReadAgain = true;
+        foreach (var reading in new[] { _readAfterDeclarations, _readAfterTransitions })
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            _position = position;
-            read();
+            _lastElement = null;
+            foreach (var (position, read) in reading)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                _position = position;
+                read();
+            }
         }
+    }
+
+    /// <summary>
+    ///     Reads a statement that declares a state or closes a block, now and again among the transitions and among the
+    ///     notes. PlantUML reads the text three times: a declaration takes a state of its name elsewhere only while there
+    ///     is no second one, and a later statement can make one.
+    /// </summary>
+    /// <param name="read">What reads the statement.</param>
+    /// <param name="statement">The statement.</param>
+    private void ReadEachTime(Action<SourceStatement> read, SourceStatement statement)
+    {
+        read(statement);
+        ReadAgain(() => read(statement));
+    }
+
+    /// <summary>
+    ///     Leaves something to do both among the transitions and among the notes (see <see cref="ReadEachTime"/>).
+    /// </summary>
+    /// <param name="read">What is to do.</param>
+    private void ReadAgain(Action read)
+    {
+        _readAfterDeclarations.Add((_position, read));
+        _readAfterTransitions.Add((_position, read));
     }
 
     /// <summary>

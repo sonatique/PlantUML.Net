@@ -712,7 +712,7 @@ internal sealed partial class ClassParser
     /// <param name="node">The node that uses it.</param>
     /// <param name="statement">The statement.</param>
     /// <returns>The exception.</returns>
-    private static PlantUmlException NameUsed(SvekName name, ClassNode node, SourceStatement statement)
+    private PlantUmlException NameUsed(SvekName name, ClassNode node, SourceStatement statement)
     {
         var what = node switch
         {
@@ -724,8 +724,16 @@ internal sealed partial class ClassParser
             $"'{Shorten(name.Text)}' is already {what}",
             statement.Location,
             node is ClassNote ? "give the element or the note another name" : "give the element another name",
-            nextKindMayDraw: true);
+            nextKindMayDraw: !IsUntitled(node));
     }
+
+    /// <summary>
+    ///     Decides whether a node is a package that only a dotted name made. When another element takes its name, PlantUML
+    ///     draws a class diagram without what is in the package, so no other kind of diagram is tried.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>True when it is.</returns>
+    private bool IsUntitled(ClassNode node) => node is ClassPackage package && _untitled.Contains(package);
 
     /// <summary>
     ///     Gets the id of the next link.

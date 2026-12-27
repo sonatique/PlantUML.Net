@@ -124,6 +124,7 @@ public class StateParserTests
     [InlineData("FRAME F Begin", "F", "")]
     [InlineData("frame \"Long name\" as F <<a>> <<b>> [[http://a.example]] #pink ##[dashed]blue {", "Long name", "a,b")]
     [InlineData("frame F as \"Long name\" <<a>> {", "Long name", "a")]
+    [InlineData("state F <<b>>\nframe F <<a>> {\n}\nstate F\nframe F {", "F", "a")]
     public void PlantUmlStateParser_Parse_Frame_ReadsItsParts(string opener, string display, string stereotypes)
     {
         // Act
@@ -140,8 +141,8 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates that the last block of a name decides whether it is a frame or a state, as in PlantUML; that it
-    ///     keeps its first text, its place, and its stereotypes, and takes the colors of the last block; and that a
-    ///     declaration without a block changes no frame.
+    ///     keeps its first text and its place, and takes the colors of the last block; and that a declaration without a
+    ///     block changes no frame, but takes a stereotype away that no opener gives.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_FrameAgain_IsTheSameElement()
@@ -151,7 +152,7 @@ public class StateParserTests
 
         // Assert
         var (f, g) = (ElementOf(model, "F"), ElementOf(model, "G"));
-        Assert.Equal((true, "F", "s"), (f.IsFrame, f.Display, f.Stereotypes.Single()));
+        Assert.Equal((true, "F", 0), (f.IsFrame, f.Display, f.Stereotypes.Count));
         Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), f.Colors!.Back);
         Assert.False(g.IsFrame);
         Assert.Null(g.Colors);
@@ -266,6 +267,23 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates that a second declaration does not make a state a pseudo-state, as in PlantUML: the state would lose
+    ///     its text, also one of another composite state.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    [Theory]
+    [InlineData("state P : text\nstate P <<choice>>")]
+    [InlineData("state A {\nstate P : text\n}\nstate B {\nstate P <<choice>>\n}")]
+    public void PlantUmlStateParser_Parse_StereotypeOfASecondDeclaration_LeavesAState(string body)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(["text"], model.Elements.Single(e => e.Display == "P" && e.Kind == StateKind.State).Descriptions);
+    }
+
+    /// <summary>
     ///     Validates the descriptions: after a colon in the declaration, with <c>Name : text</c> (creating the state),
     ///     and in a quoted name.
     /// </summary>
@@ -298,6 +316,26 @@ public class StateParserTests
         Assert.Equal(["text"], ElementOf(model, "D").Descriptions);
         Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), ElementOf(model, "D").Colors!.Back);
         Assert.Equal((new Rgba32(0, 0, 0xFF, 255), LinePattern.Dashed), (ElementOf(model, "E").Colors!.Line!.Value, ElementOf(model, "E").Colors!.Pattern!.Value));
+    }
+
+    /// <summary>
+    ///     Validates that the last block of a composite state gives its color, or none, as in PlantUML; a declaration
+    ///     without a block does not change it.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="green">The green of the expected color, or null for no color.</param>
+    [Theory]
+    [InlineData("state A {\nstate X\n}\nstate A #yellow", null)]
+    [InlineData("state A #pink {\nstate X\n}\nstate A {\nstate Y\n}", null)]
+    [InlineData("state A #pink {\nstate X\n}\nstate A #yellow", 0xC0)]
+    [InlineData("state A.X\nstate A #yellow", 0xFF)]
+    public void PlantUmlStateParser_Parse_ColorOfACompositeState_IsThatOfItsLastBlock(string body, int? green)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(green, (int?)ElementOf(model, "A").Colors?.Back?.G);
     }
 
     /// <summary>
@@ -346,20 +384,23 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates dotted names: they make the composite states around them, which are found by their whole names from
-    ///     everywhere, and another separator or none may stand in for the dot.
+    ///     everywhere, and another separator or none may stand in for the dot. PlantUML reads the declarations again after
+    ///     the last separator is set, so a dotted name before that is one more state.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_DottedNames_MakeCompositeStates()
     {
         // Act
         var model = Parse("state A.B\nstate \"see\" as A.C\nstate D {\nA.B --> A.C\nA.B : text\n}\nstate E.F {\nstate G\n}\nstate \"h.i\"");
-        var other = Parse("set separator ::\nstate A::B.C\nset separator none\nstate D::E");
+        var other = Parse("set separator ::\nstate A::B.C");
+        var changed = Parse("state A.B\nset separator none\nstate D.E");
 
         // Assert
         Assert.Equal(["A", "A.B", "A.C", "D", "E", "E.F", "E.F.G", "h", "h.i"], model.Elements.Select(e => e.Id));
         Assert.Equal(["see", "text"], [model.Elements[2].Display, .. model.Elements[1].Descriptions]);
         Assert.Equal(["E"], model.Elements.Where(e => e.IsImplied).Select(e => e.Id));
-        Assert.Equal(["A", "A::B.C", "D::E"], other.Elements.Select(e => e.Id));
+        Assert.Equal(["A", "A::B.C"], other.Elements.Select(e => e.Id));
+        Assert.Equal(["A", "B", "A.B", "D.E"], changed.Elements.Select(e => e.Display));
     }
 
     /// <summary>
@@ -384,6 +425,73 @@ public class StateParserTests
 
         // Assert
         Assert.Equal(ids, string.Join('|', model.Elements.Select(e => e.Id)));
+    }
+
+    /// <summary>
+    ///     Validates one name in several composite states or frames: as in PlantUML, a declaration takes the state of that
+    ///     name while there is only one, and gets its own once a transition or a block of that name has made a second. The
+    ///     regions after a separator stay in the state that the block had first.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="ids">The expected ids, in order.</param>
+    [Theory]
+    [InlineData("state Cart {\nstate Open\n}\nstate Order {\nstate Open\n}", "Cart|Cart.Open|Order")]
+    [InlineData("state Cart {\nstate Open\n}\nOrder.Open --> Cart\nstate Order {\nstate Open\n}\nstate Payment {\nstate Open\n}", "Cart|Cart.Open|Order|Order.Open|Payment|Payment.Open")]
+    [InlineData("state Cart {\nstate Open\n}\nstate Order {\nstate Open\n}\nstate Payment {\nstate Open\n}\nCart.Open --> Order.Open", "Cart|Cart.Open|Order|Order.Open|Payment|Payment.Open")]
+    [InlineData("frame Cart {\nstate Open\n}\nframe Order {\nstate Open\n}\nframe Payment {\nstate Open\n}\nCart.Open --> Order.Open", "Cart|Cart.Open|Order|Order.Open|Payment|Payment.Open")]
+    [InlineData("state Cart {\nframe Open {\nstate X\n}\n}\nCart.Open --> Order.Open\nframe Order {\nstate Open {\nstate Y\n}\n}\nstate Payment {\nframe Open {\nA --> B\n}\n}", "Cart|Cart.Open|Cart.Open.X|Order|Order.Open|Cart.Open.Y|Payment|Payment.Open|Payment.Open.A|Payment.Open.B")]
+    [InlineData("state Login {\nstate Order\n}\nstate Order {\nstate Order\n}", "Login|Login.Order|Order|Login.Order.Order|Order.Order")]
+    [InlineData("state Login {\nstate Order\n}\nstate Order {\nstate Order\n}\nLogin --> Order", "Login|Login.Order|Order|Login.Order.Order|Order.Order")]
+    [InlineData("state Login {\nstate Order\n}\nframe Order {\nstate Order\n}", "Login|Login.Order|Order|Login.Order.Order|Order.Order")]
+    [InlineData("state Login {\nstate Shop\n}\nframe Shop {\nstate Shop\nstate Order\n}\nLogin --> Shop", "Login|Login.Shop|Shop|Login.Shop.Shop|Shop.Shop|Login.Shop.Order")]
+    [InlineData("state Login {\nstate Order\n}\nstate Order {\nstate Order\n--\nstate Bill\n}", "Login|Login.Order|Order|Login.Order.Order|Order.Order|Login.Order.CONC1.Bill")]
+    public void PlantUmlStateParser_Parse_NameInSeveralCompositeStates_GetsAStateInEach(string body, string ids)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(ids, string.Join('|', model.Elements.Select(e => e.Id)));
+    }
+
+    /// <summary>
+    ///     Validates what a state has that a declaration gets only once a transition has made a second one of its name: its
+    ///     shown name, its kind, and the note after it; the colors and the description went to the first state. A frame has
+    ///     all that its opener gives.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_StateOfALaterReading_TakesItsNameKindAndNote()
+    {
+        // Act
+        var model = Parse("state Cart {\nstate Open\nstate Way\nstate Box\n}\nstate Payment {\nstate \"Is open\" as Open #red : text\nnote right : last\nstate Way <<choice>>\nframe \"The box\" as Box <<s>> #red {\n}\n}\nCart.Open --> Order.Open\nCart.Way --> Order.Way\nCart.Box --> Order.Box\nstate Order {\n}");
+
+        // Assert
+        var (open, way, box) = (ElementOf(model, "Payment.Open"), ElementOf(model, "Payment.Way"), ElementOf(model, "Payment.Box"));
+        Assert.Equal(("Is open", StateKind.State, false), (open.Display, open.Kind, open.IsImplied));
+        Assert.Null(open.Colors);
+        Assert.Empty(open.Descriptions);
+        Assert.Same(open, model.Notes.Single().Target);
+        Assert.Equal(StateKind.Choice, way.Kind);
+        Assert.Equal(("The box", true, "s"), (box.Display, box.IsFrame, box.Stereotypes.Single()));
+        Assert.NotNull(box.Colors);
+        Assert.Equal(["text"], ElementOf(model, "Cart.Open").Descriptions);
+    }
+
+    /// <summary>
+    ///     Validates that the history of a composite state that only a dotted name makes gives it the title of a declared
+    ///     one, as in PlantUML.
+    /// </summary>
+    /// <param name="history">The history.</param>
+    [Theory]
+    [InlineData("Work[H]")]
+    [InlineData("Work[H*]")]
+    public void PlantUmlStateParser_Parse_HistoryOfANameInADottedName_DeclaresTheCompositeState(string history)
+    {
+        // Act
+        var model = Parse($"Start0 --> {history}\nstate Work.Run {{\nstate Fast\n}}");
+
+        // Assert
+        Assert.False(ElementOf(model, "Work").IsImplied);
     }
 
     /// <summary>

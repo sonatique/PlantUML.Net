@@ -109,6 +109,45 @@ public class PlantUmlDocumentTests
     }
 
     /// <summary>
+    ///     Validates that a mistake in a class diagram gives its reason: no other kind draws a note on a name that nothing
+    ///     declares, although a description or a state diagram that is one from the start makes the element.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="line">The line of the reason.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("Animal <|-- Duck\nAnimal <|-- Fish\nnote left of Duck.age : years", 4, "the name 'Duck' is already used by an element; a package cannot have it")]
+    [InlineData("Store *-- Bill\nhide members\nnote top of Bill.sum : in euros", 4, "the name 'Bill' is already used by an element; a package cannot have it")]
+    [InlineData("note right of Store : x\nItem -- Store.Order", 3, "the name 'Store' is already used by an element; a package cannot have it")]
+    [InlineData("frame Store {\ninterface Order\n}\ninterface Go\nGo -- Go.In\nnote right of Store.Bill : x", 6, "the name 'Go' is already used by an element; a package cannot have it")]
+    [InlineData("A --> B\nB --> C\nnote \"n\" as B\nnote right of Bill : x", 4, "the name 'B' is already used")]
+    public void PlantUmlDocument_Parse_NoteOnAnUndeclaredName_GivesTheFirstReason(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a class diagram whose package only a dotted name made is refused when an element takes its name:
+    ///     PlantUML draws the element and loses what is in the package, so another kind of diagram would be wrong too.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    [Theory]
+    [InlineData("note \"n\" as Store.Item\ninterface Store")]
+    [InlineData("package Store.Item {\n}\ninterface Store")]
+    public void PlantUmlDocument_Parse_NameOfAPackageThatAClassDiagramLoses_IsRefused(string body)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal("'Store' is already a package", ex.Message);
+    }
+
+    /// <summary>
     ///     Validates that a missing text is refused.
     /// </summary>
     [Fact]

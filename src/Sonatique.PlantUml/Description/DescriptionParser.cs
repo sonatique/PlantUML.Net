@@ -58,6 +58,9 @@ internal sealed partial class DescriptionParser
     /// <summary>The detected type (<c>usecase</c>, <c>component</c>, or <c>deployment</c>), for the messages.</summary>
     private readonly string _type;
 
+    /// <summary>Whether another kind of diagram refused the text (see <see cref="DetectedDiagram.FollowsRefusal"/>).</summary>
+    private readonly bool _followsRefusal;
+
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
 
@@ -105,12 +108,13 @@ internal sealed partial class DescriptionParser
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="limits">The limits.</param>
-    /// <param name="type">The detected type.</param>
-    private DescriptionParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, string type)
+    /// <param name="detected">The detected type.</param>
+    private DescriptionParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, DetectedDiagram detected)
     {
         _statements = statements;
         _limits = limits;
-        _type = type;
+        _type = detected.DiagramType;
+        _followsRefusal = detected.FollowsRefusal;
         _names = new NameTree<DescriptionNode>(NameSeparator.None, limits);
     }
 
@@ -144,7 +148,7 @@ internal sealed partial class DescriptionParser
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        var parser = new DescriptionParser(source.Block.Statements, limits, detected.DiagramType);
+        var parser = new DescriptionParser(source.Block.Statements, limits, detected);
         parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }

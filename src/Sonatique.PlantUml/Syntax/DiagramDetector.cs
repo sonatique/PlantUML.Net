@@ -16,7 +16,14 @@ namespace Sonatique.PlantUml.Syntax;
 /// </param>
 /// <param name="Keyword">The construct the type was recognized by (an <c>@start</c> tag or a statement keyword).</param>
 /// <param name="Location">The location of that construct.</param>
-internal sealed record DetectedDiagram(string DiagramType, string Keyword, PlantUmlLocation Location);
+internal sealed record DetectedDiagram(string DiagramType, string Keyword, PlantUmlLocation Location)
+{
+    /// <summary>
+    ///     Gets a value indicating whether the type is tried because another one refused the text. A note on a name that
+    ///     nothing declares is then refused, as in PlantUML: the text may be the other type with a mistake in it.
+    /// </summary>
+    public bool FollowsRefusal { get; init; }
+}
 
 /// <summary>
 ///     Detects the type of a diagram from its <c>@start</c> tag and, for <c>@startuml</c>, from its statements, in the

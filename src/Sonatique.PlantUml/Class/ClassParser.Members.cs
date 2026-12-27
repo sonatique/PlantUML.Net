@@ -766,7 +766,7 @@ internal sealed partial class ClassParser
             var place = read.Alias is { } alias ? PlaceOf(new SvekName(alias, SvekNameKind.Plain), reuse: false, statement) : null;
             if (place is { Data: not null })
             {
-                throw SvekSyntax.Error($"the name '{Shorten(read.Alias!)}' is already used", statement.Location, "give the note another name", nextKindMayDraw: true);
+                throw SvekSyntax.Error($"the name '{Shorten(read.Alias!)}' is already used", statement.Location, "give the note another name", nextKindMayDraw: !IsUntitled(place.Data));
             }
 
             var package = place is null ? CurrentPackage : EnsurePackage(place.Parent!, statement.Location);

@@ -46,7 +46,7 @@ internal sealed partial class StateParser
 
         if (text == "}" || IsEndState(text))
         {
-            Close(statement);
+            ReadEachTime(Close, statement);
             return index;
         }
 
@@ -103,10 +103,10 @@ internal sealed partial class StateParser
         switch (word)
         {
             case "state" when text.Length > 5 && (char.IsWhiteSpace(text[5]) || SvekSyntax.IsQuote(text[5])):
-                ReadState(statement);
+                ReadEachTime(ReadState, statement);
                 return index;
             case "frame" when OpensFrame(text):
-                ReadFrame(statement);
+                ReadEachTime(ReadFrame, statement);
                 return index;
             case "note":
                 return ReadNote(index);
@@ -197,6 +197,9 @@ internal sealed partial class StateParser
         place = _names.Child(_concurrentRegions.ContainsKey(place) ? place.Parent! : place, name + "\n", name);
         _concurrentRegions.Add(place, region);
         _open[^1] = (composite, place, location);
+
+        // (as in PlantUML, which finds a region by its number, it stays this one, also when the block is another state's)
+        ReadAgain(() => _open[^1] = _open[^1] with { Place = place });
     }
 
     /// <summary>
@@ -214,6 +217,7 @@ internal sealed partial class StateParser
         var (name, display) = ReadStateName(statement, ref i);
         CheckLabel(display, statement.Location);
         var place = PlaceOf(CurrentPlace, name, reuse: true, statement.Location);
+        var isNew = place.Data is null;
         var element = StateAt(place, statement.Location, declares: true);
 
         // Stereotypes: a pseudo-state kind, a border symbol (not drawn), or a label (not drawn by PlantUML either)
@@ -223,33 +227,31 @@ internal sealed partial class StateParser
             CheckLabel(stereotype, statement.Location);
         }
 
-        if (stereotypes.Count > 0)
-        {
-            ApplyStereotype(element, stereotypes[0], statement);
-            element.Stereotypes = stereotypes;
-        }
-
         // What follows the colors: nothing, a block opener, or a description
         var colors = ElementColors.Read(text, ref i, statement.Locate(i));
         var rest = text[i..].Trim();
 
-        // (as in PlantUML, a later declaration takes the colors of an earlier one away, but not those of a composite
-        // state; those of a frame change only with a block)
-        if (element.IsFrame ? IsOpener(rest) : colors is not null || !element.IsComposite)
+        // As in PlantUML, a later reading gives the shown name and the stereotypes of a declaration without a block only to
+        // a state that it makes, and no colors or description. The opener of a block gives all that it has in each
+        // reading, so it wins over the declarations after it
+        var opens = IsOpener(rest);
+        if (opens || isNew || !_isReadAgain)
+        {
+            element.Display = display ?? (opens ? element.Display : place.Name);
+            element.Stereotypes = stereotypes;
+            if (stereotypes.Count > 0)
+            {
+                ApplyStereotype(element, stereotypes[0], statement, isNew);
+            }
+        }
+
+        if (opens || !_isReadAgain)
         {
             element.Colors = colors;
         }
 
-        // (as in PlantUML, a later declaration takes the shown name away, but not a title that the opener of a block gave)
-        var opens = IsOpener(rest);
-        element.Display = opens ? display ?? element.Display : _titledByBlock.Contains(element) ? element.Display : display ?? place.Name;
         if (opens)
         {
-            if (display is not null)
-            {
-                _titledByBlock.Add(element);
-            }
-
             element.IsImplied = false;
             element.IsFrame = false;
             EnsureComposite(element, statement.Location);
@@ -259,7 +261,7 @@ internal sealed partial class StateParser
 
         DeclareWithParents(place, element, statement);
         _lastElement = element;
-        if (rest.Length == 0)
+        if (rest.Length == 0 || _isReadAgain)
         {
             return;
         }
@@ -406,15 +408,17 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Applies the first stereotype of a declaration: a pseudo-state kind; a border symbol is refused.
+    ///     Applies the first stereotype of a declaration: a pseudo-state kind, which only a new state takes; a border
+    ///     symbol is refused.
     /// </summary>
     /// <param name="element">The element.</param>
     /// <param name="stereotype">The stereotype.</param>
     /// <param name="statement">The statement.</param>
+    /// <param name="isNew">Whether the declaration makes the element.</param>
     /// <exception cref="PlantUmlException">
     ///     Thrown when a composite state is made a pseudo-state, or the stereotype is a symbol that is not drawn.
     /// </exception>
-    private static void ApplyStereotype(StateElement element, string stereotype, SourceStatement statement)
+    private static void ApplyStereotype(StateElement element, string stereotype, SourceStatement statement, bool isNew)
     {
         if (PseudoStereotypes.TryGetValue(stereotype, out var kind))
         {
@@ -423,7 +427,7 @@ internal sealed partial class StateParser
                 throw Error($"the {Called(element)} cannot have the stereotype <<{stereotype}>>", statement.Location, "give the pseudo-state another name");
             }
 
-            element.Kind = kind;
+            element.Kind = isNew ? kind : element.Kind;
             return;
         }
 
@@ -523,8 +527,7 @@ internal sealed partial class StateParser
 
         var label = RawLabel(statement.Text, read);
         CheckLabel(label, location);
-        var current = CurrentPlace;
-        _readAfterDeclarations.Add((_position, () => AddTransition(statement, read, label, current)));
+        _readAfterDeclarations.Add((_position, () => AddTransition(statement, read, label, CurrentPlace)));
     }
 
     /// <summary>
@@ -623,6 +626,7 @@ internal sealed partial class StateParser
                     var place = PlaceOf(current, name.Text, reuse: true, location);
                     var owner = StateAt(place, location, declares: false);
                     EnsureComposite(owner, location);
+                    owner.IsImplied = false;
                     return Pseudo(kind, place, location);
                 }
 
@@ -649,10 +653,9 @@ internal sealed partial class StateParser
         }
 
         CheckLabel(read.Text, statement.Location);
-        var current = CurrentPlace;
         if (read.IsFloating)
         {
-            var place = read.Alias is { } alias ? PlaceOf(current, alias, reuse: false, statement.Location) : null;
+            var place = read.Alias is { } alias ? PlaceOf(CurrentPlace, alias, reuse: false, statement.Location) : null;
             if (place is { Data: not null })
             {
                 throw Error($"the name '{Shorten(read.Alias!)}' is already used", statement.Location, "give the note another name");
@@ -669,15 +672,14 @@ internal sealed partial class StateParser
             return index;
         }
 
-        // (a note on a link lies beside the link, not in the block)
         var note = new StateNote(NextNoteId(), read.Text, read.Location)
         {
             Colors = read.Colors,
             Position = read.Position ?? NotePosition.Right,
-            Region = read.OnLink ? null : CurrentRegion,
         };
         if (read.OnLink)
         {
+            // (it lies beside the link, not in the block)
             _readAfterDeclarations.Add((_position, () =>
             {
                 note.OnLink = _lastTransition ?? throw Error("'note on link' needs a transition before it", statement.Location, "write the note after the transition it describes");
@@ -686,14 +688,12 @@ internal sealed partial class StateParser
             return index;
         }
 
-        if (read.Target is null)
-        {
-            note.Target = _lastElement ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
-        }
-
         _readAfterTransitions.Add((_position, () =>
         {
-            note.Target ??= TargetOfNote(read.Target!.Value, statement, current);
+            note.Region = CurrentRegion;
+            note.Target = read.Target is { } target
+                ? TargetOfNote(target, statement, CurrentPlace)
+                : _lastElement ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
             AddNote(note);
         }));
         return index;
@@ -712,7 +712,9 @@ internal sealed partial class StateParser
         var place = target.Kind is SvekNameKind.Plain or SvekNameKind.Quoted ? PlaceOf(current, target.Text, reuse: true, statement.Location) : null;
         return place is null or { Data: StateNote }
             ? throw Error($"'{Shorten(target.Text)}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state")
-            : StateAt(place, statement.Location, declares: false);
+            : _followsRefusal && place.Data is null
+                ? throw Error($"'{Shorten(target.Text)}' is not declared", statement.Location, "declare the state")
+                : StateAt(place, statement.Location, declares: false);
     }
 
     /// <summary>

@@ -852,8 +852,11 @@ internal sealed partial class DescriptionParser
         }
         else if (read.Target is { } target)
         {
+            var declared = _elements.Count;
             switch (ResolveEnd(target, statement.Location))
             {
+                case DescriptionElement when _followsRefusal && _elements.Count > declared:
+                    throw Error($"'{Shorten(target.Text)}' is not declared before its note", statement.Location, "declare the element before the note");
                 case DescriptionElement element:
                     note.Target = element;
                     break;
