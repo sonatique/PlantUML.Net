@@ -609,16 +609,15 @@ public class DescriptionParserTests
     }
 
     /// <summary>
-    ///     Validates that a statement that is not drawn is refused at its line: a port, a qualifier, a role, and a middle
-    ///     decoration of a link, <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its
-    ///     brackets, which PlantUML leaves out, and a json block.
+    ///     Validates that a statement that is not drawn is refused at its line: a port, a qualifier and a role of a link,
+    ///     <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its brackets, which
+    ///     PlantUML leaves out, and a json block.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("node N {\nport p1\n}", 4, "ports are not drawn")]
-    [InlineData("[A] -(0)- [B]", 3, "the middle decoration of a link is not drawn")]
     [InlineData("A [q] --> [B]", 3, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("[A] --> /r B", 3, "roles of a link ('/role') are not drawn")]
     [InlineData("hide stereotype", 3, "'hide stereotype' is not supported")]

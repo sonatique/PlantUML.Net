@@ -472,7 +472,7 @@ public class SvekSyntaxTests
 
     /// <summary>
     ///     Validates the parts of a link that are rarely used: the weight, the roles, the qualifiers, the address, the
-    ///     stereotype, and the middle decoration.
+    ///     stereotype, and the sign in the middle.
     /// </summary>
     [Fact]
     public void PlantUmlSvekSyntax_TryReadLink_RarelyUsedParts_AreRead()
@@ -484,7 +484,7 @@ public class SvekSyntaxTests
         Assert.Equal(2, link.Weight);
         Assert.Equal(("owner", "item"), (link.TailRole, link.HeadRole));
         Assert.Equal(("key", "k2"), (link.TailQualifier, link.HeadQualifier));
-        Assert.Equal("0", link.Arrow.Middle);
+        Assert.Equal(LinkMiddle.Circle, link.Arrow.Middle);
         Assert.Equal(("x", " x"), (link.Label, link.LabelText));
     }
 

@@ -65,9 +65,9 @@ internal sealed record SvekArrow(
     public bool HasSeveralStyles => Text.Contains(';', StringComparison.Ordinal);
 
     /// <summary>
-    ///     Gets the middle decoration (<c>0</c>, <c>(0</c>, <c>0)</c>, <c>(0)</c>), or null; read, not drawn.
+    ///     Gets the sign in the middle (<c>0</c>, <c>(0</c>, <c>0)</c>, <c>(0)</c>); none by default.
     /// </summary>
-    public string? Middle { get; init; }
+    public LinkMiddle Middle { get; init; }
 
     /// <summary>
     ///     Gets the text in brackets as written, before <see cref="SvekSyntax.TryReadLink"/> checks it and applies it to
@@ -211,8 +211,9 @@ internal static partial class SvekSyntax
         ("u", LinkDirection.Up), ("do", LinkDirection.Down), ("d", LinkDirection.Down),
     ];
 
-    /// <summary>The middle decorations, longest first.</summary>
-    private static readonly string[] Middles = ["(0)", "(0", "0)", "0"];
+    /// <summary>The signs in the middle, longest first.</summary>
+    private static readonly (string Text, LinkMiddle Middle)[] Middles =
+        [("(0)", LinkMiddle.CircleBoth), ("(0", LinkMiddle.CircleLeft), ("0)", LinkMiddle.CircleRight), ("0", LinkMiddle.Circle)];
 
     /// <summary>
     ///     Reads an arrow at an index (the arrow grammar of PlantUML's class and description links): an optional
@@ -704,9 +705,9 @@ internal static partial class SvekSyntax
     /// <param name="direction">The direction hint.</param>
     /// <param name="text">The arrow as written.</param>
     /// <param name="style">The text in brackets, or null.</param>
-    /// <param name="middle">The middle decoration, or null.</param>
+    /// <param name="middle">The sign in the middle.</param>
     /// <returns>The arrow, with its style text kept unchecked in <see cref="SvekArrow.Text"/>.</returns>
-    private static SvekArrow CreateArrow(LinkDecor tail, LinkDecor head, string body, LinkDirection direction, string text, string? style, string? middle)
+    private static SvekArrow CreateArrow(LinkDecor tail, LinkDecor head, string body, LinkDirection direction, string text, string? style, LinkMiddle middle)
     {
         // PlantUML's queue: a left or right hint is one long
         var length = direction is LinkDirection.Left or LinkDirection.Right ? 1 : body.Length;
@@ -859,20 +860,20 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="index">The index; advanced past the decoration when one is read.</param>
-    /// <returns>The decoration, or null.</returns>
-    private static string? ReadMiddle(string text, ref int index)
+    /// <returns>The sign, or none.</returns>
+    private static LinkMiddle ReadMiddle(string text, ref int index)
     {
-        foreach (var middle in Middles)
+        foreach (var (written, middle) in Middles)
         {
-            var end = index + middle.Length;
-            if (string.CompareOrdinal(text, index, middle, 0, middle.Length) == 0 && end < text.Length && IsBodyChar(text[end], description: true))
+            var end = index + written.Length;
+            if (string.CompareOrdinal(text, index, written, 0, written.Length) == 0 && end < text.Length && IsBodyChar(text[end], description: true))
             {
                 index = end;
                 return middle;
             }
         }
 
-        return null;
+        return LinkMiddle.None;
     }
 
     /// <summary>

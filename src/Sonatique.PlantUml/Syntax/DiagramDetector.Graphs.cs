@@ -236,8 +236,8 @@ internal static partial class DiagramDetector
     /// <summary>
     ///     Decides whether a statement is a relationship that only the graph families draw (so a sequence diagram
     ///     refuses it, as PlantUML's message grammar does): a link whose arrow has no head, a dotted or doubled body, a
-    ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), a waved
-    ///     body (of a description diagram), or a style that
+    ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), a sign in the
+    ///     middle, a waved body (of a description diagram), or a style that
     ///     no message has (<c>thickness=2</c>, <c>plain</c>, ...); one with a label, a role, or a qualifier at the arrow,
     ///     or a weight; or one whose ends are not participant names. What PlantUML reads as a message never is.
     /// </summary>
@@ -271,7 +271,7 @@ internal static partial class DiagramDetector
         // The slash of a half head (A -/ B) reads as an empty role
         var halfHead = link.HeadRole is { Length: 0 };
         return arrow.Dotted || arrow.Doubled || arrow.Direction != LinkDirection.None || !MessageDecor(arrow.TailDecor)
-            || !MessageDecor(arrow.HeadDecor) || !MessageName(link.From) || !MessageName(link.To)
+            || !MessageDecor(arrow.HeadDecor) || arrow.Middle != LinkMiddle.None || !MessageName(link.From) || !MessageName(link.To)
             || (Headless(arrow.TailDecor) && Headless(arrow.HeadDecor) && !halfHead)
             || arrow.HasSeveralStyles || arrow.Thickness is not null || arrow.NoRank || HasGraphStyle(arrow.Text)
             || link.HasColorParts || link.HasLabelAtArrow || link.TailRole is not null || (link.HeadRole is not null && !halfHead)

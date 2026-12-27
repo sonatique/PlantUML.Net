@@ -225,6 +225,9 @@ internal sealed partial class SvekLayout
     /// <summary>The space between a note and the text inside it, above and below.</summary>
     public const double NoteMarginY = 5;
 
+    /// <summary>The space around the label of a link with a sign in its middle (PlantUML's label shield).</summary>
+    private const double MiddleShield = 7;
+
     /// <summary>The farthest, in pixels, a label is moved away from the curve of its link to keep its clearance.</summary>
     private const int LabelClearSteps = 32;
 

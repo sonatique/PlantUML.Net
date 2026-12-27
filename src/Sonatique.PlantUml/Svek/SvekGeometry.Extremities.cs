@@ -23,7 +23,7 @@ internal enum ExtremityFill
 /// </summary>
 /// <param name="Segments">The geometry in scene units.</param>
 /// <param name="Fill">How it is filled.</param>
-/// <param name="StrokeWidth">The stroke width, or null for 1 (a thick link has the same ends).</param>
+/// <param name="StrokeWidth">The stroke width, or null for 1 (a thick link has the same ends); 0 for no outline.</param>
 internal sealed record ExtremityPart(IReadOnlyList<SceneSegment> Segments, ExtremityFill Fill, double? StrokeWidth);
 
 /// <summary>
@@ -151,5 +151,61 @@ internal static partial class SvekGeometry
                 18),
             _ => null,
         };
+    }
+
+    /// <summary>
+    ///     Builds the sign in the middle of a link, with the numbers of PlantUML's <c>MiddleCircle</c> and
+    ///     <c>MiddleCircleCircled</c>: a circle of radius 6, and quarter arcs of radius 10 toward the ends; two arcs erase
+    ///     the line between them.
+    /// </summary>
+    /// <param name="middle">The sign.</param>
+    /// <param name="route">The route of the line as it is drawn.</param>
+    /// <returns>The parts in paint order; none without a sign.</returns>
+    public static IReadOnlyList<ExtremityPart> MiddleSign(LinkMiddle middle, IReadOnlyList<SvekPoint> route)
+    {
+        if (middle == LinkMiddle.None)
+        {
+            return [];
+        }
+
+        var ((x, y), angle) = Middle(route);
+        ExtremityPart Toward(double direction) => new(Arc(x, y, 10, direction - (Math.PI / 4), Math.PI / 2), ExtremityFill.None, 1.5);
+        var parts = new List<ExtremityPart>();
+        if (middle == LinkMiddle.CircleBoth)
+        {
+            parts.Add(new(Circle(x, y, 10), ExtremityFill.Background, 0));
+        }
+
+        if (middle is LinkMiddle.CircleRight or LinkMiddle.CircleBoth)
+        {
+            parts.Add(Toward(angle));
+        }
+
+        if (middle is LinkMiddle.CircleLeft or LinkMiddle.CircleBoth)
+        {
+            parts.Add(Toward(angle + Math.PI));
+        }
+
+        parts.Add(new(Circle(x, y, 6), ExtremityFill.Background, 1.5));
+        return parts;
+    }
+
+    /// <summary>
+    ///     Finds the middle of the curve of a route as PlantUML does (<c>DotPath.getMiddle</c>): among the ends and the
+    ///     middles of its pieces, the point with the least sum of the squares of its distances from both ends.
+    /// </summary>
+    /// <param name="route">The route; at least two points.</param>
+    /// <returns>The point, and the direction of the curve there in radians (y down).</returns>
+    private static (SvekPoint Point, double Angle) Middle(IReadOnlyList<SvekPoint> route)
+    {
+        double Cost(SvekPoint p) => new[] { route[0], route[^1] }.Sum(end => ((p.X - end.X) * (p.X - end.X)) + ((p.Y - end.Y) * (p.Y - end.Y)));
+        var straight = route.Count == 2;
+        List<SvekPoint> points = straight ? [route[0], new((route[0].X + route[1].X) / 2, (route[0].Y + route[1].Y) / 2), route[1]] : Flatten(route, 32);
+        var half = straight ? 1 : 16;
+        var best = half * Enumerable.Range(0, (points.Count / half) + (points.Count % half > 0 ? 1 : 0)).MinBy(k => Cost(points[half * k]));
+
+        // The chord between the two neighbors has the direction of the curve
+        var (from, to) = (points[Math.Max(0, best - 1)], points[Math.Min(points.Count - 1, best + 1)]);
+        return (points[best], Math.Atan2(to.Y - from.Y, to.X - from.X));
     }
 }

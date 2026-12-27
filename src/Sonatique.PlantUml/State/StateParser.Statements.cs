@@ -508,7 +508,7 @@ internal sealed partial class StateParser
         var head = arrow.HeadDecor;
         var forward = tail is LinkDecor.None or LinkDecor.NotNavigable && head == LinkDecor.Arrow;
         var backward = tail == LinkDecor.Arrow && head == LinkDecor.None;
-        if ((!forward && !backward) || arrow.Dotted || arrow.Doubled || arrow.Middle is not null || read.TailRole is not null
+        if ((!forward && !backward) || arrow.Dotted || arrow.Doubled || arrow.Middle != LinkMiddle.None || read.TailRole is not null
             || read.HeadRole is not null || read.TailQualifier is not null || read.HeadQualifier is not null)
         {
             throw Error(

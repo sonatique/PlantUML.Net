@@ -281,6 +281,9 @@ internal sealed class DescriptionLink(string id, DescriptionNode from, Descripti
     /// <summary>Gets the decoration at the second end.</summary>
     public LinkDecor HeadDecor { get; init; }
 
+    /// <summary>Gets the sign in the middle.</summary>
+    public LinkMiddle Middle { get; init; }
+
     /// <summary>Gets the line style (a body of <c>.</c> is dashed, of <c>=</c> bold).</summary>
     public LinkStyle Style { get; init; }
 

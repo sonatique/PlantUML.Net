@@ -598,6 +598,9 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
     /// <summary>Gets or sets the decoration at the second end.</summary>
     public LinkDecor HeadDecor { get; set; }
 
+    /// <summary>Gets or sets the sign in the middle.</summary>
+    public LinkMiddle Middle { get; set; }
+
     /// <summary>Gets or sets the line style.</summary>
     public LinkStyle Style { get; set; }
 

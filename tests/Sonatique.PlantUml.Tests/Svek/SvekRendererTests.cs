@@ -100,6 +100,69 @@ public class SvekRendererTests
     }
 
     /// <summary>
+    ///     Validates the sign in the middle of a link against the numbers of PlantUML's <c>MiddleCircle</c> (radius 6,
+    ///     stroke 1.5) and <c>MiddleCircleCircled</c> (arcs of radius 10 over 90 degrees around the direction of the line;
+    ///     with two arcs a disc of radius 10 erases the line first): no reference picture has it, as PlantUML's own layout
+    ///     leaves it out.
+    /// </summary>
+    /// <param name="middle">The sign.</param>
+    /// <param name="boxes">
+    ///     The fill, the stroke width, and the box of every part on a line from (0, 0) to (0, 100): left, top, right,
+    ///     bottom (of an arc, the box of its two ends).
+    /// </param>
+    [Theory]
+    [InlineData("Circle", "#FFFFFF 1.5 -6 44 6 56")]
+    [InlineData("CircleLeft", "none 1.5 -7.071 42.929 7.071 42.929|#FFFFFF 1.5 -6 44 6 56")]
+    [InlineData("CircleRight", "none 1.5 -7.071 57.071 7.071 57.071|#FFFFFF 1.5 -6 44 6 56")]
+    [InlineData("CircleBoth", "#FFFFFF 0 -10 40 10 60|none 1.5 -7.071 57.071 7.071 57.071|none 1.5 -7.071 42.929 7.071 42.929|#FFFFFF 1.5 -6 44 6 56")]
+    public void PlantUmlSvekRenderer_DrawLink_MiddleSign_HasPlantUmlNumbers(string middle, string boxes)
+    {
+        // Arrange
+        var link = new SvekLink("l", Entity("A"), Entity("B")) { Middle = Enum.Parse<LinkMiddle>(middle) };
+
+        // Act
+        var items = SvekRenderer.DrawLink(new PlacedLink(link, [new(0, 0), new(0, 100)]), SkinTheme.Default, 0, 0);
+
+        // Assert
+        var parts = items.OfType<ScenePath>().Where(i => i.Role == "link-middle").ToList();
+        Assert.Equal(boxes, string.Join('|', parts.Select(p =>
+        {
+            Assert.Equal(SkinTheme.LineColor, p.Stroke?.Color ?? SkinTheme.LineColor);
+            var points = p.Segments.Where(s => s.Kind != SceneSegmentKind.Close).ToList();
+            return FormattableString.Invariant($"{(p.Fill == SkinColors.White ? "#FFFFFF" : "none")} {p.Stroke?.Width ?? 0} {points.Min(s => s.X):0.###} {points.Min(s => s.Y):0.###} {points.Max(s => s.X):0.###} {points.Max(s => s.Y):0.###}");
+        })));
+    }
+
+    /// <summary>
+    ///     Validates that the sign is at the middle of the line as it is drawn, which stops before the sign at its end, and
+    ///     turns with it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekRenderer_DrawLink_MiddleSign_IsOnTheCurve()
+    {
+        // Arrange
+        var straight = new SvekLink("s", Entity("A"), Entity("B")) { Middle = LinkMiddle.CircleRight, HeadDecor = LinkDecor.Extends };
+        var curved = new SvekLink("c", Entity("A"), Entity("B")) { Middle = LinkMiddle.Circle };
+
+        // Act
+        static SceneRect Bounds(SvekLink link, params SvekPoint[] route) =>
+            Scene.BoundsOf([SvekRenderer.DrawLink(new PlacedLink(link, route), SkinTheme.Default, 0, 0).OfType<ScenePath>().Last(i => i.Role == "link-middle") with { Stroke = null }])!.Value;
+        var onLine = Bounds(straight, new(0, 0), new(118, 0));
+        var onCurve = Bounds(curved, new(0, 0), new(50, 100), new(100, 0));
+        var arc = SvekGeometry.MiddleSign(LinkMiddle.CircleRight, [new(0, 0), new(0, 100), new(100, 100)])[0].Segments;
+        var middle = SvekGeometry.MiddleSign(LinkMiddle.Circle, [new(0, 0), new(0, 100), new(100, 100)])[0].Segments.Where(s => s.Kind != SceneSegmentKind.Close).ToList();
+
+        // Assert: the middle of 0 to 100, and the top of the curve
+        Assert.Equal((44.0, -6.0), (Math.Round(onLine.X, 6), Math.Round(onLine.Y, 6)));
+        Assert.Equal((44.0, 44.0), (Math.Round(onCurve.X, 6), Math.Round(onCurve.Y, 6)));
+
+        // Halfway around a corner the line runs at 45 degrees, so the arc of 90 degrees starts right above and ends right
+        var (x, y) = ((middle.Min(s => s.X) + middle.Max(s => s.X)) / 2, (middle.Min(s => s.Y) + middle.Max(s => s.Y)) / 2);
+        Assert.Equal((10.0, 0.0), (Math.Round(arc[0].X - x, 6), Math.Round(arc[0].Y - y, 6)));
+        Assert.Equal((0.0, 10.0), (Math.Round(arc[^1].X - x, 6), Math.Round(arc[^1].Y - y, 6)));
+    }
+
+    /// <summary>
     ///     Validates that a link that is not drawn (hidden, a note pointer, without a route) draws nothing.
     /// </summary>
     [Fact]

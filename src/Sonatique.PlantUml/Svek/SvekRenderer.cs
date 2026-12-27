@@ -17,8 +17,8 @@ namespace Sonatique.PlantUml.Svek;
 ///         clusters (parents first) with their region separators, entities, notes, then links with their decorations
 ///         and labels. Every item carries the role that names what it draws (<c>cluster</c>, <c>cluster-title</c>,
 ///         <c>cluster-separator</c>, <c>note</c>, <c>note-text</c>, <c>link</c>, <c>link-head</c>, <c>link-tail</c>,
-///         <c>link-label</c>, <c>link-label-arrow</c>, <c>link-tail-label</c>, <c>link-head-label</c>) and the id of its
-///         element; the entity images give their own roles.
+///         <c>link-middle</c>, <c>link-label</c>, <c>link-label-arrow</c>, <c>link-tail-label</c>,
+///         <c>link-head-label</c>) and the id of its element; the entity images give their own roles.
 ///     </para>
 ///     <para>
 ///         A link is drawn as the curve of its route (<see cref="SvekGeometry.Spline"/>), shortened by the contact
@@ -135,14 +135,9 @@ internal static partial class SvekRenderer
         };
 
         var background = theme.Background ?? SkinTheme.White;
-        foreach (var (extremity, role) in new[] { (tail, "link-tail"), (head, "link-head") })
+        foreach (var (parts, role) in new[] { (tail?.Parts, "link-tail"), (head?.Parts, "link-head"), (SvekGeometry.MiddleSign(model.Middle, line), "link-middle") })
         {
-            if (extremity is null)
-            {
-                continue;
-            }
-
-            items.AddRange(extremity.Parts.Select(part => new ScenePath(part.Segments)
+            items.AddRange((parts ?? []).Select(part => new ScenePath(part.Segments)
             {
                 Role = role,
                 Id = model.Id,
@@ -152,7 +147,7 @@ internal static partial class SvekRenderer
                     ExtremityFill.Background => background,
                     _ => null,
                 },
-                Stroke = new SceneStroke(color, part.StrokeWidth ?? 1),
+                Stroke = part.StrokeWidth == 0 ? null : new SceneStroke(color, part.StrokeWidth ?? 1),
             }));
         }
 

@@ -200,6 +200,7 @@ public class DiagramDetectorTests
     [InlineData("A -[thickness=4]> B : a", "class")]
     [InlineData("A -[plain]> B", "class")]
     [InlineData("A -[norank]> B", "class")]
+    [InlineData("A -0-> B", "class")]
     [InlineData("A -up> B", "class")]
     [InlineData("A }|--o{ B", "class")]
     [InlineData("A ~> B", "deployment")]

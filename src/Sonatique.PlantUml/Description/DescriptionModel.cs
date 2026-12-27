@@ -167,6 +167,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             {
                 TailDecor = link.TailDecor,
                 HeadDecor = link.HeadDecor,
+                Middle = link.Middle,
                 Style = link.Style,
                 Thickness = link.Thickness,
                 Color = link.Color,

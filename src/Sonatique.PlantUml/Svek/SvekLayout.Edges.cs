@@ -457,7 +457,11 @@ internal sealed partial class SvekLayout
             NotePosition.Top => new SceneRect((width - noteW) / 2, 0, noteW, noteH),
             _ => new SceneRect((width - noteW) / 2, textH, noteW, noteH),
         };
-        return new LabelSlot(width, height, text, icon, textBox, arrowSize, note, noteText, noteBox);
+
+        // A sign in the middle of the line keeps the label off on every side
+        var shield = link.Middle == LinkMiddle.None ? 0 : MiddleShield;
+        SceneRect Inner(SceneRect box) => box with { X = box.X + shield, Y = box.Y + shield };
+        return new LabelSlot(width + (2 * shield), height + (2 * shield), text, icon, Inner(textBox), arrowSize, note, noteText, Inner(noteBox));
     }
 
     /// <summary>
@@ -953,7 +957,8 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Gets the lines a link draws: the curve of its route and the outlines of the decorations at its ends.
+    ///     Gets the lines a link draws: the curve of its route and the outlines of the decorations at its ends and of the
+    ///     sign in its middle.
     /// </summary>
     /// <param name="link">The link.</param>
     /// <param name="route">Its route.</param>
@@ -961,19 +966,18 @@ internal sealed partial class SvekLayout
     private static List<List<SvekPoint>> DrawnLines(SvekLink link, List<SvekPoint> route)
     {
         var lines = new List<List<SvekPoint>> { SvekGeometry.Flatten(route, CurveSteps) };
-        foreach (var (decor, atEnd) in new[] { (link.TailDecor, false), (link.HeadDecor, true) })
+        var tail = SvekGeometry.Extremity(link.TailDecor, route[0], SvekGeometry.ArrivalAngle(route, atEnd: false));
+        var head = SvekGeometry.Extremity(link.HeadDecor, route[^1], SvekGeometry.ArrivalAngle(route, atEnd: true));
+        var middle = SvekGeometry.MiddleSign(link.Middle, SvekGeometry.Shorten(route, tail?.ContactLength ?? 0, head?.ContactLength ?? 0));
+        foreach (var segments in (tail?.Parts ?? []).Concat(head?.Parts ?? []).Concat(middle).Select(p => p.Segments))
         {
-            var extremity = SvekGeometry.Extremity(decor, atEnd ? route[^1] : route[0], SvekGeometry.ArrivalAngle(route, atEnd));
-            foreach (var segments in extremity?.Parts.Select(p => p.Segments) ?? [])
+            var outline = segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => new SvekPoint(s.X, s.Y)).ToList();
+            if (outline.Count > 0 && segments[^1].Kind == SceneSegmentKind.Close)
             {
-                var outline = segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => new SvekPoint(s.X, s.Y)).ToList();
-                if (outline.Count > 0 && segments[^1].Kind == SceneSegmentKind.Close)
-                {
-                    outline.Add(outline[0]);
-                }
-
-                lines.Add(outline);
+                outline.Add(outline[0]);
             }
+
+            lines.Add(outline);
         }
 
         return lines;

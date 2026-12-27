@@ -814,8 +814,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the roles, qualifiers, and middle decorations
-    ///     that are not drawn.
+    ///     Builds a link from a link statement, refusing the roles and qualifiers that are not drawn.
     /// </summary>
     /// <param name="read">The link statement.</param>
     /// <param name="from">The first end.</param>
@@ -835,11 +834,6 @@ internal sealed partial class ClassParser
             throw Unsupported("qualifiers of a link ('[key]') are not drawn", location);
         }
 
-        if (arrow.Middle is not null)
-        {
-            throw Unsupported("the middle decoration of a link is not drawn", location);
-        }
-
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
         {
             CheckLabel(label, location);
@@ -849,6 +843,7 @@ internal sealed partial class ClassParser
         {
             TailDecor = arrow.TailDecor,
             HeadDecor = arrow.HeadDecor,
+            Middle = arrow.Middle,
             Style = arrow.ResolveStyle(doubledIsBold: false),
             Thickness = arrow.Thickness,
             Color = arrow.Color ?? read.Color,

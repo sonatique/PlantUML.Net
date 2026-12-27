@@ -78,6 +78,27 @@ internal enum LinkDecor
 }
 
 /// <summary>
+///     The sign in the middle of a link (PlantUML's <c>LinkMiddleDecor</c>).
+/// </summary>
+internal enum LinkMiddle
+{
+    /// <summary>No sign.</summary>
+    None,
+
+    /// <summary>A circle (<c>-0-</c>).</summary>
+    Circle,
+
+    /// <summary>A circle with an arc toward the first end (<c>-(0-</c>).</summary>
+    CircleLeft,
+
+    /// <summary>A circle with an arc toward the second end (<c>-0)-</c>).</summary>
+    CircleRight,
+
+    /// <summary>A circle between two arcs, which interrupt the line (<c>-(0)-</c>).</summary>
+    CircleBoth,
+}
+
+/// <summary>
 ///     The line style of a link.
 /// </summary>
 internal enum LinkStyle
@@ -504,6 +525,11 @@ internal sealed class SvekLink(string id, SvekNode from, SvekNode to)
     ///     Gets the decoration at the second end; none by default.
     /// </summary>
     public LinkDecor HeadDecor { get; init; }
+
+    /// <summary>
+    ///     Gets the sign in the middle; none by default.
+    /// </summary>
+    public LinkMiddle Middle { get; init; }
 
     /// <summary>
     ///     Gets the line style; solid by default.

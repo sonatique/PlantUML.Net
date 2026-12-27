@@ -745,11 +745,6 @@ internal sealed partial class DescriptionParser
             throw Unsupported("qualifiers of a link ('[key]') are not drawn", location);
         }
 
-        if (arrow.Middle is not null)
-        {
-            throw Unsupported("the middle decoration of a link is not drawn", location);
-        }
-
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
         {
             CheckLabel(label, location);
@@ -768,6 +763,7 @@ internal sealed partial class DescriptionParser
         {
             TailDecor = arrow.TailDecor,
             HeadDecor = arrow.HeadDecor,
+            Middle = arrow.Middle,
             Style = arrow.ResolveStyle(doubledIsBold: true),
             Thickness = arrow.Thickness,
             Color = arrow.Color ?? read.Color,

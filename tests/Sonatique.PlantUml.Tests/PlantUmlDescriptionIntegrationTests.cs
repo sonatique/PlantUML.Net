@@ -271,8 +271,8 @@ public class PlantUmlDescriptionIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that a stereotype of a link changes nothing, and that <c>norank</c> reaches the drawing: B and D are
-    ///     side by side.
+    ///     Validates that a stereotype of a link changes nothing, and that a sign in the middle and <c>norank</c> reach the
+    ///     drawing: B and D are side by side.
     /// </summary>
     [Fact]
     public void PlantUml_Component_LinkParts_AreDrawn()
@@ -280,10 +280,11 @@ public class PlantUmlDescriptionIntegrationTests
         // Act
         var plain = PlantUmlDiagram.ToSvg("@startuml\n[A] --> [B]\n@enduml\n");
         var stereotyped = PlantUmlDiagram.ToSvg("@startuml\n[A] --> [B] <<uses>>\n@enduml\n");
-        var scene = PlantUmlDocument.Parse("@startuml\n[A] --> [B]\n[B] -[norank]-{ [D]\n[A] -- [D]\n@enduml\n").LayoutScene();
+        var scene = PlantUmlDocument.Parse("@startuml\n[A] --> [B]\n[B] -[norank]0)-{ [D]\n[A] -(0)- [D]\n@enduml\n").LayoutScene();
 
         // Assert
         Assert.Equal(plain, stereotyped);
+        Assert.Equal(2 + 4, scene.Items.Count(i => i.Role == "link-middle"));
         double Top(string id) => Scene.BoundsOf(scene.Items.Where(i => i.Role == "description" && i.Id == id))!.Value.Y;
         Assert.Equal(Top("B"), Top("D"), 6);
     }
