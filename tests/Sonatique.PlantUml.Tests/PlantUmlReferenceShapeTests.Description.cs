@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -175,7 +176,7 @@ public partial class PlantUmlReferenceShapeTests
             var match = unmatched.FirstOrDefault(l => l.From.Id == from && l.To.Id == to) ?? unmatched.FirstOrDefault(l => l.From.Id == to && l.To.Id == from);
             Assert.True(match is not null, $"no link from {from} to {to}");
             unmatched.Remove(match);
-            AssertLink(link, scene, match.Id);
+            AssertLink(link, scene, match.Id, match.Direction is LinkDirection.Up or LinkDirection.Left);
         }
     }
 

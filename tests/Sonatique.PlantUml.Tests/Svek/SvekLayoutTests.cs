@@ -401,12 +401,48 @@ public class SvekLayoutTests
     }
 
     /// <summary>
-    ///     Validates that no qualifier is lost where the link has another way: at a link from an entity to itself, at a
-    ///     hidden link, at a floating note (which then has a line, not a pointer), at the border of a cluster, and at a
-    ///     link without a rank.
+    ///     Validates that the line and its end shapes begin at the box of a qualifier where the entity is lower (narrower
+    ///     in a left to right diagram) than its row: beside a note, and beside a taller entity.
+    /// </summary>
+    /// <param name="leftToRight">Whether the diagram goes from left to right.</param>
+    /// <param name="note">Whether the neighbor is a note.</param>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void PlantUmlSvekLayout_Run_QualifierBesideATallerNeighbor_HidesNoEnd(bool leftToRight, bool note)
+    {
+        // Arrange: the neighbor is 22 larger, so that the border of the row is behind the qualifier
+        var (a, b, c) = (Entity("A"), Entity("B"), leftToRight ? Entity("C", 102) : Entity("C", 80, 62));
+        var diagram = new SvekDiagram
+        {
+            Entities = note ? [a, b] : [a, b, c],
+            Notes = note ? [new SvekNote("N", leftToRight ? "a\nnote\nof\nfour lines" : "a wide note\nof three\nlines") { Target = a, Position = leftToRight ? NotePosition.Bottom : NotePosition.Right }] : [],
+            Links =
+            [
+                new SvekLink("out", a, b) { TailDecor = LinkDecor.Composition, TailQualifier = "q" },
+                new SvekLink("in", b, a) { HeadDecor = LinkDecor.Extends, HeadQualifier = "q" },
+                .. note ? Array.Empty<SvekLink>() : [new SvekLink("row", a, c) { Length = 1 }],
+            ],
+            RankDir = leftToRight ? SvekRankDir.LeftToRight : SvekRankDir.TopToBottom,
+        };
+
+        // Act
+        var placement = Place(diagram);
+
+        // Assert
+        Assert.Null(SvekLayoutRandomTests.HiddenEnd(LinkOf(placement, "out")));
+        Assert.Null(SvekLayoutRandomTests.HiddenEnd(LinkOf(placement, "in")));
+    }
+
+    /// <summary>
+    ///     Validates that every qualifier has its room where the link has another way: at a link from an entity to itself,
+    ///     at a hidden link (which keeps the room and draws nothing), at a floating note (which then has a line, not a
+    ///     pointer), at the border of a cluster, and at a link without a rank.
     /// </summary>
     [Fact]
-    public void PlantUmlSvekLayout_Run_Qualifiers_AreNeverLost()
+    public void PlantUmlSvekLayout_Run_Qualifiers_HaveRoomAtEveryLink()
     {
         // Arrange
         var package = new SvekCluster("P");

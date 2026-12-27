@@ -125,10 +125,9 @@ internal static partial class SvekRenderer
         ArgumentNullException.ThrowIfNull(link);
         ArgumentNullException.ThrowIfNull(theme);
         var model = link.Link;
-        var qualifiers = new[] { link.TailQualifier, link.HeadQualifier }.OfType<PlacedLabel>().SelectMany(q => DrawQualifier(q, model, theme, dx, dy));
         if (!link.Drawn || link.Route.Count < 2)
         {
-            return [.. qualifiers];
+            return [];
         }
 
         // The stroke of the line: the link's color and width, or the theme's
@@ -199,7 +198,7 @@ internal static partial class SvekRenderer
             items.AddRange(DrawLabel(headLabel, model, style, color, "link-head-label", dx, dy));
         }
 
-        items.AddRange(qualifiers);
+        items.AddRange(new[] { link.TailQualifier, link.HeadQualifier }.OfType<PlacedLabel>().SelectMany(q => DrawQualifier(q, model, theme, dx, dy)));
         return items;
     }
 

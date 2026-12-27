@@ -54,7 +54,7 @@ public partial class PlantUmlReferenceShapeTests
             AssertSize(pair.First.Height, pair.Second.Height, pair.First.Look + " height");
         });
         Assert.Equal(ties.Count, lines.Count);
-        Assert.All(ties.Zip(lines), pair => AssertLink(pair.First, scene, pair.Second.Id!));
+        Assert.All(ties.Zip(lines), pair => AssertLink(pair.First, scene, pair.Second.Id!, reversed: false));
     }
 
     /// <summary>

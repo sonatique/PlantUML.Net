@@ -194,6 +194,53 @@ public class PlantUmlClassIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that the qualifiers at the left or right side of an entity stand in front of it: it is as high as they
+    ///     need, and no wider for them.
+    /// </summary>
+    /// <param name="keyword">The kind of the entity.</param>
+    /// <param name="direction">The direction line, or none.</param>
+    /// <param name="arrow">The arrow of the links.</param>
+    [Theory]
+    [InlineData("class", "", "->")]
+    [InlineData("object", "", "->")]
+    [InlineData("class", "left to right direction\n", "-->")]
+    [InlineData("map", "left to right direction\n", "-->")]
+    public void PlantUml_Class_QualifiersBeside_StandAtTheEntity(string keyword, string direction, string arrow)
+    {
+        // Arrange
+        var declared = keyword + " A" + (keyword == "map" ? " {\n}" : string.Empty) + "\n";
+        var links = string.Concat(Enumerable.Range(1, 5).Select(k => $"A [key {k}] {arrow} B{k}\n"));
+
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\n{direction}{declared}{links}@enduml\n").LayoutScene();
+        var plain = PlantUmlDocument.Parse($"@startuml\n{direction}{declared}A --> B\n@enduml\n").LayoutScene();
+
+        // Assert
+        static SceneRect Box(SceneItem item) => Scene.BoundsOf([((ScenePath)item) with { Stroke = null }])!.Value;
+        var entity = Box(scene.Items.First(i => i.Role == "class" && i.Id == "A"));
+        var boxes = scene.Items.Where(i => i.Role == "link-qualifier").Select(Box).ToList();
+        Assert.Equal(5, boxes.Count);
+        Assert.All(boxes, b => Assert.True(b.X >= entity.Right - 1 && b.Y >= entity.Y - 1e-6 && b.Bottom <= entity.Bottom + 1e-6, $"{b} at {entity}"));
+        Assert.Equal(Box(plain.Items.First(i => i.Role == "class" && i.Id == "A")).Width, entity.Width, 6);
+    }
+
+    /// <summary>
+    ///     Validates that the qualifiers of a narrow object are in the order of their lines, however wide they are
+    ///     (<c>LineOfSegments</c> sorts them by the points where the links meet the object).
+    /// </summary>
+    [Fact]
+    public void PlantUml_Object_Qualifiers_KeepTheOrderOfTheirLines()
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("@startuml\nobject A\nA [a long key] --> B\nA [key] --> C\nA [key] --> D\n@enduml\n").LayoutScene();
+
+        // Assert
+        double Left(string role, string id) => Scene.BoundsOf(scene.Items.Where(i => i.Role == role && i.Id == id))!.Value.X;
+        string[] ids = ["link#1", "link#2", "link#3"];
+        Assert.Equal(ids.OrderBy(id => Left("link", id)), ids.OrderBy(id => Left("link-qualifier", id)));
+    }
+
+    /// <summary>
     ///     Validates that an object diagram draws its objects without spots and its map as a table of its entries.
     /// </summary>
     [Fact]

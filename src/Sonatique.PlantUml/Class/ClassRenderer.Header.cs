@@ -21,14 +21,14 @@ internal static partial class ClassRenderer
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
-    /// <param name="minWidth">The least width.</param>
+    /// <param name="least">The least size.</param>
     /// <returns>The image.</returns>
-    private static ClassImage ClassBoxImage(Painter painter, ClassPortions portions, double minWidth)
+    private static ClassImage ClassBoxImage(Painter painter, ClassPortions portions, (double Width, double Height) least)
     {
         var header = MeasureHeader(painter, portions);
         var body = ClassCompartments(painter, portions);
-        var width = Math.Max(minWidth, Math.Max(header.Width, body.Count == 0 ? 0 : body.Max(c => c.Width)));
-        var height = header.Height + body.Sum(c => c.Height);
+        var width = Math.Max(least.Width, Math.Max(header.Width, body.Count == 0 ? 0 : body.Max(c => c.Width)));
+        var height = Math.Max(least.Height, header.Height + body.Sum(c => c.Height));
         return new ClassImage(width, height, (x, y) =>
         {
             var (radius, stroke) = (painter.Style.RoundCorner / 2, painter.Stroke(painter.Style.LineWidth, painter.Style.Dash));

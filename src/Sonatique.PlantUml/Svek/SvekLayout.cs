@@ -101,10 +101,10 @@ internal sealed record PlacedLink(SvekLink Link, IReadOnlyList<SvekPoint> Route)
     /// <summary>Gets the label near the second end, or null.</summary>
     public PlacedLabel? HeadLabel { get; init; }
 
-    /// <summary>Gets the qualifier between the first end and the route, or null; drawn with a hidden link too.</summary>
+    /// <summary>Gets the qualifier between the first end and the route, or null.</summary>
     public PlacedLabel? TailQualifier { get; init; }
 
-    /// <summary>Gets the qualifier between the route and the second end, or null; drawn with a hidden link too.</summary>
+    /// <summary>Gets the qualifier between the route and the second end, or null.</summary>
     public PlacedLabel? HeadQualifier { get; init; }
 }
 
@@ -238,13 +238,25 @@ internal sealed partial class SvekLayout
     public const double QualifierMarginY = 1;
 
     /// <summary>The space a qualifier keeps on each side from the next one at its entity (PlantUML's <c>Kal.getX1</c> and <c>getX2</c>).</summary>
-    private const double QualifierGap = 5;
+    public const double QualifierGap = 5;
 
     /// <summary>The space around the label of a link with a sign in its middle (PlantUML's label shield).</summary>
     private const double MiddleShield = 7;
 
     /// <summary>The farthest, in pixels, a label is moved away from the curve of its link to keep its clearance.</summary>
     private const int LabelClearSteps = 32;
+
+    /// <summary>The first distance of the control point of the arc of a link without a rank; every further one is a tenth more.</summary>
+    private const double FreeArcStep = 20;
+
+    /// <summary>How far the arc of such a link may go out of the nodes: it must not make the drawing much larger.</summary>
+    private const double FreeArcRoom = 100;
+
+    /// <summary>What it costs such a link to cross a node, in pixels of a wider arc: any arc near the nodes is better.</summary>
+    private const double CrossedNode = 1e6;
+
+    /// <summary>What it costs such a link to cross the label of another link.</summary>
+    private const double CrossedLabel = 100;
 
     /// <summary>The number of points each cubic piece of a curve is measured at when a label is kept clear of it.</summary>
     private const int CurveSteps = 16;

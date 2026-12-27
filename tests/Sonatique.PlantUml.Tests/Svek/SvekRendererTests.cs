@@ -164,8 +164,8 @@ public class SvekRendererTests
 
     /// <summary>
     ///     Validates the box of a qualifier against the numbers of PlantUML's <c>Kal</c>: the font, the fill and the line
-    ///     of a class, a stroke of 0.5, and the text 2 from the left and 1 from the top. It is drawn at a hidden link too,
-    ///     as PlantUML draws it with the entity. No reference picture has it: PlantUML's own layout leaves it out.
+    ///     of a class, a stroke of 0.5, and the text 2 from the left and 1 from the top. A hidden link hides it, as in
+    ///     PlantUML. No reference picture has it: PlantUML's own layout leaves it out.
     /// </summary>
     [Fact]
     public void PlantUmlSvekRenderer_DrawLink_Qualifier_HasPlantUmlNumbers()
@@ -190,7 +190,7 @@ public class SvekRendererTests
         var plain = (SceneText)text.Draw(13, 23, TextAlign.Left, "link-qualifier-text").Single();
         Assert.Equal((plain.X, plain.Baseline, "key", 14.0, SkinColors.Black), (label.X, label.Baseline, label.Text, label.Runs[0].Font.Size, label.Runs[0].Color));
         Assert.All(drawn, i => Assert.Equal("l", i.Id));
-        Assert.Equal(["link-qualifier", "link-qualifier-text"], hidden.Select(i => i.Role));
+        Assert.Empty(hidden);
     }
 
     /// <summary>

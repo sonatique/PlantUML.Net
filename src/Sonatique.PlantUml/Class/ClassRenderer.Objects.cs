@@ -37,8 +37,9 @@ internal static partial class ClassRenderer
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
+    /// <param name="minHeight">The least height.</param>
     /// <returns>The image.</returns>
-    private static ClassImage ObjectImage(Painter painter, ClassPortions portions)
+    private static ClassImage ObjectImage(Painter painter, ClassPortions portions, double minHeight)
     {
         var (name, stereotype, titleWidth, titleHeight) = MeasureObjectTitle(painter, portions);
         var body = ClassBody.Shown(painter.Entity.Body, portions.HiddenMembers);
@@ -51,7 +52,7 @@ internal static partial class ClassRenderer
             (fieldsWidth, fieldsHeight) = (EmptyFieldsWidth, EmptyFieldsHeight);
         }
         var width = Math.Max(fieldsWidth, titleWidth + (2 * ObjectMarginX));
-        var height = titleHeight + fieldsHeight;
+        var height = Math.Max(minHeight, titleHeight + fieldsHeight);
         return new ClassImage(width, height, (x, y) =>
         {
             var items = new List<SceneItem>
@@ -81,8 +82,9 @@ internal static partial class ClassRenderer
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
+    /// <param name="minHeight">The least height; the last row takes what is left of it.</param>
     /// <returns>The image.</returns>
-    private static ClassImage MapImage(Painter painter, ClassPortions portions)
+    private static ClassImage MapImage(Painter painter, ClassPortions portions, double minHeight)
     {
         var (name, stereotype, titleWidth, titleHeight) = MeasureObjectTitle(painter, portions);
         var rows = painter.Entity.Entries
@@ -96,7 +98,12 @@ internal static partial class ClassRenderer
         var columnB = rows.Count == 0 ? 0 : rows.Max(r => r.Value.Width) + (2 * MapCellMarginX);
         var rowHeights = rows.Select(r => Math.Max(r.Key.Height, r.Value.Height) + (2 * MapCellMarginY)).ToList();
         var width = Math.Max(columnA + columnB, titleWidth + (2 * ObjectMarginX));
-        var height = titleHeight + rowHeights.Sum();
+        if (rowHeights.Count > 0)
+        {
+            rowHeights[^1] += Math.Max(0, minHeight - titleHeight - rowHeights.Sum());
+        }
+
+        var height = Math.Max(minHeight, titleHeight + rowHeights.Sum());
         return new ClassImage(width, height, (x, y) =>
         {
             var items = new List<SceneItem>

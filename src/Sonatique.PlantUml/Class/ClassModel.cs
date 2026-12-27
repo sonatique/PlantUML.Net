@@ -231,11 +231,11 @@ internal sealed class ClassModel : IPlantUmlDiagram
             clusters.Add(cluster);
         }
 
-        var qualifiers = QualifierWidths(context.Text);
+        var qualifiers = QualifierRoom(context.Text);
         foreach (var entity in Entities)
         {
             meter.Charge(Rules.Count + 1);
-            var svek = new SvekEntity(entity.Id, ClassRenderer.Image(entity, PortionsOf(entity), Theme, context.Text, 1.3 * qualifiers.GetValueOrDefault(entity)))
+            var svek = new SvekEntity(entity.Id, ClassRenderer.Image(entity, PortionsOf(entity), Theme, context.Text, qualifiers.GetValueOrDefault(entity)))
             {
                 Parent = ParentOf(entity),
                 Handle = HandleOf(entity, entity.Stereotypes),
@@ -336,28 +336,34 @@ internal sealed class ClassModel : IPlantUmlDiagram
     }
 
     /// <summary>
-    ///     Gets the width of the qualifiers above every node or of those below it, the larger of the two: PlantUML makes a
-    ///     class 1.3 times as wide (<c>EntityImageClass.getKalWidth</c>). A link of length 1 has its qualifiers beside.
+    ///     Gets the room that the qualifiers at a node need along its sides. Above or below it PlantUML makes a class 1.3
+    ///     times as wide as they are (<c>EntityImageClass.getKalWidth</c>); beside it the node is as high as their column.
     /// </summary>
     /// <param name="text">The text layout of the call.</param>
-    /// <returns>The widths of the nodes that have such qualifiers.</returns>
-    private Dictionary<ClassNode, double> QualifierWidths(TextLayout text)
+    /// <returns>The least sizes of the nodes that have qualifiers.</returns>
+    private Dictionary<ClassNode, (double Width, double Height)> QualifierRoom(TextLayout text)
     {
-        var sums = new Dictionary<(ClassNode Node, bool Below), double>();
-        foreach (var link in Links.Where(l => l.Length > 1))
+        var sums = new Dictionary<(ClassNode Node, NotePosition Side), double>();
+        foreach (var link in Links)
         {
-            var up = link.Direction == LinkDirection.Up;
-            foreach (var (node, qualifier, below) in new[] { (link.From, link.TailQualifier, !up), (link.To, link.HeadQualifier, up) })
+            var loop = ReferenceEquals(link.From, link.To);
+            var beside = loop || link.Length > 1 == (RankDir == SvekRankDir.LeftToRight);
+            var (before, after) = beside ? (NotePosition.Left, NotePosition.Right) : (NotePosition.Top, NotePosition.Bottom);
+            var (tail, head) = link.Direction is LinkDirection.Up or LinkDirection.Left ? (before, after) : (after, before);
+            foreach (var (node, qualifier, side) in new[] { (link.From, link.TailQualifier, loop ? NotePosition.Right : tail), (link.To, link.HeadQualifier, loop ? NotePosition.Right : head) })
             {
                 if (qualifier is not null)
                 {
-                    var (width, _) = SvekLayout.QualifierSize(SvekLayout.QualifierText(qualifier, Theme, text, link.Location));
-                    sums[(node, below)] = sums.GetValueOrDefault((node, below)) + width;
+                    var (width, height) = SvekLayout.QualifierSize(SvekLayout.QualifierText(qualifier, Theme, text, link.Location));
+                    sums[(node, side)] = sums.GetValueOrDefault((node, side)) + (beside ? height + (2 * SvekLayout.QualifierGap) : 1.3 * width);
                 }
             }
         }
 
-        return sums.GroupBy(s => s.Key.Node).ToDictionary(g => g.Key, g => g.Max(s => s.Value));
+        return sums.GroupBy(s => s.Key.Node).ToDictionary(
+            g => g.Key,
+            g => (g.Where(s => s.Key.Side is NotePosition.Top or NotePosition.Bottom).Select(s => s.Value).DefaultIfEmpty().Max(),
+                g.Where(s => s.Key.Side is NotePosition.Left or NotePosition.Right).Select(s => s.Value).DefaultIfEmpty().Max()));
     }
 
     /// <summary>

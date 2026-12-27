@@ -105,9 +105,9 @@ internal static partial class ClassRenderer
     /// <param name="portions">What is shown of it.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    /// <param name="minWidth">The least width of a class box, which has room for the qualifiers at it.</param>
+    /// <param name="least">The least size, which has room for the qualifiers at it; PlantUML widens only a class.</param>
     /// <returns>The image.</returns>
-    public static ISvekEntityImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text, double minWidth = 0)
+    public static ISvekEntityImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text, (double Width, double Height) least = default)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(theme);
@@ -117,10 +117,10 @@ internal static partial class ClassRenderer
         {
             ClassKind.Circle => CircleImage(entity, portions, theme, text),
             ClassKind.Diamond => DiamondImage(context),
-            ClassKind.Object => ObjectImage(context, portions),
-            ClassKind.Map => MapImage(context, portions),
+            ClassKind.Object => ObjectImage(context, portions, least.Height),
+            ClassKind.Map => MapImage(context, portions, least.Height),
             ClassKind.Json => JsonImage(context, portions),
-            _ => ClassBoxImage(context, portions, minWidth),
+            _ => ClassBoxImage(context, portions, least),
         };
     }
 

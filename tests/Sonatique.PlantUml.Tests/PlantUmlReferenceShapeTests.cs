@@ -220,7 +220,7 @@ public partial class PlantUmlReferenceShapeTests
             var match = unmatched.FirstOrDefault(l => l.From.Id == from && l.To.Id == to) ?? unmatched.FirstOrDefault(l => l.From.Id == to && l.To.Id == from);
             Assert.True(match is not null, $"no link from {from} to {to}");
             unmatched.Remove(match);
-            AssertLink(link, scene, match.Id);
+            AssertLink(link, scene, match.Id, match.Direction is LinkDirection.Up or LinkDirection.Left);
         }
     }
 
@@ -324,7 +324,7 @@ public partial class PlantUmlReferenceShapeTests
             var match = unmatched.FirstOrDefault(t => t.From.Id == from && t.To.Id == to) ?? unmatched.FirstOrDefault(t => t.From.Id == to && t.To.Id == from);
             Assert.True(match is not null, $"no transition from {from} to {to}");
             unmatched.Remove(match);
-            AssertLink(link, scene, match.Id);
+            AssertLink(link, scene, match.Id, match.Direction is LinkDirection.Up or LinkDirection.Left);
         }
     }
 
@@ -700,7 +700,8 @@ public partial class PlantUmlReferenceShapeTests
     /// <param name="link">The golden group of the link.</param>
     /// <param name="scene">The scene.</param>
     /// <param name="id">The id of our link.</param>
-    private static void AssertLink(XElement link, Scene scene, string id)
+    /// <param name="reversed">Whether the link goes up or left: PlantUML draws its ends the other way round.</param>
+    private static void AssertLink(XElement link, Scene scene, string id, bool reversed)
     {
         // (the arcs of a socket and the two lines of a cross are paths too)
         var line = link.Elements(Svg + "path").First(p => (string?)p.Attribute("fill") == "none" && (string)p.Attribute("d")! is var d && !d.Contains('A', StringComparison.Ordinal) && d.LastIndexOf('M') == 0);
@@ -709,15 +710,14 @@ public partial class PlantUmlReferenceShapeTests
         Assert.Equal(Color(StyleOf(line, "stroke")!), drawnLine.Stroke!.Color);
         Assert.Equal(double.Parse(StyleOf(line, "stroke-width")!, CultureInfo.InvariantCulture), drawnLine.Stroke.Width);
 
-        // The ends: PlantUML draws the shapes of the first end, then those of the second (it writes an up or left link
-        // the other way round)
+        // The ends: PlantUML draws the shapes of the first end, then those of the second
         var expected = link.Elements().TakeWhile(e => e != line).SelectMany(EndShapes).ToList();
         var tail = scene.Items.OfType<ScenePath>().Where(p => p.Role == "link-tail" && p.Id == id).Select(EndShapeOf).ToList();
         var head = scene.Items.OfType<ScenePath>().Where(p => p.Role == "link-head" && p.Id == id).Select(EndShapeOf).ToList();
         Assert.True(expected.Count == tail.Count + head.Count, $"{id}: {tail.Count + head.Count} shapes at the ends, PlantUML draws {expected.Count}");
-        var asWritten = EndDifference(expected[..tail.Count], tail) ?? EndDifference(expected[tail.Count..], head);
-        var reversed = EndDifference(expected[..head.Count], head) ?? EndDifference(expected[head.Count..], tail);
-        Assert.True(asWritten is null || reversed is null, $"{id}: {asWritten}");
+        var (first, second) = reversed ? (head, tail) : (tail, head);
+        var difference = EndDifference(expected[..first.Count], first) ?? EndDifference(expected[first.Count..], second);
+        Assert.True(difference is null, $"{id}: {difference}");
 
         // The labels (a note on the link is drawn by the note, not the link)
         var notes = LinkNoteTexts(link).ToHashSet();
