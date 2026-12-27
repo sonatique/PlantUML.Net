@@ -443,6 +443,7 @@ internal sealed partial class ClassParser
         var entity = ResolveEnd(name, statement) is ClassEntity { Kind: not ClassKind.Json } owner
             ? owner
             : throw Error($"'{Shorten(name.Text)}' is not a class, so it has no members", statement.Location, "add members to classes, objects, and maps only");
+        _guessed.Remove(entity);
         if (entity.Kind == ClassKind.Map)
         {
             ReadMapLine(entity, statement.Slice(text.Length - member.Length, member.Length), inBody: false);

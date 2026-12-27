@@ -107,8 +107,8 @@ internal sealed partial class ClassParser
     /// <summary>The link between two elements read last (the target of <c>note on link</c>), or null.</summary>
     private ClassLink? _lastLink;
 
-    /// <summary>The names in quotes that are links to members of elements that a later line declares.</summary>
-    private readonly HashSet<string> _quotedMembers;
+    /// <summary>The names in quotes that are links to members of elements that a later line declares, or null for all.</summary>
+    private readonly HashSet<string>? _quotedMembers;
 
     /// <summary>
     ///     The names in quotes with a <c>::</c> that were read as one name: each with its place and the part before the last
@@ -116,8 +116,8 @@ internal sealed partial class ClassParser
     /// </summary>
     private readonly List<(NamePlace<ClassNode> Place, string Owner, string Name)> _wholeNames = [];
 
-    /// <summary>The first mistake, when statements after it were read, or null.</summary>
-    private PlantUmlException? _mistake;
+    /// <summary>The elements that a link to their member in quotes made, and that no declaration, member or link has named yet.</summary>
+    private readonly HashSet<ClassNode> _guessed = [];
 
     /// <summary>The number of links created.</summary>
     private int _linkCount;
@@ -133,8 +133,8 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="limits">The limits.</param>
-    /// <param name="quotedMembers">The names in quotes that are links to members of elements that a later line declares.</param>
-    private ClassParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, HashSet<string> quotedMembers)
+    /// <param name="quotedMembers">The names in quotes that are links to members of elements that a later line declares, or null for all.</param>
+    private ClassParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, HashSet<string>? quotedMembers)
     {
         _statements = statements;
         _quotedMembers = quotedMembers;
@@ -175,27 +175,57 @@ internal sealed partial class ClassParser
         ArgumentNullException.ThrowIfNull(limits);
         return PagedDiagram.Read(detected.Location, source.Settings, limits, start =>
         {
-            var parser = new ClassParser(source.Block.Statements, limits, []);
-            parser._skin.AddRange(start.Settings);
-            var next = parser.ReadPage(start, cancellationToken);
+            var parser = Create([]);
+            PageStart? next;
+            try
+            {
+                next = parser.ReadPage(start, cancellationToken);
+            }
+            catch (PlantUmlException mistake) when (parser._wholeNames.Count > 0 && mistake.Code != PlantUmlDiagnosticCodes.LimitExceeded)
+            {
+                // It may be a statement about an element that a later line declares, so all these names are tried as
+                // members: they are, when each element is also named without its member
+                parser = Create(null);
+                try
+                {
+                    next = parser.ReadPage(start, cancellationToken);
+                    if (parser._guessed.Count == 0)
+                    {
+                        return (parser.Build(start.Location), next);
+                    }
+                }
+                catch (PlantUmlException second)
+                {
+                    // The first mistake is the one to give. To PlantUML all these names are members, so it tries its next
+                    // kind after the second one too
+                    mistake.NextKindMayDraw |= second.NextKindMayDraw;
+                }
+
+                throw;
+            }
 
             // Only at the end it is known whether the page has the element before the '::' of a name in quotes
             // (a table cannot be declared after a link to it, so PlantUML draws the whole name beside the table)
             var members = parser._wholeNames.Where(n => parser._names.Get(n.Place, n.Owner) is not (null or ClassEntity { Kind: ClassKind.Map or ClassKind.Json })).Select(n => n.Name).ToHashSet(StringComparer.Ordinal);
             if (members.Count > 0)
             {
-                parser = new ClassParser(source.Block.Statements, limits, members);
-                parser._skin.AddRange(start.Settings);
+                parser = Create(members);
                 next = parser.ReadPage(start, cancellationToken);
             }
 
-            return parser._mistake is null ? (parser.Build(start.Location), next) : throw parser._mistake;
+            return (parser.Build(start.Location), next);
+
+            ClassParser Create(HashSet<string>? quotedMembers)
+            {
+                var created = new ClassParser(source.Block.Statements, limits, quotedMembers);
+                created._skin.AddRange(start.Settings);
+                return created;
+            }
         });
     }
 
     /// <summary>
-    ///     Reads the statements up to the next <c>newpage</c> or the end, where every block must be closed. After a name in
-    ///     quotes was read as a whole, a mistake does not end the reading: a later statement may declare its element.
+    ///     Reads the statements up to the next <c>newpage</c> or the end, where every block must be closed.
     /// </summary>
     /// <param name="page">Where the page starts.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
@@ -214,21 +244,13 @@ internal sealed partial class ClassParser
 
             if (_statements[i].Text.Length > 0)
             {
-                try
-                {
-                    i = ReadStatement(i);
-                }
-                catch (PlantUmlException mistake) when (_wholeNames.Count > 0)
-                {
-                    _mistake ??= mistake;
-                    i = DiagramDetector.EndOfBlock(_statements, i);
-                }
+                i = ReadStatement(i);
             }
 
             i++;
         }
 
-        if (_open.Count > 0 && _mistake is null)
+        if (_open.Count > 0)
         {
             var block = _open[^1];
             throw Error($"the {block.Keyword} is not closed", block.Location, "close it with '}'");
@@ -677,6 +699,7 @@ internal sealed partial class ClassParser
         }
 
         var entity = (ClassEntity)place.Data;
+        _guessed.Remove(entity);
         if (kind != ClassKind.Object)
         {
             entity.Kind = kind;
@@ -742,15 +765,28 @@ internal sealed partial class ClassParser
         // (as in PlantUML, the whole text is the name when something has it)
         if (name.Kind is SvekNameKind.Plain or SvekNameKind.Quoted && !_names.IsKnown(name.Text) && SplitMember(name.Text) is { Member: { } member, Owner: var owner })
         {
-            if (name.Kind == SvekNameKind.Plain || _quotedMembers.Contains(name.Text) || _names.Get(CurrentPlace, owner) is not null)
+            var known = _names.Get(CurrentPlace, owner);
+            if (name.Kind == SvekNameKind.Plain || known is not null || _quotedMembers?.Contains(name.Text) != false)
             {
-                return (ResolveEnd(name with { Text = owner }, statement), member);
+                var node = ResolveEnd(name with { Text = owner }, statement);
+                if (name.Kind == SvekNameKind.Plain)
+                {
+                    _guessed.Remove(node);
+                }
+                else if (known is null)
+                {
+                    _guessed.Add(node);
+                }
+
+                return (node, member);
             }
 
             _wholeNames.Add((CurrentPlace, owner, name.Text));
         }
 
-        return (ResolveEnd(name, statement), null);
+        var end = ResolveEnd(name, statement);
+        _guessed.Remove(end);
+        return (end, null);
     }
 
     /// <summary>
@@ -873,6 +909,7 @@ internal sealed partial class ClassParser
         if (leaf is not null)
         {
             leaf.OpenedAs = package;
+            _guessed.Remove(leaf);
         }
         else if (title is null)
         {

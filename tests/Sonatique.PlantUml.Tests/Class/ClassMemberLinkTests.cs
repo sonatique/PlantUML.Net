@@ -54,32 +54,28 @@ public class ClassMemberLinkTests
 
     /// <summary>
     ///     Validates that a link to a member in quotes may stand before a statement about the element, and both before the
-    ///     declaration. The lines of the note are no statements, and a name whose element is never declared stays whole.
+    ///     declaration: alone, in a package, on a later page (each page decides for itself), and in a diagram in a text.
     /// </summary>
-    /// <param name="body">What stands between the link <c>"A::x" --&gt; B</c> and <c>class A</c>.</param>
-    /// <param name="whole">The names with <c>::</c> that stay whole.</param>
+    /// <param name="statement">What stands between the link <c>"A::x" --&gt; B</c> and <c>class A</c>.</param>
     [Theory]
     [InlineData("note right of A : t")]
+    [InlineData("note right of A\nstd : x\nnewpage\n}\nend note")]
     [InlineData("hide A members")]
     [InlineData("A -() foo")]
     [InlineData("url of A is [[http://example.com]]")]
     [InlineData("(A, B) .. C")]
-    [InlineData("\"A::y\" --> B\nnote right of A\nstd : x\nnewpage\n}\nend note\n\"D::z\" --> \"std::x\"\nnote left of D : u\nclass D {\nz\n}", "std::x")]
-    [InlineData("newpage\nclass B\n\"A::x\" --> B\nnote right of A : t")]
-    [InlineData("package p {\n\"E::x\" --> B\nhide E members\nclass E {\nx\n}\n}")]
-    public void PlantUmlClass_QuotedMember_BeforeItsElement_IsRead(string body, string whole = "")
+    public void PlantUmlClass_QuotedMember_BeforeItsElement_IsRead(string statement)
     {
         // Arrange
-        var source = Preprocessor.Run($"@startuml\n\"A::x\" --> B\n{body}\nclass A {{\nx\ny\n}}\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
+        const string Link = "\"A::x\" --> B";
+        var body = $"{Link}\n{statement}\n\"D::z\" --> B\nclass A {{\nx\n}}\nclass D {{\nz\n}}";
+        string[] texts = [body, $"package p {{\n{body}\n}}", $"class Z {{\n{{{{\n{body}\n}}}}\n}}", $"{Link}\nnewpage\n{body}"];
 
         // Act
-        var diagram = ClassParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), PlantUmlLimits.Default, CancellationToken.None);
+        var names = texts.Select(t => PlantUmlDocument.Parse($"@startuml\n{t}\n@enduml").LayoutScene().Items.OfType<SceneText>().Select(TextOf).Where(n => n is "A" or "D" || n.Contains("::", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
 
         // Assert
-        var pages = diagram is PagedDiagram paged ? paged.Pages.Cast<ClassModel>().ToList() : [(ClassModel)diagram];
-        Assert.Equal(whole, string.Join(' ', pages[^1].Entities.Select(e => e.Id).Where(id => id.Contains("::", StringComparison.Ordinal))));
-        Assert.Contains(pages[^1].Links, l => l is { From.Id: "A", FromMember: "x" });
-        Assert.NotEmpty(diagram.Layout(ClassTestHelpers.Context()).Items);
+        Assert.Equal(["A D", "A D", "A D", "A A::x D"], names.Select(n => string.Join(' ', n)));
     }
 
     /// <summary>
@@ -106,41 +102,125 @@ public class ClassMemberLinkTests
     }
 
     /// <summary>
-    ///     Validates that a mistake after such a link is reported at its own line, and a statement about an element that is
-    ///     never declared at that statement.
+    ///     Validates that the first mistake after such a link is reported when the text has another one, when nothing but
+    ///     the link names the element, or when another name in quotes stays whole.
     /// </summary>
     /// <param name="body">The diagram body after the link <c>"A::x" --&gt; B</c>.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("note right of A : t\nclass A {\nx\n}\nno statement here", 7, "'no statement here' is not a class diagram statement")]
-    [InlineData("note right of A : t\nclass A {\nx\n}\npackage q {", 7, "the package is not closed")]
+    [InlineData("note right of A : t\nclass A {\nx\n}\nno statement here", 3, "the note is on 'A', but nothing has this name")]
+    [InlineData("note right of A : t\nclass A {\nx\n}\npackage q {", 3, "the note is on 'A', but nothing has this name")]
     [InlineData("hide A members\nno statement here\nclass C", 3, "there is no element 'A'")]
+    [InlineData("\"p.A::x\" --> B\nnote right of p.A : t\npackage p #nocolor99 {\nclass A\n}", 4, "the note is on 'p.A', but nothing has this name")]
+    [InlineData("A -() foo\nclass \"A {\nx\n}", 3, "there is no element 'A'")]
+    [InlineData("\"p.A::x\" --> B\nnote right of p.A : t\npackage \"p {\nclass A\n}", 4, "the note is on 'p.A', but nothing has this name")]
+    [InlineData("\"p.A::x\" --> B\n(p.A, B) .. C\nnamespace p foo {\nclass \"A {\n}\n}", 4, "there is no element 'p.A'")]
     [InlineData("hide A members\npackage q {\nclass C", 3, "there is no element 'A'")]
-    public void PlantUmlClass_QuotedMember_BeforeItsElement_MistakeIsAtItsLine(string body, int line, string reason)
+    [InlineData("\"std::x\" --> B\nnote right of A : t\nclass A {\nx\n}", 4, "the note is on 'A', but nothing has this name")]
+    [InlineData("hide A members\npackage p {\nclass A {\nx\n}\n}", 3, "there is no element 'A'")]
+    [InlineData("note \"n\" as B", 3, "the name 'B' is already used")]
+    [InlineData("note \"n\" as B\nhide A members", 3, "the name 'B' is already used")]
+    [InlineData("hide B members\nobject A", 4, "'A' is already an element")]
+    public void PlantUmlClass_QuotedMember_BeforeItsElement_FirstMistakeIsGiven(string body, int line, string reason)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse($"\"A::x\" --> B\n{body}"));
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n\"A::x\" --> B\n{body}\n@enduml"));
 
         // Assert
         Assert.Equal((line, reason), (ex.Line, ex.Message));
     }
 
     /// <summary>
-    ///     Validates that a text with a mistake in nearly every line after such a link is refused with little work.
+    ///     Validates that a member that the element does not show is the reason, not the statement before the one that
+    ///     makes the element.
+    /// </summary>
+    /// <param name="body">The diagram body after the link <c>"A::x" --&gt; B</c>.</param>
+    [Theory]
+    [InlineData("note right of A : t\nclass A")]
+    [InlineData("hide A members\nA : y")]
+    [InlineData("A -() foo\nA -- C")]
+    [InlineData("A -() foo\nA::y -- C")]
+    [InlineData("A -() foo\npackage A {\n}")]
+    public void PlantUmlClass_QuotedMember_BeforeAnElementWithoutIt_IsRefusedAtTheLink(string body)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n\"A::x\" --> B\n{body}\n@enduml"));
+
+        // Assert
+        Assert.Equal((2, "no member 'x' is drawn in 'A'"), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a text with a whole name in quotes is drawn as a component or a use case diagram when a class
+    ///     diagram refuses a name in it.
+    /// </summary>
+    /// <param name="body">The diagram body after the link <c>"std::vector" --&gt; Cache</c>.</param>
+    [Theory]
+    [InlineData("Shop -() api\nTill <<service>>")]
+    [InlineData("(Shop, Cache) .. Till")]
+    [InlineData("(Shop, Cache) .. Till\nhide Till members")]
+    [InlineData("std <<service>>\n(Shop, Cache) .. Till")]
+    [InlineData("Shop -() api\nTill <<service>>\nhide Till members")]
+    [InlineData("Shop -() api\nTill <<service>>\nurl of Till is [[http://example.com]]")]
+    public void PlantUmlClass_QuotedName_InAComponentDiagram_IsDrawn(string body)
+    {
+        // Act
+        var document = PlantUmlDocument.Parse($"@startuml\n\"std::vector\" --> Cache\n{body}\n@enduml");
+
+        // Assert
+        Assert.NotEqual("class", document.DiagramType);
+        Assert.All(["std::vector", "Cache", "Till"], name => Assert.Contains(document.LayoutScene().Items.OfType<SceneText>(), i => TextOf(i) == name));
+    }
+
+    /// <summary>
+    ///     Validates that a limit that the first reading exceeds is reported: the elements after it are not known, so
+    ///     <c>"A::x"</c> would be drawn beside its element without a word.
     /// </summary>
     [Fact]
-    public void PlantUmlClass_QuotedMember_ManyMistakes_AreRefusedWithLittleWork()
+    public void PlantUmlClass_QuotedMember_LimitBeforeItsElement_IsRefused()
+    {
+        // Arrange: 5 elements, and 2 more as long as both names are read as whole ones
+        const string Text = "@startuml\n\"A::x\" --> B\n\"E::y\" --> B\nclass E {\ny\n}\nclass C\nclass D\nclass A {\nx\n}\n@enduml";
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(Text, new PlantUmlLimits { MaxNodes = 6 }));
+        var drawn = PlantUmlDocument.Parse(Text, new PlantUmlLimits { MaxNodes = 7 });
+
+        // Assert
+        Assert.Equal((9, PlantUmlDiagnosticCodes.LimitExceeded), (ex.Line, ex.Code));
+        Assert.DoesNotContain(drawn.LayoutScene().Items.OfType<SceneText>(), i => TextOf(i) == "A::x");
+    }
+
+    /// <summary>
+    ///     Validates that a text with a mistake in nearly every line after such a link is refused without reading its rest
+    ///     again for each of them. (It counts the memory: the time depends on what else the machine does.)
+    /// </summary>
+    /// <param name="line">The line that is repeated.</param>
+    /// <param name="filler">The lines up to the largest text.</param>
+    /// <param name="end">The last lines.</param>
+    /// <param name="reason">The reason, at the first of the lines.</param>
+    [Theory]
+    [InlineData("}", "}\n", "class A", "'}' closes no package")]
+    [InlineData("enum C{", "\n", "", "the body of 'C' is not closed")]
+    [InlineData("class C{", "x\n", "", "the body of 'C' is not closed")]
+    [InlineData("class C\n{", "x\n", "", "the body of 'C' is not closed")]
+    [InlineData("+class C{", "x\n", "", "the body of 'C' is not closed")]
+    [InlineData("note right of A", "x\n", "", "the note is not closed")]
+    [InlineData("note right of \"A: b\"", "class C\n", "", "the note is not closed")]
+    public void PlantUmlClass_QuotedMember_ManyMistakes_AreNotReadAgain(string line, string filler, string end, string reason)
     {
         // Arrange
-        var body = "\"A::x\" --> B\n" + string.Concat(Enumerable.Repeat("}\n", 24_000)) + "class A";
+        var start = "\"A::x\" --> B\n" + string.Concat(Enumerable.Repeat(line + "\n", 2_200));
+        var body = start + string.Concat(Enumerable.Repeat(filler, (49_900 - start.Length) / filler.Length)) + end;
 
         // Act
         var (error, bytes) = OnSmallStack(token => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml", cancellationToken: token));
 
         // Assert
-        Assert.Equal(3, Assert.IsType<PlantUmlException>(error).Line);
-        Assert.InRange(bytes, 0, 100_000_000);
+        var ex = Assert.IsType<PlantUmlException>(error);
+        Assert.Equal((3, reason), (ex.Line, ex.Message));
+        Assert.InRange(bytes, 0, 200_000_000);
     }
 
     /// <summary>

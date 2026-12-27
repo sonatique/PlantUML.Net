@@ -203,6 +203,7 @@ public class DiagramDetectorTests
     [InlineData("A -0-> B", "class")]
     [InlineData("A [H] --> B", "class")]
     [InlineData("A --> [*] : done:", "state")]
+    [InlineData("[*] --> \"A b\"", "state")]
     [InlineData("A -up> B", "class")]
     [InlineData("A }|--o{ B", "class")]
     [InlineData("A ~> B", "deployment")]

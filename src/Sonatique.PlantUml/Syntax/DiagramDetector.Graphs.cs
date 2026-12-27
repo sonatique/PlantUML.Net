@@ -90,6 +90,7 @@ internal static partial class DiagramDetector
     private static IEnumerable<DetectedDiagram> DetectGraphs(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
         var outer = Each(OuterStatements(statements, withActions: false, cancellationToken), cancellationToken);
+        var isAlone = true;
 
         // The class family: every statement outside the bodies is a class statement
         var classOuter = Each(ClassOuterStatements(outer), cancellationToken);
@@ -106,6 +107,7 @@ internal static partial class DiagramDetector
 
         if (isClass)
         {
+            isAlone = false;
             var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter.First();
             var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together") && DeclaresClass(s));
             var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
@@ -117,8 +119,9 @@ internal static partial class DiagramDetector
             yield return Description();
         }
 
-        // The state diagram
-        if (outer.All(AcceptsState) && outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null)
+        // The state diagram. A name in quotes at a transition, which PlantUML refuses, is only read where no other family
+        // accepts the text
+        if (outer.All(s => AcceptsState(s, isAlone)) && outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null)
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
             yield return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
@@ -127,6 +130,7 @@ internal static partial class DiagramDetector
         // The description family: use case, then component, then deployment by the constructs it uses
         DetectedDiagram Description()
         {
+            isAlone = false;
             var first = elements.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? elements.First();
             var type = "deployment";
             if (elements.Any(IsUseCaseConstruct))
@@ -788,8 +792,9 @@ internal static partial class DiagramDetector
     ///     transition, or <c>remove</c> and <c>restore</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
+    /// <param name="withQuotes">Whether a transition may have a name in quotes.</param>
     /// <returns>True when it does.</returns>
-    private static bool AcceptsState(SourceStatement statement)
+    private static bool AcceptsState(SourceStatement statement, bool withQuotes)
     {
         var text = statement.Text;
         if (Classify(text) == StatementFamily.Common || text == "}" || StateParser.IsConcurrentSeparator(text) || SvekSyntax.TryReadDirection(text, out _)
@@ -802,6 +807,7 @@ internal static partial class DiagramDetector
         if (!SvekSyntax.IsTextOfDottedName(text, spaces: false) && SvekSyntax.TryReadLink(statement, out var link))
         {
             return !link.Arrow.HasSeveralStyles
+                && (withQuotes || (link.From.Kind != SvekNameKind.Quoted && link.To.Kind != SvekNameKind.Quoted))
                 && link.From.Kind is not (SvekNameKind.Parenthesized or SvekNameKind.Bracketed or SvekNameKind.Colon or SvekNameKind.Interface)
                 && link.To.Kind is not (SvekNameKind.Parenthesized or SvekNameKind.Bracketed or SvekNameKind.Colon or SvekNameKind.Interface);
         }
