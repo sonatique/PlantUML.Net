@@ -71,7 +71,8 @@ internal sealed class ClassImage(
 ///     <para>
 ///         <b>Circle and diamond.</b> A circle is drawn as the interface of a description diagram
 ///         (<see cref="DescriptionRenderer"/>, with its roles), and a diamond as an empty one of 24 by 24 in the look of
-///         an activity diamond (<c>EntityImageAssociation</c>), with the role <c>class-diamond</c>.
+///         an activity diamond (<c>EntityImageAssociation</c>), with the role <c>class-diamond</c>. The small circle on a
+///         line has the role <c>class-lollipop</c>.
 ///     </para>
 ///     <para>
 ///         <b>Package.</b> A package around its members is a folder, or a container of a description diagram when it has
@@ -98,6 +99,9 @@ internal static partial class ClassRenderer
     /// <summary>The width and the height of a diamond.</summary>
     public const double DiamondSize = 24;
 
+    /// <summary>The width and the height of the circle on a line (<c>EntityImageLollipopInterface.SIZE</c>).</summary>
+    public const double LollipopSize = 10;
+
     /// <summary>The family of the circled character's font (PlantUML's <c>CIRCLED_CHARACTER</c>: monospaced bold 17).</summary>
     public const string SpotFontFamily = "Monospaced";
 
@@ -123,6 +127,7 @@ internal static partial class ClassRenderer
         {
             ClassKind.Circle => CircleImage(entity, portions, theme, text),
             ClassKind.Diamond => DiamondImage(context),
+            ClassKind.Lollipop or ClassKind.HalfLollipop => LollipopImage(context),
             ClassKind.Object => ObjectImage(context, portions, least.Height),
             ClassKind.Map => MapImage(context, portions, least.Height),
             ClassKind.Json => JsonImage(context, portions, least.Height),
@@ -236,6 +241,45 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
+    ///     Builds the image of a small circle on a line, or of its half (<c>EntityImageLollipopInterface</c>). PlantUML
+    ///     draws the name below the circle, also when the line leaves there; here it is above the circle then.
+    /// </summary>
+    /// <remarks>
+    ///     Beside its element, the image has the room of the name on both sides, so that the circle is in its middle and the
+    ///     line is straight.
+    /// </remarks>
+    /// <param name="p">The painter.</param>
+    /// <returns>The image.</returns>
+    private static DescriptionImage LollipopImage(Painter p)
+    {
+        const double Radius = LollipopSize / 2;
+        var side = p.Entity.LineSide;
+        var name = p.Layout(p.Entity.Display, p.NameStyle);
+        var width = Math.Max(LollipopSize, name.Width);
+        var above = side == LinkDirection.Up ? 0 : name.Height;
+        var circle = new SceneRect((width - LollipopSize) / 2, above, LollipopSize, LollipopSize);
+        var middle = side switch
+        {
+            LinkDirection.Up => -Math.PI / 2,
+            LinkDirection.Down => Math.PI / 2,
+            LinkDirection.Left => Math.PI,
+            _ => 0,
+        };
+        return new DescriptionImage(width, above + LollipopSize + (side == LinkDirection.Down ? 0 : name.Height), new SvekClip(ClipShape.Ellipse, circle), (x, y) =>
+        {
+            var (cx, cy) = (x + (width / 2), y + above + Radius);
+            var outline = p.Entity.Kind == ClassKind.HalfLollipop
+                ? SvekGeometry.Arc(cx, cy, Radius, middle - (Math.PI / 2), Math.PI)
+                : SvekGeometry.Circle(cx, cy, Radius);
+            return
+            [
+                p.Path(outline, "class-lollipop", p.Style.Fill, p.Stroke(p.Style.LineWidth)),
+                .. p.DrawText(name, x + ((width - name.Width) / 2), side == LinkDirection.Down ? y : cy + Radius, TextAlign.Center, "class-name"),
+            ];
+        });
+    }
+
+    /// <summary>
     ///     Gets the spot color of a kind (the <c>spot</c> section of PlantUML's default skin).
     /// </summary>
     /// <param name="kind">The kind.</param>
@@ -316,6 +360,7 @@ internal static partial class ClassRenderer
                 ClassKind.Json => SkinElement.Json,
                 ClassKind.Map => SkinElement.Map,
                 ClassKind.Object => SkinElement.Object,
+                ClassKind.Lollipop or ClassKind.HalfLollipop => SkinElement.Lollipop,
                 _ => SkinElement.Class,
             }];
 

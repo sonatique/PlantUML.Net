@@ -389,8 +389,9 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="raw">The text after the colon.</param>
     /// <param name="splitEndLabels">Whether quoted end labels are taken out (when the arrow has none of its own).</param>
+    /// <param name="hasMark">Whether a direction mark is taken out; else it is a part of the label.</param>
     /// <returns>The label (null when it is only a mark), its mark, and the end labels taken out.</returns>
-    public static (string? Label, LinkLabelArrow Arrow, string? TailLabel, string? HeadLabel) SplitLabel(string raw, bool splitEndLabels)
+    public static (string? Label, LinkLabelArrow Arrow, string? TailLabel, string? HeadLabel) SplitLabel(string raw, bool splitEndLabels, bool hasMark = true)
     {
         ArgumentNullException.ThrowIfNull(raw);
         var label = raw.Trim();
@@ -430,6 +431,11 @@ internal static partial class SvekSyntax
         // The direction mark (PlantUML's StringWithArrow)
         label = Unquote(label);
         var arrow = LinkLabelArrow.None;
+        if (!hasMark)
+        {
+            return (label.Length == 0 ? null : Guillemets(label), arrow, tail, head);
+        }
+
         if (label == "<" || label == ">")
         {
             return (null, label == ">" ? LinkLabelArrow.Forward : LinkLabelArrow.Backward, tail, head);

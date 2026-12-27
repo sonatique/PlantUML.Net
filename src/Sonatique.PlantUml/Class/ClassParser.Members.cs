@@ -908,6 +908,60 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
+    ///     Reads a small circle on a line at an element, which makes a new circle each time. Its keywords (<c>class A -()
+    ///     interface x</c>) say nothing about it, as in PlantUML.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="read">The parts of the statement.</param>
+    /// <exception cref="PlantUmlException">Thrown when the element does not exist, or an end has a stereotype.</exception>
+    private void ReadLollipop(SourceStatement statement, SvekLollipopStatement read)
+    {
+        var location = statement.Location;
+        var element = _names.Get(CurrentPlace, read.Element)
+            ?? throw SvekSyntax.Error($"there is no element '{Shorten(read.Element)}'", location, "declare the element before the circle on its line", nextKindMayDraw: true);
+        if (read.StereotypeAt is { } at)
+        {
+            throw Unsupported("a stereotype is not drawn at a line with a circle", statement.Locate(at));
+        }
+
+        foreach (var label in new[] { read.Circle, read.TailLabel, read.HeadLabel, read.Label })
+        {
+            CheckLabel(label, location);
+        }
+
+        // PlantUML names it after the element (Alol2), in the place where that name leads from here
+        var place = _names.Find(CurrentPlace, read.Element + "lol", reuse: false, location);
+        var package = EnsurePackage(place.Parent!, location);
+        CountNode(location);
+        var circle = new ClassEntity("circle\"" + (_entities.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), read.Circle, read.IsHalf ? ClassKind.HalfLollipop : ClassKind.Lollipop, location)
+        {
+            Package = package,
+            Together = CurrentTogether,
+            KnownName = place.KnownName,
+        };
+        _entities.Add(circle);
+        _lastNode = circle;
+
+        // Two circles stand beside their element; the next ones are a rank away
+        var isCrowded = _links.Count(l => l.Length == 1 && ((l.From == element && IsLollipop(l.To)) || (l.To == element && IsLollipop(l.From)))) > 1;
+        AddLink(new ClassLink(NextLinkId(), read.CircleFirst ? circle : element, read.CircleFirst ? element : circle, location)
+        {
+            Length = read.Length == 1 && isCrowded ? 2 : read.Length,
+            TailLabel = read.TailLabel,
+            HeadLabel = read.HeadLabel,
+            Label = read.Label,
+            Weight = read.Weight ?? 1,
+        });
+    }
+
+    /// <summary>
+    ///     Decides whether a node is a small circle on a line.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsLollipop(ClassNode node) => node is ClassEntity { Kind: ClassKind.Lollipop or ClassKind.HalfLollipop };
+
+    /// <summary>
     ///     Adds a link, bounded by <see cref="PlantUmlLimits.MaxEdges"/>.
     /// </summary>
     /// <param name="link">The link.</param>

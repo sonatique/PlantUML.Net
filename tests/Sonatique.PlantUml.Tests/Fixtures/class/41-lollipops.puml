@@ -1,0 +1,18 @@
+@startuml
+class Shop {
+  open()
+}
+class Bank
+interface Account
+Payment ()- Shop
+Shop -() Orders
+Shop --() "Long name" : by hand
+Read ))-- Bank
+Bank "1" --(( "2" Write
+Bank --> Account
+Shop --> Bank
+package p {
+  class Inner
+  Other ()- Inner
+}
+@enduml

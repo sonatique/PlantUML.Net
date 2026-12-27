@@ -39,7 +39,7 @@ public class FontWidthsTests
             }
         }
 
-        Assert.Equal(3750, count);
+        Assert.Equal(3762, count);
         Assert.Empty(wrong);
     }
 

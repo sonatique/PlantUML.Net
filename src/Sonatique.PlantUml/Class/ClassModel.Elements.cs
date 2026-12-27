@@ -73,6 +73,12 @@ internal enum ClassKind
     ///     are not drawn, as in PlantUML).
     /// </summary>
     Diamond,
+
+    /// <summary>A small circle on a short line at an element (<c>A -() foo</c>), with its name.</summary>
+    Lollipop,
+
+    /// <summary>The half of such a circle, open away from the element (<c>A -(( foo</c>).</summary>
+    HalfLollipop,
 }
 
 /// <summary>
@@ -485,6 +491,11 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
     /// </summary>
     public ElementColors? Colors { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the side of a <see cref="ClassKind.Lollipop"/> that its line is at.
+    /// </summary>
+    public LinkDirection LineSide { get; set; }
 
     /// <summary>
     ///     Gets a value indicating whether the entity is an object, a map, or a JSON box (drawn without a spot).

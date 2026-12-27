@@ -40,7 +40,7 @@ internal sealed partial class ClassParser
         // (as in PlantUML, only the text after the colon as it is written, and what stands at the arrow)
         ClassLink Joined(ClassNode first, ClassNode second, int length)
         {
-            var link = LinkFrom(read with { Label = read.LabelText?.Trim(), LabelArrow = LinkLabelArrow.None, TailLabel = read.HasLabelAtArrow ? read.TailLabel : null, HeadLabel = read.HasLabelAtArrow ? read.HeadLabel : null }, first, second);
+            var link = LinkFrom(read with { Label = read.LabelText is null ? null : SvekSyntax.Guillemets(read.LabelText.Trim()), LabelArrow = LinkLabelArrow.None, TailLabel = read.HasLabelAtArrow ? read.TailLabel : null, HeadLabel = read.HasLabelAtArrow ? read.HeadLabel : null }, first, second);
             (link.Length, link.Direction, link.NoRank) = (length, LinkDirection.None, false);
             return link;
         }

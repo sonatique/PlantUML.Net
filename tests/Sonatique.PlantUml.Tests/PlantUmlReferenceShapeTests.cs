@@ -148,7 +148,8 @@ public partial class PlantUmlReferenceShapeTests
         // Arrange
         var (golden, scene, model) = Load(type, name);
         var frames = model.Packages.Where(p => !p.HasMembers).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
-        var circles = Groups(golden, "entity").Where(g => FirstShape(g) is null && g.Element(Svg + "ellipse") is not null).ToList();
+        var lollipops = model.Entities.Where(e => e.Kind is ClassKind.Lollipop or ClassKind.HalfLollipop).ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var circles = Groups(golden, "entity").Where(g => FirstShape(g) is null && g.Element(Svg + "ellipse") is not null && !lollipops.ContainsKey(QualifiedName(g))).ToList();
         var diamonds = golden.Descendants(Svg + "polygon")
             .Where(p => (string?)p.Parent!.Attribute("class") == "entity" ? FirstShape(p.Parent!) == p && !frames.Contains(QualifiedName(p.Parent!)) : p.Parent!.Attribute("class") is null && p.Parent!.Attribute("data-visibility-modifier") is null)
             .ToList();
@@ -164,6 +165,9 @@ public partial class PlantUmlReferenceShapeTests
         {
             AssertCircle(group, scene, QualifiedName(group));
         }
+
+        // The circles on a line
+        Assert.All(Groups(golden, "entity").Where(g => lollipops.ContainsKey(QualifiedName(g))), group => AssertLollipop(group, scene, lollipops[QualifiedName(group)]));
 
         // The points of the association classes, without a group in PlantUML's picture
         var points = golden.Descendants(Svg + "ellipse").Where(e => e.Parent!.Attribute("class") is null && Number(e, "rx") == 2).ToList();
@@ -539,6 +543,56 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
+    ///     Compares a circle on a line with PlantUML's: its size, its colors, and the offset of its name, which PlantUML
+    ///     writes after the group. PlantUML's own layout turns no half circle to its line, and its name is below a circle
+    ///     that is above its element; ours is above it.
+    /// </summary>
+    /// <param name="group">The golden group.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="circle">The circle.</param>
+    private static void AssertLollipop(XElement group, Scene scene, ClassEntity circle)
+    {
+        var drawn = scene.Items.OfType<ScenePath>().Single(p => p.Role == "class-lollipop" && p.Id == circle.Id);
+        var bounds = Scene.BoundsOf([drawn])!.Value;
+        var (middle, centerY) = (bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+        var shape = group.Elements().Single();
+        double x;
+        double y;
+        if (circle.Kind == ClassKind.HalfLollipop)
+        {
+            // M61.5,78 A5,5 0 0 0 61.5 68
+            var numbers = Regex.Matches((string)shape.Attribute("d")!, @"[\d.]+").Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToList();
+            (x, y) = (numbers[0], (numbers[1] + numbers[^1]) / 2);
+            AssertClose(numbers[1] - numbers[^1], Math.Max(bounds.Width, bounds.Height), $"{circle.Id} chord");
+            AssertClose(numbers[2], Math.Min(bounds.Width, bounds.Height), $"{circle.Id} depth");
+            centerY = circle.LineSide == LinkDirection.Up ? bounds.Bottom : centerY;
+            middle = circle.LineSide switch { LinkDirection.Left => bounds.Right, LinkDirection.Right => bounds.X, _ => middle };
+        }
+        else
+        {
+            (x, y) = (Number(shape, "cx"), Number(shape, "cy"));
+            AssertClose(Number(shape, "rx") * 2, bounds.Width, $"{circle.Id} width");
+            AssertClose(Number(shape, "ry") * 2, bounds.Height, $"{circle.Id} height");
+        }
+
+        Assert.Equal((Color((string)shape.Attribute("fill")!), Color(StyleOf(shape, "stroke")!)), (drawn.Fill, drawn.Stroke!.Color));
+        Assert.Equal(double.Parse(StyleOf(shape, "stroke-width")!, CultureInfo.InvariantCulture), drawn.Stroke.Width);
+        var expected = group.ElementsAfterSelf(Svg + "text").First();
+        var name = scene.Items.OfType<SceneText>().Single(t => t.Id == circle.Id);
+        Assert.Equal(expected.Value, TextOf(name));
+        Assert.All(name.Runs, run => Assert.Equal(Color((string)expected.Attribute("fill")!), run.Color));
+        AssertClose(Number(expected, "x") - x, name.Box.X - middle, $"{circle.Id} name x");
+        if (circle.LineSide == LinkDirection.Down)
+        {
+            Assert.True(name.Box.Bottom <= bounds.Y, $"{circle.Id} name above");
+        }
+        else
+        {
+            AssertClose(Number(expected, "y") - y, name.Baseline - centerY, $"{circle.Id} name y");
+        }
+    }
+
+    /// <summary>
     ///     Loads a fixture, its golden, and our scene and model.
     /// </summary>
     /// <param name="type">The type folder.</param>
@@ -549,9 +603,22 @@ public partial class PlantUmlReferenceShapeTests
         var (golden, scene, diagram) = PlantUmlReferenceMarkTests.Load(type, name);
         var model = Assert.IsType<ClassModel>(diagram);
         RestoreNames(golden, "frame\n");
+
+        // PlantUML names a circle on a line after its element, with a number of its own (Alol2); the numbers go up
+        var circles = Groups(golden, "entity").Where(g => IsLollipop(QualifiedName(g))).OrderBy(g => ((string)g.Attribute("id")!).Length).ThenBy(g => (string)g.Attribute("id")!, StringComparer.Ordinal).ToList();
+        var ours = model.Entities.Where(e => e.Kind is ClassKind.Lollipop or ClassKind.HalfLollipop).ToList();
+        Assert.Equal(ours.Count, circles.Count);
+        Assert.All(circles.Zip(ours), pair => pair.First.SetAttributeValue("data-qualified-name", pair.Second.Id));
         UseOurIds(golden, model.Entities.Select(e => e.Id).Concat(model.Packages.Select(p => p.Id)));
         return (golden, scene, model);
     }
+
+    /// <summary>
+    ///     Decides whether a name is PlantUML's name of a circle on a line.
+    /// </summary>
+    /// <param name="name">The qualified name.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsLollipop(string name) => Regex.IsMatch(name, @"lol\d+$");
 
     /// <summary>
     ///     Gives the groups of a golden our ids. PlantUML writes a dot for most characters of a name that are no letters

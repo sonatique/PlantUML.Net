@@ -19,15 +19,15 @@ namespace Sonatique.PlantUml.Class;
 ///         <c>exception</c>, <c>struct</c>, <c>protocol</c>, <c>metaclass</c>, <c>stereotype</c>, <c>record</c>,
 ///         <c>dataclass</c>) with display names, generic parameters, stereotypes, colors, <c>extends</c> and
 ///         <c>implements</c>, and bodies; objects and maps; members added with <c>Name : text</c> and stereotypes added
-///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships, also to members, and association classes; packages and namespaces (nested, the names with parts
+///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships, also to members, association classes, and small circles on a line; packages and namespaces (nested, the names with parts
 ///         making implicit packages, <c>set separator</c> choosing what separates the parts, stereotypes choosing their
 ///         outline), frames in the shape of an element (<c>node N {</c>), and <c>together</c>; JSON tables; notes;
 ///         <c>hide</c>, <c>show</c>, <c>remove</c> and <c>restore</c>, and the tags they find elements by; page texts;
 ///         pages; the direction; <c>scale</c>; and <c>skinparam</c>.
 ///     </para>
 ///     <para>
-///         A statement PlantUML accepts but this version does not draw (a constraint on links, a stereotype of a
-///         circle, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
+///         A statement PlantUML accepts but this version does not draw (a constraint on links, a stereotype at
+///         a circle on a line, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
 ///         of a description diagram (an actor, a use case, a component, ...) is a located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses to mix them without <c>allowmixing</c>.
 ///         The entities and notes, the links, the label lengths, and the package nesting are bounded by
@@ -212,6 +212,20 @@ internal sealed partial class ClassParser
     {
         _entities.RemoveAll(e => e.OpenedAs is not null);
 
+        // A link of length 1 crosses the direction of the diagram
+        foreach (var link in _links)
+        {
+            var isVertical = link.Length == 1 == (_rankDir == SvekRankDir.LeftToRight);
+            if (IsLollipop(link.To))
+            {
+                ((ClassEntity)link.To).LineSide = isVertical ? LinkDirection.Up : LinkDirection.Left;
+            }
+            else if (IsLollipop(link.From))
+            {
+                ((ClassEntity)link.From).LineSide = isVertical ? LinkDirection.Down : LinkDirection.Right;
+            }
+        }
+
         // Only here it is known which packages are drawn as elements
         var room = _limits.MaxNodes - _entities.Count - _notes.Count - _points.Count;
         if (_packages.Where(p => !p.HasMembers).Skip(room).FirstOrDefault() is { } tooMany)
@@ -275,6 +289,12 @@ internal sealed partial class ClassParser
         // A class may have the name of a keyword (Circle "1" *-- "0..*" Point), and the name of a declared class may
         // hold an arrow (class o.B); a.b : text, a.b <<S>>, and () a.b hold none
         var hasStereotypes = SvekSyntax.TryReadStereotypesOfName(text, out var name, out var stereotypes);
+        if (!hasStereotypes && SvekSyntax.TryReadLollipop(statement, out var lollipop))
+        {
+            ReadLollipop(statement, lollipop);
+            return index;
+        }
+
         SvekLinkStatement? link = null;
         var isLink = !hasStereotypes && !SvekSyntax.IsTextOfDottedName(text, spaces: true) && !SvekSyntax.IsDottedCircle(text) && SvekSyntax.TryReadLink(statement, out link);
         if ((!isLink || SvekSyntax.IsDeclarationOfName(text)) && ReadKeywordStatement(index, SvekSyntax.FirstWord(text)) is { } last)

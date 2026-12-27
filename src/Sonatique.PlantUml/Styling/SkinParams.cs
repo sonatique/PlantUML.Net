@@ -103,7 +103,7 @@ internal static partial class SkinParams
         SkinElement.Node, SkinElement.Rectangle, SkinElement.Folder, SkinElement.Frame, SkinElement.Cloud, SkinElement.Card,
         SkinElement.Artifact, SkinElement.Storage, SkinElement.File, SkinElement.Stack, SkinElement.Agent,
         SkinElement.Hexagon, SkinElement.Person, SkinElement.Label, SkinElement.UseCase, SkinElement.Action,
-        SkinElement.Process, SkinElement.Archimate, SkinElement.EmptyPackage,
+        SkinElement.Process, SkinElement.Archimate, SkinElement.EmptyPackage, SkinElement.Lollipop,
     ];
 
     /// <summary>

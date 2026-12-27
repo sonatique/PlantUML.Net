@@ -146,6 +146,9 @@ internal enum SkinElement
     /// <summary>A JSON box: its outline, its fill, its name, and its table (no <c>object</c> parameter changes it).</summary>
     Json,
 
+    /// <summary>The small circle on a line at a class (<c>A -() x</c>) and its name; no parameter of an element changes it.</summary>
+    Lollipop,
+
     /// <summary>A state box and a composite state of a state diagram: its outline, its fill, and its name.</summary>
     State,
 
@@ -518,6 +521,7 @@ internal sealed record SkinTheme
             [SkinElement.Object] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
             [SkinElement.Map] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
             [SkinElement.Json] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 5 },
+            [SkinElement.Lollipop] = root with { Fill = CommonBackground, LineWidth = 1.5 },
             [SkinElement.State] = root with { Fill = CommonBackground, LineWidth = 0.5, RoundCorner = 25 },
             [SkinElement.StateAttribute] = root,
             [SkinElement.StateStart] = root with { Fill = Rgb(0x22, 0x22, 0x22), Line = Rgb(0x22, 0x22, 0x22) },
