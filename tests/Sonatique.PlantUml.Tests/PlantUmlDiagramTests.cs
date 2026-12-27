@@ -913,9 +913,9 @@ public class PlantUmlDiagramTests
     [MemberData(nameof(LongStatements))]
     public void ToSvg_OneLongStatement_IsRefusedWithLittleWork(string body)
     {
-        // The memory stands for the time, which a test cannot rely on. The limit of ten seconds only ends a test that
-        // would run for minutes
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        // The memory stands for the time, which a test cannot rely on. The token only ends a test that would run
+        // for very long
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var before = GC.GetAllocatedBytesForCurrentThread();
         Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml", limit.Token));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);

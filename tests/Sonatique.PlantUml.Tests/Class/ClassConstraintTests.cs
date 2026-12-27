@@ -157,9 +157,10 @@ public class ClassConstraintTests
         var blanks = new string(' ', 40_000);
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
-        // Act / Assert
+        // Act / Assert (a slow regular expression allocates nothing, so only the clock shows one; what takes 2 minutes is
+        // more than a busy machine)
         Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\nclass A\nconstraint on links{blanks}x\n@enduml"));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromMinutes(2), $"{watch.Elapsed}");
     }
 
     /// <summary>

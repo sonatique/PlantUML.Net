@@ -1,10 +1,10 @@
-using System.Diagnostics;
 using System.Globalization;
 using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.Class.ClassTestHelpers;
+using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
 using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
 
 namespace Sonatique.PlantUml.Tests.Class;
@@ -127,21 +127,20 @@ public class ClassMemberLinkTests
     }
 
     /// <summary>
-    ///     Validates that a text with a mistake in nearly every line after such a link is refused in time.
+    ///     Validates that a text with a mistake in nearly every line after such a link is refused with little work.
     /// </summary>
     [Fact]
-    public void PlantUmlClass_QuotedMember_ManyMistakes_AreRefusedInTime()
+    public void PlantUmlClass_QuotedMember_ManyMistakes_AreRefusedWithLittleWork()
     {
         // Arrange
         var body = "\"A::x\" --> B\n" + string.Concat(Enumerable.Repeat("}\n", 24_000)) + "class A";
-        var watch = Stopwatch.StartNew();
 
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
+        var (error, bytes) = OnSmallStack(token => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml", cancellationToken: token));
 
         // Assert
-        Assert.Equal(3, ex.Line);
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.Equal(3, Assert.IsType<PlantUmlException>(error).Line);
+        Assert.InRange(bytes, 0, 100_000_000);
     }
 
     /// <summary>
@@ -414,7 +413,7 @@ public class ClassMemberLinkTests
     }
 
     /// <summary>
-    ///     Validates that thousands of links to members are drawn or refused with the limit, in a short time.
+    ///     Validates that thousands of links to members are drawn or refused with the limit, with little work.
     /// </summary>
     /// <param name="classes">The number of classes.</param>
     /// <param name="links">The number of links.</param>
@@ -438,12 +437,13 @@ public class ClassMemberLinkTests
         }
 
         // Act
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var ex = Record.Exception(() => PlantUmlDiagram.ToSvg($"@startuml\n{text}@enduml"));
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var ex = Record.Exception(() => PlantUmlDiagram.ToSvg($"@startuml\n{text}@enduml", limit.Token));
 
         // Assert
         Assert.True(ex is null or PlantUmlException { Code: PlantUmlDiagnosticCodes.LimitExceeded }, ex?.ToString());
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
     }
 
     /// <summary>

@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Sequence;
+using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -238,7 +238,7 @@ public class PlantUmlPagesTests
     }
 
     /// <summary>
-    ///     Validates that a very long diagram is drawn or refused at the page that is too much, soon and on a small stack.
+    ///     Validates that a very long diagram is refused at the page that is too much, with little work and on a small stack.
     /// </summary>
     /// <param name="start">The first statements.</param>
     /// <param name="page">The statements of a page.</param>
@@ -257,22 +257,14 @@ public class PlantUmlPagesTests
         // Arrange
         var text = $"@startuml\n{start}\n{string.Concat(Enumerable.Repeat(page, count))}{(page.StartsWith("group", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("end\n", count)) : string.Empty)}@enduml\n";
         var limits = new PlantUmlLimits { MaxLayoutWork = count == 30 ? 5_000 : PlantUmlLimits.Default.MaxLayoutWork };
-        PlantUmlException? ex = null;
-        var thread = new Thread(
-            () =>
-            {
-                using var time = new CancellationTokenSource(10_000);
-                ex = Record.Exception(() => PlantUmlDocument.Parse(text, limits, time.Token).LayoutScene(time.Token)) as PlantUmlException;
-            },
-            1 << 20);
 
         // Act
-        thread.Start();
-        thread.Join();
+        var (error, bytes) = OnSmallStack(token => PlantUmlDocument.Parse(text, limits, token).LayoutScene(token));
 
         // Assert
-        Assert.NotNull(ex);
+        var ex = Assert.IsType<PlantUmlException>(error);
         Assert.Equal((line, reason), (ex.Line, ex.Message));
+        Assert.InRange(bytes, 0, 100_000_000);
     }
 
     /// <summary>
@@ -289,15 +281,14 @@ public class PlantUmlPagesTests
     {
         // Arrange
         var text = $"@startuml\n{start}{string.Concat(Enumerable.Repeat("newpage\n", pages))}{(start.Contains("{{\nscale", StringComparison.Ordinal) ? "}}\nend note\n" : string.Empty)}@enduml\n";
-        var watch = Stopwatch.StartNew();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text).LayoutScene());
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text, cancellationToken: limit.Token).LayoutScene(limit.Token));
 
         // Assert
         Assert.Equal((line, reason), (ex.Line, ex.Message));
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 500_000_000);
     }
 
@@ -320,16 +311,29 @@ public class PlantUmlPagesTests
     public void PlantUmlPages_Token_StopsThePages()
     {
         // Arrange
-        var text = $"@startuml\nscale 0.02\n{TableHeads(rows: 1, columns: 700)}{string.Concat(Enumerable.Repeat("newpage\n", 2_800))}@enduml\n";
-        var document = PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = long.MaxValue });
-        using var time = new CancellationTokenSource(1_000);
-        var watch = Stopwatch.StartNew();
+        var document = PlantUmlDocument.Parse("@startuml\nheader {{\\nclass A\\n}}\nA -> B\nnewpage\nA -> B\nnewpage\nA -> B\n@enduml\n");
+        var header = PlantUmlDocument.Parse("@startuml\nclass A\n@enduml\n").LayoutScene();
+        using var time = new CancellationTokenSource();
+        var drawn = 0;
+        var text = new TextLayout
+        {
+            DrawNested = (_, _) =>
+            {
+                // The time is up while the second page is drawn
+                if (++drawn == 2)
+                {
+                    time.Cancel();
+                }
+
+                return header;
+            },
+        };
 
         // Act
-        Assert.ThrowsAny<OperationCanceledException>(() => document.LayoutScene(time.Token));
+        Assert.Throws<OperationCanceledException>(() => document.Diagram.LayoutPages(new DiagramRenderContext(PlantUmlLimits.Default, text, time.Token)));
 
         // Assert
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(4));
+        Assert.Equal(2, drawn);
     }
 
     /// <summary>The reason for pages that have no room.</summary>

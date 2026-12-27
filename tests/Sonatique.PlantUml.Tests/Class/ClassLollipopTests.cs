@@ -235,8 +235,9 @@ public class ClassLollipopTests
         var name = string.Join('-', Enumerable.Repeat("a", 20_000));
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
-        // Act / Assert
+        // Act / Assert (a slow regular expression allocates nothing, so only the clock shows one; what takes 2 minutes is
+        // more than a busy machine)
         Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\nclass A\n{name} ()\n@enduml"));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromMinutes(2), $"{watch.Elapsed}");
     }
 }

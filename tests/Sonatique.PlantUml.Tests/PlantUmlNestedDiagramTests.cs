@@ -1,10 +1,10 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
+using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -537,7 +537,7 @@ public class PlantUmlNestedDiagramTests
     }
 
     /// <summary>
-    ///     Validates that large texts with nested diagrams are drawn or refused in time on a small stack.
+    ///     Validates that large texts with nested diagrams are drawn or refused with little work on a small stack.
     /// </summary>
     /// <param name="start">The start of the text.</param>
     /// <param name="part">The part that is repeated.</param>
@@ -564,11 +564,11 @@ public class PlantUmlNestedDiagramTests
         text.Append(end).Append("\n@enduml\n");
 
         // Act
-        var (error, time) = OnSmallStack(text.ToString());
+        var (error, bytes) = OnSmallStack(token => PlantUmlDiagram.ToSvg(text.ToString(), token));
 
         // Assert
         Assert.Equal(line, error switch { null => 0, PlantUmlException e => e.Line, _ => throw error });
-        Assert.InRange(time, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.InRange(bytes, 0, 500_000_000);
     }
 
     /// <summary>
@@ -595,31 +595,10 @@ public class PlantUmlNestedDiagramTests
         }
 
         // Act
-        var (error, _) = OnSmallStack("@startuml\nscale 0.2\n" + text + "@enduml\n");
+        var (error, _) = OnSmallStack(token => PlantUmlDiagram.ToSvg("@startuml\nscale 0.2\n" + text + "@enduml\n", token));
 
         // Assert
         Assert.Null(error);
-    }
-
-    /// <summary>
-    ///     Draws a text on a stack of 1 MB, for at most 10 seconds.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <returns>The error, or null, and the time.</returns>
-    private static (Exception? Error, TimeSpan Time) OnSmallStack(string text)
-    {
-        Exception? error = null;
-        var watch = Stopwatch.StartNew();
-        var thread = new Thread(
-            () =>
-            {
-                using var time = new CancellationTokenSource(10_000);
-                error = Record.Exception(() => PlantUmlDiagram.ToSvg(text, time.Token));
-            },
-            1 << 20);
-        thread.Start();
-        thread.Join();
-        return (error, watch.Elapsed);
     }
 
     /// <summary>
