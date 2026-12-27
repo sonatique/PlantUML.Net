@@ -407,8 +407,12 @@ internal sealed partial class ActivityLayout
                     Include(shape.X2, shape.Y2);
                     break;
                 case ActivityShapeKind.Text:
-                    Include(shape.X, shape.Y - shape.Height + 1.5);
-                    Include(shape.X + shape.Width, shape.Y + 1.5);
+                    foreach (var (top, bottom) in shape.TextBands)
+                    {
+                        Include(shape.X, top);
+                        Include(shape.X + shape.Width, bottom);
+                    }
+
                     break;
                 default:
                     Include(shape.X, shape.Y);
@@ -517,13 +521,9 @@ internal sealed partial class ActivityLayout
                     Occupy(origin + (horizontal ? x0 : y0), origin + (horizontal ? x1 : y1));
                     break;
                 case ActivityShapeKind.Text when !ignored:
-                    if (horizontal)
+                    foreach (var (top, bottom) in horizontal ? [(shape.X, shape.X + shape.Width)] : shape.TextBands)
                     {
-                        Occupy(shape.X, shape.X + shape.Width);
-                    }
-                    else
-                    {
-                        Occupy(shape.Y - shape.Height + 1.5, shape.Y + 1.5);
+                        Occupy(top, bottom);
                     }
 
                     break;

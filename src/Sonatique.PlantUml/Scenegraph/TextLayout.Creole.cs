@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
@@ -51,6 +52,24 @@ internal sealed record CreolePiece(string Text, SceneFont Font, Rgba32 Color, bo
 /// </content>
 internal sealed partial class TextLayout
 {
+    /// <summary>The characters that a tilde escapes, and the tilde itself, which a backslash escapes.</summary>
+    private const string Escaped = "\"#*-./<[]_~";
+
+    /// <summary>
+    ///     The first of the noncharacters that stand for the <see cref="Escaped"/> ones while the marks are read.
+    /// </summary>
+    private const char Hidden = '\uFDD0';
+
+    /// <summary>The last of these noncharacters.</summary>
+    private const char LastHidden = '\uFDDA';
+
+    /// <summary>
+    ///     Reads the tag of an icon (<c>&lt;&amp;name&gt;</c>) or a sprite (<c>&lt;$name&gt;</c>), as PlantUML: with a color
+    ///     before its name, and a scale and a color after it.
+    /// </summary>
+    [GeneratedRegex(@"\G<(#[A-Za-z0-9_]+)?(?:&[-A-Za-z0-9_]+|\$[-\p{L}0-9_/]+)[{,]?(?:(?:scale=|\*)[0-9.]+)?(?:,?color[= :](?:#[0-9a-f]{1,8}|[a-z0-9_]+))?\}?>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PictureTag();
+
     /// <summary>
     ///     Parses the creole markup of one line into styled pieces. A pair such as <c>**</c> is markup only when its
     ///     closing pair follows in the line, and text otherwise. As in PlantUML, the slashes of an address are such a pair
@@ -72,18 +91,6 @@ internal sealed partial class TextLayout
 
         /// <summary>The largest font size a size tag may set, in pixels.</summary>
         private const int MaxSize = 500;
-
-        /// <summary>
-        ///     The characters that a tilde escapes, and the tilde itself, which a backslash escapes. While the marks are
-        ///     read, a noncharacter from <see cref="Hidden"/> on stands for an escaped one.
-        /// </summary>
-        private const string Escaped = "\"#*-./<[]_~";
-
-        /// <summary>The noncharacter that stands for the first of the escaped characters.</summary>
-        private const char Hidden = '\uFDD0';
-
-        /// <summary>The noncharacter that stands for the last of the escaped characters.</summary>
-        private const char LastHidden = '\uFDDA';
 
         /// <summary>The color of an address.</summary>
         private static readonly Rgba32 LinkColor = new(0, 0, 255, 255);
@@ -432,17 +439,17 @@ internal sealed partial class TextLayout
         /// <param name="end">The position after the part being read.</param>
         private void RefusePicture(string line, int i, int end)
         {
-            // An image may have a long path, or hold the picture itself
-            var rest = line.AsSpan(i + 1, end - i - 1);
-            var name = rest.StartsWith("img") ? 3 : rest.StartsWith("qrcode") ? 6 : 0;
-            var isNamed = name > 0 && rest.Length > name && rest[name] is ':' or ' ' or '\t';
-            if (!isNamed && (rest.Length == 0 || rest[0] is not ('$' or '&')))
+            if (PictureTag().Match(line, i, end - i) is { Success: true } tag)
             {
+                Refuse(tag.Value);
                 return;
             }
 
-            var close = rest[..(isNamed ? rest.Length : Math.Min(rest.Length, MaxTagLength))].IndexOf('>');
-            if (close > name + (isNamed ? 1 : 0))
+            // An image may have a long path, or hold the picture itself
+            var rest = line.AsSpan(i + 1, end - i - 1);
+            var name = rest.StartsWith("img") ? 3 : rest.StartsWith("qrcode") ? 6 : 0;
+            var close = name > 0 && rest.Length > name && rest[name] is ':' or ' ' or '\t' ? rest.IndexOf('>') : -1;
+            if (close > name + 1)
             {
                 Refuse(line.Substring(i, close + 2));
             }

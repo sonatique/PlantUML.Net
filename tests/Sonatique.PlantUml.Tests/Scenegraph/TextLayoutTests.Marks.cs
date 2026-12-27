@@ -159,11 +159,31 @@ public partial class TextLayoutTests
     [InlineData("a [[http://b.c <img:d.png>]]", "<img:d.png>")]
     [InlineData("a [[http://b.c <$d>]]", "<$d>")]
     [InlineData("a <&star> b", "<&star>")]
+    [InlineData("a <#red$b{scale=2,color=blue}> c", "<#red$b{scale=2,color=blue}>")]
     public void PlantUmlTextLayout_Layout_MarkThatIsNotDrawn_IsRefused(string text, string markup)
     {
         var refused = Assert.Throws<PlantUmlException>(() => CreateLayout().Layout(text, Font14, SkinColors.Black, 0, new PlantUmlLocation(4, 2)));
         Assert.Equal((4, 2, $"the creole markup '{markup}' is not supported"), (refused.Line, refused.Column, refused.Message));
     }
+
+    /// <summary>
+    ///     Validates that a text that only starts as the tag of a sprite or an icon is drawn as written.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    [Theory]
+    [InlineData("a <$b and c> d")]
+    [InlineData("a <&b & c> d")]
+    [InlineData("if a <$5, b >$6")]
+    [InlineData("a <&b*> <& c> <$> <&>")]
+    public void PlantUmlTextLayout_Layout_NoTagOfAPicture_IsText(string text) => Assert.Equal(text, Block(text).Text);
+
+    /// <summary>
+    ///     Validates that a noncharacter of the source, which stands for an escaped character while the marks are read, is
+    ///     drawn as the replacement character and not as another one.
+    /// </summary>
+    [Fact]
+    public void PlantUmlTextLayout_Layout_Noncharacters_AreReplaced() =>
+        Assert.Equal("a\uFFFDb\uFFFD*", Block("a\uFDD0b\uFDDA~*").Text);
 
     /// <summary>
     ///     Validates wrapping with marks: a gap and a label of two lines hold on to the words beside them, and the blanks

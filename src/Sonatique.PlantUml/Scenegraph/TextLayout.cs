@@ -307,6 +307,12 @@ internal sealed partial class TextLayout
             return TextBlock.Empty;
         }
 
+        // A noncharacter of the source would be read as the character that it stands for
+        if (display.AsSpan().ContainsAnyInRange(Hidden, LastHidden))
+        {
+            display = string.Concat(display.Select(c => c is >= Hidden and <= LastHidden ? '\uFFFD' : c));
+        }
+
         var reader = new BlockReader(this, font, color, wrapWidth, mode);
         var sources = SplitLines(display, out var natural).ConvertAll(line => SvekSyntax.Guillemets(line));
         var block = new TextBlock(reader.Read(sources)) { Natural = mode == TextMode.Body ? null : natural };

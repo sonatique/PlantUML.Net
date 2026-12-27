@@ -1,0 +1,19 @@
+@startuml
+start
+partition "Mix <size:40>the</size> paint" {
+:measure <size:30>water</size>;
+-> H<sub>2</sub>O;
+:stir;
+}
+if (thin <size:24>enough</size>?) then (yes <size:20>now</size>)
+:paint;
+else (no)
+-> add <size:30>pigment</size>;
+:stir;
+endif
+-> first <size:20>coat</size>;
+while (wet <size:30>still</size>) is (x<sup>2</sup>)
+:wait;
+endwhile (dry)
+stop
+@enduml
