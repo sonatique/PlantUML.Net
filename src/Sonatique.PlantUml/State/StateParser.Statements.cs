@@ -383,7 +383,7 @@ internal sealed partial class StateParser
         }
 
         EnsureComposite(frame, statement.Location);
-        frame.IsFrame = true;
+        frame.IsFrame = frame.WasFrame = true;
         frame.Stereotypes = stereotypes.Count > 0 ? stereotypes : frame.Stereotypes;
         if (frame.Descriptions.Count > 0)
         {

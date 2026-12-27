@@ -233,6 +233,7 @@ internal static partial class SvekRenderer
     /// <param name="text">The text layout of the call.</param>
     /// <param name="location">The location of the cluster.</param>
     /// <param name="colors">The colors and the line style of the cluster, or null for the style's.</param>
+    /// <param name="stereotypeFont">The style that has the font of the stereotypes, or null for the one above.</param>
     /// <returns>The image.</returns>
     public static SvekClusterImage ClusterImage(
         ClusterSymbol symbol,
@@ -242,7 +243,8 @@ internal static partial class SvekRenderer
         SkinTheme theme,
         TextLayout text,
         PlantUmlLocation location,
-        ElementColors? colors = null)
+        ElementColors? colors = null,
+        ElementStyle? stereotypeFont = null)
     {
         ArgumentNullException.ThrowIfNull(stereotypes);
         ArgumentNullException.ThrowIfNull(theme);
@@ -252,9 +254,10 @@ internal static partial class SvekRenderer
         var titleBlock = string.IsNullOrEmpty(title)
             ? null
             : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
+        var font = (stereotypeFont ?? skin with { FontSize = 14, Bold = false, Italic = true }) with { Fill = style.Fill };
         var stereoBlock = stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, 14, false, true), (skin with { Fill = style.Fill }).FontColor, 0, location);
+            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(font.FontFamily, font.FontSize, font.Bold, font.Italic), font.FontColor, 0, location);
         return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style);
     }
 

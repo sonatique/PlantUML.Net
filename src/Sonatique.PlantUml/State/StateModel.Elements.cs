@@ -120,6 +120,12 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public bool IsFrame { get; set; }
 
     /// <summary>
+    ///     Gets or sets a value indicating whether one of its blocks was a frame. PlantUML keeps the shape when a later
+    ///     block makes a state of it, and draws it when a line crosses the outline.
+    /// </summary>
+    public bool WasFrame { get; set; }
+
+    /// <summary>
     ///     Gets or sets the stereotypes, which only a frame shows.
     /// </summary>
     public IReadOnlyList<string> Stereotypes { get; set; } = [];

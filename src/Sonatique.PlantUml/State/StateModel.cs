@@ -155,6 +155,7 @@ internal sealed class StateModel : IPlantUmlDiagram
 
         // PlantUML draws every other composite state as a picture of its own, without its text color
         bool IsAlone(StateElement composite) => !composite.IsFrame && !crossed.Contains(composite);
+        bool LooksLikeAFrame(StateElement composite) => composite.IsFrame || (composite.WasFrame && !IsAlone(composite));
 
         // The composite states, parents first, with a cluster per region when the regions are concurrent
         var clusters = new List<SvekCluster>();
@@ -168,10 +169,10 @@ internal sealed class StateModel : IPlantUmlDiagram
                 Handle = HandleOf(composite),
                 IsState = !composite.IsFrame,
                 TakesPointers = IsAlone(composite),
-                Image = composite.IsFrame
+                Image = LooksLikeAFrame(composite)
                     ? StateRenderer.FrameImage(composite, Theme, context.Text)
                     : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text),
-                EmptiedImage = () => composite.IsFrame
+                EmptiedImage = () => LooksLikeAFrame(composite)
                     ? new EmptiedContainerImage(StateRenderer.EmptyFrameImage(composite, Theme, context.Text))
                     : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text, emptied: true),
                 Concurrency = concurrent && !composite.IsFrame && !crossed.Contains(composite) ? composite.Concurrency : ClusterConcurrency.None,

@@ -262,7 +262,8 @@ internal static class StateRenderer
     }
 
     /// <summary>
-    ///     Builds the image of a frame around its members.
+    ///     Builds the image of a frame around its members. As in PlantUML, its stereotypes have the font of a state, and so
+    ///     has its name when a later block made a state of it.
     /// </summary>
     /// <param name="element">The frame.</param>
     /// <param name="theme">The look.</param>
@@ -282,7 +283,8 @@ internal static class StateRenderer
             LineWidth = state.LineWidth,
             RoundCorner = state.RoundCorner,
         });
-        return SvekRenderer.ClusterImage(ClusterSymbol.Frame, element.Id, element.Display, element.Stereotypes, look, text, element.Location, element.Colors);
+        look = element.IsFrame ? look : look.With(SkinElement.Container, s => state with { Fill = s.Fill });
+        return SvekRenderer.ClusterImage(ClusterSymbol.Frame, element.Id, element.Display, element.Stereotypes, look, text, element.Location, element.Colors, state with { Italic = state.Italic || !state.Bold });
     }
 
     /// <summary>

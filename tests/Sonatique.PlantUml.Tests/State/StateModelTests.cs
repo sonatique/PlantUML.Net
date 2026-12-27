@@ -206,6 +206,36 @@ public class StateModelTests
     }
 
     /// <summary>
+    ///     Validates the texts of a frame, as in PlantUML: its stereotypes have the font of a state when it has members. A
+    ///     later block that makes a state of it gives its name the font of a state; it is a frame with stereotypes only when
+    ///     a line crosses its outline.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="expected">The name and the stereotypes with their color, size and style.</param>
+    [Theory]
+    [InlineData("frame F <<p>> {\nstate X\n}\nstate F <<q>> {\nL1 -> F\n}", "F 000000 14|«q» 000000 14 italic")]
+    [InlineData("frame F <<p>> {\nstate X\n}\nO -> F.X\nstate F <<q>> {\nstate Y\n}", "F 000000 14|«q» 000000 14 italic")]
+    [InlineData("frame F <<p>> {\nstate X\n}\nstate F <<q>> {\nstate Y\n}\nnote left of X : n", "F 000000 14|«q» 000000 14 italic")]
+    [InlineData("frame F <<p>> {\nstate X\n}\nstate F <<q>> #pink;text:green {\nL1 -> F\n}", "F 008000 14|«q» 000000 14 italic")]
+    [InlineData("skinparam stateFontColor red\nframe F <<p>> {\nstate X\n}\nstate F <<q>> {\nL1 -> F\n}", "F FF0000 14|«q» FF0000 14 italic")]
+    [InlineData("frame F <<p>> {\nstate X\n}\nstate F <<q>> {\nstate Y\n}\nO -> F.X\nO -> F\nremove F.X\nremove F.Y", "F 000000 14|«q» 000000 14 italic")]
+    [InlineData("frame F <<p>> {\nstate X\n}\nstate F <<q>> {\nstate Y\n}\nO -> F", "F 000000 14")]
+    [InlineData("frame F <<p>> {\nstate X\n}\nstate F <<q>>", "F 000000 14 bold|«p» 000000 14 italic")]
+    [InlineData("skinparam stateFontColor red\nstate S {\nframe F <<a>> {\nstate X\n}\n}", "F 000000 14 bold|«a» FF0000 14 italic")]
+    [InlineData("skinparam stateFontSize 20\nframe F <<a>> {\nstate X\n}", "F 000000 14 bold|«a» 000000 20 italic")]
+    [InlineData("skinparam stateFontStyle bold\nframe F <<a>> {\nstate X\n}", "F 000000 14 bold|«a» 000000 14 bold")]
+    [InlineData("skinparam stateFontColor red\nframe F <<a>> {\n}", "F 000000 14|«a» 000000 14 italic")]
+    [InlineData("skinparam stateFontColor automatic\nframe F <<a>> #navy;text:red {\nstate X\n}", "F FF0000 14 bold|«a» FFFFFF 14 italic")]
+    public void PlantUmlStateModel_Layout_TextsOfAFrame_HaveTheFontOfPlantUml(string statements, string expected)
+    {
+        // Act
+        var runs = Parse(statements).Layout(Context()).Items.OfType<SceneText>().Where(t => t.Text == "F" || t.Text[0] == '\u00AB').Select(t => t.Runs[0]);
+
+        // Assert
+        Assert.Equal(expected, string.Join('|', runs.Select(r => $"{r.Text} {r.Color.R:X2}{r.Color.G:X2}{r.Color.B:X2} {r.Font.Size}{(r.Font.Bold ? " bold" : "")}{(r.Font.Italic ? " italic" : "")}").Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>
     ///     Validates that a composite state with concurrent regions is one box without separators when a note outside is on
     ///     something in it, as in PlantUML, and keeps them when the note is on the state itself or in it; the note is drawn
     ///     once.
