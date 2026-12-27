@@ -368,7 +368,7 @@ internal static class Preprocessor
                 }
 
                 // A trailing backslash continues the statement on the next line
-                lineBuilder.TrimEnd();
+                var trail = lineBuilder.TrimEnd();
                 if (lineBuilder.EndsWithContinuation() && i + 1 < end)
                 {
                     lineBuilder.RemoveLast();
@@ -378,7 +378,7 @@ internal static class Preprocessor
                 }
 
                 statement.AppendFrom(lineBuilder);
-                Handle(statement.Build(lines, start + line.Length));
+                Handle(statement.Build(lines, start + line.Length, trail: trail));
                 statement = new SourceStatement.Builder();
                 continued = false;
             }
@@ -660,7 +660,7 @@ internal static class Preprocessor
                 i = copyEnd;
             }
 
-            return changed ? builder.Build(statement.Lines, OffsetOf(statement, text.Length), statement.Indent) : statement;
+            return changed ? builder.Build(statement.Lines, OffsetOf(statement, text.Length), statement.Indent, statement.Trail) : statement;
         }
 
         /// <summary>

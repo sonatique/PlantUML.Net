@@ -115,8 +115,9 @@ internal sealed class SourceStatement
     /// <param name="origins">The original offsets: one per character plus one for the end.</param>
     /// <param name="lines">The line table of the original text.</param>
     /// <param name="indent">The white space before the statement.</param>
+    /// <param name="trail">The white space after it.</param>
     /// <exception cref="ArgumentException">Thrown when the offsets do not match the text.</exception>
-    public SourceStatement(string text, int[] origins, SourceLines lines, string indent = "")
+    public SourceStatement(string text, int[] origins, SourceLines lines, string indent = "", string trail = "")
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(origins);
@@ -130,6 +131,7 @@ internal sealed class SourceStatement
         _origins = origins;
         Lines = lines;
         Indent = indent;
+        Trail = trail;
     }
 
     /// <summary>
@@ -143,17 +145,10 @@ internal sealed class SourceStatement
     public string Indent { get; }
 
     /// <summary>
-    ///     Gets the white space that was at the end of the line of the statement, which counts in the lines of a text block;
-    ///     nothing for an empty statement.
+    ///     Gets the white space that was after the statement (before a comment too), which counts in the lines of a text
+    ///     block; nothing for an empty statement.
     /// </summary>
-    public string Trail
-    {
-        get
-        {
-            var line = Lines.LineText(Locate(Text.Length).Line - 1);
-            return Text.Length == 0 ? string.Empty : line[line.TrimEnd().Length..];
-        }
-    }
+    public string Trail { get; }
 
     /// <summary>
     ///     Gets the number of blanks at the start of the line. A line of blanks alone has them only in the source.
@@ -331,12 +326,19 @@ internal sealed class SourceStatement
         /// <summary>
         ///     Removes the white space at the end of the text built so far.
         /// </summary>
-        public void TrimEnd()
+        /// <returns>The white space.</returns>
+        public string TrimEnd()
         {
-            while (_text.Length > 0 && char.IsWhiteSpace(_text[^1]))
+            var end = _text.Length;
+            while (end > 0 && char.IsWhiteSpace(_text[end - 1]))
             {
-                RemoveLast();
+                end--;
             }
+
+            var trail = _text.ToString(end, _text.Length - end);
+            _text.Length = end;
+            _origins.RemoveRange(end, trail.Length);
+            return trail;
         }
 
         /// <summary>
@@ -399,8 +401,9 @@ internal sealed class SourceStatement
         /// <param name="lines">The line table.</param>
         /// <param name="endOrigin">The original offset of the end of the statement.</param>
         /// <param name="indent">White space that was already taken off its start.</param>
+        /// <param name="trail">White space that was already taken off its end.</param>
         /// <returns>The statement.</returns>
-        public SourceStatement Build(SourceLines lines, int endOrigin, string indent = "")
+        public SourceStatement Build(SourceLines lines, int endOrigin, string indent = "", string trail = "")
         {
             // Trim while keeping the offsets of the characters that remain
             var start = 0;
@@ -422,7 +425,8 @@ internal sealed class SourceStatement
             }
 
             origins[end - start] = end < _origins.Count ? _origins[end] : endOrigin;
-            return new SourceStatement(_text.ToString(start, end - start), origins, lines, indent + _text.ToString(0, start));
+            var after = end > start ? _text.ToString(end, _text.Length - end) + trail : string.Empty;
+            return new SourceStatement(_text.ToString(start, end - start), origins, lines, indent + _text.ToString(0, start), after);
         }
     }
 }

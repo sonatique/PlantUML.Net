@@ -18,6 +18,24 @@ public class PreprocessorTests
         Preprocessor.Run(text, limits ?? PlantUmlLimits.Default, CancellationToken.None);
 
     /// <summary>
+    ///     Validates that a line of a block keeps the blanks at its end when a comment stands after them, as in PlantUML.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="expected">What is left of it.</param>
+    [Theory]
+    [InlineData("| a | /' x '/", "| a | ")]
+    [InlineData("| a |/' x '/  ", "| a |")]
+    [InlineData("| a |  /'''m'''/", "| a |  ")]
+    [InlineData("| a | ", "| a | ")]
+    [InlineData("| a |", "| a |")]
+    public void PlantUmlPreprocessor_BlanksBeforeAComment_AreKeptInABlock(string line, string expected)
+    {
+        // (A line in which a variable is replaced keeps them too)
+        var statements = Run($"!$v = \"a\"\nnote\n{line}\n{line.Replace("a", "$v", StringComparison.Ordinal)}\nend note").Block.Statements;
+        Assert.Equal([expected, expected], SourceStatement.BlockLines(statements, 1, 3, "end note"));
+    }
+
+    /// <summary>
     ///     Gets the non-empty statement texts of a run.
     /// </summary>
     /// <param name="source">The preprocessed source.</param>
