@@ -155,7 +155,7 @@ internal static class NestedDiagrams
         {
             if (source[i].Text.EndsWith(opener, StringComparison.Ordinal) && source[i].Location.Line >= location.Line
                 && source[i + count + 1].Text.StartsWith(Closer, StringComparison.Ordinal)
-                && Enumerable.Range(1, count).All(n => SvekSyntax.Guillemets(source[i + n].Text) == lines[start + n].Trim()))
+                && Enumerable.Range(1, count).All(n => source[i + n].Text == lines[start + n].Trim()))
             {
                 return (new DiagramBlock(tag, source[i].Locate(source[i].Text.Length - opener.Length), source.Skip(i + 1).Take(count).ToList()) { Nested = block.Nested }, true);
             }
@@ -211,7 +211,9 @@ internal static class NestedDiagrams
         for (var i = start + 1; i < count; i++)
         {
             var text = textOf(i);
-            if (text == Closer || (open.Peek().InAction && text.StartsWith(Closer + DiagramDetector.ActionCloser, StringComparison.Ordinal)))
+
+            // (in '}};b;' the text of the action goes on, so that is no end of a diagram)
+            if (text == Closer || (open.Peek().InAction && text.StartsWith(Closer, StringComparison.Ordinal) && DiagramDetector.EndOfAction(text, out _) == Closer.Length))
             {
                 open.Pop();
                 if (open.Count == 0)

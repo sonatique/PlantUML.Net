@@ -359,7 +359,19 @@ internal sealed partial class TextLayout
         }
 
         var reader = new BlockReader(this, font, color, wrapWidth, mode, location);
-        var sources = SplitLines(display, out var natural).ConvertAll(line => SvekSyntax.Guillemets(line));
+        var sources = SplitLines(display, out var natural);
+        for (var i = display.Contains("<<", StringComparison.Ordinal) ? 0 : sources.Count; i < sources.Count; i++)
+        {
+            // (a nested diagram reads its stereotypes itself)
+            if (DrawNested is not null && NestedDiagrams.EndOf(sources, i) is var end and >= 0)
+            {
+                i = end;
+                continue;
+            }
+
+            sources[i] = SvekSyntax.Guillemets(sources[i]);
+        }
+
         if (sources.Count > 1 && sources[^1].Length == 0 && NestedDiagrams.IndexOf(sources[^2]) is not null)
         {
             // (as in PlantUML, one empty line after a diagram that ends a text is not of the text)

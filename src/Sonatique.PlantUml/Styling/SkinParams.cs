@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Styling;
@@ -247,6 +248,10 @@ internal static partial class SkinParams
                     }
 
                     prefixes.Push(Named(prefixes.Peek(), innerText[..^1].Trim(), inner));
+                }
+                else if (NestedDiagrams.HasMark(innerText))
+                {
+                    throw SvekSyntax.Error($"'{NestedDiagrams.Shown(innerText)}' is not a skin parameter", inner.Location, "move the diagram into a text, such as a note");
                 }
                 else if (innerText.Length > 0)
                 {

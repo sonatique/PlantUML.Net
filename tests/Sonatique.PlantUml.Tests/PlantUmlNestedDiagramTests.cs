@@ -149,6 +149,7 @@ public class PlantUmlNestedDiagramTests
     [InlineData("state A\nnote right of A\n@\nend note", "A")]
     [InlineData("start\n:hey\n@\nyou;", "hey you")]
     [InlineData("start\n:hey\n@;", "hey")]
+    [InlineData("start\n:hey\n@; <<save>>", "hey")]
     [InlineData("start\n:hey\\n$;", "hey")]
     [InlineData("start\n:hey;\nnote right\n@\nend note", "hey")]
     [InlineData("start\nif (hey\\n$) then (yes)\n:you;\nendif", "hey yes you")]
@@ -246,6 +247,25 @@ public class PlantUmlNestedDiagramTests
     }
 
     /// <summary>
+    ///     Validates that a diagram in one line has its own stereotypes, and that the text around it has them too.
+    /// </summary>
+    /// <param name="body">The statements; <c>@</c> stands for the diagram.</param>
+    /// <param name="texts">The texts of the drawing, in order of their letters.</param>
+    [Theory]
+    [InlineData("A -> B : <<o>>\\n@\\n<<p>>", "A A A B B C «o» «p» «x»")]
+    [InlineData("class P\nnote right of P : hey\\n@", "A C C P hey «x»")]
+    [InlineData("start\n:hey\\n@;", "A C hey «x»")]
+    [InlineData("title hey\\n@\nA -> B", "A A A B B C hey «x»")]
+    public void PlantUmlNested_StereotypeInOneLine_IsRead(string body, string texts)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\n{body.Replace("@", "{{\\nclass A <<x>>\\n}}", StringComparison.Ordinal)}\n@enduml\n").LayoutScene();
+
+        // Assert
+        Assert.Equal(texts, WordsOf(scene.Items));
+    }
+
+    /// <summary>
     ///     Validates that a diagram after the opening of a text on the same line is read as it is on lines of its own.
     /// </summary>
     [Fact]
@@ -326,6 +346,11 @@ public class PlantUmlNestedDiagramTests
     [InlineData("A -> B\nnote right\n{{\nscale 0.0001\nX -> Y\n}}\nend note", 5, 1, "the diagram is 0 by 0 pixels; each side must be between 1 and 8192")]
     [InlineData("A -> B\nnote right\n{{\nclass A\nnewpage\nscale 0.0001\nclass B\n}}\nend note", 7, 1, "the diagram is 0 by 0 pixels; each side must be between 1 and 8192")]
     [InlineData("A -> B\nB -> A : {{\\nscale 0.0001\\nclass A\\n}}", 3, 1, "the diagram is 0 by 0 pixels; each side must be between 1 and 8192")]
+    [InlineData("start\n:a\n{{\nX -> Y\n}};b;\nstop", 4, 1, "the diagram that starts with '{{' has no '}}'")]
+    [InlineData("start\n:{{\nX -> Y\n}};b;\nstop", 3, 1, "the diagram that starts with ':{{' has no '}}'")]
+    [InlineData("start\n:a\n{{\nX -> Y\n}};b\n}}\nc;\nstop", 6, 1, "'}};b' is not a statement of a sequence diagram")]
+    [InlineData("skinparam class {\nBackgroundColor red\n{{\nX -> Y\n}}\n}\nclass A", 4, 1, "'{{ }}' is not a skin parameter")]
+    [InlineData("skinparam {\n{{\nX -> Y\n}}\n}\nA -> B", 3, 1, "'{{ }}' is not a skin parameter")]
     [InlineData("A -> B\nnote right\n{{json\n{ \"a\": 1 }\n}}\nend note", 4, 1, "'json' diagrams are not drawn by this version")]
     [InlineData("class A {\nx\n{{mindmap\n* a\n}}\n}", 4, 1, "'mindmap' diagrams are not drawn by this version")]
     [InlineData("A -> B : {{salt\\n{ a }\\n}}", 2, 1, "'salt' diagrams are not drawn by this version")]

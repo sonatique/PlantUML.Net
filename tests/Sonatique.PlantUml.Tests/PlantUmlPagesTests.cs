@@ -149,6 +149,33 @@ public class PlantUmlPagesTests
     }
 
     /// <summary>
+    ///     Validates that a setting for the layout that goes on to the next page, or into a diagram in a text, counts there
+    ///     as if it were written there, also beside hidden and removed elements and links with <c>norank</c> or a qualifier.
+    /// </summary>
+    /// <param name="setting">The setting.</param>
+    /// <param name="body">The statements of the page and of the nested diagram.</param>
+    [Theory]
+    [InlineData("skinparam nodesep 90", "class A\nA --> B\nA --> C\nhide B")]
+    [InlineData("skinparam ranksep 90", "class A\nclass B $t\nA --> B\nA --> C\nremove $t")]
+    [InlineData("skinparam nodesep 90", "class A\nA --> B\nA --> C\nB -[norank]-> C")]
+    [InlineData("skinparam ranksep 90", "class A\nA [key] --> B\nA --> C")]
+    [InlineData("skinparam {\nnodesep 90\n}", "[A]\n[B] $t\nA --> B\nA --> C\nA --> D\nB -[norank]-> C\nhide $t\nremove D")]
+    public void PlantUmlPages_SettingThatGoesOn_IsAsIfWrittenThere(string setting, string body)
+    {
+        // Act
+        var page = Pages($"{setting}\n{body}\nnewpage\n{body}")[1];
+        var nested = Pages($"{setting}\nP -> Q\nnote right\n{{{{\n{body}\n}}}}\nend note")[0];
+
+        // Assert
+        Assert.Equal(Pages($"{setting}\n{body}")[0], page);
+        Assert.NotEqual(Pages(body)[0], page);
+        Assert.Equal(Pages($"P -> Q\nnote right\n{{{{\n{setting}\n{body}\n}}}}\nend note")[0], nested);
+
+        static List<string> Pages(string text) =>
+            [.. PlantUmlDocument.Parse($"@startuml\n{text}\n@enduml\n").LayoutPages().Select(PlantUmlTestHelpers.Describe)];
+    }
+
+    /// <summary>
     ///     Validates that the numbers of a diagram with pages are those of all pages.
     /// </summary>
     [Fact]
