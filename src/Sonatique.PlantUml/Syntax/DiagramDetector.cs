@@ -246,7 +246,8 @@ internal static partial class DiagramDetector
     private static DetectedDiagram DetectUml(List<SourceStatement> statements, PlantUmlLocation location, CancellationToken cancellationToken)
     {
         // The statements inside multi-line blocks (notes, legends, titles) are text, not statements
-        var outer = Each(OuterStatements(statements, withActions: true, cancellationToken), cancellationToken);
+        // (a sequence diagram may have an & before a statement)
+        var outer = Each(OuterStatements(statements, withActions: true, cancellationToken).ConvertAll(WithoutPrefix), cancellationToken);
         var withText = StatementsWithText(outer);
         bool IsLink(SourceStatement s) => !withText.Contains(s) && IsClassOnlyLink(s);
         var onlyCommon = outer.All(s => Classify(s.Text) == StatementFamily.Common && !IsLink(s));
@@ -728,6 +729,7 @@ internal static partial class DiagramDetector
             return ActionCloser;
         }
 
+        text = text[SequenceMessageSyntax.ReadPrefix(text).Start..];
         var word = FirstWord(text).ToLowerInvariant();
         switch (word)
         {
@@ -755,6 +757,14 @@ internal static partial class DiagramDetector
                 return text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ? "</style>" : null;
         }
     }
+
+    /// <summary>
+    ///     Cuts off what a sequence diagram may have before a statement.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The statement itself.</returns>
+    private static SourceStatement WithoutPrefix(SourceStatement statement) =>
+        SequenceMessageSyntax.ReadPrefix(statement.Text).Start is > 0 and var start ? statement.Slice(start, statement.Text.Length - start) : statement;
 
     /// <summary>
     ///     Finds the end of a color and of the look that may follow it (<c>#red;line:blue;line.dashed</c>): parts with

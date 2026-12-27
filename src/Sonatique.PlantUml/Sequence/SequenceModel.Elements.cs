@@ -163,6 +163,12 @@ internal abstract record SequenceEvent
     ///     Gets the location of the statement.
     /// </summary>
     public PlantUmlLocation Location { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether it stands beside the event before it (<c>&amp; A -&gt; B</c>): a message, a note, or a
+    ///     group. A <c>par2</c> group and its sections always do.
+    /// </summary>
+    public bool WithPrevious { get; init; }
 }
 
 /// <summary>

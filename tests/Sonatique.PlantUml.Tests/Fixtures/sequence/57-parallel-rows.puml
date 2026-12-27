@@ -1,0 +1,34 @@
+@startuml
+' Messages, notes, groups and returns that stand beside the row before them
+participant Alice
+participant Bob
+participant Carol
+participant Dave
+Alice -> Bob : one
+& Carol -> Dave : a text\nof two lines
+Alice -> Bob ++ : open
+Alice -> Carol ++ #Gold : open too
+return first
+& return second
+note over Alice : beside
+& note over Dave : also here,\nin two lines
+& note over Dave : below it
+Bob -> Bob : a loop
+note left : at the loop
+& Dave -> Carol ++ : beside it
+Carol --> Dave --
+loop twice
+Bob -> Alice : inner
+end
+& group Beside
+Carol -> Dave : own frame
+Dave -> Carol : taller
+end
+opt together
+Alice -> Bob : inner
+& Carol -> Dave : inner too\nand taller
+end
+[-> Alice : in
+& Dave ->] : out
+Alice -> Dave : last
+@enduml

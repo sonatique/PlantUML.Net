@@ -1,0 +1,25 @@
+@startuml
+' par2 starts in the row of the message before it; a partition is as wide as the diagram
+Alice -> Bob : before
+par2 one
+Alice -> Bob : a
+Bob -> Alice : back
+else two
+Carol -> Dave : b
+end
+par first
+Alice -> Bob : c
+also second
+Bob -> Carol : d
+end
+partition part one
+Alice -> Bob : e
+Bob -> Carol : f
+else more
+Bob -> Alice : g
+end
+partition#Pink #LightBlue wide {
+Carol -> Dave : h
+end
+Alice -> Dave : after
+@enduml

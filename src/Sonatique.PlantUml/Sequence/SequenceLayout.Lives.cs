@@ -26,10 +26,17 @@ internal sealed partial class SequenceLayout
     private Ahead LookAhead(int index, int participant, int level)
     {
         var ahead = new Ahead(level, level, null, false, false, false);
-        var (near, opened, closed, colored) = (true, false, false, true);
-        for (var i = index + 1; i < _model.Events.Count && _model.Events[i] is not SequenceArrow; i++)
+        var (near, own, opened, closed, colored) = (true, true, false, false, true);
+        for (var i = index + 1; i < _model.Events.Count && _model.Events[i] is not SequenceArrow { WithPrevious: false } && (near || own); i++)
         {
             Tick();
+            if (_model.Events[i] is SequenceArrow)
+            {
+                // The changes at the messages beside this one are at its arrow too
+                own = colored = false;
+                continue;
+            }
+
             if (_model.Events[i] is not SequenceLifeEvent life)
             {
                 // Changes below something else than a note are not at the arrow
@@ -44,7 +51,7 @@ internal sealed partial class SequenceLayout
             }
 
             var opens = life.Change.Action == LifeAction.Activate;
-            ahead = ahead with { Opens = ahead.Opens || opens, Closes = ahead.Closes || life.Change.Action == LifeAction.Deactivate };
+            ahead = ahead with { Opens = ahead.Opens || (own && opens), Closes = ahead.Closes || (own && life.Change.Action == LifeAction.Deactivate) };
             if (!near)
             {
                 continue;
@@ -63,7 +70,7 @@ internal sealed partial class SequenceLayout
                     _ => Math.Max(0, ahead.After - 1),
                 },
                 Fill = opens && colored && ahead.Open == level ? life.Change.Fill : ahead.Fill,
-                Destroyed = ahead.Destroyed || life.Change.Action == LifeAction.Destroy,
+                Destroyed = ahead.Destroyed || (own && life.Change.Action == LifeAction.Destroy),
             };
         }
 
@@ -99,13 +106,19 @@ internal sealed partial class SequenceLayout
     /// <param name="info">Its measures.</param>
     /// <param name="top">The top of its row.</param>
     /// <param name="y">The y of the life changes at it.</param>
+    /// <param name="silent">Whether it stands beside another message, which has the step.</param>
     /// <param name="state">The row state.</param>
-    private static void AddSteps(SequenceArrow message, EventInfo info, double top, double y, RowState state)
+    private static void AddSteps(SequenceArrow message, EventInfo info, double top, double y, bool silent, RowState state)
     {
         var (from, to) = message.Ends;
-        AddStep(from, info.AheadFrom);
         if (to != from)
         {
+            AddStep(from, info.AheadFrom);
+            AddStep(to, info.AheadTo);
+        }
+        else if (message is SequenceBorderMessage || info.AheadTo is not { Opens: false, Closes: false, Destroyed: false })
+        {
+            // (as in PlantUML, a loop where no bar starts or ends has no step)
             AddStep(to, info.AheadTo);
         }
 
@@ -116,7 +129,10 @@ internal sealed partial class SequenceLayout
 
         // (as in PlantUML, a life line ends at a border message without a cross)
         void AddStep(int participant, Ahead ahead) => state.Lives[participant].Steps.Add(
-            new Step(y, ahead.After, null, state.Row, state.LastMessage, true, ahead.Fill, ahead.Destroyed && message is SequenceMessage, state.Items.Count));
+            new Step(y, ahead.After, null, state.Row, state.LastMessage, true, ahead.Fill, ahead.Destroyed && message is SequenceMessage, state.Items.Count)
+            {
+                Silent = silent,
+            });
     }
 
     /// <summary>
@@ -132,6 +148,7 @@ internal sealed partial class SequenceLayout
         var target = state.Lives[change.Participant];
         var fill = change.Action == LifeAction.Activate ? change.Fill : null;
         target.Steps.Add(new Step(state.Y, info.LevelFrom, change.Action, state.Row, state.LastMessage, life.AtMessage, fill, false, state.Items.Count));
+        state.Top = state.Y;
         if (change.Action == LifeAction.Destroy)
         {
             target.Turn(state.Y, false);
@@ -141,6 +158,8 @@ internal sealed partial class SequenceLayout
                 state.Y += DestroyRow;
             }
         }
+
+        state.AddToBody(0, state.Y - state.Top, false, true);
     }
 
     /// <summary>
@@ -162,7 +181,7 @@ internal sealed partial class SequenceLayout
 
             // A participant may be created and destroyed several times
             double? since = life.CreatedY is null ? start : null;
-            foreach (var (y, alive) in life.Turns.Append((end, false)))
+            foreach (var (y, alive) in life.Turns.Append(new(end, false)))
             {
                 if (alive)
                 {
@@ -223,6 +242,11 @@ internal sealed partial class SequenceLayout
             }
 
             (position, row) = (y, step.Row);
+            if (step.Silent)
+            {
+                continue;
+            }
+
             y = Math.Max(y, life.CreatedY ?? y);
             if (y < last)
             {
@@ -416,7 +440,14 @@ internal sealed partial class SequenceLayout
     /// <param name="Fill">The fill of a bar that starts there, or null for the theme's.</param>
     /// <param name="Destroyed">Whether a cross is drawn there.</param>
     /// <param name="Index">The number of events placed before it.</param>
-    private readonly record struct Step(double Y, int Level, LifeAction? Action, int Row, int Message, bool AtMessage, Rgba32? Fill, bool Destroyed, int Index);
+    private readonly record struct Step(double Y, int Level, LifeAction? Action, int Row, int Message, bool AtMessage, Rgba32? Fill, bool Destroyed, int Index)
+    {
+        /// <summary>
+        ///     Gets a value indicating whether it only gives its y to the changes after it, as a message beside another one
+        ///     does in PlantUML.
+        /// </summary>
+        public bool Silent { get; init; }
+    }
 
     /// <summary>
     ///     The life of a participant while the rows are placed.
@@ -426,8 +457,8 @@ internal sealed partial class SequenceLayout
         /// <summary>Gets the steps.</summary>
         public List<Step> Steps { get; } = [];
 
-        /// <summary>Gets where the life line starts (true) and ends (false).</summary>
-        public List<(double Y, bool Alive)> Turns { get; } = [];
+        /// <summary>Gets where the life line starts (true) and ends (false); of several at one y only the last counts.</summary>
+        public SortedDictionary<double, bool> Turns { get; } = [];
 
         /// <summary>Gets the y where the participant is created first, or null.</summary>
         public double? CreatedY { get; private set; }
@@ -439,14 +470,8 @@ internal sealed partial class SequenceLayout
         /// <param name="alive">Whether it starts.</param>
         public void Turn(double y, bool alive)
         {
-            // (as in PlantUML, only the last one of several at one y counts)
-            if (Turns.Count > 0 && Turns[^1].Y >= y)
-            {
-                Turns.RemoveAt(Turns.Count - 1);
-            }
-
-            Turns.Add((y, alive));
-            CreatedY ??= alive ? y : null;
+            Turns[y] = alive;
+            CreatedY = alive ? Math.Min(y, CreatedY ?? y) : CreatedY;
         }
     }
 }

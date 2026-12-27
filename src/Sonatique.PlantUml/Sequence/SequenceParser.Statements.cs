@@ -242,7 +242,7 @@ internal sealed partial class SequenceParser
             }
         }
 
-        message = message with { Number = _number.Next(), Hidden = syntax.Hidden, Location = statement.Location };
+        message = message with { Number = _number.Next(), Hidden = syntax.Hidden, WithPrevious = _withPrevious, Location = statement.Location };
         AddMessage(message is SequenceMessage ? message with { Label = WithNumber(label, statement.Location) } : message);
         foreach (var shorthand in syntax.Shorthands)
         {
@@ -457,7 +457,10 @@ internal sealed partial class SequenceParser
         SequenceArrow reply = source is SequenceBorderMessage border
             ? border with { FromBorder = !border.FromBorder, Short = false }
             : (SequenceMessage)source with { From = source.Ends.To, To = source.Ends.From, MoreReceivers = [], Creates = false };
-        AddMessage(reply with { Label = label, Arrow = style, Number = _number.Next(), Hidden = false, Location = statement.Location });
+
+        // (as in PlantUML, only a reply between two participants stands beside the row before it)
+        var beside = _withPrevious && reply is SequenceMessage;
+        AddMessage(reply with { Label = label, Arrow = style, Number = _number.Next(), Hidden = false, WithPrevious = beside, Location = statement.Location });
         if (deactivate)
         {
             AddChange(new LifeChange(source.Ends.To, LifeAction.Deactivate, null), statement.Location);
@@ -530,10 +533,10 @@ internal sealed partial class SequenceParser
     ///     <c>end note</c>. Stereotypes before and after the position, and an address after the color, are not drawn.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
+    /// <param name="statement">The statement, without an <c>&amp;</c> before it.</param>
     /// <returns>The index of the last statement read.</returns>
-    private int ReadNote(int index)
+    private int ReadNote(int index, SourceStatement statement)
     {
-        var statement = _statements[index];
         var word = DiagramDetector.FirstWord(statement.Text);
         var shape = word.ToLowerInvariant() switch
         {
@@ -545,6 +548,11 @@ internal sealed partial class SequenceParser
         reader.ReadStereotypes();
         var (position, first, last, onMessage) = ReadNotePlace(reader, statement);
         reader.ReadStereotypes();
+        if (onMessage && _withPrevious)
+        {
+            throw Error("a note at a message cannot stand beside it with '&'", statement.Location, "write 'note left' alone, or '& note left of Alice : text'");
+        }
+
         if (onMessage && _events[_previousMessage] is SequenceMessage { IsSelf: true })
         {
             // (as in PlantUML, a note beside a loop is always a sheet)
@@ -571,7 +579,7 @@ internal sealed partial class SequenceParser
         text = WithNumber(text, statement.Location);
 
         // (PlantUML draws no line style at a note)
-        var note = new SequenceNote(position, first, last, text, shape) { Colors = colors is null ? null : colors with { Pattern = null }, OnMessage = onMessage, Location = statement.Location };
+        var note = new SequenceNote(position, first, last, text, shape) { Colors = colors is null ? null : colors with { Pattern = null }, OnMessage = onMessage, WithPrevious = _withPrevious, Location = statement.Location };
         if (onMessage)
         {
             _events.Insert(_previousMessage + 1, note);
@@ -612,6 +620,11 @@ internal sealed partial class SequenceParser
             if (_participants.Count == 0)
             {
                 throw Error("'note across' needs participants", statement.Location, "declare the participants first");
+            }
+
+            if (_withPrevious)
+            {
+                throw Error("a note across all participants cannot stand beside the statement before it", statement.Location, "remove the '&' before it");
             }
 
             return (NotePosition.Over, 0, _participants.Count - 1, false);
@@ -728,6 +741,7 @@ internal sealed partial class SequenceParser
             Fill = fill,
             HeaderFill = header,
             IsPartition = word == "partition",
+            WithPrevious = _withPrevious || word == "par2",
             Location = statement.Location,
         });
         _groups.Add((word, statement.Location));
@@ -835,7 +849,7 @@ internal sealed partial class SequenceParser
         }
 
         var (fill, label) = ReadGroupText(statement, word.Length);
-        Add(new SequenceGroupElse(label) { Fill = fill, Location = statement.Location });
+        Add(new SequenceGroupElse(label) { Fill = fill, WithPrevious = _groups[^1].Keyword == "par2", Location = statement.Location });
     }
 
     /// <summary>
@@ -845,7 +859,7 @@ internal sealed partial class SequenceParser
     private void ReadEnd(SourceStatement statement)
     {
         var rest = statement.Text[3..].Trim().ToLowerInvariant();
-        if (rest == "box")
+        if (rest == "box" && !_withPrevious)
         {
             CloseBox(statement);
             return;

@@ -48,7 +48,7 @@ internal sealed partial class SequenceParser
     /// <summary>The group keywords.</summary>
     private static readonly HashSet<string> GroupKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "alt", "opt", "loop", "par", "break", "critical", "group", "partition",
+        "alt", "opt", "loop", "par", "par2", "break", "critical", "group", "partition",
     };
 
     /// <summary>The keywords of statements PlantUML accepts that this version does not draw, with what is not drawn.</summary>
@@ -56,7 +56,6 @@ internal sealed partial class SequenceParser
     {
         ["newpage"] = "page breaks (newpage) are not drawn",
         ["ignore"] = "'ignore newpage' is not drawn",
-        ["par2"] = "par2 groups are not drawn",
         ["ref"] = "references (ref over) are not drawn",
     };
 
@@ -98,6 +97,9 @@ internal sealed partial class SequenceParser
 
     /// <summary>Whether a note without a participant is still drawn on the row of the last message.</summary>
     private bool _onRow;
+
+    /// <summary>Whether the statement that is read has an <c>&amp;</c> before it.</summary>
+    private bool _withPrevious;
 
     /// <summary>Whether a delay came after the last message.</summary>
     private bool _delayed;
@@ -187,11 +189,17 @@ internal sealed partial class SequenceParser
     private int ReadStatement(int index)
     {
         var statement = _statements[index];
-        var text = statement.Text;
-        if (text.StartsWith('&'))
+        (_withPrevious, var start) = SequenceMessageSyntax.ReadPrefix(statement.Text);
+        if (_withPrevious)
         {
-            throw Unsupported("parallel statements (&) are not drawn", statement.Location);
+            var beside = statement.Slice(start, statement.Text.Length - start);
+            statement = CanStandBeside(beside.Text) ? beside : throw Error(
+                $"'{Shorten(statement.Text)}' cannot stand beside the statement before it",
+                statement.Location,
+                "write '&' before a message, a note at a participant, a group, or 'return'");
         }
+
+        var text = statement.Text;
 
         // PlantUML tries the messages before most of its keywords: 'end -> B' is a message
         if (SequenceMessageSyntax.IsMessage(text))
@@ -248,7 +256,7 @@ internal sealed partial class SequenceParser
         switch (word)
         {
             case "note" or "hnote" or "rnote":
-                return ReadNote(index);
+                return ReadNote(index, statement);
             case "activate" or "deactivate" or "destroy":
                 ReadLifeStatement(statement, word);
                 return index;
@@ -303,6 +311,23 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
+    ///     Decides whether PlantUML reads a statement after an <c>&amp;</c>. (Before <c>else</c> and <c>end</c> it says nothing.)
+    /// </summary>
+    /// <param name="text">The statement after the <c>&amp;</c>.</param>
+    /// <returns>True when it does.</returns>
+    private static bool CanStandBeside(string text)
+    {
+        if (SequenceMessageSyntax.IsMessage(text))
+        {
+            return true;
+        }
+
+        var word = DiagramDetector.FirstWord(text).ToLowerInvariant();
+        return SequenceMessageSyntax.ReadActivation(text) is null
+            && (word is "note" or "hnote" or "rnote" or "return" or "else" or "also" or "end" || GroupKeywords.Contains(word));
+    }
+
+    /// <summary>
     ///     Decides whether a statement that starts with a participant keyword is a declaration (and not a message from a
     ///     participant whose name is that keyword).
     /// </summary>
@@ -325,7 +350,7 @@ internal sealed partial class SequenceParser
 
         // A keyword statement whose text holds an arrow-like run (a note's text, a group condition) is not a message
         word is not ("note" or "hnote" or "rnote" or "alt" or "else" or
-            "also" or "opt" or "loop" or "par" or "break" or "critical" or "group" or "partition" or "box" or "ref" or "return" or "skinparam")
+            "also" or "opt" or "loop" or "par" or "par2" or "break" or "critical" or "group" or "partition" or "box" or "ref" or "return" or "skinparam")
         && DiagramDetector.IsSequenceArrow(text);
 
     /// <summary>

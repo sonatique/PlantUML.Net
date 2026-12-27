@@ -303,10 +303,10 @@ internal sealed record SequenceGeometry(
 ///         apart (20 at the edge of a box). A message pushes its receiver right until the arrow is as long as its text
 ///         plus 24 pixels (plus 5 pixels for each activation box it meets); a message to itself pushes the participants
 ///         apart on the side of its loop; a group frame pushes the participants outside it past its margins. The
-///         constraints all point from left to right, so one pass in column order solves them. The diagram is then moved
-///         so that its leftmost extent (a note left of the first participant, a group frame) is at the 10-pixel margin.
-///         An arrow from or to the border is drawn to the edge of the finished diagram; only one at the left border
-///         pushes its participant, until its text fits.
+///         constraints all point from left to right, so one pass in column order solves them, except when rows stand side
+///         by side (<see cref="SolveInPasses"/>). The diagram is then moved so that its leftmost extent (a note left of
+///         the first participant, a group frame) is at the 10-pixel margin. An arrow from or to the border is drawn to the
+///         edge of the finished diagram; only one at the left border pushes its participant, until its text fits.
 ///     </para>
 ///     <para>
 ///         <b>Rows.</b> The heads are aligned at the bottom, the life lines start below them, and the first row starts
@@ -314,7 +314,8 @@ internal sealed record SequenceGeometry(
 ///         note adds 20, a group adds its header, 18 pixels of margins, and its sections, a divider is its text box plus
 ///         20, a delay 28 (plus its text), and a space its height. The row of a message that creates its receiver is at
 ///         least as tall as the head in it, and a <c>destroy</c> without a message has a row of 18 pixels for its cross.
-///         The life lines end 10 pixels below the last row, where the tails start unless the foot box is hidden.
+///         Rows side by side have their arrows on one line, and the next row starts below the lowest of them. The life
+///         lines end 10 pixels below the last row, where the tails start unless the foot box is hidden.
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> The work of a layout is counted against <see cref="PlantUmlLimits.MaxLayoutWork"/>
@@ -384,6 +385,9 @@ internal sealed partial class SequenceLayout
     /// <summary>The measured participants.</summary>
     private readonly ColumnInfo[] _columns;
 
+    /// <summary>The left of every head side by side, without any space: where PlantUML starts to move them.</summary>
+    private readonly double[] _starts;
+
     /// <summary>The margins inside each box beside its participants (for a title wider than them, and for loops).</summary>
     private readonly (double Left, double Right)[] _boxMargins;
 
@@ -401,6 +405,7 @@ internal sealed partial class SequenceLayout
         _context = context;
         _info = new EventInfo[model.Events.Count];
         _columns = new ColumnInfo[model.Participants.Count];
+        _starts = new double[_columns.Length];
         _boxMargins = new (double, double)[model.Boxes.Count];
     }
 
@@ -742,11 +747,13 @@ internal sealed partial class SequenceLayout
             // The loop leaves at the level before the message and comes back at the level after it
             (info.LevelFrom, info.LevelTo) = (levels[from], info.AheadTo.After);
             info.Height = info.TextHeight + 25;
+            info.Line = info.TextHeight + 6.5;
             return;
         }
 
         // The activations at the arrow already count at both ends; a deactivation only after the arrow
         (info.LevelFrom, info.LevelTo) = (info.AheadFrom.Open, info.AheadTo.Open);
+        info.Line = Theme.ResponseBelowArrow && message.Arrow.Dotted ? 6 : info.TextHeight + 4;
         info.Slant = SlantOf(message, to < from);
         info.Height = info.TextHeight + 12 + info.Slant.Left + info.Slant.Right;
         if (message is SequenceMessage { Creates: true })
@@ -795,6 +802,7 @@ internal sealed partial class SequenceLayout
         info.TextWidth = info.Text.Width + padX + 10;
         info.TextHeight = info.Text.Height + padY;
         info.Height = info.TextHeight + 10;
+        info.Line = info.Height / 2;
     }
 
     /// <summary>
@@ -896,6 +904,9 @@ internal sealed partial class SequenceLayout
 
         /// <summary>Gets or sets the height of the row.</summary>
         public double Height { get; set; }
+
+        /// <summary>Gets or sets how far below the top of its row the line is that rows side by side have in common.</summary>
+        public double Line { get; set; }
 
         /// <summary>Gets or sets the activation level of the sender, beside a note on the right, or after a life change.</summary>
         public int LevelFrom { get; set; }

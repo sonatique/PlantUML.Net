@@ -113,6 +113,21 @@ internal sealed class SequenceMessageSyntax
     }
 
     /// <summary>
+    ///     Reads what may stand before a statement: an <c>&amp;</c>, which puts it beside the one before it.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>Whether it stands beside the one before it, and the index where the statement itself starts.</returns>
+    public static (bool WithPrevious, int Start) ReadPrefix(string text)
+    {
+        if (!text.StartsWith('&') || text.Length == 1)
+        {
+            return (false, 0);
+        }
+
+        return (true, text.Length - text.AsSpan(1).TrimStart().Length);
+    }
+
+    /// <summary>
     ///     Decides whether PlantUML reads a whole statement as a message.
     /// </summary>
     /// <param name="text">The statement.</param>

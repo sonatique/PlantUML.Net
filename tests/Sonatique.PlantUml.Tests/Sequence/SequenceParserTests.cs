@@ -732,7 +732,6 @@ public class SequenceParserTests
     [InlineData("skin debug", 3, "'skin debug' is not drawn")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
     [InlineData("ref over A, B #red;line:blue\nthe text\nend ref", 3, "references (ref over) are not drawn")]
-    [InlineData("& B -> A : together", 3, "parallel statements (&) are not drawn")]
     public void PlantUmlSequenceParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
@@ -740,6 +739,88 @@ public class SequenceParserTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that <c>&amp;</c> puts messages, notes, groups and replies beside the statement before them, and that a
+    ///     <c>par2</c> group and its sections stand there without one. Before <c>end</c> and <c>else</c> it says nothing.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_Ampersand_PutsTheEventBesideTheOneBeforeIt()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("""
+            A -> B ++ : one
+            & C -> D : two
+            &hnote over C : text
+            & note over D
+            more
+            end note
+            & [-> A : in
+            & loop again
+            B -> C : three
+            & else
+            & end
+            PAR2 x
+            A -> B : four
+            also
+            end
+            & return five
+            A -> B : six
+            """);
+
+        // Assert
+        Assert.Equal(
+            [
+                (nameof(SequenceMessage), false), (nameof(SequenceLifeEvent), false), (nameof(SequenceMessage), true), (nameof(SequenceNote), true),
+                (nameof(SequenceNote), true), (nameof(SequenceBorderMessage), true), (nameof(SequenceGroupStart), true), (nameof(SequenceMessage), false),
+                (nameof(SequenceGroupElse), false), (nameof(SequenceGroupEnd), false), (nameof(SequenceGroupStart), true), (nameof(SequenceMessage), false),
+                (nameof(SequenceGroupElse), true), (nameof(SequenceGroupEnd), false), (nameof(SequenceMessage), true), (nameof(SequenceLifeEvent), false),
+                (nameof(SequenceMessage), false),
+            ],
+            model.Events.Select(e => (e.GetType().Name, e.WithPrevious)));
+    }
+
+    /// <summary>
+    ///     Validates that a statement that PlantUML does not read after an <c>&amp;</c> is refused at its place.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="column">The column of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("& == later ==", 1, "'& == later ==' cannot stand beside the statement before it")]
+    [InlineData("& ...", 1, "'& ...' cannot stand beside the statement before it")]
+    [InlineData("& activate B", 1, "'& activate B' cannot stand beside the statement before it")]
+    [InlineData("& B++", 1, "'& B++' cannot stand beside the statement before it")]
+    [InlineData("& create C", 1, "'& create C' cannot stand beside the statement before it")]
+    [InlineData("& participant C", 1, "'& participant C' cannot stand beside the statement before it")]
+    [InlineData("& & B -> C : x", 1, "'& & B -> C : x' cannot stand beside the statement before it")]
+    [InlineData("&  end box", 4, "'end box' does not close anything")]
+    [InlineData("&  note left : x", 4, "a note at a message cannot stand beside it with '&'")]
+    [InlineData("& note right\nx\nend note", 3, "a note at a message cannot stand beside it with '&'")]
+    [InlineData("& note across : x", 3, "a note across all participants cannot stand beside the statement before it")]
+    [InlineData("&", 1, "'&' is not a statement of a sequence diagram")]
+    public void PlantUmlSequenceParser_AmpersandBeforeAnotherStatement_IsRefused(string statement, int column, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\n" + statement));
+
+        // Assert
+        Assert.Equal((3, column, reason), (ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a participant may have the name <c>par2</c>, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_ParticipantNamedPar2_SendsAMessage()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("par2 -> B : x\n& B -> par2 : y");
+
+        // Assert
+        Assert.Equal(["par2", "B"], model.Participants.Select(p => p.Display));
+        Assert.Equal(2, model.Events.OfType<SequenceMessage>().Count());
     }
 
     /// <summary>

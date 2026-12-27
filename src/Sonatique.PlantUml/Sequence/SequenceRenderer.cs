@@ -146,23 +146,26 @@ internal static partial class SequenceRenderer
             // (as in PlantUML, a section has no fill of its own in a partition)
             var (x, width) = group.Outline ?? (group.X, group.Width);
             var (top, fill) = (group.Y, group.Start.Fill);
+            var changes = new SortedDictionary<double, Rgba32?>();
             foreach (var section in group.Start.IsPartition ? [] : group.Sections)
             {
-                if ((section.Fill ?? group.Start.Fill) is var next && next != fill)
+                var next = section.Fill ?? group.Start.Fill;
+                if (next != fill)
                 {
-                    AddFill(section.Y);
-                    (top, fill) = (section.Y, next);
+                    changes[section.Y] = fill = next;
                 }
             }
 
-            AddFill(group.Y + group.Height);
-
-            void AddFill(double bottom)
+            // (as in PlantUML, a section that starts below its frame, beside a higher row, has no fill)
+            changes[group.Y + group.Height] = fill = group.Start.Fill;
+            foreach (var (y, next) in changes)
             {
                 if (fill is not null)
                 {
-                    items.Add(new ScenePath(SceneShapes.Rect(x, top, width, bottom - top)) { Role = "group-fill", Fill = fill });
+                    items.Add(new ScenePath(SceneShapes.Rect(x, top, width, y - top)) { Role = "group-fill", Fill = fill });
                 }
+
+                (top, fill) = (y, next);
             }
         }
     }
