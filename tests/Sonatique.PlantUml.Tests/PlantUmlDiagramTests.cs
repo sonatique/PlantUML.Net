@@ -640,7 +640,7 @@ public class PlantUmlDiagramTests
     [InlineData("component B <<x>>\nnode B <<y>> [[http://x.y]] { /' in '/\n[C]\n}", "node B <<y>> {\n[C]\n}")]
     [InlineData("package p <<a>> [[http://x.y]] #red {\n/' two\nlines '/\n[A]\n}\ncloud c <<b>> [[http://x.y]] {\n}", "package p <<a>> #red {\n[A]\n}\ncloud c <<b>> {\n}")]
     [InlineData("frame \"a (b) [c]\" as F <<a>> [[http://x.y]] #red { /' in '/\n/' two\nlines '/\nstate A\n' one\n}\nstate B", "frame \"a (b) [c]\" as F <<a>> #red {\nstate A\n}\nstate B")]
-    [InlineData("state S <<s>> [[http://x.y]] {\nframe F <<a>> [[http://x.y]] {\n}\n}", "state S {\nframe F {\n}\n}")]
+    [InlineData("state S <<s>> [[http://x.y]] {\nframe F <<a>> [[http://x.y]] {\n}\n}", "state S {\nframe F <<a>> {\n}\n}")]
     [InlineData("package P {\nclass A {\nm /' in '/\n}\n}\nnote right of P $x <<a>> <<b>> #pink [[http://x.y{c:d} e:f]] : t /' in '/\nnote left of A::m <<a>> $x [[http://x.y]]\n' one\n| t | u |\n/' two\nlines '/\nend note", "package P {\nclass A {\nm\n}\n}\nnote right of P #pink : t\nnote left of A::m\n| t | u |\nend note")]
     [InlineData("node N {\n[A]\n}\nnote top of N <<a>> $x #pink [[http://x.y]] { /' in '/\n<&star> t\n' one\n}\nnote left of [A] <<a>> [[http://x.y]] : t", "node N {\n[A]\n}\nnote top of N #pink {\n<&star> t\n}\nnote left of [A] : t")]
     [InlineData("state S {\nframe F {\nstate A\n}\n}\nnote right of A <<a>> [[http://x.y]] : t\n/' two\nlines '/\nnote left of F <<#red>> $x\n' one\nt\nend note\nnote bottom of S <<b>> #pink : t", "state S {\nframe F {\nstate A\n}\n}\nnote right of A : t\nnote left of F\nt\nend note\nnote bottom of S #pink : t")]

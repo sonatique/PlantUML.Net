@@ -150,21 +150,8 @@ internal sealed class StateModel : IPlantUmlDiagram
             .SelectMany(l => Around(l.From).Except(Around(l.To)).Concat(Around(l.To).Except(Around(l.From))))
             .ToHashSet();
 
-        // PlantUML draws every other composite state, and every region after the first, as a picture of its own: a state
-        // without its text color, and the frames in it without their stereotypes
+        // PlantUML draws every other composite state as a picture of its own, without its text color
         bool IsAlone(StateElement composite) => !composite.IsFrame && !crossed.Contains(composite);
-        bool IsInPicture(StateNode node)
-        {
-            for (var region = node.Region; region is not null; region = region.Owner.Region)
-            {
-                if (region.IsConcurrent || IsAlone(region.Owner))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
 
         // The composite states, parents first, with a cluster per region when the regions are concurrent
         var clusters = new List<SvekCluster>();
@@ -177,7 +164,7 @@ internal sealed class StateModel : IPlantUmlDiagram
                 Parent = ClusterOf(composite),
                 TakesPointers = !composite.IsFrame,
                 Image = composite.IsFrame
-                    ? StateRenderer.FrameImage(composite, !IsInPicture(composite), Theme, context.Text)
+                    ? StateRenderer.FrameImage(composite, Theme, context.Text)
                     : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text),
                 Concurrency = concurrent && !composite.IsFrame && !crossed.Contains(composite) ? composite.Concurrency : ClusterConcurrency.None,
             };
@@ -204,7 +191,7 @@ internal sealed class StateModel : IPlantUmlDiagram
 
             // (as in PlantUML, 'hide empty description' does not change a composite state without members)
             ISvekEntityImage image = element.IsFrame
-                ? StateRenderer.EmptyFrameImage(element, !IsInPicture(element), Theme, context.Text)
+                ? StateRenderer.EmptyFrameImage(element, Theme, context.Text)
                 : StateRenderer.Image(element, HideEmptyDescription && !element.IsComposite, RankDir, Theme, context.Text);
             var entity = new SvekEntity(element.Id, image)
             {

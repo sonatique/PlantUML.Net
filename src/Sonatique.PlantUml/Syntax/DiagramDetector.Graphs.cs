@@ -526,9 +526,13 @@ internal static partial class DiagramDetector
             return true;
         }
 
+        // (node x.y declares a node here, which PlantUML refuses; in a description diagram it is a link with a cross)
         if (SvekSyntax.TryReadLink(statement, out var link))
         {
-            return !link.Arrow.HasSeveralStyles && ((IsClassName(link.From) && IsClassName(link.To))
+            var first = FirstWord(text).ToLowerInvariant();
+            return !link.Arrow.HasSeveralStyles
+                && !((first is "state" || (first is not "archimate" && DescriptionKeywords.Contains(first))) && SvekSyntax.IsDeclarationOfName(text))
+                && ((IsClassName(link.From) && IsClassName(link.To))
                 || (link.From.Kind == SvekNameKind.Parenthesized && link.From.Text.Contains(',', StringComparison.Ordinal)));
         }
 

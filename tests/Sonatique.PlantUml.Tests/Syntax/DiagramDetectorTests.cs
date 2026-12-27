@@ -378,6 +378,12 @@ public class DiagramDetectorTests
     [InlineData("(*)-down->a : x", "activity-legacy")]
     [InlineData("a -> b\nb --> (*)", "activity-legacy")]
     [InlineData("component A\nA --> (*)", "activity-legacy")]
+    [InlineData("node x.y\nx.y --> G", "deployment")]
+    [InlineData("state x.y\nx.y --> G", "deployment")]
+    [InlineData("archimate x.y\nx.y --> G", "class")]
+    [InlineData("frame F <<s>> #pink {\ntogether {\nnode x.y #khaki\n}\n}\nframe F2 {\n}\nx.y --> F2", "deployment")]
+    [InlineData("class x.y\nx.y --> G", "class")]
+    [InlineData("Node o-- B\nclass B", "class")]
     public void PlantUmlDiagramDetector_Detect_MarksInsideTexts_DoNotDecide(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
@@ -395,6 +401,8 @@ public class DiagramDetectorTests
     [InlineData(":User:\nshop <<st>> #red;line:blue")]
     [InlineData("link #red")]
     [InlineData("link #red\nlink --> (Buy)")]
+    [InlineData("together {\n:P: as p << H >>\n}\nrectangle T {\n}\nq as \"M B\" << As >>")]
+    [InlineData(":P: as p\nrectangle R\nq as \"M B\"")]
     public void PlantUmlDiagramDetector_Detect_OnlyElements_IsNoActivityDiagram(string text)
     {
         // Arrange / Act

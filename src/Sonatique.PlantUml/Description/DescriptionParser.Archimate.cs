@@ -63,7 +63,7 @@ internal sealed partial class DescriptionParser
 
         var colors = new DescriptionElement(string.Empty, string.Empty, DescriptionSymbol.Archimate, statement.Location);
         ReadColors(statement, ref i, colors);
-        var (code, display, _, _, early) = ReadNames(statement, ref i, null);
+        var (code, display, _, _, early) = ReadNames(statement, ref i, null, false);
         var stereotypes = early.Concat(Stereotype.ReadNames(text, ref i)).ToList();
         if (stereotypes.Count > 1 || stereotypes.Exists(s => !s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
         {

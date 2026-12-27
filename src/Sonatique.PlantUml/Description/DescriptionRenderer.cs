@@ -354,8 +354,10 @@ internal static partial class DescriptionRenderer
             Radius = Style.RoundCorner / 2;
             Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
 
-            // A container without a name has only an id, which PlantUML shows ('##1') and this library does not
-            Bold = text.Layout(element.Text.Length == 0 ? string.Empty : element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
+            // A container without a name has only an id, which PlantUML shows ('##1') and this library does not. As in
+            // PlantUML, only a container loses the marks around its name here
+            var name = element.IsContainer ? SvekSyntax.CleanName(element.Name) : element.Name;
+            Bold = text.Layout(element.Text.Length == 0 ? string.Empty : name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
 
             // (PlantUML does not color the stereotypes)
             Stereotypes = element.Stereotypes.Count == 0

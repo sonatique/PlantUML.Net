@@ -495,6 +495,34 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates the names of a container: the keyword gives its symbol, whatever marks a name has, and the name comes
+    ///     after <c>as</c>, unless only that one is quoted.
+    /// </summary>
+    /// <param name="declaration">The declaration, without its brace.</param>
+    /// <param name="symbol">The expected symbol.</param>
+    /// <param name="id">The expected id.</param>
+    /// <param name="display">The expected shown name.</param>
+    [Theory]
+    [InlineData("package [H]", "Package", "H", "H")]
+    [InlineData("node (H) <<s>>", "Node", "H", "H")]
+    [InlineData("cloud :H:", "Cloud", "H", "H")]
+    [InlineData("card :H:/", "Card", "H", "H")]
+    [InlineData("package [H] as Q", "Package", "Q", "H")]
+    [InlineData("node Q as [H]", "Node", "H", "Q")]
+    [InlineData("card Q as (H)", "Card", "H", "Q")]
+    [InlineData("package \"a\" as \"b\"", "Package", "b", "a")]
+    [InlineData("package Q as \"b\"", "Package", "Q", "b")]
+    [InlineData("node \"a\" as (H)/", "Node", "H", "a")]
+    public void PlantUmlDescriptionParser_Parse_NamesOfContainer_LeaveItsSymbol(string declaration, string symbol, string id, string display)
+    {
+        // Act
+        var element = Parse(declaration + " {\n}\n[A]").Elements[0];
+
+        // Assert
+        Assert.Equal((symbol, id, display), (element.Symbol.ToString(), element.Id, element.Display));
+    }
+
+    /// <summary>
     ///     Validates the names only written in links: an interface in a diagram without use cases or actors, an actor
     ///     in a diagram with one.
     /// </summary>
@@ -784,6 +812,9 @@ public class DescriptionParserTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("node <<a>> x {\n[b]\n}", 2, 12, "'x {' cannot follow the node '<<a>>'")]
+    [InlineData("package () H {\n}", 2, 14, "the interface 'H' cannot hold elements")]
+    [InlineData("node (H)/ as Q {\n}", 2, 16, "the usecase/ 'Q' cannot hold elements")]
+    [InlineData("card :H:/ as Q {\n}", 2, 16, "the actor/ 'Q' cannot hold elements")]
     [InlineData("node #red x {\n[b]\n}", 2, 11, "'x {' cannot follow a container without a name")]
     [InlineData("node {\n[A]\nactor A\n}", 4, 1, "the element 'A' is already defined as a component")]
     [InlineData("node N {\nnode A {\n}\n[A]\n}", 5, 1, "the element 'A' is already defined as a node container")]

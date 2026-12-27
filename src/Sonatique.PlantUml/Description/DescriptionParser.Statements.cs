@@ -287,10 +287,9 @@ internal sealed partial class DescriptionParser
         }
 
         // The names: a code, a display with 'as', and the symbol their shape gives
-        var (code, display, symbol, multiline, early) = ReadNames(statement, ref i, keyword);
-        var rest = text[i..].TrimEnd();
         var closer = DiagramDetector.ElementTextCloser(text);
-        var container = rest.EndsWith('{') && closer is null;
+        var container = text.EndsWith('{') && closer is null;
+        var (code, display, symbol, multiline, early) = ReadNames(statement, ref i, keyword, container);
         if (multiline)
         {
             // component C as " ... " over several lines
@@ -323,17 +322,19 @@ internal sealed partial class DescriptionParser
 
     /// <summary>
     ///     Reads the names of a declaration and the symbol their shape gives: a component <c>[x]</c>, an interface
-    ///     <c>() x</c>, a use case <c>(x)</c>, or an actor <c>:x:</c> overrides the keyword, as in PlantUML.
+    ///     <c>() x</c>, a use case <c>(x)</c>, or an actor <c>:x:</c> overrides the keyword, as in PlantUML. It does not
+    ///     in a container, where the name comes after <c>as</c>, unless that one is quoted and the first is not.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index of the first name; advanced past the names and the white space after them.</param>
     /// <param name="keyword">The symbol of the keyword, or null without one.</param>
+    /// <param name="container">Whether the declaration opens a container.</param>
     /// <returns>
     ///     The code, the display (or null for the code), the symbol, whether a quoted display continues on the next lines,
     ///     and the stereotypes written before <c>as</c>.
     /// </returns>
     /// <exception cref="PlantUmlException">Thrown when the names cannot be read.</exception>
-    private (string Code, string? Display, DescriptionSymbol Symbol, bool Multiline, IReadOnlyList<string> Stereotypes) ReadNames(SourceStatement statement, ref int i, DescriptionSymbol? keyword)
+    private (string Code, string? Display, DescriptionSymbol Symbol, bool Multiline, IReadOnlyList<string> Stereotypes) ReadNames(SourceStatement statement, ref int i, DescriptionSymbol? keyword, bool container)
     {
         var text = statement.Text;
         var start = i;
@@ -361,7 +362,11 @@ internal sealed partial class DescriptionParser
             SvekSyntax.SkipSpaces(text, ref at);
             if (SvekSyntax.TryReadShownNameAfterAs(text, ref at, out shown))
             {
-                if (first.Kind == SvekNameKind.Quoted)
+                if (container && first.Kind == SvekNameKind.Quoted)
+                {
+                    (code, display) = (new SvekName(shown, SvekNameKind.Quoted), first);
+                }
+                else if (first.Kind == SvekNameKind.Quoted)
                 {
                     // PlantUML reads "a" as "b" as one name, from the first quote to the last
                     (code, early) = (new SvekName(text[(start + 1)..(at - 1)], SvekNameKind.Quoted), []);
@@ -376,7 +381,7 @@ internal sealed partial class DescriptionParser
             else if (TryReadElementName(text, ref at, out var second) && second.Kind != SvekNameKind.Interface)
             {
                 // "Display" as Code, Display as Code, and Code as "Display" (PlantUML's three forms)
-                (code, display) = second.Kind == SvekNameKind.Plain || first.Kind != SvekNameKind.Plain ? (second, first) : (first, second);
+                (code, display) = container || second.Kind == SvekNameKind.Plain || first.Kind != SvekNameKind.Plain ? (second, first) : (first, second);
                 i = at;
             }
             else if (at < text.Length && SvekSyntax.IsQuote(text[at]) && keyword is not null && first.Kind == SvekNameKind.Plain)
@@ -394,7 +399,10 @@ internal sealed partial class DescriptionParser
             SvekSyntax.SkipSpaces(text, ref i);
         }
 
-        var symbol = ShapeSymbol(first) ?? ShapeSymbol(code) ?? (display is { } d ? ShapeSymbol(d) : null) ?? keyword ?? DescriptionSymbol.Actor;
+        // (in a container PlantUML has an error at '() x', and shows '(x)/' and ':x:/' before 'as' with their marks: they
+        // stay refused)
+        var isContainerName = container && first.Kind != SvekNameKind.Interface && display is not { Business: true };
+        var symbol = (isContainerName ? keyword : null) ?? ShapeSymbol(first) ?? ShapeSymbol(code) ?? (display is { } d ? ShapeSymbol(d) : null) ?? keyword ?? DescriptionSymbol.Actor;
         if (symbol is DescriptionSymbol.UseCase && keyword is DescriptionSymbol.BusinessUseCase)
         {
             symbol = DescriptionSymbol.BusinessUseCase;

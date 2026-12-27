@@ -354,6 +354,29 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
+    ///     Validates that a package without members shows a name in marks once: in its tab, in bold, without the marks. As
+    ///     in PlantUML, one without braces shows it with the marks there, and without them below.
+    /// </summary>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="expected">The expected title, and the text below it.</param>
+    [Theory]
+    [InlineData("package \"\u00ABc\u00BB\" {\n}", "c")]
+    [InlineData("package \"[H]\" {\n}", "H")]
+    [InlineData("package [H] {\n}", "H")]
+    [InlineData("package \"[H]\"", "[H] H")]
+    public void PlantUmlDescriptionRenderer_Image_PackageNameInMarks_IsTheTitle(string declaration, string expected)
+    {
+        // Arrange
+        var model = Parse(declaration + "\n[A]");
+
+        // Act
+        var texts = Draw(model, model.Elements[0].Id).Items.OfType<SceneText>().ToList();
+
+        // Assert
+        Assert.Equal((expected, true), (string.Join(' ', texts.Select(t => t.Text)), texts[0].Runs[0].Font.Bold));
+    }
+
+    /// <summary>
     ///     Validates the large form of an action and a process: a rectangle cluster's header and padding, one outline one
     ///     pixel wide without a fill, and the stereotypes below the title, or 12 from the top without one; a container
     ///     without a name has its stereotype as the title, bold and upright.

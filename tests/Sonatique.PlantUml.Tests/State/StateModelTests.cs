@@ -181,28 +181,26 @@ public class StateModelTests
     }
 
     /// <summary>
-    ///     Validates what PlantUML does not draw in the picture of a composite state, which every one is that no line
-    ///     enters or leaves, and every region after the first: the stereotypes of the frames in it, and the text color of
-    ///     the state.
+    ///     Validates that the name of a composite state has its text color only when a line enters or leaves the state, as
+    ///     in PlantUML, and that the frames in it have their stereotypes in every case and in every region.
     /// </summary>
     /// <param name="after">The statements after the composite state <c>Order</c>.</param>
-    /// <param name="stereotypes">The stereotypes that are drawn.</param>
     /// <param name="isGreen">Whether the name of the state has its text color.</param>
     [Theory]
-    [InlineData("state Out", "", false)]
-    [InlineData("Out --> Order", "", false)]
-    [InlineData("Order --> Order", "", false)]
-    [InlineData("Out --> Idle", "\u00ABa\u00BB \u00ABb\u00BB", true)]
-    [InlineData("Order --> Idle", "\u00ABa\u00BB \u00ABb\u00BB", true)]
-    [InlineData("note right of Idle : memo", "\u00ABa\u00BB \u00ABb\u00BB", true)]
-    public void PlantUmlStateModel_Layout_PictureOfACompositeState_LosesStereotypesAndTextColor(string after, string stereotypes, bool isGreen)
+    [InlineData("state Out", false)]
+    [InlineData("Out --> Order", false)]
+    [InlineData("Order --> Order", false)]
+    [InlineData("Out --> Idle", true)]
+    [InlineData("Order --> Idle", true)]
+    [InlineData("note right of Idle : memo", true)]
+    public void PlantUmlStateModel_Layout_CompositeStateWithFrames_KeepsTheirStereotypes(string after, bool isGreen)
     {
         // Act
         var model = Parse($"state Order #pink;text:green {{\nframe F <<a>> {{\nstate Idle\n}}\nframe G <<b>> {{\n}}\n--\nframe H <<c>> {{\nstate Done\n}}\n}}\n{after}");
         var texts = model.Layout(Context()).Items.OfType<SceneText>().ToList();
 
         // Assert
-        Assert.Equal(stereotypes, string.Join(' ', texts.Where(t => t.Text.StartsWith('\u00AB')).Select(t => t.Text).Order(StringComparer.Ordinal)));
+        Assert.Equal("\u00ABa\u00BB \u00ABb\u00BB \u00ABc\u00BB", string.Join(' ', texts.Where(t => t.Text.StartsWith('\u00AB')).Select(t => t.Text).Order(StringComparer.Ordinal)));
         Assert.Equal(isGreen, Assert.Single(texts, t => t.Text == "Order").Runs[0].Color == new Rgba32(0, 0x80, 0, 255));
         Assert.All(["F", "G", "H"], name => Assert.Single(texts, t => t.Text == name));
     }

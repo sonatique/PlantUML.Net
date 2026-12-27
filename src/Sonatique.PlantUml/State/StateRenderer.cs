@@ -236,11 +236,10 @@ internal static class StateRenderer
     ///     Builds the image of a frame around its members.
     /// </summary>
     /// <param name="element">The frame.</param>
-    /// <param name="showsStereotypes">Whether its stereotypes are drawn (not in the picture of a composite state).</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    public static SvekClusterImage FrameImage(StateElement element, bool showsStereotypes, SkinTheme theme, TextLayout text)
+    public static SvekClusterImage FrameImage(StateElement element, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
@@ -254,24 +253,23 @@ internal static class StateRenderer
             LineWidth = state.LineWidth,
             RoundCorner = state.RoundCorner,
         });
-        return SvekRenderer.ClusterImage(ClusterSymbol.Frame, element.Id, element.Display, showsStereotypes ? element.Stereotypes : [], look, text, element.Location, element.Colors);
+        return SvekRenderer.ClusterImage(ClusterSymbol.Frame, element.Id, element.Display, element.Stereotypes, look, text, element.Location, element.Colors);
     }
 
     /// <summary>
     ///     Builds the image of a frame without members.
     /// </summary>
     /// <param name="element">The frame.</param>
-    /// <param name="showsStereotypes">Whether its stereotypes are drawn (not in the picture of a composite state).</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    public static ISvekEntityImage EmptyFrameImage(StateElement element, bool showsStereotypes, SkinTheme theme, TextLayout text)
+    public static ISvekEntityImage EmptyFrameImage(StateElement element, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         var frame = new DescriptionElement(element.Id, element.Display, DescriptionSymbol.Frame, element.Location)
         {
             Colors = element.Colors,
-            Stereotypes = showsStereotypes ? element.Stereotypes : [],
+            Stereotypes = element.Stereotypes,
         };
         return DescriptionRenderer.Image(frame, theme, text);
     }
