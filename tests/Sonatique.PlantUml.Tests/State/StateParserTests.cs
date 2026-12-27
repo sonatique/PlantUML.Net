@@ -300,14 +300,16 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates the colors of a declaration: a fill, a line color with <c>##</c> or <c>line:</c>, and a line style;
-    ///     a later declaration replaces them, but only one that opens it again replaces those of a composite state.
+    ///     a later declaration replaces them, but only one that opens it again replaces those of a state that a declaration
+    ///     has opened. A history (<c>H[H]</c>) opens no state.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_Colors_AreRead()
     {
         // Act
         var model = Parse("state A #FFDDDD\nstate B ##blue\nstate C #lightgreen;line:red {\n}\nstate D #pink : text\nstate E ##[dashed]blue\nstate A\nstate C : more\nstate C #pink"
-            + "\nstate F #pink {\n}\nstate F {\n}\nstate G #pink {\n}\nstate G ##blue begin\nend state");
+            + "\nstate F #pink {\n}\nstate F {\n}\nstate G #pink {\n}\nstate G ##blue begin\nend state"
+            + "\nA --> H[H]\nstate H #pink\nA --> I[H*]\nstate I #pink : words\nA --> J[H]\nstate J #pink {\n}\nstate J");
 
         // Assert
         Assert.Null(ElementOf(model, "A").Colors);
@@ -317,7 +319,7 @@ public class StateParserTests
         Assert.Equal(["text"], ElementOf(model, "D").Descriptions);
         Assert.Null(ElementOf(model, "F").Colors);
         Assert.Equal((null, new Rgba32(0, 0, 0xFF, 255)), (ElementOf(model, "G").Colors!.Back, ElementOf(model, "G").Colors!.Line));
-        Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), ElementOf(model, "D").Colors!.Back);
+        Assert.All(["D", "H", "I", "J"], name => Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), ElementOf(model, name).Colors?.Back));
         Assert.Equal((new Rgba32(0, 0, 0xFF, 255), LinePattern.Dashed), (ElementOf(model, "E").Colors!.Line!.Value, ElementOf(model, "E").Colors!.Pattern!.Value));
     }
 
