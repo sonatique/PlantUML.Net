@@ -1,0 +1,55 @@
+@startuml
+title Lists\n* in a title\n** and below
+participant A
+participant B
+A -> B : a message\n* first\n* second
+note right of B
+Fruit
+* apple
+** green apple
+** red apple
+*** very red
+* pear
+*plum
+Steps
+# wash
+## with water
+## with soap
+# cut
+# eat
+* round
+# goes on
+end note
+B -> A : back
+note left
+A tree
+|_ root
+  |_ first
+    |_ leaf **bold**
+  |_ second
+|_ other
+after the tree
+end note
+hnote over A
+* in a hexagon
+# number
+end note
+rnote over B
+|_ in a box
+  |_ below
+end note
+note over A, B
+* **bold** item
+** item with ""fixed"" text
+**bold** at the start is no list
+# = no heading
+#
+C# at the start of no list
+end note
+legend
+a
+|_ b
+  |_ c
+* item
+end legend
+@enduml

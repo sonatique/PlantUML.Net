@@ -1,0 +1,52 @@
+@startuml
+component C1 [
+a
+....
+b
+]
+component C2 [
+top
+--middle--
+a longer line here
+==double==
+end
+____
+last
+]
+[one\n--\ntwo] as C3
+rectangle R1 [
+= Heading
+* item
+|_ tree
+  |_ below
+]
+rectangle "a\n==title==\nb" as R2
+folder "a\n--\nb" as F1
+frame "a\n--\nb" as F2
+artifact "a\n--title--\nb" as F3
+card "a\n--\nb" as F4
+file "a\n--\nb" as F5
+storage "a\n--\nb" as F6
+collections "a\n--\nb" as F7
+agent "a\n--\nb" as F8
+label "a\n--\nb" as F9
+stack "a\n--\nb" as G1
+person "a\n--\nb" as G2
+actor "a long name\n--\nb" as G3
+boundary "a long name\n--\nb" as G4
+control "a long name\n--title--\nb" as G5
+entity "a long name\n--\nb" as G6
+interface "a long name\n--\nb" as G7
+queue "a\n--\nb" as H1
+queue "one\n==title==\nb\nc" as H2
+node "a\n--\nb" as H3
+node "one\n==title==\nb" as H4
+database "a\n--\nb" as H5
+database "one\n==title==\nb" as H6
+cloud "a\n--\nb" as H7
+package "a pack\n--\nwith line" as P1 {
+  component inside
+}
+C1 --> C2 : label\n--\ntext
+C3 --> R1 : plain __label__
+@enduml

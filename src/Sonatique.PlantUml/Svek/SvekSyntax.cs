@@ -763,11 +763,9 @@ internal static partial class SvekSyntax
     public static (string Text, int Index) ReadBlock(IReadOnlyList<SourceStatement> statements, int index, string closer, string what)
     {
         ArgumentNullException.ThrowIfNull(statements);
-        var lines = new List<string>();
         var i = index + 1;
         while (i < statements.Count && !DiagramDetector.IsCloser(statements[i].Text, closer))
         {
-            lines.Add(statements[i].Text);
             i++;
         }
 
@@ -776,7 +774,7 @@ internal static partial class SvekSyntax
             throw Error($"{what} is not closed", statements[index].Location, $"close it with '{closer}'");
         }
 
-        return (string.Join('\n', lines), i);
+        return (SourceStatement.JoinLines(SourceStatement.BlockLines(statements, index + 1, i, closer)), i);
     }
 
     /// <summary>

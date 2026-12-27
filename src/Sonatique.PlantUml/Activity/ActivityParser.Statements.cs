@@ -222,8 +222,8 @@ internal sealed partial class ActivityParser
         }
         else
         {
-            var lines = new List<string> { first };
             var i = index + 1;
+            string last;
             while (true)
             {
                 if (i >= _statements.Count)
@@ -231,17 +231,18 @@ internal sealed partial class ActivityParser
                     throw Error("the action is not closed", statement.Location, "end the action with ';'");
                 }
 
-                if (TryEndAction(_statements[i].Text, _statements[i].Location, out var last))
+                if (TryEndAction(_statements[i].Text, _statements[i].Location, out last))
                 {
-                    lines.Add(last);
                     break;
                 }
 
-                lines.Add(_statements[i].Text);
                 i++;
             }
 
-            label = string.Join('\n', lines);
+            var lines = SourceStatement.BlockLines(_statements, index, i + 1, ";");
+            lines[0] = first;
+            lines[^1] = lines[^1][..^_statements[i].Text.Length] + last;
+            label = SourceStatement.JoinLines(lines);
             index = i;
         }
 
@@ -1383,21 +1384,7 @@ internal sealed partial class ActivityParser
         }
         else if (i == text.Length)
         {
-            var lines = new List<string>();
-            var j = index + 1;
-            while (j < _statements.Count && !DiagramDetector.IsCloser(_statements[j].Text, "end note"))
-            {
-                lines.Add(_statements[j].Text);
-                j++;
-            }
-
-            if (j >= _statements.Count)
-            {
-                throw Error("the note is not closed", statement.Location, "close it with 'end note'");
-            }
-
-            note = string.Join('\n', lines);
-            index = j;
+            (note, index) = ReadBlock(index, "end note", "the note");
         }
         else
         {
@@ -1450,11 +1437,9 @@ internal sealed partial class ActivityParser
     /// <returns>The text (lines joined with line feeds) and the index of the closing statement.</returns>
     private (string Text, int Index) ReadBlock(int index, string closer, string what)
     {
-        var lines = new List<string>();
         var i = index + 1;
         while (i < _statements.Count && !DiagramDetector.IsCloser(_statements[i].Text, closer))
         {
-            lines.Add(_statements[i].Text);
             i++;
         }
 
@@ -1463,7 +1448,7 @@ internal sealed partial class ActivityParser
             throw Error($"{what} is not closed", _statements[index].Location, $"close it with '{closer}'");
         }
 
-        return (string.Join('\n', lines), i);
+        return (SourceStatement.JoinLines(SourceStatement.BlockLines(_statements, index + 1, i, closer)), i);
     }
 
     /// <summary>

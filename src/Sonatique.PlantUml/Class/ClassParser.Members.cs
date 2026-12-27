@@ -210,7 +210,8 @@ internal sealed partial class ClassParser
             }
             else
             {
-                entity.Body.Add(line.Text);
+                // Only a tree needs the blanks at the start of its lines
+                entity.Body.Add(ClassBody.IsTree(line.Text) ? line.Indent + line.Text : line.Text);
             }
         }
 

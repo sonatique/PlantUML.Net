@@ -1,0 +1,36 @@
+@startuml
+usecase U1 as "one
+--
+two
+==
+three"
+usecase U2 as "Order goods
+..by phone..
+name
+==at the desk==
+number and place
+__later__
+by post"
+usecase U3 as "* first
+* second
+----
+# one
+# two"
+usecase U4 as "= Heading
+plain text"
+actor "a person\n--\nwith a line" as P
+rectangle "A __marked__ title" {
+  usecase inside
+}
+P --> U1 : asks\n--twice--\nand __again__
+U1 --> U2
+U2 --> U3
+P --> inside
+note right of U1
+a note
+====
+with **bold**
+--titled--
+text
+end note
+@enduml

@@ -114,8 +114,9 @@ internal sealed class SourceStatement
     /// <param name="text">The statement text.</param>
     /// <param name="origins">The original offsets: one per character plus one for the end.</param>
     /// <param name="lines">The line table of the original text.</param>
+    /// <param name="indent">The white space before the statement.</param>
     /// <exception cref="ArgumentException">Thrown when the offsets do not match the text.</exception>
-    public SourceStatement(string text, int[] origins, SourceLines lines)
+    public SourceStatement(string text, int[] origins, SourceLines lines, string indent = "")
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(origins);
@@ -128,12 +129,18 @@ internal sealed class SourceStatement
         Text = text;
         _origins = origins;
         Lines = lines;
+        Indent = indent;
     }
 
     /// <summary>
     ///     Gets the statement text (trimmed, comments removed, variables and macros substituted).
     /// </summary>
     public string Text { get; }
+
+    /// <summary>
+    ///     Gets the white space that was before the statement, which counts in the lines of a text block.
+    /// </summary>
+    public string Indent { get; }
 
     /// <summary>
     ///     Gets the line table of the original text.
@@ -171,6 +178,54 @@ internal sealed class SourceStatement
         Array.Copy(_origins, start, origins, 0, length + 1);
         return new SourceStatement(Text.Substring(start, length), origins, Lines);
     }
+
+    /// <summary>
+    ///     Gets the lines of a text block (a note, a legend, an action). As in PlantUML, the columns that are blank in
+    ///     every line are left out.
+    /// </summary>
+    /// <param name="statements">The statements of the diagram.</param>
+    /// <param name="start">The index of the first line.</param>
+    /// <param name="end">The index after the last line.</param>
+    /// <param name="closer">The words that close the block: a legend and a text in brackets start where their first
+    ///     line starts, and the lines of a header or a footer have no indent.</param>
+    /// <returns>The lines.</returns>
+    public static List<string> BlockLines(IReadOnlyList<SourceStatement> statements, int start, int end, string closer)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        var isTrimmed = closer is "endheader" or "endfooter";
+        var lines = new List<string>();
+        for (var i = start; i < end; i++)
+        {
+            lines.Add(isTrimmed ? statements[i].Text : statements[i].Indent + statements[i].Text);
+        }
+
+        if (closer is "endlegend" or "]" && lines.Count > 0)
+        {
+            RemoveColumns(lines, BlanksOf(lines[0]));
+        }
+
+        RemoveColumns(lines, lines.Where(line => line.Length > 0).Select(BlanksOf).DefaultIfEmpty().Min());
+        return lines;
+
+        static int BlanksOf(string line) => line.Length - line.AsSpan().TrimStart(" \t").Length;
+
+        static void RemoveColumns(List<string> lines, int count)
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                lines[i] = lines[i][Math.Min(count, BlanksOf(lines[i]))..];
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Joins the lines of a text block with line feeds, for the text layout. As in PlantUML, a backslash stands as
+    ///     written: only <c>\t</c> still is a tab.
+    /// </summary>
+    /// <param name="lines">The lines.</param>
+    /// <returns>The text.</returns>
+    public static string JoinLines(IEnumerable<string> lines) =>
+        string.Join('\n', lines).Replace("\\", "\\\\", StringComparison.Ordinal);
 
     /// <summary>
     ///     Gets the statement text.
@@ -286,8 +341,9 @@ internal sealed class SourceStatement
         /// </summary>
         /// <param name="lines">The line table.</param>
         /// <param name="endOrigin">The original offset of the end of the statement.</param>
+        /// <param name="indent">White space that was already taken off its start.</param>
         /// <returns>The statement.</returns>
-        public SourceStatement Build(SourceLines lines, int endOrigin)
+        public SourceStatement Build(SourceLines lines, int endOrigin, string indent = "")
         {
             // Trim while keeping the offsets of the characters that remain
             var start = 0;
@@ -309,7 +365,7 @@ internal sealed class SourceStatement
             }
 
             origins[end - start] = end < _origins.Count ? _origins[end] : endOrigin;
-            return new SourceStatement(_text.ToString(start, end - start), origins, lines);
+            return new SourceStatement(_text.ToString(start, end - start), origins, lines, indent + _text.ToString(0, start));
         }
     }
 }

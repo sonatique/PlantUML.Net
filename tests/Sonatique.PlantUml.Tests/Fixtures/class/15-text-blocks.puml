@@ -1,0 +1,34 @@
+@startuml
+class Point {
+  __init__(self)
+  __slots__
+  ~plain **bold**
+  a -- b
+  x = y
+}
+class "Two\nlines" as T {
+  int a
+  --titled--
+  int b
+  ==
+  # c
+}
+note right of Point
+= Point
+* a list
+* of two
+----
+C:\new\table
+  |_ tree
+|_ here
+  |_ below
+end note
+note as N
+  indented
+	after a tab
+<b>open
+closed
+end note
+Point --> T : a label\nof __two__ lines
+T .. N
+@enduml

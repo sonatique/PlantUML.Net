@@ -1,0 +1,37 @@
+@startuml
+start
+:one
+----
+* first
+** second
+two;
+:Tree
+|_ root
+  |_ leaf
+    |_ below
+C:\new;
+note right
+= Head
+# one
+# two
+--title--
+|_ tree
+end note
+if (= Really?\n|_ sure) then (yes\nor so)
+  :a\n====\nb;
+else (__no__)
+  :c;
+endif
+-> an arrow\n* item;
+while (more?) is (* yes)
+  :d;
+endwhile (no)
+fork
+  :e;
+fork again
+  :f
+      indented
+    less;
+end fork
+stop
+@enduml

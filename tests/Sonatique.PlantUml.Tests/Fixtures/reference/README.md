@@ -1,10 +1,10 @@
 # Reference pictures
 
-The `*.svg` files are what PlantUML draws for the test diagrams of CanvasNet, one folder for each kind of diagram.
+The `*.svg` files are what PlantUML draws for the test diagrams, one folder for each kind of diagram.
 
-- They came from CanvasNet 0.4.2 (MIT, see `NOTICES.md`), unchanged.
+- The first ones came from CanvasNet 0.4.2 (MIT, see `NOTICES.md`), unchanged. The others were added here.
 - PlantUML's official MIT program `plantuml-mit-1.2026.10.jar` drew them, with Graphviz off. The graph diagrams
   (class, object, state, use case, component and deployment) were drawn with `-Playout=smetana`.
-- The inputs were written for CanvasNet. The pictures contain no PlantUML source.
+- The inputs were written for CanvasNet or for this library. The pictures contain no PlantUML source.
 
 The test project reads them.

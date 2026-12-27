@@ -1,0 +1,26 @@
+@startuml
+header
+first line of the header
+short
+endheader
+footer
+the footer
+of two lines
+end footer
+participant A
+box "a box\nof two" #EEEEEE
+participant B
+end box
+autonumber
+A -> B : a label\nof two lines
+A -> B : set to\rthe right
+alt first\ncase
+B -> A : a -- struck -- word
+else other\n* case
+B --> A : done
+end
+...later\nin the day...
+loop
+A -> B : last
+end
+@enduml

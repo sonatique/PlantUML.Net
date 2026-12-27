@@ -28,7 +28,7 @@ public class FontWidthsTests
                 var expected = Number(element, "textLength");
                 var width = FontWidths.Of(
                     element.Value,
-                    FontKind.Sans,
+                    (string?)element.Attribute("font-family") == "monospace" ? FontKind.Mono : FontKind.Sans,
                     (string?)element.Attribute("font-weight") == "700",
                     (string?)element.Attribute("font-style") == "italic",
                     Number(element, "font-size"));
@@ -39,11 +39,11 @@ public class FontWidthsTests
             }
         }
 
-        Assert.Equal(797, count);
+        Assert.Equal(1062, count);
         Assert.Empty(wrong);
     }
 
-    // The pictures are all in the sans font, so these check that the other faces are not mixed up
+    // The pictures are nearly all in the sans font, so these check that the other faces are not mixed up
     [Theory]
     [InlineData((int)FontKind.Serif, false, false, 'W', 1933)]
     [InlineData((int)FontKind.Serif, true, false, 'W', 2048)]

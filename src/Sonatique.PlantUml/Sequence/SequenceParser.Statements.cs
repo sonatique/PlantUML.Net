@@ -531,11 +531,9 @@ internal sealed partial class SequenceParser
     /// <returns>The text (lines joined with line feeds) and the index of the closing statement.</returns>
     private (string Text, int Index) ReadBlock(int index, string closer, string what)
     {
-        var lines = new List<string>();
         var i = index + 1;
         while (i < _statements.Count && !DiagramDetector.IsCloser(_statements[i].Text, closer))
         {
-            lines.Add(_statements[i].Text);
             i++;
         }
 
@@ -544,7 +542,7 @@ internal sealed partial class SequenceParser
             throw Error($"{what} is not closed", _statements[index].Location, $"close it with '{closer}'");
         }
 
-        return (string.Join('\n', lines), i);
+        return (SourceStatement.JoinLines(SourceStatement.BlockLines(_statements, index + 1, i, closer)), i);
     }
 
     /// <summary>

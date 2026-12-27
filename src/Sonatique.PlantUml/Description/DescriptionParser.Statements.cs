@@ -538,30 +538,29 @@ internal sealed partial class DescriptionParser
     /// <exception cref="PlantUmlException">Thrown when the description is not closed.</exception>
     private (string Text, int Index) ReadMultiline(int index, string first, char closer)
     {
-        var lines = new List<string>();
-        if (first.Length > 0)
-        {
-            lines.Add(first);
-        }
-
         var i = index + 1;
         while (i < _statements.Count)
         {
             var line = _statements[i].Text.Trim();
             if (line.EndsWith(closer) && (closer != ']' || line.IndexOfAny(['[', ']']) == line.Length - 1))
             {
+                var lines = SourceStatement.BlockLines(_statements, index + 1, i, "]");
+                if (first.Length > 0)
+                {
+                    lines.Insert(0, first);
+                }
+
                 var last = line[..^1].Trim();
                 if (last.Length > 0)
                 {
                     lines.Add(last);
                 }
 
-                var text = string.Join('\n', lines);
+                var text = SourceStatement.JoinLines(lines);
                 CheckLabel(text, _statements[index].Location);
                 return (text, i);
             }
 
-            lines.Add(line);
             i++;
         }
 

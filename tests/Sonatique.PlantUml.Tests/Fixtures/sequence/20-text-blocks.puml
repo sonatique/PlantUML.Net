@@ -1,0 +1,73 @@
+@startuml
+title Texts in blocks\n== Second heading\n<b>open to the end of the line\nnext line
+participant "Web shop\n....\nversion 2" as S
+participant Bank as B
+legend right
+  Key
+    first step
+	after a tab
+  path C:\new\table
+endlegend
+S -> B : pay\n--amount--\n12 CHF
+B --> S : a line set\rto the **right**
+S -> B : one\ttab\n  two blanks
+note left
+= Order
+== Lines
+=== Price
+==== Remark
+a ==text== with **bold** = done
+----
+under a thin rule
+====
+under a double rule
+____
+under a thick rule
+....
+under a dotted rule
+end note
+note right of B
+--thin--
+one
+==double title==
+two
+..dotted **bold**..
+three
+__thick__
+four
+end note
+S -> S : again\r--\r<i>slanted
+hnote over S
+box
+----
+--with a title--
+hexagon
+end note
+rnote over B
+first
+==
+....
+last line of it
+end note
+note over S, B
+C# and List<S> stay
+a * b, x | y, 1 -- 2
+[[ is no link
+**open bold
+next //slanted
+<b>bold to the end
+plain</b> again
+<color:red>red</color> and <size:18>large
+small
+  two blanks
+    four\nas written
+	a tab	and more
+<code>
+fixed **no bold**
+  * no list
+
+</code>
+after the code
+end note
+== a **divider** ==
+@enduml

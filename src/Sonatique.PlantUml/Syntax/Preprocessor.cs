@@ -620,7 +620,7 @@ internal static class Preprocessor
                 i = copyEnd;
             }
 
-            return changed ? builder.Build(statement.Lines, OffsetOf(statement, text.Length)) : statement;
+            return changed ? builder.Build(statement.Lines, OffsetOf(statement, text.Length), statement.Indent) : statement;
         }
 
         /// <summary>
