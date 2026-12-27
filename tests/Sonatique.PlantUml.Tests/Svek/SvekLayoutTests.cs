@@ -1297,6 +1297,38 @@ public class SvekLayoutTests
     }
 
     /// <summary>
+    ///     Validates that a cluster that is linked from one in a ring of links comes after it: the ring is broken where it
+    ///     is, and not at the link that only leads away from it.
+    /// </summary>
+    /// <param name="ringFirst">Whether the links of the ring come first.</param>
+    /// <param name="outsideFirst">Whether the entity outside the clusters comes first.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void PlantUmlSvekLayout_Run_LinkOutOfARingThroughBorders_LeadsDown(bool ringFirst, bool outsideFirst)
+    {
+        // Arrange: C to the input of A, an output of A back to C, and the other output to B
+        var (a, b) = (new SvekCluster("A") { Image = new TestClusterImage(20, 10, 0) }, new SvekCluster("B") { Image = new TestClusterImage(20, 10, 0) });
+        var (input, output, back, other, c) = (PortOf("in", BorderSide.In, a), PortOf("out", BorderSide.Out, a), PortOf("back", BorderSide.Out, a), PortOf("other", BorderSide.In, b), Entity("C"));
+        SvekLink[] ring = [new("in", c, input), new("back", back, c)];
+        SvekLink away = new("away", output, other);
+
+        // Act
+        var placement = Place(new SvekDiagram
+        {
+            Entities = outsideFirst ? [c, input, output, back, other] : [input, output, back, other, c],
+            Clusters = [a, b],
+            Links = ringFirst ? [.. ring, away] : [away, .. ring],
+        });
+
+        // Assert
+        Assert.True(BoxOf(placement, "out").Bottom < BoxOf(placement, "other").Y);
+        Assert.True(BoxOf(placement, "in").Bottom < BoxOf(placement, "out").Y);
+    }
+
+    /// <summary>
     ///     Validates that links that lead through nested borders and between several clusters cross seldom.
     /// </summary>
     [Fact]

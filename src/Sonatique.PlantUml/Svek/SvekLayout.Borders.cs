@@ -323,10 +323,10 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Orders the leaves of a scope: every leaf after the inputs and before the outputs around it, and otherwise after
     ///     those that lead to it, as far as these edges make no cycle (then as a depth-first search meets them, which is
-    ///     how dagre breaks a cycle).
+    ///     how dagre breaks a cycle). What only follows a cycle comes after it.
     /// </summary>
     /// <param name="leaves">The leaves.</param>
-    /// <param name="wishes">The graph of the edges between them.</param>
+    /// <param name="wishes">The graph of the edges between them; those to the inputs and outputs are added.</param>
     /// <param name="inputOf">Gets the leaf of the nearest inputs around a leaf, or null.</param>
     /// <param name="outputOf">Gets the leaf of the nearest outputs around a leaf, or null.</param>
     /// <returns>The place of every leaf in the order.</returns>
@@ -336,6 +336,19 @@ internal sealed partial class SvekLayout
         Func<string, string?> inputOf,
         Func<string, string?> outputOf)
     {
+        foreach (var leaf in leaves)
+        {
+            if (inputOf(leaf) is { } input)
+            {
+                wishes.SetEdge(input, leaf);
+            }
+
+            if (outputOf(leaf) is { } output)
+            {
+                wishes.SetEdge(leaf, output);
+            }
+        }
+
         var met = GraphAlgorithms.Postorder(wishes, leaves).Index().ToDictionary(l => l.Item, l => leaves.Count - l.Index, StringComparer.Ordinal);
         var next = leaves.ToDictionary(l => l, _ => new List<(string Leaf, bool Must)>(), StringComparer.Ordinal);
         var waits = leaves.ToDictionary(l => l, _ => (Must: 0, Wish: 0), StringComparer.Ordinal);
@@ -357,34 +370,37 @@ internal sealed partial class SvekLayout
             }
         }
 
-        // The first leaf that waits for nothing, else the first one that waits only for wishes
-        var ready = new PriorityQueue<string, (bool, int)>();
+        // The first leaf that waits for nothing. When all wait, the first one left is in a cycle or leads to one, and so
+        // does every leaf that must come before it
+        var ready = new PriorityQueue<string, int>(leaves.Where(l => waits[l] == (0, 0)).Select(l => (l, met[l])));
+        var rest = new Queue<string>(leaves.OrderBy(l => met[l]));
         var places = new Dictionary<string, int>(StringComparer.Ordinal);
-        void Offer(string leaf)
+        while (rest.TryPeek(out var leaf))
         {
-            if (waits[leaf].Must == 0)
+            if (places.ContainsKey(leaf))
             {
-                ready.Enqueue(leaf, (waits[leaf].Wish > 0, met[leaf]));
-            }
-        }
-
-        foreach (var leaf in leaves)
-        {
-            Offer(leaf);
-        }
-
-        while (ready.TryDequeue(out var leaf, out _))
-        {
-            if (!places.TryAdd(leaf, places.Count))
-            {
+                rest.Dequeue();
                 continue;
             }
 
-            foreach (var (after, must) in next[leaf])
+            if (!ready.TryDequeue(out var free, out _))
+            {
+                for (free = leaf; waits[free].Must > 0;)
+                {
+                    var held = free;
+                    free = wishes.Predecessors(held)!.First(l => !places.ContainsKey(l) && (inputOf(held) == l || outputOf(l) == held));
+                }
+            }
+
+            places.Add(free, places.Count);
+            foreach (var (after, must) in next[free])
             {
                 var (musts, wish) = waits[after];
                 waits[after] = must ? (musts - 1, wish) : (musts, wish - 1);
-                Offer(after);
+                if (waits[after] == (0, 0) && !places.ContainsKey(after))
+                {
+                    ready.Enqueue(after, met[after]);
+                }
             }
         }
 
