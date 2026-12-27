@@ -63,6 +63,7 @@ public class PlantUmlDocumentTests
     [InlineData("interface Go\nnote \"n\" as Store\nnote \"m\" as Store.Order", 1)]
     [InlineData("interface Go\n(Go, Store) .. Bill", 3, "usecase")]
     [InlineData("interface Go\nStore <<x>>", 2, "usecase")]
+    [InlineData("card Go [\nx\n]\n\"a b\" <<x>>", 2, "usecase")]
     public void PlantUmlDocument_Parse_NameThatAClassDiagramRefuses_IsReadAsTheNextKind(string body, int nodes, string type = "component")
     {
         // Act

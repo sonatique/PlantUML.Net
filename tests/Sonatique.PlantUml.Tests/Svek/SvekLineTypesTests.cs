@@ -78,6 +78,7 @@ public class SvekLineTypesTests
     [InlineData("class A {\na\nb\nc\nd\n}\nA --> B\nC --> B\nA -> C\nC --> D\nA --> D\nclass E\nclass F\nclass G")]
     [InlineData("A --> A\nA --> A : again\nA --> A\nA --> A")]
     [InlineData("class A\ndiamond D\ninterface B\nA --|> D\nA -- D\nD <-- A : text\nB \"1\" ---> D : text")]
+    [InlineData("skinparam ranksep 3\npackage P {\nclass E\n}\nB --> P\nA -left-> P\nC <|-- D\nC -- A\nA --> B\nA ..> E")]
     public void PlantUmlSvekLineTypes_Ortho_RightAnglesClearOfElements(string body)
     {
         foreach (var direction in new[] { "top to bottom direction\n", "left to right direction\n" })

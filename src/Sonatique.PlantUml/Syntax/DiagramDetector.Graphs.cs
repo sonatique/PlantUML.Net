@@ -767,31 +767,34 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a class diagram of PlantUML does not have the form of a statement that <see cref="AcceptsClass"/>
-    ///     takes by its first word: a package without a brace, no name or one with marks (<c>interface [I]</c>), <c>as</c>
-    ///     without quotes on exactly one side or after stereotypes, and stereotypes of a name in quotes.
+    ///     takes by its first word: a package without a brace, no name, <c>as</c> after stereotypes, and <c>as</c> without
+    ///     quotes on exactly one side (but <c>package P as Q {</c> is one). It also does for a package whose name has marks
+    ///     (<c>package [P] {</c>), which the class parser does not read.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <param name="hasBraceBelow">Whether the next line is an opening brace.</param>
     /// <returns>True when it does not.</returns>
     private static bool IsOtherwiseInClass(string text, bool hasBraceBelow)
     {
-        var word = ClassWord(text);
-        if (!ClassFamilyKeywords.Contains(word))
+        var word = ClassWord(text).ToLowerInvariant();
+        if (!ClassFamilyKeywords.Contains(word) || word is "together" or "remove" or "restore" or "url")
         {
-            return SvekSyntax.IsQuote(text[0]) && SvekSyntax.TryReadStereotypesOfName(text, out _, out _);
-        }
-
-        if (word.ToLowerInvariant() is "package" or "namespace" && !hasBraceBelow && text[^1] is not ('{' or '}'))
-        {
-            return true;
+            return false;
         }
 
         text = WithoutVisibility(text);
         var i = word.Length;
         SvekSyntax.SkipSpaces(text, ref i);
-        if (!SvekSyntax.TryReadName(text, ref i, out var name) || !IsClassName(name))
+        if (i + 1 < text.Length && text[i] == ':' && char.IsWhiteSpace(text[i + 1]))
         {
-            return word.ToLowerInvariant() is not ("together" or "remove" or "restore" or "url");
+            // (package : x gives the class 'package' a member)
+            return false;
+        }
+
+        var isPackage = word is "package" or "namespace";
+        if ((isPackage && !hasBraceBelow && text[^1] is not ('{' or '}')) || !TryReadEnd(ref i, out var isQuoted))
+        {
+            return true;
         }
 
         var hasStereotypes = Stereotype.ReadNames(text, ref i).Count > 0;
@@ -802,8 +805,24 @@ internal static partial class DiagramDetector
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
-        return hasStereotypes || !SvekSyntax.TryReadName(text, ref i, out var alias) || !IsClassName(alias)
-            || (name.Kind == SvekNameKind.Quoted) == (alias.Kind == SvekNameKind.Quoted);
+        return hasStereotypes || !TryReadEnd(ref i, out var isAliasQuoted) || (!isPackage && isQuoted == isAliasQuoted);
+
+        bool TryReadEnd(ref int index, out bool isInQuotes)
+        {
+            isInQuotes = index < text.Length && SvekSyntax.IsQuote(text[index]);
+            var start = index;
+            var hasName = SvekSyntax.TryReadName(text, ref index, out var name);
+            if (isPackage || isInQuotes)
+            {
+                return hasName && IsClassName(name);
+            }
+
+            // (a class can have the name [I], but not [I J])
+            var end = SvekSyntax.DeclaredNameEnd(text, start);
+            var isWhole = end > start && index <= end;
+            index = end;
+            return isWhole;
+        }
     }
 
     /// <summary>

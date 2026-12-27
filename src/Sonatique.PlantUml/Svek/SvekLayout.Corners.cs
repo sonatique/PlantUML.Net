@@ -712,7 +712,9 @@ internal sealed partial class SvekLayout
             {
                 if (tracks.TryGetValue((k, lane), out var depth) && room.Of(lane) is var (low, high) && depth > high - low)
                 {
-                    Band(work, isVertical, lane == Lane.BelowLabels ? room.LabelsBottom : room.LastFrame > room.Top ? room.LastFrame + 0.1 : room.Top - 0.1, depth - (high - low));
+                    // (a rank with only the place of a frame in it has no height, and must not move down itself)
+                    var line = lane == Lane.BelowLabels ? room.LabelsBottom : room.LastFrame > room.Top ? room.LastFrame + 0.1 : Math.Max(room.Top - 0.1, levels[k].Top);
+                    Band(work, isVertical, line, depth - (high - low));
                 }
             }
 
