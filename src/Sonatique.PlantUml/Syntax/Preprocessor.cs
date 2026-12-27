@@ -347,12 +347,27 @@ internal static class Preprocessor
     /// <param name="limits">The limits.</param>
     private sealed class State(SourceLines lines, PlantUmlLimits limits)
     {
+        /// <summary>The built-in functions of PlantUML, without the percent sign.</summary>
+        private static readonly HashSet<string> BuiltInFunctions = new(StringComparer.Ordinal)
+        {
+            "and", "backslash", "boolval", "breakline", "call_user_func", "chr", "darken", "date", "dec2hex",
+            "dirpath", "dollar", "eval", "false", "feature", "file_exists", "filedate", "filename",
+            "filename_no_extension", "function_exists", "get_all_stdlib", "get_all_theme", "get_current_theme",
+            "get_json_keys", "get_json_type", "get_stdlib", "get_variable_value", "getenv", "hex2dec", "hsl_color",
+            "intval", "invoke_procedure", "is_dark", "is_light", "json_add", "json_key_exists", "json_merge",
+            "json_remove", "json_set", "left_align", "lighten", "load_json", "lower", "mod", "n", "nand", "newline",
+            "nor", "not", "now", "nxor", "or", "ord", "percent", "random", "retrieve_procedure", "reverse_color",
+            "reverse_hsluv_color", "right_align", "set_variable_value", "size", "splitstr", "splitstr_regex",
+            "str2json", "string", "strlen", "strpos", "substr", "tab", "true", "upper", "variable_exists", "version",
+            "xargs", "xor",
+        };
+
         /// <summary>
         ///     Checks whether a character can be part of a PlantUML identifier.
         /// </summary>
         /// <param name="c">The character.</param>
-        /// <returns>True for a letter, a digit or an underscore.</returns>
-        private static bool IsIdentifierChar(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
+        /// <returns>True for a letter of any language, a digit or an underscore.</returns>
+        private static bool IsIdentifierChar(char c) => char.IsLetter(c) || char.IsAsciiDigit(c) || c == '_';
 
         /// <summary>The variables (<c>!$name = value</c>) by name, without the dollar sign.</summary>
         private readonly Dictionary<string, string> _variables = new(StringComparer.Ordinal);
@@ -633,11 +648,12 @@ internal static class Preprocessor
             var i = 0;
             while (i < text.Length)
             {
-                // A word: a $variable, a macro on word boundaries, or a %function( call
+                // A word: a $variable, a macro, or a %function( call. Only a macro needs a word boundary before it, which the
+                // end of a line break (\n) is too
                 var wordStart = i;
                 var sigil = text[i] is '$' or '%' ? text[i] : '\0';
                 var j = sigil == '\0' ? i : i + 1;
-                var atBoundary = wordStart == 0 || !IsIdentifierChar(text[wordStart - 1]);
+                var atBoundary = sigil != '\0' || wordStart == 0 || !IsIdentifierChar(text[wordStart - 1]) || IsLineBreak(text, wordStart - 1);
                 while (j < text.Length && IsIdentifierChar(text[j]))
                 {
                     j++;
@@ -655,11 +671,11 @@ internal static class Preprocessor
                     {
                         value = _macros.GetValueOrDefault(word);
                     }
-                    else if (sigil == '%' && j < text.Length && text[j] == '(')
+                    else if (sigil == '%' && j < text.Length && text[j] == '(' && BuiltInFunctions.Contains(word))
                     {
                         throw new PlantUmlException(
                             PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                            $"the built-in function '%{DiagramDetector.Shorten(word)}()' is not supported",
+                            $"the built-in function '%{word}()' is not supported",
                             statement.Locate(wordStart),
                             "write the value in the diagram instead of calling the function");
                     }
@@ -679,8 +695,8 @@ internal static class Preprocessor
                     }
                 }
 
-                // Not substituted: copy the word (or the single character) as written
-                var copyEnd = Math.Max(j, i + 1);
+                // Not substituted: copy the word (or the single character) as written; a line break is no part of a word
+                var copyEnd = IsLineBreak(text, i) ? i + 1 : Math.Max(j, i + 1);
                 for (var k = i; k < copyEnd; k++)
                 {
                     builder.Append(text[k], OffsetOf(statement, k));
@@ -691,6 +707,14 @@ internal static class Preprocessor
 
             return changed ? builder.Build(statement.Lines, OffsetOf(statement, text.Length), statement.Indent, statement.Trail) : statement;
         }
+
+        /// <summary>
+        ///     Checks whether a letter is the end of a line break (<c>\n</c>) in a text.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="index">The place of the letter.</param>
+        /// <returns>True when it is.</returns>
+        private static bool IsLineBreak(string text, int index) => index > 0 && text[index] == 'n' && text[index - 1] == '\\';
 
         /// <summary>
         ///     Adds a diagram statement within the size limit.

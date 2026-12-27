@@ -302,6 +302,39 @@ public class PreprocessorTests
     }
 
     /// <summary>
+    ///     Validates where a name is replaced beside other letters: a variable everywhere, and a macro as a whole word,
+    ///     which a line break may precede.
+    /// </summary>
+    /// <param name="text">The text after <c>!$x = "v"</c>, <c>!$xy = "w"</c>, <c>!define X m</c> and <c>!define new k</c>.</param>
+    /// <param name="expected">The text that is drawn.</param>
+    [Theory]
+    [InlineData("a$x", "av")]
+    [InlineData("$x$xy$x", "vwv")]
+    [InlineData("5$x", "5v")]
+    [InlineData(@"a\n$x", @"a\nv")]
+    [InlineData("$x_1 $xé $xyz", "$x_1 $xé $xyz")]
+    [InlineData(@"a\nX", @"a\nm")]
+    [InlineData(@"a\\nX", @"a\\nm")]
+    [InlineData(@"a\new", @"a\k")]
+    [InlineData(@"a\nXa", @"a\nXa")]
+    [InlineData("aX Xa X1 _X éX Xé", "aX Xa X1 _X éX Xé")]
+    [InlineData("$xX X$x", "$xX mv")]
+    public void PlantUmlPreprocessor_Run_NameBesideLetters_IsReplacedAsInPlantUml(string text, string expected) =>
+        Assert.Equal(["A -> B : " + expected], Texts(Run($"!$x = \"v\"\n!$xy = \"w\"\n!define X m\n!define new k\nA -> B : {text}\n")));
+
+    /// <summary>
+    ///     Validates that a percent sign before a name that is no built-in function of PlantUML is a text.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    [Theory]
+    [InlineData("a%foo()b")]
+    [InlineData("%foo(1) %5(x)")]
+    [InlineData("f(%s) %d(x)")]
+    [InlineData("%UPPER(\"b\")")]
+    [InlineData("%upper (\"b\")")]
+    public void PlantUmlPreprocessor_Run_NoFunction_IsAText(string text) => Assert.Equal(["A -> B : " + text], Texts(Run($"A -> B : {text}\n")));
+
+    /// <summary>
     ///     Validates that a substituted character is located at the name it replaces.
     /// </summary>
     [Fact]
@@ -331,6 +364,7 @@ public class PreprocessorTests
     [InlineData("!function $f()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!function' is not supported")]
     [InlineData("!theme cerulean", PlantUmlDiagnosticCodes.ThemeUnsupported, 1, "'!theme' is not supported")]
     [InlineData("B -> C : %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 10, "the built-in function '%date()' is not supported")]
+    [InlineData("B -> C : a%newline()b", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 11, "the built-in function '%newline()' is not supported")]
     public void PlantUmlPreprocessor_Run_UnsupportedDirective_IsRefused(string line, string code, int column, string reason)
     {
         // Arrange / Act

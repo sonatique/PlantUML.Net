@@ -375,7 +375,6 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nA -[#LONG]> B")]
     [InlineData("!LONG")]
     [InlineData("!define LONG(a) b\nA -> B")]
-    [InlineData("A -> B : %LONG()")]
     public void ToSvg_ReasonWithALongWord_CutsIt(string body) => AssertCut($"@startuml\n{body}\n@enduml");
 
     [Theory]
