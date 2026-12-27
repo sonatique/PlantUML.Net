@@ -1,0 +1,54 @@
+@startuml
+start
+partition Planning {
+  :Collect ideas;
+  package "Drafts of the week" #LightYellow {
+    :Write;
+    rectangle Review {
+      :Read;
+      card #PaleGreen Notes {
+        :Mark;
+      }
+    }
+  }
+}
+-> next;
+package Print\nand bind {
+  if (Enough paper?) then (yes)
+    :Print all of the pages;
+  else (no)
+    :Order;
+  endif
+}
+rectangle a title much wider than its content {
+  :Pack;
+}
+card and one more with a wide title #back:Lavender {
+  :Send;
+  note right: by post
+}
+group <<archive>> {
+  :File;
+}
+package {
+  :Store;
+}
+rectangle {
+  :Lock;
+}
+card #Pink <<last>> {
+  :Label;
+}
+partition {
+  :Close;
+}
+partition #LightBlue #red one {
+  :Count;
+}
+partition #LightBlue two #red <<x>> <<y>> {
+  :Weigh;
+}
+package empty {
+}
+stop
+@enduml

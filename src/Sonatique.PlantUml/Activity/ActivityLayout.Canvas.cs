@@ -388,8 +388,8 @@ internal sealed class TileCanvas
     /// <param name="y1">The start y.</param>
     /// <param name="x2">The end x.</param>
     /// <param name="y2">The end y.</param>
-    /// <param name="stroke">The stroke.</param>
-    public void Line(string role, double x1, double y1, double x2, double y2, SceneStroke stroke) =>
+    /// <param name="stroke">The stroke, or null.</param>
+    public void Line(string role, double x1, double y1, double x2, double y2, SceneStroke? stroke) =>
         Add(new ActivityShape(ActivityShapeKind.Line, role) { X = x1, Y = y1, X2 = x2, Y2 = y2, Stroke = stroke });
 
     /// <summary>

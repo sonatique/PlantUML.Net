@@ -40,6 +40,7 @@ public class PlantUmlReferenceColorTests
     [InlineData("activity", "41-arrow-texts")]
     [InlineData("activity", "42-lists")]
     [InlineData("activity", "43-colored-parts")]
+    [InlineData("activity", "44-frames")]
     [InlineData("class", "02-kinds")]
     [InlineData("class", "15-text-blocks")]
     [InlineData("class", "20-names-in-links")]

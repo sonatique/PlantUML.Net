@@ -255,8 +255,8 @@ internal sealed class NoteAloneTile(ActivityLayout layout, ActivityNote note, Ac
 }
 
 /// <summary>
-///     A partition or group: a frame with a title tab around a tile (PlantUML's <c>FtileGroup</c> with the frame
-///     symbol).
+///     A group: a frame with a title around a tile (PlantUML's <c>FtileGroup</c> with the <c>asBig</c> forms of
+///     <c>USymbolFrame</c>, <c>USymbolFolder</c>, <c>USymbolRectangle</c> and <c>USymbolCard</c>).
 /// </summary>
 internal sealed class GroupTile : DecoratedTile
 {
@@ -282,7 +282,9 @@ internal sealed class GroupTile : DecoratedTile
     {
         _group = group;
         var style = Layout.Theme[SkinElement.Partition];
-        _title = Layout.Text(group.Title, style with { Fill = group.Fill ?? style.Fill }, group.Location);
+
+        // An empty title is as high as one with a blank
+        _title = Layout.Text(group.Title.Length == 0 ? " " : group.Title, style with { Fill = group.Fill ?? style.Fill }, group.Location);
     }
 
     /// <summary>
@@ -322,10 +324,60 @@ internal sealed class GroupTile : DecoratedTile
     public override void Draw(TileCanvas canvas, double x, double y)
     {
         var style = Layout.Theme[SkinElement.Partition];
-        var geometry = Geometry;
+        style = style with { Fill = _group.Fill ?? style.Fill };
         var stroke = style.Stroke;
-        var fill = _group.Fill ?? style.Fill;
-        var frame = canvas.Rect("partition", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, fill, stroke);
+        switch (_group.Frame)
+        {
+            case ActivityFrame.Package:
+                DrawFolder(canvas, x, y, style, stroke);
+                break;
+            case ActivityFrame.Rectangle or ActivityFrame.Card:
+                canvas.Rect("partition", x, y, Geometry.Width, Geometry.Height, style.RoundCorner / 2, style.Fill, stroke);
+                if (_group.Frame == ActivityFrame.Card)
+                {
+                    canvas.Line("partition", x, y + _title.Height + 4, x + Geometry.Width, y + _title.Height + 4, stroke);
+                }
+
+                canvas.Text(_title, x + ((Geometry.Width - _title.Width) / 2), y + 2, TextAlign.Left, "partition-text", line: stroke, fill: style.Fill);
+                break;
+            default:
+                DrawTabbed(canvas, x, y, style, stroke);
+                break;
+        }
+
+        canvas.Tile(Inner, x + (SuppWidth / 2), y + TitleHeight);
+    }
+
+    /// <summary>
+    ///     Draws a folder with its title in the tab.
+    /// </summary>
+    /// <param name="canvas">The canvas.</param>
+    /// <param name="x">The left.</param>
+    /// <param name="y">The top.</param>
+    /// <param name="style">The style.</param>
+    /// <param name="stroke">The stroke, or null.</param>
+    private void DrawFolder(TileCanvas canvas, double x, double y, ElementStyle style, SceneStroke? stroke)
+    {
+        var tabWidth = _title.Width == 0 ? Math.Max(30, Geometry.Width / 4) : _title.Width + 6;
+        var tabHeight = _title.Width == 0 ? 10 : _title.Height + 6;
+        var (width, height) = (Geometry.Width, Geometry.Height);
+        canvas.Polygon("partition", x, y, [(0, 0), (tabWidth, 0), (tabWidth + 7, tabHeight), (width, tabHeight), (width, height), (0, height)], style.Fill, stroke);
+        canvas.Line("partition", x, y + tabHeight, x + tabWidth + 7, y + tabHeight, stroke);
+        canvas.Text(_title, x + 4, y + 2, TextAlign.Left, "partition-text", line: stroke, fill: style.Fill);
+    }
+
+    /// <summary>
+    ///     Draws a box with its title in a tab at the top left.
+    /// </summary>
+    /// <param name="canvas">The canvas.</param>
+    /// <param name="x">The left.</param>
+    /// <param name="y">The top.</param>
+    /// <param name="style">The style.</param>
+    /// <param name="stroke">The stroke, or null.</param>
+    private void DrawTabbed(TileCanvas canvas, double x, double y, ElementStyle style, SceneStroke? stroke)
+    {
+        var geometry = Geometry;
+        var frame = canvas.Rect("partition", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, style.Fill, stroke);
         frame.IgnoreX = true;
         frame.IgnoreY = true;
 
@@ -339,7 +391,7 @@ internal sealed class GroupTile : DecoratedTile
         // PlantUML draws a title that leaves room as a special text, which the extent of the drawing does not see
         var special = geometry.Width - _title.Width >= 25;
         var before = canvas.Shapes.Count;
-        canvas.Text(_title, x + 3, y + 1, TextAlign.Left, "partition-text", line: stroke, fill: fill);
+        canvas.Text(_title, x + 3, y + 1, TextAlign.Left, "partition-text", line: stroke, fill: style.Fill);
         if (special)
         {
             for (var i = before; i < canvas.Shapes.Count; i++)
@@ -357,8 +409,6 @@ internal sealed class GroupTile : DecoratedTile
                 CountsForLimits = false,
             });
         }
-
-        canvas.Tile(Inner, x + (SuppWidth / 2), y + TitleHeight);
     }
 
     /// <inheritdoc/>

@@ -198,6 +198,10 @@ internal sealed partial class ActivityParser
             case "partition" or "group" or "package" or "rectangle" or "card":
                 ReadGroup(statement, word, rest);
                 return index;
+            case "groupend":
+                RequireEnd(statement, rest, word);
+                CloseGroup(statement);
+                return index;
             case "note":
                 return ReadNote(index, false, word.Length);
             case "floating":
@@ -418,6 +422,7 @@ internal sealed partial class ActivityParser
                 Endif(statement);
                 return index;
             case "group" or "partition":
+                RequireEnd(statement, after, "end group");
                 CloseGroup(statement);
                 return index;
         }
@@ -1172,18 +1177,36 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads a group: <c>partition Name {</c> or <c>group Name {</c>; <c>package</c>, <c>rectangle</c> and
-    ///     <c>card</c> are not drawn.
+    ///     Reads a group: <c>partition [#color] [Name] [#color] [&lt;&lt;x&gt;&gt;] {</c>, or the same with <c>group</c>,
+    ///     <c>package</c>, <c>rectangle</c> or <c>card</c>. The brace may be missing.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="keyword">The keyword.</param>
     /// <param name="rest">The text after the keyword.</param>
     private void ReadGroup(SourceStatement statement, string keyword, string rest)
     {
-        var name = rest.Trim();
+        var name = rest.TrimStart();
         if (name.EndsWith('{'))
         {
-            name = name[..^1].TrimEnd();
+            name = name[..^1];
+        }
+
+        // A color before the name counts more than one after it. #red{ and #1 are names: a color has a blank after it and
+        // more than one character
+        Rgba32? before = null;
+        if (name.StartsWith('#') && DiagramDetector.EndOfColor(name, 0) is > 2 and var end && end < name.Length && char.IsWhiteSpace(name[end]))
+        {
+            var i = 0;
+            before = ElementColors.Read(name, ref i, statement.Location)?.Back;
+            name = name[i..];
+        }
+
+        // PlantUML shows no stereotype here (<<>> is none)
+        name = name.TrimEnd();
+        var quoted = name.StartsWith('"') ? name.IndexOf('"', 1) : -1;
+        if (name.EndsWith(">>", StringComparison.Ordinal) && name.IndexOf("<<", quoted + 1, StringComparison.Ordinal) is var stereotype and >= 0 && name.Length > stereotype + 4)
+        {
+            name = name[..stereotype].TrimEnd();
         }
 
         // Colors may be written before or after the name; PlantUML draws the background alone
@@ -1194,38 +1217,22 @@ internal sealed partial class ActivityParser
             fill = ElementColors.Read(name, ref i, statement.Location)?.Back;
             name = name[..last].TrimEnd();
         }
-        else if (name.StartsWith('#'))
-        {
-            var i = 0;
-            fill = ElementColors.Read(name, ref i, statement.Location)?.Back;
-            name = name[i..];
-        }
-
-        if (name.StartsWith("<<", StringComparison.Ordinal) || name.EndsWith(">>", StringComparison.Ordinal))
-        {
-            throw Unsupported("stereotypes of groups are not drawn", statement.Location);
-        }
 
         if (name.Length >= 2 && name[0] == '"' && name[^1] == '"')
         {
             name = name[1..^1];
         }
 
-        if (name.Length == 0)
+        if (rest.Length == 0 || !char.IsWhiteSpace(rest[0]))
         {
             throw Error($"the {keyword} has no name", statement.Location, $"write for example '{keyword} Name {{'");
         }
 
         CheckLabel(name, statement.Location);
-        if (keyword is not ("partition" or "group"))
-        {
-            throw Unsupported($"'{keyword}' frames are not drawn", statement.Location);
-        }
-
         Started();
 
         // PlantUML keeps the pending arrow for the first instruction of the group as well
-        Open(new ActivityGroup(_lane, name, fill, _next, statement.Location));
+        Open(new ActivityGroup(_lane, Enum.Parse<ActivityFrame>(keyword, ignoreCase: true), name, before ?? fill, _next, statement.Location));
     }
 
     /// <summary>

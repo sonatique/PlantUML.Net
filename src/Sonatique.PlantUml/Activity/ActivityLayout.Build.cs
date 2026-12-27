@@ -116,7 +116,7 @@ internal sealed partial class ActivityLayout
         var inner = BuildList(group.Body);
         if (group.Notes.Count > 0)
         {
-            inner = new NotesTile(inner, [group.Notes[0]]);
+            inner = new NotesTile(inner, [group.Notes[^1]]);
         }
 
         return new GroupTile(inner, group);

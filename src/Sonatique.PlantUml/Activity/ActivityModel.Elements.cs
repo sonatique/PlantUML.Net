@@ -997,20 +997,47 @@ internal sealed class ActivitySplit : ActivityInstruction
 }
 
 /// <summary>
+///     The frame of a group of instructions, named by its keyword.
+/// </summary>
+internal enum ActivityFrame
+{
+    /// <summary>A box with its title in a tab at the top left.</summary>
+    Partition,
+
+    /// <summary>The same as <see cref="Partition"/>.</summary>
+    Group,
+
+    /// <summary>A folder with its title in the tab.</summary>
+    Package,
+
+    /// <summary>A box with its title in the middle at the top.</summary>
+    Rectangle,
+
+    /// <summary>A box with a line below its title.</summary>
+    Card,
+}
+
+/// <summary>
 ///     A group of instructions in a frame: <c>partition Name {</c> ... <c>}</c> (PlantUML's <c>InstructionGroup</c>).
 /// </summary>
 /// <param name="lane">The swimlane.</param>
-/// <param name="title">The title.</param>
+/// <param name="frame">The frame.</param>
+/// <param name="title">The title; may be empty.</param>
 /// <param name="fill">The fill, or null.</param>
 /// <param name="inLink">The arrow that leads into it.</param>
 /// <param name="location">The location.</param>
-internal sealed class ActivityGroup(ActivityLane? lane, string title, Rgba32? fill, ActivityLink inLink, PlantUmlLocation location)
+internal sealed class ActivityGroup(ActivityLane? lane, ActivityFrame frame, string title, Rgba32? fill, ActivityLink inLink, PlantUmlLocation location)
     : ActivityInstruction(lane, inLink, location)
 {
     /// <summary>
     ///     Gets the instructions of the group.
     /// </summary>
     public ActivityList Body { get; } = new(lane);
+
+    /// <summary>
+    ///     Gets the frame.
+    /// </summary>
+    public ActivityFrame Frame { get; } = frame;
 
     /// <summary>
     ///     Gets the title.

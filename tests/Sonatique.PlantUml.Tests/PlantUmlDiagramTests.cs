@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(165, sources.Length);
+        Assert.Equal(166, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -334,7 +334,6 @@ public class PlantUmlDiagramTests
     }
 
     [Theory]
-    [InlineData("start\npartition A <<x>> {\n:a;\n}", 3, "stereotypes of groups are not drawn")]
     [InlineData("start\n-[#red,norank]->\n:a;", 3, "the arrow option 'norank' is not drawn")]
     [InlineData("start\n-[thickness=3]->\n:a;", 3, "the arrow option 'thickness=3' is not drawn")]
     [InlineData("start\n:a;\nscale max 100", 4, "'scale max 100' is not a size")]

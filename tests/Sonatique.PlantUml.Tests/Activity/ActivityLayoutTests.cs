@@ -167,6 +167,44 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
+    ///     Validates the frames: a folder has a line below its tab, a rectangle has its title in the middle, a card has a
+    ///     line across below it, and the title of a partition has a cut corner.
+    /// </summary>
+    /// <param name="keyword">The keyword.</param>
+    /// <param name="shapes">The expected kinds of the shapes of the frame.</param>
+    [Theory]
+    [InlineData("partition", "Rect Path")]
+    [InlineData("group", "Rect Path")]
+    [InlineData("package", "Polygon Line")]
+    [InlineData("rectangle", "Rect")]
+    [InlineData("card", "Rect Line")]
+    public void PlantUmlActivityLayout_Frame_HasTheShapesOfItsKeyword(string keyword, string shapes)
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout($"{keyword} One {{\n:a wide action;\n}}");
+
+        // Assert
+        var frame = ActivityTestHelpers.Shapes(geometry, "partition");
+        var box = ActivityTestHelpers.Shapes(geometry, "activity").Single();
+        Assert.Equal(shapes, string.Join(' ', frame.Select(s => s.Kind)));
+        var bounds = ActivityTestHelpers.Box(frame[0]);
+        Assert.True(bounds.X < box.X && bounds.X + bounds.Width > box.X + box.Width && bounds.Y < box.Y && bounds.Y + bounds.Height > box.Y + box.Height);
+    }
+
+    /// <summary>
+    ///     Validates that a group without an instruction keeps the last of its notes, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityLayout_EmptyGroupWithNotes_KeepsTheLast()
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout("start\npartition One {\nnote right: first\nnote right: second\n}");
+
+        // Assert
+        Assert.Equal(["second"], ActivityTestHelpers.Shapes(geometry, "note-text").Select(t => t.Text!.Text));
+    }
+
+    /// <summary>
     ///     Validates that a layout over the work limit fails with plantuml-limit-exceeded, and a canceled layout stops.
     /// </summary>
     [Fact]

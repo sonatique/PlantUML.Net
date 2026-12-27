@@ -393,6 +393,54 @@ public class ActivityParserTests
     }
 
     /// <summary>
+    ///     Validates the head of a group: its frame, its title, and its color. A color may stand before the title or
+    ///     after it, a stereotype is not shown, and the title may be missing.
+    /// </summary>
+    /// <param name="head">The first line of the group.</param>
+    /// <param name="frame">The expected frame.</param>
+    /// <param name="title">The expected title.</param>
+    /// <param name="fill">The expected color, or null.</param>
+    [Theory]
+    [InlineData("partition Work {", "Partition", "Work", null)]
+    [InlineData("group Work", "Group", "Work", null)]
+    [InlineData("package \"My work\" {", "Package", "My work", null)]
+    [InlineData("Rectangle Work {", "Rectangle", "Work", null)]
+    [InlineData("card Work #red {", "Card", "Work", "#FF0000")]
+    [InlineData("partition #red Work {", "Partition", "Work", "#FF0000")]
+    [InlineData("partition #red Work #blue {", "Partition", "Work", "#FF0000")]
+    [InlineData("partition #red #blue Work {", "Partition", "#blue Work", "#FF0000")]
+    [InlineData("partition #1 Work {", "Partition", "#1 Work", null)]
+    [InlineData("partition Work <<x>> {", "Partition", "Work", null)]
+    [InlineData("group \"a << b\" #red <<x>> <<y>> {", "Group", "a << b", "#FF0000")]
+    [InlineData("card Work <<>> {", "Card", "Work <<>>", null)]
+    [InlineData("package <<x>> {", "Package", "", null)]
+    [InlineData("rectangle #red {", "Rectangle", "", "#FF0000")]
+    [InlineData("partition {", "Partition", "", null)]
+    public void PlantUmlActivityParser_Group_ReadsFrameTitleAndColor(string head, string frame, string title, string? fill)
+    {
+        // Act
+        var model = ActivityTestHelpers.Parse($"start\n{head}\n:a;\nend group");
+
+        // Assert
+        var group = Assert.IsType<ActivityGroup>(model.Root.Items[1]);
+        Assert.Equal((frame, title, fill), (group.Frame.ToString(), group.Title, group.Fill is { } c ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : null));
+    }
+
+    /// <summary>
+    ///     Validates that a group without a brace is drawn as one with braces, whatever closes it.
+    /// </summary>
+    /// <param name="end">The last line of the group.</param>
+    [Theory]
+    [InlineData("end group")]
+    [InlineData("endgroup")]
+    [InlineData("groupend")]
+    [InlineData("end partition")]
+    [InlineData("end group;")]
+    [InlineData("}")]
+    public void PlantUmlActivityParser_GroupWithoutABrace_IsDrawnAsOneWithBraces(string end) =>
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\ngroup one {\n:a;\n}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\ngroup one\n:a;\n{end}\n@enduml"));
+
+    /// <summary>
     ///     Validates the settings: the page texts, the skin parameters, and the scale.
     /// </summary>
     [Fact]
@@ -417,7 +465,6 @@ public class ActivityParserTests
     [InlineData("switch (x)\ncase (1)\n:b;\nendswitch", 3, "'switch' blocks are not drawn")]
     [InlineData("goto here", 3, "'goto' jumps are not drawn")]
     [InlineData("label here", 3, "'label' targets of 'goto' are not drawn")]
-    [InlineData("package P {\n:c;\n}", 3, "'package' frames are not drawn")]
     public void PlantUmlActivityParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
@@ -495,6 +542,10 @@ public class ActivityParserTests
     [InlineData(":never closed\nstop", 2)]
     [InlineData("fork again", 2)]
     [InlineData(":a;\n|Late|\n:b;", 3)]
+    [InlineData("package P\n:a;", 2)]
+    [InlineData("card P {\n:a;\nend group now", 4)]
+    [InlineData("card P {\n:a;\ngroupend now", 4)]
+    [InlineData(":a;\nrectangle", 3)]
     public void PlantUmlActivityParser_InvalidStatements_FailLocated(string body, int line)
     {
         // Act

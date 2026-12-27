@@ -400,7 +400,9 @@ public class PlantUmlReferenceLayoutTests
     {
         var ours = scene.Items.OfType<ScenePath>().Select(p => Scene.BoundsOf([p])!.Value).ToList();
         var expected = new List<SceneRect>();
-        foreach (var rect in golden.Descendants(Svg + "rect").Where(r => r.Attribute("rx")?.Value == "12.5"))
+
+        // (a rectangle without a fill and a line is the background of the page or of the titles of the lanes)
+        foreach (var rect in golden.Descendants(Svg + "rect").Where(r => r.Attribute("style") is { } style && !style.Value.Contains("stroke:none", StringComparison.Ordinal)))
         {
             expected.Add(new SceneRect(Number(rect.Attribute("x")!.Value), Number(rect.Attribute("y")!.Value), Number(rect.Attribute("width")!.Value), Number(rect.Attribute("height")!.Value)));
         }
@@ -412,14 +414,12 @@ public class PlantUmlReferenceLayoutTests
             expected.Add(new SceneRect(cx - rx, cy - ry, 2 * rx, 2 * ry));
         }
 
-        foreach (var polygon in golden.Descendants(Svg + "polygon"))
+        // (a path of straight lines is a note, its fold, or the tab of a frame; one of curves is the letter of a connector)
+        var outlines = golden.Descendants(Svg + "polygon").Select(p => p.Attribute("points")!.Value)
+            .Concat(golden.Descendants(Svg + "path").Select(p => p.Attribute("d")!.Value).Where(d => !d.Contains('Q')).Select(d => d.Replace("A0,0 0 0 0 ", string.Empty, StringComparison.Ordinal)));
+        foreach (var outline in outlines)
         {
-            var numbers = polygon.Attribute("points")!.Value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(Number).ToList();
-            if (numbers.Count / 2 <= 4)
-            {
-                continue;
-            }
-
+            var numbers = outline.Split([',', ' ', 'M', 'L', 'Z'], StringSplitOptions.RemoveEmptyEntries).Select(Number).ToList();
             var xs = numbers.Where((_, i) => i % 2 == 0).ToList();
             var ys = numbers.Where((_, i) => i % 2 == 1).ToList();
             expected.Add(new SceneRect(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min()));

@@ -1105,8 +1105,8 @@ internal static partial class DiagramDetector
 
         // Group closers, colored tests, the group keywords, and labeled elseif or backward statements
         var word = FirstWord(text).ToLowerInvariant();
-        return text == "}" || (text.StartsWith('#') && ColoredKeyword(text)) || word is "group" or "endgroup" or "break" ||
-               (word is "package" or "rectangle" or "card" && text.TrimEnd().EndsWith('{')) ||
+        return text == "}" || (text.StartsWith('#') && ColoredKeyword(text)) || word is "group" or "endgroup" or "groupend" or "break" ||
+               word is "package" or "rectangle" or "card" ||
                (text.StartsWith('(') && (text.Contains("elseif", StringComparison.OrdinalIgnoreCase) ||
                                          text.Contains("else if", StringComparison.OrdinalIgnoreCase) ||
                                          text.Contains("backward", StringComparison.OrdinalIgnoreCase)));
