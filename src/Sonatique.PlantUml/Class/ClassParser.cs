@@ -68,7 +68,7 @@ internal sealed partial class ClassParser
     /// <summary>The packages in order of declaration.</summary>
     private readonly List<ClassPackage> _packages = [];
 
-    /// <summary>The packages that qualified names made since the last element or note.</summary>
+    /// <summary>The packages that only a dotted name made: a statement may still title them, until a class is created.</summary>
     private readonly HashSet<ClassPackage> _untitled = [];
 
     /// <summary>The notes in order.</summary>
@@ -438,9 +438,6 @@ internal sealed partial class ClassParser
         {
             throw NodesError(location);
         }
-
-        // As in PlantUML, a package that only a qualified name made keeps this name once an element follows
-        _untitled.Clear();
     }
 
     /// <summary>
@@ -502,33 +499,54 @@ internal sealed partial class ClassParser
     private static string Shorten(string text) => DiagramDetector.Shorten(text);
 
     /// <summary>
-    ///     Declares an entity (or reuses the one the name already identifies in the current package, changing its kind
-    ///     and display) and makes it the last entity.
+    ///     Declares an entity (or finds the one that the name already identifies) and makes it the last entity.
     /// </summary>
+    /// <remarks>
+    ///     As in PlantUML, a class changes the kind of a class that is already there, and its shown name only with a body;
+    ///     an object with a body adds its fields to what is there; and an object without a body and a map are always new.
+    /// </remarks>
     /// <param name="name">The name as written.</param>
     /// <param name="kind">The kind of the declaration.</param>
     /// <param name="display">The display written with <c>as</c>, or null.</param>
     /// <param name="statement">The statement.</param>
+    /// <param name="hasBody">Whether the lines of a body follow.</param>
     /// <returns>The entity.</returns>
     /// <exception cref="PlantUmlException">
-    ///     Thrown when the name is a package or a note, a circle, a diamond, or a JSON table shares its name with another
-    ///     element, or a limit is exceeded.
+    ///     Thrown when the name is a package, a note, or an element that the declaration cannot change, or a limit is
+    ///     exceeded.
     /// </exception>
-    private ClassEntity Declare(SvekName name, ClassKind kind, string? display, SourceStatement statement)
+    private ClassEntity Declare(SvekName name, ClassKind kind, string? display, SourceStatement statement, bool hasBody = false)
     {
         CheckLabel(display, statement.Location);
 
         // (as in PlantUML, only the form of a json table on one line declares the name in the current package)
         var reuse = kind is ClassKind.Object or ClassKind.Map || (kind == ClassKind.Json && statement.Text.EndsWith('{'));
         var place = PlaceOf(name, reuse, statement);
-        var entity = place.Data switch
+        if (place.Data is null)
         {
-            ClassEntity { IsShape: false, Kind: not ClassKind.Json } existing when kind is not (ClassKind.Circle or ClassKind.Diamond or ClassKind.Json) => existing,
-            null => Create(place, kind, statement.Location),
-            var other => throw NameUsed(name, other, statement),
+            var created = Create(place, kind, statement.Location, declaresClass: kind is not (ClassKind.Object or ClassKind.Map or ClassKind.Json));
+            created.Display = display ?? (kind == ClassKind.Map ? name.Text : created.Display);
+            return created;
+        }
+
+        var joins = place.Data is ClassEntity { IsShape: false, Kind: not (ClassKind.Map or ClassKind.Json) } known && kind switch
+        {
+            ClassKind.Circle or ClassKind.Diamond or ClassKind.Map or ClassKind.Json => false,
+            ClassKind.Object => hasBody,
+            _ => known.Kind != ClassKind.Object,
         };
-        entity.Kind = kind;
-        entity.Display = display ?? (kind == ClassKind.Map ? name.Text : entity.Display);
+        if (!joins)
+        {
+            throw NameUsed(name, place.Data, statement);
+        }
+
+        var entity = (ClassEntity)place.Data;
+        if (kind != ClassKind.Object)
+        {
+            entity.Kind = kind;
+            entity.Display = hasBody && display is not null ? display : entity.Display;
+        }
+
         _lastEntity = entity;
         return entity;
     }
@@ -590,15 +608,21 @@ internal sealed partial class ClassParser
     /// <param name="place">The place, which holds nothing.</param>
     /// <param name="kind">The kind.</param>
     /// <param name="location">The location of the statement.</param>
+    /// <param name="declaresClass">Whether the statement is the declaration of a class.</param>
     /// <returns>The entity.</returns>
-    private ClassEntity Create(NamePlace<ClassNode> place, ClassKind kind, PlantUmlLocation location)
+    private ClassEntity Create(NamePlace<ClassNode> place, ClassKind kind, PlantUmlLocation location, bool declaresClass = false)
     {
-        var package = EnsurePackage(place.Parent!, location);
+        var package = EnsurePackage(place.Parent!, location, declaresClass: declaresClass);
         CountNode(location);
         var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package, Together = CurrentTogether };
         _entities.Add(entity);
         place.Data = entity;
         _lastEntity = entity;
+        if (kind is not (ClassKind.Object or ClassKind.Map or ClassKind.Json or ClassKind.Circle or ClassKind.Diamond))
+        {
+            _untitled.Clear();
+        }
+
         return entity;
     }
 
@@ -622,9 +646,10 @@ internal sealed partial class ClassParser
     /// <param name="place">The place.</param>
     /// <param name="location">The location of the statement.</param>
     /// <param name="title">The title that the statement gives the package, or null when it only names it.</param>
+    /// <param name="declaresClass">Whether the statement is the declaration of a class.</param>
     /// <returns>The package, or null at the top of the diagram.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is a class or a note, or the packages nest too deeply.</exception>
-    private ClassPackage? EnsurePackage(NamePlace<ClassNode> place, PlantUmlLocation location, string? title = null)
+    private ClassPackage? EnsurePackage(NamePlace<ClassNode> place, PlantUmlLocation location, string? title = null, bool declaresClass = false)
     {
         if (place.Parent is null || place.Data is ClassPackage)
         {
@@ -639,15 +664,21 @@ internal sealed partial class ClassParser
         var leaf = title is null ? null : place.Data as ClassEntity;
         if (leaf is { Body.Count: > 0 } or { Entries.Count: > 0 } or { Json: not null } or { Generic: not null } or { Visibility: not MemberVisibility.None })
         {
-            throw Unsupported($"'{Shorten(place.Id)}' becomes a package here, and the members, type parameters, or visibility it has are not drawn", location);
+            throw Unsupported($"'{Shorten(place.Name)}' becomes a package here, and the members, type parameters, or visibility it has are not drawn", location);
         }
 
         if (leaf is null && place.Data is { } other)
         {
-            throw Error($"the name '{Shorten(place.Id)}' is already used by {(other is ClassNote ? "a note" : "an element")}; a package cannot have it", location, "give the package another name");
+            // PlantUML's class diagram refuses a class in an element, and any name in an element at the top that an earlier
+            // statement made. It draws the others without one of the two elements, so no other kind is tried for them
+            throw SvekSyntax.Error(
+                $"the name '{Shorten(place.Name)}' is already used by {(other is ClassNote ? "a note" : "an element")}; a package cannot have it",
+                location,
+                "give the package another name",
+                nextKindMayDraw: title is null && (declaresClass || (place.Depth == 1 && other.Location != location)));
         }
 
-        var parent = EnsurePackage(place.Parent, location);
+        var parent = EnsurePackage(place.Parent, location, declaresClass: declaresClass);
         var together = title is null ? null : leaf is null ? CurrentTogether : leaf.Together;
         if (DepthIn(parent, together) >= _limits.MaxNestingDepth)
         {
@@ -689,7 +720,11 @@ internal sealed partial class ClassParser
             ClassNote => "a note",
             _ => "an element",
         };
-        return Error($"'{Shorten(name.Text)}' is already {what}", statement.Location, node is ClassNote ? "give the element or the note another name" : "give the element another name");
+        return SvekSyntax.Error(
+            $"'{Shorten(name.Text)}' is already {what}",
+            statement.Location,
+            node is ClassNote ? "give the element or the note another name" : "give the element another name",
+            nextKindMayDraw: true);
     }
 
     /// <summary>

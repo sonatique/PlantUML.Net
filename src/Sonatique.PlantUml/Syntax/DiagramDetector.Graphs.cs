@@ -64,13 +64,26 @@ internal static partial class DiagramDetector
     };
 
     /// <summary>
+    ///     Detects the kinds that PlantUML tries after a graph diagram that <see cref="Detect"/> found, when that one
+    ///     refuses a name (see <see cref="PlantUmlException.NextKindMayDraw"/>).
+    /// </summary>
+    /// <param name="source">The preprocessed source.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <returns>The other graph families that accept every statement, in PlantUML's order.</returns>
+    public static IEnumerable<DetectedDiagram> DetectNext(PreprocessedSource source, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return DetectGraphs([.. source.Block.Statements.Where(s => s.Text.Length > 0)], cancellationToken).Skip(1);
+    }
+
+    /// <summary>
     ///     Detects the graph diagram families in PlantUML's order: the class family, the description family, and the
     ///     state diagram.
     /// </summary>
     /// <param name="statements">The non-empty statements.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
-    /// <returns>The detected type, or null when no graph family accepts every statement.</returns>
-    private static DetectedDiagram? DetectGraph(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
+    /// <returns>The types of the families that accept every statement, each found when it is asked for.</returns>
+    private static IEnumerable<DetectedDiagram> DetectGraphs(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
         var outer = Each(OuterStatements(statements, withActions: false, cancellationToken), cancellationToken);
 
@@ -81,7 +94,7 @@ internal static partial class DiagramDetector
             var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter.First();
             var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together" or "set") && DeclaresClass(s));
             var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
-            return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
+            yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
 
         // The description family: use case, then component, then deployment by the constructs it uses
@@ -98,17 +111,15 @@ internal static partial class DiagramDetector
                 type = "component";
             }
 
-            return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
+            yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
 
         // The state diagram
         if (outer.All(AcceptsState) && outer.Any(s => Classify(s.Text) != StatementFamily.Common))
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
+            yield return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
         }
-
-        return null;
     }
 
     /// <summary>

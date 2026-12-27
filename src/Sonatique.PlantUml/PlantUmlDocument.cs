@@ -92,7 +92,29 @@ internal sealed class PlantUmlDocument
         // The pipeline of PlantUML's reading: frame and preprocess, detect the type, then parse it
         var source = Preprocessor.Run(text, limits, cancellationToken);
         var detected = DiagramDetector.Detect(source, cancellationToken);
-        return new PlantUmlDocument(detected.DiagramType, DiagramRegistry.Parse(detected, source, limits, cancellationToken), limits);
+        try
+        {
+            return Read(detected);
+        }
+        catch (PlantUmlException reason) when (reason.NextKindMayDraw)
+        {
+            foreach (var next in DiagramDetector.DetectNext(source, cancellationToken))
+            {
+                try
+                {
+                    return Read(next);
+                }
+                catch (PlantUmlException)
+                {
+                    // The reason of the first kind is the one to give when no other draws the text
+                }
+            }
+
+            throw;
+        }
+
+        PlantUmlDocument Read(DetectedDiagram kind) =>
+            new(kind.DiagramType, DiagramRegistry.Parse(kind, source, limits, cancellationToken), limits);
     }
 
     /// <summary>

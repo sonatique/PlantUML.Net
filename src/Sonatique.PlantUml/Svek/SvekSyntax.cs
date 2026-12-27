@@ -738,9 +738,10 @@ internal static partial class SvekSyntax
     /// <param name="description">The description.</param>
     /// <param name="location">The location.</param>
     /// <param name="hint">The hint.</param>
+    /// <param name="nextKindMayDraw">Whether the reason is a name, so that the next kind of diagram is tried (see <see cref="PlantUmlException.NextKindMayDraw"/>).</param>
     /// <returns>The exception, with the code <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>.</returns>
-    public static PlantUmlException Error(string description, PlantUmlLocation location, string hint) =>
-        new(PlantUmlDiagnosticCodes.SyntaxError, description, location, hint);
+    public static PlantUmlException Error(string description, PlantUmlLocation location, string hint, bool nextKindMayDraw = false) =>
+        new(PlantUmlDiagnosticCodes.SyntaxError, description, location, hint) { NextKindMayDraw = nextKindMayDraw };
 
     /// <summary>
     ///     Creates the exception of a statement that PlantUML knows and this version does not draw.

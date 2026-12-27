@@ -34,8 +34,8 @@ namespace Sonatique.PlantUml.Description;
 ///         it is, makes this element the container. Declaring an element again with another symbol, a port outside a
 ///         container, and a statement of another diagram type are located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A statement PlantUML accepts but this version does not
-///         draw (ports, the middle decoration of a link, roles, <c>hide</c>, <c>remove</c>, an <c>archimate</c> element
-///         with an icon, ...) is refused as
+///         draw (ports, the middle decoration of a link, roles, most <c>hide</c> forms, <c>remove</c>, an
+///         <c>archimate</c> element with an icon, ...) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
 ///         The elements and notes, the links, the label lengths, and the container nesting are bounded
 ///         by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
@@ -317,7 +317,7 @@ internal sealed partial class DescriptionParser
 
         if (place.Data is { } other)
         {
-            throw Error($"the name '{Shorten(place.Id)}' is already used by {(other is DescriptionNote ? "a note" : "an element")}; a container cannot have it", location, "give the container another name");
+            throw Error($"the name '{Shorten(place.Name)}' is already used by {(other is DescriptionNote ? "a note" : "an element")}; a container cannot have it", location, "give the container another name");
         }
 
         if (place.Depth > _limits.MaxNestingDepth)

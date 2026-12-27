@@ -42,6 +42,73 @@ public class PlantUmlDocumentTests
     }
 
     /// <summary>
+    ///     Validates that a text whose names a class diagram refuses is read as the next kind of diagram that PlantUML
+    ///     tries, here a description diagram, where a dot is a letter of a name.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="nodes">The expected number of nodes, without the packages and the notes.</param>
+    [Theory]
+    [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nhide empty members", 2)]
+    [InlineData("interface Store\nStore.Order --> Bill", 3)]
+    [InlineData("interface \"Wait...\"\ninterface Go", 2)]
+    [InlineData("package \"Wait...\" {\ninterface Go\n}", 1)]
+    [InlineData("package shop {\ninterface Store\ninterface Store.Order\n}", 2)]
+    [InlineData("package shop {\ninterface Store\ncircle Store.Order\n}", 2)]
+    [InlineData("interface Store.Order\ninterface Store.Order.Line", 2)]
+    [InlineData("interface Go\nnote \"n\" as Store\nnote \"m\" as Store.Order", 1)]
+    public void PlantUmlDocument_Parse_NameThatAClassDiagramRefuses_IsReadAsTheNextKind(string body, int nodes)
+    {
+        // Act
+        var document = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
+
+        // Assert
+        Assert.Equal(("component", nodes), (document.DiagramType, document.NodeCount));
+    }
+
+    /// <summary>
+    ///     Validates that the reason of the class diagram is the one that is given when no other kind draws the text, and
+    ///     that another reason than a name does not make the text another kind of diagram.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="line">The line of the reason.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("interface Store\npackage shop {\nclass Store.Order\n}", 4, "the name 'Store' is already used by an element; a package cannot have it")]
+    [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nremove Store", 4, "the name 'Store' is already used by an element; a package cannot have it")]
+    [InlineData("interface Store\nStore::x --> Order", 3, "a link to the member 'Store::x' is not supported")]
+    public void PlantUmlDocument_Parse_NoKindDrawsIt_GivesTheFirstReason(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a name in an element is refused where PlantUML draws a class diagram without one of the two
+    ///     elements: another kind of diagram would not be what PlantUML draws either.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="line">The line of the reason.</param>
+    /// <param name="element">The element whose name the package has.</param>
+    [Theory]
+    [InlineData("interface Go\nStore --> Store.Order", 3, "Store")]
+    [InlineData("package shop {\ninterface Store\nStore.Order --> Bill\n}", 4, "Store")]
+    [InlineData("package shop {\ninterface Store\nStore.Order : total\n}", 4, "Store")]
+    [InlineData("package shop {\ninterface Store\npackage Store.Order {\n}\n}", 4, "Store")]
+    [InlineData("package shop {\ninterface Store\nnote \"n\" as Store.Order\n}", 4, "Store")]
+    [InlineData("interface Store.Order\nGo --> Store.Order.Line", 3, "Order")]
+    public void PlantUmlDocument_Parse_NameThatAClassDiagramLoses_IsRefused(string body, int line, string element)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((line, $"the name '{element}' is already used by an element; a package cannot have it"), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
     ///     Validates that a missing text is refused.
     /// </summary>
     [Fact]

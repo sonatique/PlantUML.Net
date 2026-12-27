@@ -96,7 +96,7 @@ internal sealed partial class DescriptionParser
         var place = PlaceOf(code, reuse: !multiline, statement.Location);
         if (place.Data is DescriptionNote)
         {
-            throw Error($"the name '{Shorten(place.Id)}' is already used by a note", statement.Location, "give the element another name");
+            throw Error($"the name '{Shorten(code)}' is already used by a note", statement.Location, "give the element another name");
         }
 
         var element = place.Data as DescriptionElement;

@@ -165,6 +165,8 @@ internal sealed partial class DescriptionParser
                 return index;
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a {_type} diagram", statement.Location);
+            case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow) && HidesNothing(hideShow.What):
+                return index;
             case "hide" or "show":
                 throw Unsupported($"'{Shorten(text)}' is not supported", statement.Location);
             case "remove" or "restore":
@@ -180,6 +182,15 @@ internal sealed partial class DescriptionParser
 
         return null;
     }
+
+    /// <summary>
+    ///     Decides whether a <c>hide</c> or <c>show</c> is about a part that no element of a description diagram has.
+    /// </summary>
+    /// <param name="what">What follows the keyword, in lower case.</param>
+    /// <returns>True when the statement changes nothing.</returns>
+    private static bool HidesNothing(string what) =>
+        what == "empty description" || (what.StartsWith("empty ", StringComparison.Ordinal) ? what[6..] : what)
+            is "member" or "members" or "attribute" or "attributes" or "field" or "fields" or "method" or "methods" or "circle" or "circles" or "circled";
 
     /// <summary>
     ///     Decides whether a statement that starts with a keyword is a declaration: the keyword is followed by white
@@ -479,7 +490,7 @@ internal sealed partial class DescriptionParser
         var place = PlaceOf(code, reuse: false, statement.Location);
         if (place.Data is DescriptionNote)
         {
-            throw Error($"the name '{Shorten(place.Id)}' is already used by a note", statement.Location, "give the element another name");
+            throw Error($"the name '{Shorten(code)}' is already used by a note", statement.Location, "give the element another name");
         }
 
         if (place.Data is not DescriptionElement element)
@@ -506,7 +517,8 @@ internal sealed partial class DescriptionParser
                 "declare each element once, before the links that use it, or give this one another name");
         }
 
-        element.Display = display ?? element.Display ?? SvekSyntax.CleanName(element.Name);
+        // As in PlantUML, a container keeps its first title, and another element takes the name of its last declaration
+        element.Display = (container ? element.Display : null) ?? display ?? SvekSyntax.CleanName(element.Name);
         _lastElement = element;
         return (element, place);
     }
@@ -813,7 +825,7 @@ internal sealed partial class DescriptionParser
             var place = read.Alias is { } alias ? PlaceOf(alias, reuse: false, statement.Location) : null;
             if (place is { Data: not null })
             {
-                throw Error($"the name '{Shorten(place.Id)}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(read.Alias!)}' is already used", statement.Location, "give the note another name");
             }
 
             var container = place is null ? CurrentContainer : EnsureContainer(place.Parent!, statement.Location);

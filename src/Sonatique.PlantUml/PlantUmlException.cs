@@ -47,4 +47,10 @@ public sealed class PlantUmlException : Exception
     ///     Gets the suggested fix, or null.
     /// </summary>
     internal string? Hint { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the reason is a name that this kind of diagram cannot read. PlantUML then
+    ///     tries its next kind, and so does <see cref="PlantUmlDocument.Parse"/>.
+    /// </summary>
+    internal bool NextKindMayDraw { get; init; }
 }

@@ -87,7 +87,7 @@ internal sealed partial class ClassParser
         }
 
         var (name, display, generic) = ReadEntityName(statement, ref i, allowGeneric: true, anyCharacter: true);
-        var entity = Declare(name, kind, display, statement);
+        var entity = Declare(name, kind, display, statement, hasBody: text.EndsWith('{') || BraceIsOnNextLine(index));
         entity.Visibility = start == 0 ? MemberVisibility.None : ClassMember.VisibilityOf(text);
         entity.Generic = generic ?? entity.Generic;
         CheckLabel(entity.Generic, statement.Location);
@@ -114,7 +114,7 @@ internal sealed partial class ClassParser
             _lastEntity = entity;
         }
 
-        return ReadBodyOpener(index, i, entity);
+        return ReadBodyOpener(index, i, entity, kind);
     }
 
     /// <summary>
@@ -221,10 +221,10 @@ internal sealed partial class ClassParser
         var i = "object".Length;
         SvekSyntax.SkipSpaces(statement.Text, ref i);
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false, anyCharacter: true);
-        var entity = Declare(name, ClassKind.Object, display, statement);
+        var entity = Declare(name, ClassKind.Object, display, statement, hasBody: statement.Text.EndsWith('{'));
         ReadStereotypes(statement, ref i, entity);
         ReadColors(statement, ref i, entity);
-        return ReadBodyOpener(index, i, entity);
+        return ReadBodyOpener(index, i, entity, ClassKind.Object);
     }
 
     /// <summary>
@@ -241,7 +241,7 @@ internal sealed partial class ClassParser
         var entity = Declare(name, ClassKind.Map, display, statement);
         ReadStereotypes(statement, ref i, entity);
         ReadColors(statement, ref i, entity);
-        return ReadBodyOpener(index, i, entity);
+        return ReadBodyOpener(index, i, entity, ClassKind.Map);
     }
 
     /// <summary>
@@ -280,9 +280,10 @@ internal sealed partial class ClassParser
     /// <param name="index">The index of the declaration.</param>
     /// <param name="at">The index in the statement after the declaration.</param>
     /// <param name="entity">The entity declared.</param>
+    /// <param name="kind">The kind of the declaration; an object may add its fields to a class.</param>
     /// <returns>The index of the last statement read.</returns>
     /// <exception cref="PlantUmlException">Thrown when something else follows, or the body is not closed.</exception>
-    private int ReadBodyOpener(int index, int at, ClassEntity entity)
+    private int ReadBodyOpener(int index, int at, ClassEntity entity, ClassKind kind)
     {
         var statement = _statements[index];
         var rest = statement.Text[at..].Trim();
@@ -310,11 +311,11 @@ internal sealed partial class ClassParser
         {
             var line = _statements[i];
             CheckLabel(line.Text, line.Location);
-            if (entity.Kind == ClassKind.Map)
+            if (kind == ClassKind.Map)
             {
                 ReadMapLine(entity, line);
             }
-            else if (!entity.IsObjectLike)
+            else if (kind != ClassKind.Object)
             {
                 // As in PlantUML, the body loses the blanks of its first line; a line with more blanks starts no block
                 entity.Body.Add(line.Indent[Math.Min(blanks, line.Indent.Length)..] + line.Text);
@@ -760,7 +761,7 @@ internal sealed partial class ClassParser
             var place = read.Alias is { } alias ? PlaceOf(new SvekName(alias, SvekNameKind.Plain), reuse: false, statement) : null;
             if (place is { Data: not null })
             {
-                throw Error($"the name '{Shorten(place.Id)}' is already used", statement.Location, "give the note another name");
+                throw SvekSyntax.Error($"the name '{Shorten(read.Alias!)}' is already used", statement.Location, "give the note another name", nextKindMayDraw: true);
             }
 
             var package = place is null ? CurrentPackage : EnsurePackage(place.Parent!, statement.Location);

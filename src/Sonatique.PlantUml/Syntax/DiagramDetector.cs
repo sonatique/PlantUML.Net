@@ -260,7 +260,7 @@ internal static partial class DiagramDetector
         // Then the graph families in PlantUML's order: class, description, and state; but a message without a receiver
         // (A --> :x: goes back to A) is refused, and not drawn as a link to an actor
         if ((sequenceReject is null || outer.Any(s => SequenceRefuses(s) && !IsMessageWithoutReceiver(s)))
-            && DetectGraph(statements, cancellationToken) is { } graph)
+            && DetectGraphs(statements, cancellationToken).FirstOrDefault() is { } graph)
         {
             return graph;
         }

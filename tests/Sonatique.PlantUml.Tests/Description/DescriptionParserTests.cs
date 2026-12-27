@@ -643,6 +643,51 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates that hiding or showing the members or the circles changes nothing: no element has them here.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    [Theory]
+    [InlineData("hide members")]
+    [InlineData("hide empty members")]
+    [InlineData("Show  Methods")]
+    [InlineData("hide empty fields")]
+    [InlineData("hide attributes")]
+    [InlineData("hide circle")]
+    [InlineData("hide empty description")]
+    public void PlantUmlDescriptionParser_Parse_HideOfPartsThatNoElementHas_IsRead(string statement)
+    {
+        // Act
+        var model = Parse($"[A] <<s>>\n{statement}\n[B]");
+
+        // Assert
+        Assert.Equal(["A", "B"], model.Elements.Select(e => e.Id));
+        Assert.Equal(["s"], model.Elements[0].Stereotypes);
+    }
+
+    /// <summary>
+    ///     Validates the shown name of a second declaration: an element takes the one it gives, or its name; a container
+    ///     keeps its first title.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="id">The id of the element.</param>
+    /// <param name="display">The expected shown name.</param>
+    [Theory]
+    [InlineData("actor \"The user\" as U\npackage P {\nactor U\n}", "U", "U")]
+    [InlineData("actor U\n(x)\nactor \"The user\" as U", "U", "The user")]
+    [InlineData("component \"Long\" as [A]\n[A] --> [B]\n[A]", "A", "A")]
+    [InlineData("component \"Long\" as [A]\n[A] --> [B]", "A", "Long")]
+    [InlineData("package \"Title\" as p {\n[a]\n}\npackage \"Other\" as p {\n[b]\n}", "p", "Title")]
+    [InlineData("set separator .\n[p.X] --> [y]\npackage \"Title\" as p {\n[b]\n}", "p", "Title")]
+    public void PlantUmlDescriptionParser_Parse_SecondDeclaration_GivesTheShownName(string body, string id, string display)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(display, model.Elements.Single(e => e.Id == id).Display);
+    }
+
+    /// <summary>
     ///     Validates that a reason names an element as it is written, also in a container without a name, and calls
     ///     such a container so. Neither the reason nor the hint holds an id with a line feed.
     /// </summary>
@@ -657,6 +702,9 @@ public class DescriptionParserTests
     [InlineData("node N {\nnode A {\n}\n[A]\n}", 5, 1, "the element 'A' is already defined as a node container")]
     [InlineData("usecase U\nactor U", 3, 1, "the element 'U' is already defined as a usecase")]
     [InlineData("actor U\nusecase U", 3, 1, "the element 'U' is already defined as an actor")]
+    [InlineData("node a {\n[b]\n}\n[a.b] --> b\nnote \"n\" as a.b", 6, 1, "the name 'a.b' is already used")]
+    [InlineData("node {\nset separator .\nnote \"n\" as N\n[N]\n}", 5, 1, "the name 'N' is already used by a note")]
+    [InlineData("node {\nset separator .\n[a]\n[a.b]\n}", 5, 1, "the name 'a' is already used by an element; a container cannot have it")]
     public void PlantUmlDescriptionParser_Parse_ElementInAReason_IsNamedAsWritten(string body, int line, int column, string reason)
     {
         // Act

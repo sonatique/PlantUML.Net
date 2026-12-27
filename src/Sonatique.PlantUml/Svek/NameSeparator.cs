@@ -59,7 +59,8 @@ internal sealed record NameSeparator(string? Text)
             : throw SvekSyntax.Error(
                 $"the name '{DiagramDetector.Shorten(name)}' has an empty part, because '{Text}' separates the parts of a name",
                 location,
-                "write another name, or 'set separator none' before it");
+                "write another name, or 'set separator none' before it",
+                nextKindMayDraw: true);
     }
 }
 

@@ -584,6 +584,127 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates that a declaration refuses a name that is used by what it cannot join: an object without a body and a
+    ///     map refuse every name that is used anywhere, a class refuses the name of an object or a map, and an object with
+    ///     a body refuses a map. Nothing is lost by drawing two declarations as one element.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("object user {\nid = 1\n}\npackage old {\nobject user\n}", 6, "'user' is already an element")]
+    [InlineData("package v1 {\nmap Config {\na => 1\n}\n}\npackage v2 {\nmap Config {\nb => 2\n}\n}", 8, "'Config' is already an element")]
+    [InlineData("object a\nobject a", 3, "'a' is already an element")]
+    [InlineData("object a\npackage p {\nobject a {}\n}", 4, "'a' is already an element")]
+    [InlineData("a --> b\nobject b", 3, "'b' is already an element")]
+    [InlineData("a --> b\nmap b {\nk => v\n}", 3, "'b' is already an element")]
+    [InlineData("object p\npackage q {\n}\nobject q", 5, "'q' is already a package")]
+    [InlineData("object a\nclass a", 3, "'a' is already an element")]
+    [InlineData("map a {\nk => v\n}\nclass a {\n+x\n}", 5, "'a' is already an element")]
+    [InlineData("map a {\nk => v\n}\nobject a {\nx = 1\n}", 5, "'a' is already an element")]
+    public void PlantUmlClassParser_NameOfAnotherElement_IsRefused(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that an object with a body adds its fields to the element that has its name, wherever that is, and
+    ///     leaves it the kind, the shown name, and the place it has.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_ObjectWithABody_JoinsTheElementOfItsName()
+    {
+        // Act
+        var model = Parse("class A {\n+x\n}\nobject \"Other\" as A {\n\n  y = 1\n}\npackage p {\nobject A {\nz = 2\n}\nobject o {\n}\n}\nobject o {\nk = 1\n}");
+
+        // Assert
+        Assert.Equal([("A", ClassKind.Class, "A", null), ("p.o", ClassKind.Object, "o", "p")], model.Entities.Select(e => (e.Id, e.Kind, e.Display, e.Package?.Id)));
+        Assert.Equal(["+x", "y = 1", "z = 2"], model.Entities[0].Body);
+        Assert.Equal(["k = 1"], model.Entities[1].Body);
+    }
+
+    /// <summary>
+    ///     Validates the shown name of an element that is already there: only a class with a body gives it a new one.
+    /// </summary>
+    /// <param name="body">The diagram body, which declares <c>Bob</c>.</param>
+    /// <param name="display">The expected shown name.</param>
+    [Theory]
+    [InlineData("Alice --> Bob\nclass \"Bob the builder\" as Bob", "Bob")]
+    [InlineData("Alice --> Bob\nabstract class Bob as \"Bob the builder\"", "Bob")]
+    [InlineData("Alice --> Bob\nclass \"Bob the builder\" as Bob {}", "Bob")]
+    [InlineData("Alice --> Bob\nclass \"Bob the builder\" as Bob {\n+fix()\n}", "Bob the builder")]
+    [InlineData("Alice --> Bob\nclass \"Bob the builder\" as Bob\n{\n+fix()\n}", "Bob the builder")]
+    [InlineData("class \"Bob the builder\" as Bob\nclass Bob {\n+fix()\n}", "Bob the builder")]
+    [InlineData("class \"Bob the builder\" as Bob\nclass Bob", "Bob the builder")]
+    public void PlantUmlClassParser_ShownNameOfAKnownClass_IsPlantUmls(string body, string display)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(display, model.Entities.Single(e => e.Id == "Bob").Display);
+    }
+
+    /// <summary>
+    ///     Validates that a package keeps the title of the statement that made it, also when that was only a name.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_TitleOfAKnownPackage_Stays()
+    {
+        // Act
+        var model = Parse("Alice --> p.Bob\npackage \"Title\" as p {\nclass C\n}\npackage \"One\" as q {\n}\nnamespace \"Two\" as q {\n}");
+
+        // Assert
+        Assert.Equal([("p", "p"), ("q", "One")], model.Packages.Select(p => (p.Id, p.Title)));
+    }
+
+    /// <summary>
+    ///     Validates that a package that only a dotted name made takes the first title it gets, until a class is made.
+    /// </summary>
+    /// <param name="before">The statements before the package.</param>
+    /// <param name="title">The expected title.</param>
+    [Theory]
+    [InlineData("object p.Bob", "Title")]
+    [InlineData("map p.Bob {\na => b\n}", "Title")]
+    [InlineData("class A\nnote \"n\" as p.N", "Title")]
+    [InlineData("package p.q {\n}", "Title")]
+    [InlineData("object p.Bob\nclass A", "p")]
+    [InlineData("class p.Bob", "p")]
+    public void PlantUmlClassParser_TitleOfAPackageThatANameMade_IsTheFirst(string before, string title)
+    {
+        // Act
+        var model = Parse($"{before}\npackage \"Title\" as p {{\nclass C\n}}\npackage \"Other\" as p {{\n}}");
+
+        // Assert
+        Assert.Equal(title, model.Packages.Single(p => p.Id == "p").Title);
+    }
+
+    /// <summary>
+    ///     Validates that a reason names an element as it is written, also when its id holds more: <c>a.b</c> is a name of
+    ///     one part before the separator changes, and another place after it.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="line">The line of the error.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("note \"x\" as a.b\nnote \"y\" as a.b", 3, "the name 'a.b' is already used")]
+    [InlineData("set separator none\nclass a.b\nset separator .\npackage a {\nnote \"x\" as b\nnote \"y\" as b\n}", 7, "the name 'b' is already used")]
+    [InlineData("set separator none\nclass a.b\nset separator .\npackage a {\nclass b\nclass b.c\n}", 7, "the name 'b' is already used by an element; a package cannot have it")]
+    public void PlantUmlClassParser_ElementInAReason_IsNamedAsWritten(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+        Assert.DoesNotContain('\n', ex.Hint!);
+    }
+
+    /// <summary>
     ///     Validates circles and diamonds: both ways to write them, with a display, a stereotype, and colors; links find
     ///     them by their name, and a color before the name has no effect (as in PlantUML).
     /// </summary>
