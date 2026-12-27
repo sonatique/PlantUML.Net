@@ -267,7 +267,7 @@ internal static class DiagramRegistry
             "usecase" or "component" or "deployment" => DescriptionParser.Parse(source, detected, limits, cancellationToken),
             _ => throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.DiagramUnsupported,
-                $"'{detected.DiagramType}' diagrams are not drawn by this version",
+                (detected.DiagramType == "activity-legacy" ? "activity diagrams of the old syntax" : $"'{detected.DiagramType}' diagrams") + " are not drawn by this version",
                 detected.Location,
                 DiagramDetector.UnsupportedHint(detected)),
         };

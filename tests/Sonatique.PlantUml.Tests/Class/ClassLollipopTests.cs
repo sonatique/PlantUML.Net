@@ -188,7 +188,6 @@ public class ClassLollipopTests
     [InlineData("class A\nA <<S>> -() foo", 3, 3, "a stereotype is not drawn at a line with a circle")]
     [InlineData("class A\nA -() foo #red", 3, 1, "the circle '() foo' at the end of a link is not drawn")]
     [InlineData("class A\nA -[#red]-() foo", 3, 1, "the circle '() foo' at the end of a link is not drawn")]
-    [InlineData("class A\nA -((foo", 3, 1, "'A -((foo' is not a class diagram statement")]
     [InlineData("class A\nA -() foo\nnote right of foo : x", 4, 1, "the note is on 'foo', but nothing has this name")]
     [InlineData("object A\nobject A -() foo", 3, 1, "'A' is already an element")]
     public void PlantUmlClass_Lollipop_NotDrawn_IsRefusedAtItsPlace(string body, int line, int column, string reason)
@@ -208,6 +207,7 @@ public class ClassLollipopTests
     /// <param name="body">The diagram body.</param>
     [Theory]
     [InlineData("class A\nA -()foo")]
+    [InlineData("class A\nA -((foo")]
     [InlineData("class A\nA --( foo")]
     [InlineData("class A\nfoo )-- A")]
     [InlineData("class A\nA --(0 foo")]

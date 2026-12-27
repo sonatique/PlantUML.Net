@@ -392,6 +392,28 @@ public class ClassMemberLinkTests
     }
 
     /// <summary>
+    ///     Validates that a role that touches the arrow is drawn with all of the arrow but its last sign, as in PlantUML,
+    ///     and that one letter after an arrow is the class, also at a link to a member.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    /// <param name="texts">The roles drawn, and the names of the classes.</param>
+    [Theory]
+    [InlineData("A /r-- B", "r-|A|B")]
+    [InlineData("A /r-->/s B", "r-|s|A|B")]
+    [InlineData("A::x /r-- \"1\" B : text", "r-|A|B")]
+    [InlineData("A::x --/B", "A|/B")]
+    [InlineData("(5)B --/r A::x", "r|A|(5)B")]
+    public void PlantUmlClass_RoleAtTheArrow_IsDrawnAsInPlantUml(string link, string texts)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\nclass A {{\nx\n}}\n{link}\n@enduml").LayoutScene();
+
+        // Assert
+        IEnumerable<string> Texts(params string[] roles) => scene.Items.OfType<SceneText>().Where(t => roles.Contains(t.Role)).Select(TextOf);
+        Assert.Equal(texts, string.Join('|', Texts("link-tail-role", "link-head-role").Concat(Texts("class-name"))));
+    }
+
+    /// <summary>
     ///     Validates that a <c>/</c> without a role behind it is refused, as in PlantUML: it is not left out.
     /// </summary>
     /// <param name="link">The link.</param>

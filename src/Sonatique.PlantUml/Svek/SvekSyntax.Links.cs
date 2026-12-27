@@ -313,12 +313,13 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Gets the candidates of a link end: a bar <c>==name==</c>, with two equals signs or more on each side, or a name.
+    ///     Gets the candidates of a link end: a bar <c>==name==</c>, with two equals signs or more on each side, or a name,
+    ///     which may have a bracket that closes inside it in a class diagram (<c>(5)B</c>).
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="start">The index.</param>
     /// <param name="description">Whether the names are those of a description diagram.</param>
-    /// <returns>The candidates, longest first.</returns>
+    /// <returns>The candidates.</returns>
     private static IEnumerable<SvekNameCandidate> LinkEnds(string text, int start, bool description)
     {
         static int EndOfRun(string text, int at, Func<char, bool> belongs)
@@ -334,9 +335,15 @@ internal static partial class SvekSyntax
         var name = EndOfRun(text, start, c => c == '=');
         var close = EndOfRun(text, name, c => char.IsLetterOrDigit(c) || c is '_' or '.' or ':');
         var end = EndOfRun(text, close, c => c == '=');
-        return name - start >= 2 && close > name && end - close >= 2
-            ? [new SvekNameCandidate(text, name, close, SvekNameKind.Bar, false, end)]
-            : NameEndsCore(text, start, MaxLinkEndParts, description);
+        if (name - start >= 2 && close > name && end - close >= 2)
+        {
+            return [new SvekNameCandidate(text, name, close, SvekNameKind.Bar, false, end)];
+        }
+
+        var ends = NameEndsCore(text, start, MaxLinkEndParts, description);
+        return description || start >= text.Length || text[start] is not ('(' or '[')
+            ? ends
+            : ends.Concat(IdentifierEndsLongestFirst(text, start, MaxLinkEndParts).Select(e => new SvekNameCandidate(text, start, e, SvekNameKind.Plain, false, e)));
     }
 
     /// <summary>The style in the brackets of an arrow (PlantUML's <c>CommandLinkElement.LINE_STYLE</c>).</summary>
@@ -602,10 +609,10 @@ internal static partial class SvekSyntax
         SkipSpaces(text, ref i);
         var tailQualifier = ReadQualifier(text, index, description, ref i);
         var tailLabel = ReadQuotedLabel(text, ref i);
-        var tailRole = ReadRole(text, ref i);
-        SkipSpaces(text, ref i);
+        var mayTouch = !description && (tailLabel is null || !char.IsWhiteSpace(text[i - 1]));
 
-        foreach (var (arrow, arrowEnd) in ArrowCandidates(text, i, description))
+        foreach (var (tailRole, arrowStart, arrow, arrowEnd) in TailRoles(text, i, mayTouch)
+            .SelectMany(r => ArrowCandidates(text, r.End, description), (r, a) => (r.Role, r.End, a.Arrow, a.End)))
         {
             foreach (var (headLabel, headRole, headQualifier, end) in HeadCandidates(text, arrowEnd, description))
             {
@@ -619,7 +626,7 @@ internal static partial class SvekSyntax
                     // The whole statement matches: check the style and the color, then split the label
                     var colorStart = tail.ColorStart;
                     var colors = colorStart < 0 ? null : ElementColors.Read(text, ref colorStart, statement.Locate(colorStart), isLink: true);
-                    var checkedArrow = WithPattern(CheckStyle(arrow, statement, i), colors?.Pattern);
+                    var checkedArrow = WithPattern(CheckStyle(arrow, statement, arrowStart), colors?.Pattern);
                     var atArrow = tailLabel is not null || headLabel is not null;
                     var (label, labelArrow, splitTail, splitHead) = tail.Label is null
                         ? (null, LinkLabelArrow.None, null, null)
@@ -649,9 +656,43 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
+    ///     Gets the ways to read a role before an arrow, longest first, as PlantUML's regular expression goes back: the
+    ///     word up to the next white space, or a part of it that leaves the last sign of an arrow (<c>A /r-- B</c> has the
+    ///     role <c>r-</c>).
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="start">The index after the first end and its label.</param>
+    /// <param name="mayTouch">
+    ///     Whether the role may touch the arrow: only in a class diagram, and not after a label and white space.
+    /// </param>
+    /// <returns>The role, or null, and the index of the arrow.</returns>
+    private static IEnumerable<(string? Role, int End)> TailRoles(string text, int start, bool mayTouch)
+    {
+        var end = start;
+        var role = ReadRole(text, ref end);
+        yield return (role, end);
+        if (role is null || !mayTouch || IsQuote(text[start + 1]))
+        {
+            yield break;
+        }
+
+        // (every other sign of the same run leaves the same rest, so that only the last one is tried)
+        var tries = MaxLinkEndParts;
+        for (var i = start + role.Length; i > start + 1 && tries > 0; i--)
+        {
+            if (IsBodyChar(text[i], description: false) && (i + 1 == text.Length || !IsBodyChar(text[i + 1], description: false)))
+            {
+                tries--;
+                yield return (text[(start + 1)..i], i);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Gets the ways to read what stands between an arrow and the second end: a quoted label, a role, and a
     ///     qualifier. A quoted text is a label, and a name in brackets a qualifier, only when a second end follows it
-    ///     (<c>A --&gt; "C d"</c>, <c>[Web] --&gt; [Db]</c>), so each is also left out.
+    ///     (<c>A --&gt; "C d"</c>, <c>[Web] --&gt; [Db]</c>), so each is also left out. One letter after a slash is an end
+    ///     when none follows it (<c>A --/B</c>); of a longer word PlantUML takes the last letter alone.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="arrowEnd">The index after the arrow.</param>
@@ -665,7 +706,8 @@ internal static partial class SvekSyntax
         var label = ReadQuotedLabel(text, ref afterLabel);
         foreach (var labeled in label is null ? [false] : new[] { true, false })
         {
-            var i = labeled ? afterLabel : start;
+            var beforeRole = labeled ? afterLabel : start;
+            var i = beforeRole;
             var role = ReadRole(text, ref i);
             var beforeQualifier = i;
             if (ReadQualifier(text, arrowEnd, description, ref i) is { } qualifier)
@@ -674,6 +716,10 @@ internal static partial class SvekSyntax
             }
 
             yield return (labeled ? label : null, role, null, beforeQualifier);
+            if (role is { Length: 1 } && !description)
+            {
+                yield return (labeled ? label : null, null, null, beforeRole);
+            }
         }
     }
 
@@ -848,7 +894,7 @@ internal static partial class SvekSyntax
                     "norank" => result with { NoRank = true },
                     "plain" or "single" or "node" or "nonode" => result,
                     _ => throw Error(
-                        $"'{Shorten(item)}' is not a link style",
+                        lower.StartsWith("thickness=", StringComparison.Ordinal) ? "the thickness of a link is a number from 0 to 100" : $"'{Shorten(item)}' is not a link style",
                         location,
                         "write a color (#red), dashed, dotted, bold, hidden, plain, norank, or thickness=N, separated by commas"),
                 };
@@ -1048,7 +1094,7 @@ internal static partial class SvekSyntax
     /// <returns>The role, or null.</returns>
     private static string? ReadRole(string text, ref int index)
     {
-        if (index + 1 >= text.Length || text[index] != '/' || text[index + 1] == '/' || char.IsWhiteSpace(text[index + 1]))
+        if (index + 1 >= text.Length || text[index] != '/' || char.IsWhiteSpace(text[index + 1]))
         {
             return null;
         }

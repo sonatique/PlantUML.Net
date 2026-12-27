@@ -499,6 +499,74 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
+    ///     Validates a role without a blank between it and its arrow or its end: as the regular expression of PlantUML
+    ///     goes back from its longest match, the role before an arrow keeps all of the arrow but its last sign, and a
+    ///     single letter after an arrow is the end. A role of no letters is none.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="expected">The first end, its role, the arrow, the role of the second end, and that end; or null.</param>
+    [Theory]
+    [InlineData("A /-- B", "A|-|-||B")]
+    [InlineData("A /r-- B : go", "A|r-|-||B")]
+    [InlineData("A /r--B", "A|r-|-||B")]
+    [InlineData("A \"1\"/r--\"2\"/s B", "A|r-|-|s|B")]
+    [InlineData("A /r1--/r2 B", "A|r1-|-|r2|B")]
+    [InlineData("A /--> B", "A|-|->||B")]
+    [InlineData("A /..|> B", "A|.|.|>||B")]
+    [InlineData("A /-[#red]- B", "A|-[#red]|-||B")]
+    [InlineData("A /r<-- B", "A|r<-|-||B")]
+    [InlineData("A/r-- B", "A/r||--||B")]
+    [InlineData("A //-- B", "A|/-|-||B")]
+    [InlineData("A --/r B", "A||--|r|B")]
+    [InlineData("A --/\"r\"B", "A||--|r|B")]
+    [InlineData("A||-/B", "A||||-||/B")]
+    [InlineData("A --/B : x", "A||--||/B")]
+    [InlineData("A --> /B #red", "A||-->||/B")]
+    [InlineData("A --// B", "A||--//||B")]
+    [InlineData("A \"1\" /r -- B", "A|r|--||B")]
+    [InlineData("A \"1\" /r-- B", null)]
+    [InlineData("A \"1\" /-- \"2\" B", null)]
+    [InlineData("A --/Foo", null)]
+    [InlineData("A --/ B", null)]
+    [InlineData("A / -- B", null)]
+    [InlineData("A /-B", null)]
+    [InlineData("A /=> B", null)]
+    [InlineData("A /--", null)]
+    public void PlantUmlSvekSyntax_TryReadLink_RoleAtTheArrow_IsReadAsInPlantUml(string text, string? expected)
+    {
+        // Act
+        var read = SvekSyntax.TryReadLink(Statement(text), out var link);
+
+        // Assert
+        Assert.Equal(expected, read ? $"{link.From.Text}|{link.TailRole}|{link.Arrow.Text}|{link.HeadRole}|{link.To.Text}" : null);
+    }
+
+    /// <summary>
+    ///     Validates that an end of a class link may start with a bracket that closes inside the name, as in PlantUML,
+    ///     where one that closes at its end is a use case or a component.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="from">The kind and the text of the first end.</param>
+    /// <param name="to">The kind and the text of the second end.</param>
+    [Theory]
+    [InlineData("(5)B --> C", "Plain (5)B", "Plain C")]
+    [InlineData("C ..> (5)B.c : x", "Plain C", "Plain (5)B.c")]
+    [InlineData("[5]B -- C", "Plain [5]B", "Plain C")]
+    [InlineData("(5 --> C", "Plain (5", "Plain C")]
+    [InlineData("(5) --> [C]", "Parenthesized 5", "Bracketed C")]
+    [InlineData("(A, B) .. C", "Parenthesized A, B", "Plain C")]
+    public void PlantUmlSvekSyntax_TryReadLink_BracketInAName_IsPartOfTheClass(string text, string from, string to)
+    {
+        // Act
+        var read = SvekSyntax.TryReadLink(Statement(text), out var link);
+
+        // Assert
+        Assert.True(read);
+        Assert.Equal((from, to), ($"{link.From.Kind} {link.From.Text}", $"{link.To.Kind} {link.To.Text}"));
+        Assert.Equal(link.From.Kind == SvekNameKind.Parenthesized, SvekSyntax.TryReadLink(Statement(text), out _, description: true));
+    }
+
+    /// <summary>
     ///     Validates which statements give an element an address, with every word that may be left out, and an element
     ///     that has the name of one of these words.
     /// </summary>

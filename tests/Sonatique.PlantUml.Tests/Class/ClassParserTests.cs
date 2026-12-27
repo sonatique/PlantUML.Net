@@ -602,6 +602,28 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates the reasons for links that PlantUML reads as something else without a word: it loses the link after a
+    ///     stereotype, and the color that is none, and takes the last letter of a role for the class.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("A <<s>> --> B <<t>>", "the link after the stereotype of 'A' would be lost")]
+    [InlineData("A <<s>> B <<t>>", "'A <<s>> B <<t>>' is not a class diagram statement")]
+    [InlineData("A --/Foo", "the role '/Foo' has no class after it")]
+    [InlineData("A \"1\" --> /Foo : x", "the role '/Foo' has no class after it")]
+    [InlineData("A -[#nocolor]-> B", "'#nocolor' is not a color")]
+    [InlineData("A -[thickness=999]-> B", "the thickness of a link is a number from 0 to 100")]
+    public void PlantUmlClassParser_Links_WrongInPlantUml_HaveAClearReason(string statement, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse($"class A\n{statement}"));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 3, reason), (ex.Code, ex.Line, ex.Message));
+    }
+
+    /// <summary>
     ///     Validates that a class whose name is a keyword of a declaration, in any case, is the first end of a link with
     ///     quoted cardinalities, and that the diagram is a class diagram without another declaration.
     /// </summary>

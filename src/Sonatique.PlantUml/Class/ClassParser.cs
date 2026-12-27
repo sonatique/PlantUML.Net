@@ -380,10 +380,40 @@ internal sealed partial class ClassParser
             throw Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint);
         }
 
+        // (PlantUML takes the first one for the stereotypes of A, and makes a class of the last letter of the second)
+        var i = 0;
+        if (SvekSyntax.TryReadName(text, ref i, out name) && Stereotype.ReadNames(text, ref i).Count > 0 && SvekSyntax.TryReadArrow(text, i, out _, out _))
+        {
+            throw Error(
+                $"the link after the stereotype of '{Shorten(name.Text)}' would be lost",
+                statement.Location,
+                "write the link on a line of its own, and the stereotype in the declaration: 'class A <<S>>'");
+        }
+
+        if (RoleWithoutClass(text) is { } role)
+        {
+            throw Error($"the role '{Shorten(role)}' has no class after it", statement.Location, "write the class after the role: 'A --> /role B'");
+        }
+
         throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not a class diagram statement",
             statement.Location,
             "declare a class with 'class Name', a member with 'Name : member', and a relationship with 'A <|-- B'");
+    }
+
+    /// <summary>
+    ///     Finds a role after an arrow that no class follows (<c>A --&gt; /role : label</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The role with its slash, or null.</returns>
+    private static string? RoleWithoutClass(string text)
+    {
+        var label = text.IndexOf(" :", StringComparison.Ordinal);
+        var link = (label < 0 ? text : text[..label]).TrimEnd();
+        var slash = link.LastIndexOf('/');
+        return slash > 0 && link.Length - slash > 2 && !link.Skip(slash).Any(char.IsWhiteSpace) && link[..slash].TrimEnd() is [.., '-' or '.' or '=' or '>' or '|' or '*']
+            ? link[slash..]
+            : null;
     }
 
     /// <summary>

@@ -425,8 +425,37 @@ public class DiagramDetectorTests
     [InlineData("a --> b\n||\nc --> d", "state")]
     [InlineData("a --> b\n----\nc --> d", "state")]
     [InlineData("class a {\n==b==\n--c--\n}\na ==> d", "class")]
+    [InlineData("(5)B --> C", "class")]
+    [InlineData("C -> (5)B", "class")]
+    [InlineData("A||-/B", "class")]
+    [InlineData("A -> B\n(5)B -- B", "class")]
     public void PlantUmlDiagramDetector_Detect_MarksInsideTexts_DoNotDecide(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
+    ///     Validates that an entity with what only a class has is a class, as in PlantUML: a body, a generic, or a class
+    ///     that it extends or implements. Other entities are participants.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("entity x {}", "class")]
+    [InlineData("entity x.y <<s>> { }", "class")]
+    [InlineData("entity \"x y\" as x #red {}", "class")]
+    [InlineData("entity x<T>", "class")]
+    [InlineData("entity x.y <T> <<s>>", "class")]
+    [InlineData("entity x extends Z", "class")]
+    [InlineData("entity x.y <<s>> implements A.b", "class")]
+    [InlineData("A -> B\nentity \"x y\" as x extends A, B {}", "class")]
+    [InlineData("entity x<<s>>", "sequence")]
+    [InlineData("entity extends", "sequence")]
+    [InlineData("entity \"a extends b\"", "sequence")]
+    [InlineData("entity x <<a extends b>>\nA -> x", "sequence")]
+    public void PlantUmlDiagramDetector_Detect_EntityWithPartsOfAClass_IsClass(string text, string type)
+    {
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+        Assert.StartsWith("<svg", PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml\n"), StringComparison.Ordinal);
+    }
 
     /// <summary>
     ///     Validates that a text is a use case or deployment diagram when each of its lines is a statement of one, also

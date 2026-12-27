@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.Styling;
@@ -296,7 +297,7 @@ internal static partial class DiagramDetector
         // (class "a--b" as B holds an arrow, but it is no message; 'else (x)' in a group has a text)
         bool SequenceRefuses(SourceStatement s) => !SequenceMessageSyntax.IsMessage(s.Text)
             && ((!AcceptsSequence(s.Text) && !withText.Contains(s)) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
-                || HidesElements(s.Text) || ElementTextCloser(s.Text) is not null || s == emptied
+                || HidesElements(s.Text) || ElementTextCloser(s.Text) is not null || s == emptied || EntityOfClassDiagram().IsMatch(s.Text)
                 || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
@@ -423,6 +424,15 @@ internal static partial class DiagramDetector
         SvekSyntax.SkipSpaces(text, ref i);
         return i < text.Length && text[i] == '$';
     }
+
+    /// <summary>
+    ///     Matches an <c>entity</c> with what only a class has: a body, a generic, or a class that it extends or implements.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex(
+        """\Aentity(?>\s+)(?:.*\{\s*\}|(?:[^\s"<]+|"[^"]*")\s*<(?!<).*|(?>"[^"]*"|<<.*?>>|[^"<])*?\s(?:extends|implements)\s+\S.*)\z""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EntityOfClassDiagram();
 
     /// <summary>
     ///     Decides whether a statement hides or shows elements, which a sequence diagram cannot: it only has

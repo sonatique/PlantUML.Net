@@ -674,7 +674,7 @@ internal sealed partial class StateParser
                 var data = bar.Data ?? Create(bar, bar.Name, StateKind.ForkJoin, location, declares: true);
                 Use(data);
                 return data;
-            case SvekNameKind.Plain or SvekNameKind.Quoted:
+            case SvekNameKind.Plain or SvekNameKind.Quoted when name is not { Kind: SvekNameKind.Plain, Text: ['(' or '[', ..] }:
                 var end = PlaceOfUse(current, name.Text, location);
                 return end.Data as StateNote ?? (StateNode)StateAt(end, location, declares: false);
             default:
