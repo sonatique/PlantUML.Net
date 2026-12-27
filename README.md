@@ -127,13 +127,17 @@ Refused are:
 
 There are limits: 50,000 characters for a diagram, 4,096 for one of its texts, 2,000 elements, 500 links or messages, 32
 levels of nesting, and 8,192 pixels for a side of the picture. A diagram that needs too much work to lay out is refused
-too, for example one with several hundred elements in nested frames. A diagram inside a text counts against the limits
-of the one around it, and a mistake in it refuses the whole text.
+too. In nested packages this begins at about 200 elements with 400 links. A diagram inside a text counts against the
+limits of the one around it, and a mistake in it refuses the whole text.
 
 ## Good to know
 
 - Class, object, state, use case, component and deployment diagrams are laid out with the rules of dagre, not with
-  Graphviz. The elements, texts and links are those of PlantUML, but they stand at other places.
+  Graphviz. The elements, texts and links are those of PlantUML, but they stand at other places. A label stands beside
+  its own line where there is room. A line can still run through a label or an element, above all where there are many
+  links.
+- Where this page compares these diagrams with PlantUML, it means PlantUML with its built-in layout
+  (`!pragma layout smetana`), not with Graphviz.
 - The pages of a diagram stand below one another in one SVG. PlantUML writes a file for each page.
 - Some settings of the look are passed over without a word: `skin rose`, `!pragma`, a `skinparam` for one stereotype
   (`BackgroundColor<<a>>`), and each `skinparam` that the library does not know, such as `shadowing`, `roundCorner`,
