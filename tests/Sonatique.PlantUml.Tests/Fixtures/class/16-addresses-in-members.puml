@@ -1,0 +1,26 @@
+@startuml
+class Order {
+  [[http://example.org/id id]] : int
+  + name [[http://example.org/name of the order]]
+  - total() [[[http://example.org/total]]]
+  # tax() [[[http://example.org/tax{A tip}]]]
+  [[https://example.org/pay() pay]]
+  [[http://example.org/go go]] on()
+  {static} count [[[http://example.org/count]]]
+  <<get>> state
+}
+class "[[http://example.org/shop Shop]]" as Shop {
+  open x<sub>1</sub>
+  --
+  a [[http://example.org one\ntwo]] b
+  ==
+  ~~close()~~
+}
+class "= Till **2** b" as Till
+note right of Order
+[[http://example.org/note A note]] on <back:yellow>orders</back>
+end note
+note left of Shop : <<old>> H<sub>2</sub>O
+Order --> Shop : [[http://example.org/link belongs]] to
+Shop .. Till : <<uses>> ~~perhaps~~
+@enduml

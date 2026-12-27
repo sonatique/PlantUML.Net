@@ -2,6 +2,7 @@
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Class;
 
@@ -138,9 +139,10 @@ internal sealed record ClassMember(string Text, MemberVisibility Visibility, boo
         var text = RemoveTag(raw, "{method}");
         text = RemoveTag(text, "{field}");
 
-        // A URL at the end of the member is not drawn
-        var url = text.LastIndexOf("[[", StringComparison.Ordinal);
-        if (url >= 0 && text.TrimEnd().EndsWith("]]", StringComparison.Ordinal))
+        // An address in three brackets at the end belongs to the whole member, and is not drawn
+        var url = text.LastIndexOf("[[[", StringComparison.Ordinal);
+        var end = url;
+        if (url >= 0 && AddressReader.TryRead(text, ref end, out _, out _) && string.IsNullOrWhiteSpace(text[end..]))
         {
             text = text[..url];
         }
@@ -289,15 +291,21 @@ internal static class ClassBody
 
     /// <summary>
     ///     Decides whether a member line is a method: it holds <c>{method}</c>, or it holds no <c>{field}</c> and has a
-    ///     parenthesis.
+    ///     parenthesis. An address in it does not count.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <returns>True for a method.</returns>
     public static bool IsMethod(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var url = line.IndexOf("[[", StringComparison.Ordinal);
-        var purged = url >= 0 ? line[..url] : line;
+        var purged = line;
+        for (var i = purged.IndexOf("[[", StringComparison.Ordinal); i >= 0; i = purged.IndexOf("[[", i, StringComparison.Ordinal))
+        {
+            var end = i;
+            purged = AddressReader.TryRead(purged, ref end, out _, out _) ? purged.Remove(i, end - i) : purged;
+            i += end == i ? 1 : 0;
+        }
+
         if (purged.Contains("{method}", StringComparison.OrdinalIgnoreCase))
         {
             return true;

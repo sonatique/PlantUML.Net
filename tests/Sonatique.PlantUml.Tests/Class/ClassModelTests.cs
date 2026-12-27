@@ -121,7 +121,11 @@ public class ClassModelTests
     [InlineData("<<x <<a>> y>>", "\u00ABx \u00ABa\u00BB y\u00BB", "None", false, false)]
     [InlineData("<<x\\n<<a>> y>>", "<<x\\n\u00ABa\u00BB y>>", "None", false, false)]
     [InlineData("++x", "++x", "None", false, false)]
-    [InlineData("go() [[http://x]]", "go()", "None", false, false)]
+    [InlineData("go() [[[http://x]]]", "go()", "None", false, false)]
+    [InlineData("+ go() [[[http://x{tip} y]]] ", "go()", "Public", false, false)]
+    [InlineData("go() [[http://x]]", "go() [[http://x]]", "None", false, false)]
+    [InlineData("a [[[http://x]]] b", "a [[[http://x]]] b", "None", false, false)]
+    [InlineData("a [[[b c]d]]]", "a [[[b c]d]]]", "None", false, false)]
     [InlineData("", " ", "None", false, false)]
     public void PlantUmlClassModel_Member_ReadsVisibilityAndModifiers(string raw, string text, string visibility, bool isStatic, bool isAbstract)
     {
@@ -148,6 +152,8 @@ public class ClassModelTests
         Assert.Equal(("t", null), (ClassBody.SeparatorTitle(".. t .."), ClassBody.SeparatorTitle("--")));
         Assert.Equal(["a", "", "{field} f()", "b"], fields);
         Assert.Equal(["run()", "", "stop()", "{method} m"], methods);
+        Assert.False(ClassBody.IsMethod("a [[https://x/f() y]] b [[ c") || ClassBody.IsMethod("[[https://x/f()]][[https://x/f()]]"));
+        Assert.True(ClassBody.IsMethod("[[https://x y]] f()") && ClassBody.IsMethod("[[ f() ]"));
         Assert.True(ClassBody.StartsBlock("--") && ClassBody.StartsBlock("|_ a"));
         Assert.False(ClassBody.StartsBlock(" --") || ClassBody.StartsBlock("  |_ a"));
     }
