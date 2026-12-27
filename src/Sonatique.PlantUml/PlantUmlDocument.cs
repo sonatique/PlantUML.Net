@@ -47,9 +47,9 @@ internal sealed class PlantUmlDocument
 
     /// <summary>
     ///     Gets the title of the diagram (its <c>title</c> statement, the lines of a multi-line title joined with line
-    ///     feeds), or <see langword="null"/> when it has none.
+    ///     feeds, a doubled backslash as the one that is drawn), or <see langword="null"/> when it has none.
     /// </summary>
-    public string? Title => Diagram.Title;
+    public string? Title => Diagram.Title?.Replace("\\\\", "\\", StringComparison.Ordinal);
 
     /// <summary>
     ///     Gets the number of nodes of the diagram (the participants of a sequence diagram).

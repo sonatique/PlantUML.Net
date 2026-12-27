@@ -269,7 +269,7 @@ internal sealed partial class DescriptionParser
         if (rest.StartsWith('[') && keyword is not null && !rest.EndsWith(']'))
         {
             // component C [ ... ] over several lines: the description replaces the name
-            var (lines, last) = ReadMultiline(index, rest[1..].Trim(), ']');
+            var (lines, last) = ReadMultiline(index, rest[1..], ']');
             CheckLabel(lines, statement.Location);
             declared.Display = lines;
             return last;
@@ -550,7 +550,7 @@ internal sealed partial class DescriptionParser
                     lines.Insert(0, first);
                 }
 
-                var last = line[..^1].Trim();
+                var last = line[..^1];
                 if (last.Length > 0)
                 {
                     lines.Add(last);

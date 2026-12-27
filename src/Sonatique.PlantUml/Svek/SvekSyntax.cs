@@ -665,11 +665,11 @@ internal static partial class SvekSyntax
     public static void CheckLabel(string? text, PlantUmlLocation location, PlantUmlLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits);
-        if (text is not null && text.Length > limits.MaxLabelLength)
+        if (text is not null && SourceStatement.LengthOf(text) is var length && length > limits.MaxLabelLength)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {limits.MaxLabelLength}"),
+                string.Create(CultureInfo.InvariantCulture, $"a text is {length} characters long, more than the limit of {limits.MaxLabelLength}"),
                 location,
                 "shorten the text, or raise PlantUmlLimits.MaxLabelLength when the source is trusted");
         }

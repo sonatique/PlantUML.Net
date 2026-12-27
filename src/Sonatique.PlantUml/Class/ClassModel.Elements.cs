@@ -251,8 +251,8 @@ internal static class ClassBody
     ///     Decides whether a body line divides the body into blocks, so that it is not split into fields and methods.
     /// </summary>
     /// <param name="line">The line.</param>
-    /// <returns>True for a separator and for a line of a tree.</returns>
-    public static bool StartsBlock(string line) => IsSeparator(line) || IsTree(line);
+    /// <returns>True for a separator and for a line of a tree, without blanks before them.</returns>
+    public static bool StartsBlock(string line) => IsSeparator(line) || line.StartsWith("|_", StringComparison.Ordinal);
 
     /// <summary>
     ///     Gets the title of a separator (the text between its marks), or null when it has none.

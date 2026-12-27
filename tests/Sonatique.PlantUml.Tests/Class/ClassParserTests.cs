@@ -79,6 +79,24 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates the blanks of a body: a class loses those that its first line has, and an object loses all of them and
+    ///     its empty lines.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_Body_KeepsBlanksOfClasses()
+    {
+        // Act
+        const string Body = "{\n  a\n    |_ b\n\n --\n\t\t\t|_ c\n}";
+        var model = Parse($"class A {Body}\nobject o {Body}\nclass B {{\n\n  --\n}}\nclass C {{\n  \n  --\n}}");
+
+        // Assert
+        Assert.Equal(["a", "  |_ b", "", "--", "\t|_ c"], model.Entities[0].Body);
+        Assert.Equal(["a", "|_ b", "--", "|_ c"], model.Entities[1].Body);
+        Assert.Equal(["", "  --"], model.Entities[2].Body);
+        Assert.Equal(["", "--"], model.Entities[3].Body);
+    }
+
+    /// <summary>
     ///     Validates that a map reads its entries, and that a link from an entry is refused at its line.
     /// </summary>
     [Fact]

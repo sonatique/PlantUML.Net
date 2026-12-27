@@ -200,6 +200,7 @@ internal sealed partial class ClassParser
         }
 
         var i = index + 1;
+        var blanks = i < _statements.Count ? BlanksOf(_statements[i]) : 0;
         for (; i < _statements.Count && _statements[i].Text != "}"; i++)
         {
             var line = _statements[i];
@@ -208,10 +209,14 @@ internal sealed partial class ClassParser
             {
                 ReadMapLine(entity, line);
             }
-            else
+            else if (!entity.IsObjectLike)
             {
-                // Only a tree needs the blanks at the start of its lines
-                entity.Body.Add(ClassBody.IsTree(line.Text) ? line.Indent + line.Text : line.Text);
+                // As in PlantUML, the body loses the blanks of its first line; a line with more blanks starts no block
+                entity.Body.Add(line.Indent[Math.Min(blanks, line.Indent.Length)..] + line.Text);
+            }
+            else if (line.Text.Length > 0)
+            {
+                entity.Body.Add(line.Text);
             }
         }
 
@@ -221,6 +226,10 @@ internal sealed partial class ClassParser
         }
 
         return i;
+
+        // A line of blanks alone has them only in the source
+        static int BlanksOf(SourceStatement line) =>
+            line.Text.Length > 0 ? line.Indent.Length : line.Lines.LineText(line.Location.Line - 1).Length;
     }
 
     /// <summary>

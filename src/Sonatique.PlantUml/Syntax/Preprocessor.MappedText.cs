@@ -228,6 +228,13 @@ internal sealed class SourceStatement
         string.Join('\n', lines).Replace("\\", "\\\\", StringComparison.Ordinal);
 
     /// <summary>
+    ///     Gets the length of a text for the limit of a label: a doubled backslash is one character, as it is drawn.
+    /// </summary>
+    /// <param name="text">The text, for example of <see cref="JoinLines"/>.</param>
+    /// <returns>The length in characters.</returns>
+    public static int LengthOf(string text) => text.Length - text.AsSpan().Count("\\\\");
+
+    /// <summary>
     ///     Gets the statement text.
     /// </summary>
     /// <returns>The text.</returns>

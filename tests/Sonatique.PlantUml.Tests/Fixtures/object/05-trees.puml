@@ -1,0 +1,17 @@
+@startuml
+object files {
+  root
+  |_ one
+    |_ two
+
+    |_**three**
+  size = 3
+}
+object list {
+    first
+  --
+      .. more ..
+    second
+}
+files --> list
+@enduml

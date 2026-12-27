@@ -34,6 +34,27 @@ public partial class TextLayoutTests
     }
 
     /// <summary>
+    ///     Validates that a mark in a heading enlarges its text once more, as in PlantUML, and a mark in that mark again.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="expected">The size of every run, and its text.</param>
+    [Theory]
+    [InlineData("= a **b** c", "18 a |22 b|18  c")]
+    [InlineData("= **a**", "22 a")]
+    [InlineData("=== a //b// c", "15 a |16 b|15  c")]
+    [InlineData("= a <b>b</b> c", "18 a |22 b|18  c")]
+    [InlineData("== <color:red>a</color> b", "18 a|16  b")]
+    [InlineData("== <color:red>a b", "18 a b")]
+    [InlineData("== a \"\"b\"\"", "16 a |18 b")]
+    [InlineData("== <size:20>a **b** c</size> d", "22 a |24 b|22  c|16  d")]
+    [InlineData("== <size:9>a</size>", "11 a")]
+    [InlineData("= a **b //c __d__ e// f** g", "18 a |22 b |26 c |30 d|26  e|22  f|18  g")]
+    [InlineData("==== a **b //c//** <size:20>d", "14 a |14 b |14 c|14  |20 d")]
+    [InlineData("* a **b**", "14 a |14 b")]
+    public void PlantUmlTextLayout_Layout_MarkInHeading_IsLargerAgain(string text, string expected) =>
+        Assert.Equal(expected, string.Join('|', Assert.Single(Block(text).Lines).Runs.Select(r => $"{r.Font.Size} {r.Text}")));
+
+    /// <summary>
     ///     Validates the rules: four characters that divide any text, a title between two pairs, and in the text of a shape
     ///     also two characters, or more than four, which have a title.
     /// </summary>
@@ -298,6 +319,7 @@ public partial class TextLayoutTests
         { new string('*', 1_000) + " a", 1 },
         { new string('#', 1_000) + " a", 1 },
         { new string('=', 1_000) + " a", 1 },
+        { "= " + string.Concat(Enumerable.Repeat("<b>a", 1_000)), 1 },
         { string.Join('\n', Enumerable.Range(1, 1_000).Select(i => new string('*', i) + " a")), 1_000 },
         { string.Join('\n', Enumerable.Range(1, 1_000).Select(i => new string('#', i) + " a")), 1_000 },
         { string.Join('\n', Enumerable.Range(0, 1_000).Select(i => new string('\t', i) + "|_ a")), 1_000 },

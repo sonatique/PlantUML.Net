@@ -482,10 +482,10 @@ public partial class PlantUmlReferenceShapeTests
 
         Assert.Empty(texts);
 
-        // The same primitives: spots, visibility icons, and separator lines
+        // The same primitives: spots, visibility icons, and lines (separators, and the branches and rules of members)
         Assert.Equal(group.Elements(Svg + "ellipse").Count(), items.Count(i => i.Role == "class-spot"));
         Assert.Equal(group.Elements(Svg + "g").Count(g => g.Attribute("data-visibility-modifier") is not null), items.Count(i => i.Role == "class-icon"));
-        Assert.Equal(group.Elements(Svg + "line").Count(), items.Count(i => i.Role is "class-separator" or "map-separator"));
+        Assert.Equal(group.Elements(Svg + "line").Count(), items.Count(i => i.Role is "class-separator" or "map-separator" || i is ScenePath { Role: "class-member", Segments.Count: 2 }));
     }
 
     /// <summary>

@@ -13,6 +13,9 @@ end
 ____
 last
 ]
+component C4 [ after a blank
+  indented
+and before one ]
 [one\n--\ntwo] as C3
 rectangle R1 [
 = Heading

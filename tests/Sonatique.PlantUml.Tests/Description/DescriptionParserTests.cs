@@ -80,7 +80,8 @@ public class DescriptionParserTests
     }
     /// <summary>
     ///     Validates the multi-line descriptions: lines in brackets after a component, with text on the opening and the
-    ///     closing lines, and a quoted display continued on the next lines; the description replaces the name.
+    ///     closing lines, and a quoted display continued on the next lines; the description replaces the name. The blanks
+    ///     inside the brackets stay.
     /// </summary>
     [Fact]
     public void PlantUmlDescriptionParser_Parse_MultilineDescriptions_ReplaceTheName()
@@ -90,7 +91,7 @@ public class DescriptionParserTests
 
         // Assert
         Assert.Equal("first\nsecond", ElementOf(model, "C").Text);
-        Assert.Equal("start\nmore\nend", ElementOf(model, "D").Text);
+        Assert.Equal(" start\nmore\nend ", ElementOf(model, "D").Text);
         Assert.Equal("top\nbottom", ElementOf(model, "E").Text);
         Assert.Equal(3, model.NodeCount);
     }

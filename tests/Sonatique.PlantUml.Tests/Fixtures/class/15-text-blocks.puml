@@ -6,6 +6,20 @@ class Point {
   a -- b
   x = y
 }
+class Tree {
+  root
+    |_ one
+    |_ two()
+    --
+  {static} foo()
+}
+class Mixed {
+  root
+  |_ one
+    |_**two**
+    ----
+  - foo()
+}
 class "Two\nlines" as T {
   int a
   --titled--
@@ -14,7 +28,7 @@ class "Two\nlines" as T {
   # c
 }
 note right of Point
-= Point
+= Point **two**
 * a list
 * of two
 ----
@@ -31,4 +45,6 @@ closed
 end note
 Point --> T : a label\nof __two__ lines
 T .. N
+Point .. Tree
+Tree .. Mixed
 @enduml

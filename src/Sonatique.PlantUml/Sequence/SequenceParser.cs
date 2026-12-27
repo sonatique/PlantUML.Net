@@ -450,11 +450,11 @@ internal sealed partial class SequenceParser
     /// <exception cref="PlantUmlException">Thrown when the text is too long.</exception>
     private void CheckLabel(string text, PlantUmlLocation location)
     {
-        if (text.Length > _limits.MaxLabelLength)
+        if (SourceStatement.LengthOf(text) is var length && length > _limits.MaxLabelLength)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"a text is {text.Length} characters long, more than the limit of {_limits.MaxLabelLength}"),
+                string.Create(CultureInfo.InvariantCulture, $"a text is {length} characters long, more than the limit of {_limits.MaxLabelLength}"),
                 location,
                 "shorten the text, or raise PlantUmlLimits.MaxLabelLength when the source is trusted");
         }

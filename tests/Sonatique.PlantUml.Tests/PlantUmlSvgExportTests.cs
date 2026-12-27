@@ -47,6 +47,11 @@ public class PlantUmlSvgExportTests
         Assert.Contains("200 OK", texts);
     }
 
+    /// <summary>Validates that the title for screen readers has the backslashes of a title in a block as written.</summary>
+    [Fact]
+    public void PlantUml_SvgExport_TitleInBlock_KeepsItsBackslashes() =>
+        Assert.Equal("C:\\new\nline", Root("@startuml\ntitle\nC:\\new\nline\nend title\nA -> B\n@enduml").Element(Svg + "title")!.Value);
+
     /// <summary>Validates that the first rectangle is the background of the diagram, and that a transparent one has none.</summary>
     [Fact]
     public void PlantUml_SvgExport_Background_IsTheDiagramsOwn()

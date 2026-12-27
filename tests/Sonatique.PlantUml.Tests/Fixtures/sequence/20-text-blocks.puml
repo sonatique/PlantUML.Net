@@ -16,6 +16,9 @@ note left
 == Lines
 === Price
 ==== Remark
+= Big **bold** end
+== <color:red>red</color> and **//both//**
+=== <size:20>large</size> <b>open
 a ==text== with **bold** = done
 ----
 under a thin rule

@@ -148,5 +148,7 @@ public class ClassModelTests
         Assert.Equal(("t", null), (ClassBody.SeparatorTitle(".. t .."), ClassBody.SeparatorTitle("--")));
         Assert.Equal(["a", "", "{field} f()", "b"], fields);
         Assert.Equal(["run()", "", "stop()", "{method} m"], methods);
+        Assert.True(ClassBody.StartsBlock("--") && ClassBody.StartsBlock("|_ a"));
+        Assert.False(ClassBody.StartsBlock(" --") || ClassBody.StartsBlock("  |_ a"));
     }
 }

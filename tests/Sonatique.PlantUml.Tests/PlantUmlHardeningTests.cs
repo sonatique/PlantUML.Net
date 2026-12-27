@@ -79,6 +79,37 @@ public class PlantUmlHardeningTests
     }
 
     /// <summary>
+    ///     Validates that the length of a text block is the length as written, also with backslashes in it.
+    /// </summary>
+    /// <param name="before">What opens the block.</param>
+    /// <param name="after">What closes the block.</param>
+    /// <param name="breaks">The line breaks that belong to the text: an action starts right after its colon.</param>
+    [Theory]
+    [InlineData("A -> B\nnote right\n", "\nend note")]
+    [InlineData("A -> B\nlegend\n", "\nendlegend")]
+    [InlineData("start\n:\n", ";", 1)]
+    [InlineData("start\nnote right\n", "\nend note")]
+    [InlineData("start\n:x;\ntitle\n", "\nend title")]
+    [InlineData("class A\nnote right of A\n", "\nend note")]
+    [InlineData("class A\nheader\n", "\nendheader")]
+    [InlineData("state A\nnote right of A\n", "\nend note")]
+    [InlineData("component A [\n", "\n]")]
+    [InlineData("component A\nnote as N\n", "\nend note")]
+    public void PlantUml_Hardening_BlockLength_IsAsWritten(string before, string after, int breaks = 0)
+    {
+        // Arrange
+        var limits = new PlantUmlLimits { MaxLabelLength = 12 };
+        string Text(int count) => "@startuml\n" + before + new string('\\', count - 1) + "x" + after + "\n@enduml\n";
+
+        // Act
+        PlantUmlDocument.Parse(Text(12 - breaks), limits);
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(Text(13 - breaks), limits));
+
+        // Assert
+        Assert.Equal("a text is 13 characters long, more than the limit of 12", ex.Message);
+    }
+
+    /// <summary>
     ///     Validates that a text over the size limit is refused before any work, and that a macro that grows the text
     ///     past the limit is refused after preprocessing.
     /// </summary>

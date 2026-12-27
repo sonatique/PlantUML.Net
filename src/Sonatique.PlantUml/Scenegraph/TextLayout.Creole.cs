@@ -62,6 +62,9 @@ internal sealed partial class TextLayout
         /// <summary>The style of the text that is read, as a piece without its text.</summary>
         private CreolePiece _style = new(string.Empty, font, color, false, false);
 
+        /// <summary>What a heading adds to the size of its text, and again to the text of every mark in it.</summary>
+        private double _step;
+
         /// <summary>
         ///     Gets the first markup outside the subset that was met, or null.
         /// </summary>
@@ -83,6 +86,7 @@ internal sealed partial class TextLayout
         {
             _pieces.Clear();
             _style = new CreolePiece(string.Empty, lineFont ?? font, color, false, false);
+            _step = _style.Font.Size - font.Size;
             var (i, end) = (0, line.Length);
             while (i < end || _outer.Count > 0)
             {
@@ -115,7 +119,7 @@ internal sealed partial class TextLayout
         {
             Flush();
             _outer.Push((end, next, _style));
-            _style = style;
+            _style = style with { Font = style.Font with { Size = style.Font.Size + _step } };
             end = close;
         }
 
