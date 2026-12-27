@@ -15,6 +15,11 @@ namespace Sonatique.PlantUml.Json;
 ///         in the next line. The comments and the variables of the preprocessor are gone already.
 ///     </para>
 ///     <para>
+///         A value of the preprocessor itself (<see cref="ReadToEnd"/>) is read with two rules of PlantUML's own reader
+///         that a table does not have: a comment <c>//</c> before a key or after the value of a key, up to the end of its
+///         line, and texts of any length, as the limit of a value counts there.
+///     </para>
+///     <para>
 ///         The length of a text is bounded by <see cref="PlantUmlLimits.MaxLabelLength"/>, and the values inside each
 ///         other by <see cref="PlantUmlLimits.MaxNestingDepth"/>, which also bounds the recursion. An instance reads one
 ///         value on one thread; the static methods are thread-safe.
@@ -31,6 +36,9 @@ internal sealed class JsonReader
     /// <summary>The statement that opened the block, or null outside a block.</summary>
     private readonly SourceStatement? _opener;
 
+    /// <summary>Whether a value of the preprocessor is read, and no table.</summary>
+    private readonly bool _isPreprocessor;
+
     /// <summary>The place of the next character: the index of its statement, and its index in the statement.</summary>
     private (int Statement, int Column) _next;
 
@@ -38,7 +46,7 @@ internal sealed class JsonReader
     private (int Statement, int Column) _end;
 
     /// <summary>
-    ///     Initializes a reader.
+    ///     Initializes a reader of a table.
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="first">The index of the statement to start at.</param>
@@ -49,6 +57,44 @@ internal sealed class JsonReader
         ArgumentNullException.ThrowIfNull(statements);
         ArgumentNullException.ThrowIfNull(limits);
         (_statements, _limits, _opener, _next) = (statements, limits, opener, (first, 0));
+    }
+
+    /// <summary>
+    ///     Initializes a reader of a value of the preprocessor.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="column">The index of the character to start at.</param>
+    /// <param name="limits">The limits.</param>
+    private JsonReader(SourceStatement statement, int column, PlantUmlLimits limits)
+        : this([statement], 0, limits)
+    {
+        (_isPreprocessor, _next) = (true, (0, column));
+    }
+
+    /// <summary>
+    ///     Reads the value of the preprocessor that fills the rest of a statement.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="index">
+    ///     The index of the character to start at; advanced to the end, or to the character that is wrong. It is the end
+    ///     of the statement when the value may go on in the next line.
+    /// </param>
+    /// <param name="limits">The limits of the call.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the rest is not one value, or its values nest too deep.</exception>
+    public static JsonValue ReadToEnd(SourceStatement statement, ref int index, PlantUmlLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        var reader = new JsonReader(statement, index, limits);
+        try
+        {
+            var value = reader.ReadValue(0);
+            return reader.SkipSpaces() is null ? value : throw CannotFollow(statement, reader._next.Column);
+        }
+        finally
+        {
+            index = reader.Peek() is null ? statement.Text.Length : reader._next.Column;
+        }
     }
 
     /// <summary>
@@ -68,14 +114,22 @@ internal sealed class JsonReader
         var rest = last.Text.AsSpan(reader._end.Column).TrimStart();
         if (rest.Length > 0)
         {
-            throw SvekSyntax.Error(
-                $"'{DiagramDetector.Shorten(rest.ToString())}' cannot follow the JSON value",
-                last.Locate(last.Text.Length - rest.Length),
-                "write one value: an object { }, an array [ ], a text in double quotes, a number, true, false, or null");
+            throw CannotFollow(last, last.Text.Length - rest.Length);
         }
 
         return value;
     }
+
+    /// <summary>
+    ///     Creates the error of something behind a value.
+    /// </summary>
+    /// <param name="statement">The statement that the value ends in.</param>
+    /// <param name="index">The index of the first character behind the value.</param>
+    /// <returns>The error.</returns>
+    private static PlantUmlException CannotFollow(SourceStatement statement, int index) => SvekSyntax.Error(
+        $"'{DiagramDetector.Shorten(statement.Text[index..])}' cannot follow the JSON value",
+        statement.Locate(index),
+        "write one value: an object { }, an array [ ], a text in double quotes, a number, true, false, or null");
 
     /// <summary>
     ///     Reads the lines of a block: the members of an object, or one whole value, for which PlantUML passes over the
@@ -174,6 +228,7 @@ internal sealed class JsonReader
 
         do
         {
+            SkipComment();
             if (SkipSpaces() != '"')
             {
                 throw Missing("a key in double quotes");
@@ -187,6 +242,7 @@ internal sealed class JsonReader
 
             Take();
             members.Add((key, ReadValue(depth + 1)));
+            SkipComment();
         }
         while (ReadComma('}'));
 
@@ -363,7 +419,11 @@ internal sealed class JsonReader
     private JsonScalar Scalar(StringBuilder text, bool isString, PlantUmlLocation location)
     {
         var value = new JsonScalar(text.ToString(), isString, location);
-        SvekSyntax.CheckLabel(value.Text, location, _limits);
+        if (!_isPreprocessor)
+        {
+            SvekSyntax.CheckLabel(value.Text, location, _limits);
+        }
+
         return value;
     }
 
@@ -437,17 +497,31 @@ internal sealed class JsonReader
     }
 
     /// <summary>
-    ///     Skips the blanks, tabs, and ends of statements.
+    ///     Skips the blanks, tabs, line ends, and ends of statements.
     /// </summary>
     /// <returns>The next character, or null at the end.</returns>
     private char? SkipSpaces()
     {
-        while (Peek() is ' ' or '\t')
+        while (Peek() is ' ' or '\t' or '\n' or '\r')
         {
             _next.Column++;
         }
 
         return Peek();
+    }
+
+    /// <summary>
+    ///     Skips one comment, <c>//</c> and the rest of its line, in a value of the preprocessor.
+    /// </summary>
+    private void SkipComment()
+    {
+        if (_isPreprocessor && SkipSpaces() == '/' && _statements[0].Text.AsSpan(_next.Column).StartsWith("//"))
+        {
+            while (Peek() is not (null or '\n' or '\r'))
+            {
+                _next.Column++;
+            }
+        }
     }
 
     /// <summary>
