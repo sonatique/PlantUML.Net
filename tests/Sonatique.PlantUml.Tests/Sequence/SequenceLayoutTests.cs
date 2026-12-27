@@ -325,7 +325,7 @@ public class SequenceLayoutTests
 
     /// <summary>
     ///     Validates that a life change after a delay, which PlantUML refuses, stands alone: a cross has its row, and a bar
-    ///     that ends right after the delay goes on below it.
+    ///     that ends right after the delay goes on below it, also when another delay comes next.
     /// </summary>
     /// <param name="end">The statements after the delay.</param>
     /// <param name="who">The participant whose bar ends.</param>
@@ -336,6 +336,7 @@ public class SequenceLayoutTests
     [InlineData("deactivate C\ndeactivate B", "C", 5, null)]
     [InlineData("B--", "B", 5, null)]
     [InlineData("deactivate", "C", 5, null)]
+    [InlineData("deactivate B\n... 10 minutes later ...", "B", 5, null)]
     [InlineData("destroy B\nA -> A : after", "B", 5, 9.0)]
     [InlineData("||30||\ndestroy B", "B", 30, 39.0)]
     [InlineData("note over A : n\ndestroy B", "B", 36.35, 45.35)]

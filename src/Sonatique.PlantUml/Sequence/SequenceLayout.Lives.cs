@@ -300,7 +300,7 @@ internal sealed partial class SequenceLayout
     {
         const double Near = 0.001;
         var first = state.Activations.Count;
-        var y = y1;
+        var (y, above) = (y1, y1);
         for (var i = FirstDelay(state.Delays, y1 - Near); i < state.Delays.Count && state.Delays[i].Top <= y2; i++)
         {
             Tick();
@@ -314,15 +314,19 @@ internal sealed partial class SequenceLayout
                 AddPart(top);
                 y = bottom;
             }
+
+            // (the end of the last delay that is not below the bar)
+            above = y - y2 < Near ? y : above;
         }
 
         if (y < y2)
         {
             AddPart(y2);
         }
-        else if (y > y1 && y - y2 < Near)
+        else if (above > y1)
         {
-            // (a bar that ends with the delay goes on below it)
+            // (a bar that ends with a delay goes on below it, also when another delay comes next)
+            y = above;
             AddPart(y + 5);
         }
 
