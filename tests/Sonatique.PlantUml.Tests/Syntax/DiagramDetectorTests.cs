@@ -557,6 +557,37 @@ public class DiagramDetectorTests
     }
 
     /// <summary>
+    ///     Validates that the mistake is the same when the lines of the statements go backwards, or are one line: a loop, a
+    ///     procedure and an included file make such statements.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="mistake">The index of the statement that is named.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("A -> B\nbogus\nactivate B", 1, "'bogus' is not a statement of a sequence diagram")]
+    [InlineData("A -> B\nbogus\nclass C", 1, "'bogus' is not a class diagram statement")]
+    [InlineData("start\n:a;\n(A)\nstpo", 3, "'stpo' is not a statement of an activity diagram")]
+    [InlineData("actor Customer\nCustomer -> (Buy)\nwrong line", 2, "'wrong line' is not a usecase diagram statement")]
+    [InlineData("[*] --> A\nbogus\nclass B", 1, "'bogus' is not a state diagram statement")]
+    [InlineData("allowmixing\nstart", 0, "'allowmixing' is not a statement of an activity diagram")]
+    [InlineData("start\nif (x\ny) then (yes)\n:a;\nendif\nstpo", 5, "'stpo' is not a statement of an activity diagram")]
+    [InlineData("Project starts 2020-01-01\n[Task] lasts 3 days", 1, "'gantt' diagrams are not drawn by this version")]
+    [InlineData("A -> B\nbogus\nbogus\n[Task] lasts 3 days", 1, "'bogus' is not a statement of a sequence diagram")]
+    [InlineData("class A\nbogus\nrobust \"Web\" as W", 1, "'bogus' is not a class diagram statement")]
+    public void PlantUmlDiagramDetector_Detect_LinesWithoutAnOrder_GiveTheSameMistake(string body, int mistake, string reason)
+    {
+        var texts = body.Split('\n');
+        foreach (var lineOf in new Func<int, int>[] { i => i + 1, i => texts.Length - i, _ => 1 })
+        {
+            // Act
+            var ex = Assert.Throws<PlantUmlException>(() => PlantUmlTestHelpers.ParseStatements(null, [.. texts.Select((text, i) => (lineOf(i), text))]));
+
+            // Assert
+            Assert.Equal((lineOf(mistake), reason), (ex.Line, ex.Message));
+        }
+    }
+
+    /// <summary>
     ///     Validates that a text of a kind that is not drawn says so, but not when only a later line is one of such a
     ///     kind; and that a macro of a library names no kind.
     /// </summary>

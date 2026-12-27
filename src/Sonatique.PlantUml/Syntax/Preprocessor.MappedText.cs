@@ -181,6 +181,11 @@ internal sealed class SourceStatement
     public SourceLines Lines { get; }
 
     /// <summary>
+    ///     Gets the index that <see cref="WithIndex"/> gave the statement, for what needs an order: the places have none.
+    /// </summary>
+    public int Index { get; private init; }
+
+    /// <summary>
     ///     Gets the location of the first character of the statement.
     /// </summary>
     public PlantUmlLocation Location => Locate(0);
@@ -200,6 +205,13 @@ internal sealed class SourceStatement
     public int OriginOf(int index) => _origins[Math.Clamp(index, 0, Text.Length)];
 
     /// <summary>
+    ///     Gives the statement an index, which its parts and the statements joined to it have too.
+    /// </summary>
+    /// <param name="index">The index.</param>
+    /// <returns>The same statement with the index.</returns>
+    public SourceStatement WithIndex(int index) => new(Text, _origins, Lines, Indent, Trail) { Index = index };
+
+    /// <summary>
     ///     Creates the statement of a substring, keeping the original offsets.
     /// </summary>
     /// <param name="start">The start index.</param>
@@ -209,7 +221,7 @@ internal sealed class SourceStatement
     {
         var origins = new int[length + 1];
         Array.Copy(_origins, start, origins, 0, length + 1);
-        return new SourceStatement(Text.Substring(start, length), origins, Lines);
+        return new SourceStatement(Text.Substring(start, length), origins, Lines) { Index = Index };
     }
 
     /// <summary>
@@ -235,7 +247,7 @@ internal sealed class SourceStatement
             origins.AddRange(from);
         }
 
-        return new SourceStatement(text.ToString(), [.. origins], first.Lines, first.Indent);
+        return new SourceStatement(text.ToString(), [.. origins], first.Lines, first.Indent) { Index = first.Index };
     }
 
     /// <summary>

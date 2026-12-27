@@ -40,15 +40,15 @@ internal sealed record Reading(IEnumerable<SourceStatement> Refused, Func<Detect
     public SourceStatement? Mistake { get; } = Refused.FirstOrDefault();
 
     /// <summary>
-    ///     Gets the line of the first statement that the kind refuses.
+    ///     Gets the index of the first statement that the kind refuses, or the highest number when there is none.
     /// </summary>
-    public int Line => Mistake?.Location.Line ?? int.MaxValue;
+    public int Index => Mistake?.Index ?? int.MaxValue;
 
     /// <summary>
-    ///     Finds the line of the second statement that the kind refuses.
+    ///     Finds the index of the second statement that the kind refuses.
     /// </summary>
-    /// <returns>The line, or the highest number when there is none.</returns>
-    public int NextLine() => Refused.ElementAtOrDefault(1)?.Location.Line ?? int.MaxValue;
+    /// <returns>The index, or the highest number when there is none.</returns>
+    public int NextIndex() => Refused.ElementAtOrDefault(1)?.Index ?? int.MaxValue;
 }
 
 /// <summary>
@@ -273,7 +273,7 @@ internal static partial class DiagramDetector
                 $"did you mean '@start{nearest}'?");
         }
 
-        var statements = block.Statements.Where(s => s.Text.Length > 0).ToList();
+        var statements = block.Statements.Where(s => s.Text.Length > 0).Select((s, i) => s.WithIndex(i)).ToList();
         return DetectUml(statements, block.Location, cancellationToken);
     }
 
@@ -376,24 +376,24 @@ internal static partial class DiagramDetector
         // the mistake, so a kind that has read nothing else is out
         static bool IsSlip(string text) => MixedElements.AllowsMixing(text)
             || (FirstWord(text).ToLowerInvariant() is "action" or "process" && text.IndexOfAny(['[', '"']) < 0);
-        readings.RemoveAll(r => r.Mistake is null || (asActivity.Line < r.Line && Classify(r.Mistake.Text) == StatementFamily.Activity && !OpensAction(r.Mistake.Text)
-            && outer.TakeWhile(s => s.Location.Line < r.Line).All(s => Classify(s.Text) == StatementFamily.Common || IsSlip(s.Text))));
+        readings.RemoveAll(r => r.Mistake is null || (asActivity.Index < r.Index && Classify(r.Mistake.Text) == StatementFamily.Activity && !OpensAction(r.Mistake.Text)
+            && outer.TakeWhile(s => s.Index < r.Index).All(s => Classify(s.Text) == StatementFamily.Common || IsSlip(s.Text))));
 
         // As in PlantUML, the kind that reads the most lines names the mistake; of several, the one that then reads on the
         // furthest, or the only one that can read it: an action without its end (no color before a name)
-        var line = readings.Max(r => r.Line);
+        var furthest = readings.Max(r => r.Index);
         var isAction = asActivity.Mistake == openAction && openAction is not null && CommonStatements.ColorBeforeName(openAction, 0) is null;
-        var best = readings.Where(r => r.Line == line).MaxBy(r => (r.NextLine(), isAction && r == asActivity))!;
+        var best = readings.Where(r => r.Index == furthest).MaxBy(r => (r.NextIndex(), isAction && r == asActivity))!;
         var kind = best.Kind();
 
         // The first keyword of its family gives it its name, unless the mistake, or any line of a text that no kind reads,
         // is a statement of a kind that is not drawn (json J { is a table of a graph diagram)
-        var isUnread = outer.TakeWhile(s => s.Location.Line < line).All(s => Classify(s.Text) == StatementFamily.Common);
+        var isUnread = outer.TakeWhile(s => s.Index < furthest).All(s => Classify(s.Text) == StatementFamily.Common);
         foreach (var statement in outer)
         {
             if (OtherType(statement.Text) is { } type
                 && (FamilyOf(type) == FamilyOf(kind.DiagramType)
-                    || (!SupportedTypes.Contains(type) && !DeclaresTable(statement.Text) && (isUnread || statement.Location.Line == line))))
+                    || (!SupportedTypes.Contains(type) && !DeclaresTable(statement.Text) && (isUnread || statement.Index == furthest))))
             {
                 return new DetectedDiagram(type, FirstWord(statement.Text), statement.Location);
             }
