@@ -21,6 +21,12 @@ internal sealed class SplitPattern
     /// <summary>The most ways that are kept to be tried later; one takes 8 bytes.</summary>
     private const int MostWays = 1_000_000;
 
+    /// <summary>The most forks that are remembered, 20 for each character of the longest text; one takes about 30 bytes.</summary>
+    private const int MostTried = 1_000_000;
+
+    /// <summary>The units to remember a fork.</summary>
+    private const int UnitsOfTried = 2;
+
     /// <summary>The names of the kinds of characters (<c>\p{Lu}</c>), in the order of <see cref="UnicodeCategory"/>.</summary>
     private static readonly string[] Categories =
     [
@@ -45,6 +51,12 @@ internal sealed class SplitPattern
 
     /// <summary>The place where the last turn of each repetition began.</summary>
     private readonly int[] _slots;
+
+    /// <summary>
+    ///     The forks that were reached: the step, the place in the text, and a bit for each slot with that place. No other
+    ///     slot can end a repetition from there on, so the same three lead to the same end.
+    /// </summary>
+    private readonly HashSet<(int Step, int Place, ulong Slots)> _tried = [];
 
     /// <summary>The index of the next character of the pattern.</summary>
     private int _index;
@@ -156,11 +168,12 @@ internal sealed class SplitPattern
     ///     Goes over the steps from one place of the text.
     /// </summary>
     /// <param name="text">The text.</param>
-    /// <param name="place">The index of the first character.</param>
+    /// <param name="start">The index of the first character.</param>
     /// <returns>The index behind the match, or -1 when there is none.</returns>
-    private int Match(string text, int place)
+    private int Match(string text, int start)
     {
         _ways.Clear();
+        var place = start;
         var index = 0;
         while (index < _steps.Count)
         {
@@ -188,6 +201,9 @@ internal sealed class SplitPattern
                     break;
                 case Kind.NoWordBorder:
                     fits = !IsWordBorder(text, place);
+                    break;
+                case Kind.Fork when !IsNew(index, place, start):
+                    fits = false;
                     break;
                 case Kind.Fork:
                     Keep(index + step.Other, place);
@@ -222,6 +238,34 @@ internal sealed class SplitPattern
         }
 
         return place;
+    }
+
+    /// <summary>
+    ///     Checks whether a fork is reached for the first time at a place. If not, both its ways have failed there. Without
+    ///     this, the work of a repeated group such as <c>(\w+ ?)+:</c> doubles with each letter.
+    /// </summary>
+    /// <param name="step">The step.</param>
+    /// <param name="place">The place in the text.</param>
+    /// <param name="start">The place where this search began.</param>
+    /// <returns>True when it is new, or when nothing is known about it.</returns>
+    private bool IsNew(int step, int place, int start)
+    {
+        // Without a repeated group the work does not double, and a bit is there for 64 slots only
+        if (_slots.Length is 0 or > 64)
+        {
+            return true;
+        }
+
+        _charge(UnitsOfTried);
+        var slots = 0UL;
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            slots |= _slots[i] == place ? 1UL << i : 0;
+        }
+
+        // The search before may have ended here with a match, so what it reached here has not failed. All behind it has
+        var key = (step, place == start ? ~place : place, slots);
+        return _tried.Count < MostTried ? _tried.Add(key) : !_tried.Contains(key);
     }
 
     /// <summary>

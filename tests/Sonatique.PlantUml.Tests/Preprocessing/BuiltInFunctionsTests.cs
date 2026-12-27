@@ -134,6 +134,13 @@ public class BuiltInFunctionsTests
     [InlineData("%splitstr_regex(\"aaab\", \"(|a){3}\")", "[\"a\",\"a\",\"a\",\"b\"]")]
     [InlineData("%splitstr_regex(\"aab\", \"(a|){2}b\")", "[]")]
     [InlineData("%splitstr_regex(\"bab\", \"a{1}?\")", "[\"b\",\"b\"]")]
+    [InlineData("%splitstr_regex(\"a\", \"(a?)*a\")", "[]")]
+    [InlineData("%splitstr_regex(\"a\", \"($)+\")", "[\"a\"]")]
+    [InlineData("%splitstr_regex(\"a\", \"a??\")", "[\"a\"]")]
+    [InlineData("%splitstr_regex(\"aba\", \"(\\b(a|)){2}\")", "[\"aba\"]")]
+    [InlineData("%splitstr_regex(\"b\", \"(.((a?))??){2,}\")", "[\"b\"]")]
+    [InlineData("%splitstr_regex(\"ab\", \"(a*)+\")", "[\"\",\"\",\"b\"]")]
+    [InlineData("%splitstr_regex(\"aab\", \"(a??(\\B|b))*\")", "[\"\",\"\",\"a\",\"b\"]")]
     [InlineData("%splitstr_regex(\"bab\", \"|a\")", "[\"b\",\"a\",\"b\"]")]
     [InlineData("%splitstr_regex(\"x]a\", \"[^]a]\")", "[\"\",\"]a\"]")]
     [InlineData("%splitstr_regex(\"xa]b}y\", \"a]b}\")", "[\"x\",\"y\"]")]
@@ -410,6 +417,7 @@ public class BuiltInFunctionsTests
     [InlineData("%splitstr_regex", "b", 10_000, 100_000)]
     [InlineData("%splitstr_regex", "a+", 40_000, 400_000)]
     [InlineData("%splitstr_regex", "b{9000}", 69_000, 100_000)]
+    [InlineData("%splitstr_regex", "(a|b)+c", 900_000, 1_000_000)]
     public void BuiltInFunctions_Call_ChargesItsWork(string name, string? second, long least, long most)
     {
         var text = PreprocessorValue.Of(new string('a', 40_000));
@@ -436,6 +444,52 @@ public class BuiltInFunctionsTests
     }
 
     /// <summary>
+    ///     Validates the end of a text for a pattern: a last line end of two characters is one.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="pattern">The regular expression.</param>
+    /// <param name="pieces">The pieces of Java.</param>
+    [Theory]
+    [InlineData("a\r\n", "\\Z", new[] { "a", "\r\n" })]
+    [InlineData("\r\n", "$", new[] { "\r\n" })]
+    public void BuiltInFunctions_SplitByRegex_LastLineEnd_IsOne(string text, string pattern, string[] pieces) =>
+        Assert.Equal(pieces, new SplitPattern(pattern, _ => { }).Split(text));
+
+    /// <summary>
+    ///     Validates that a repeated group does not try again what failed before: the work grows with the text and does not
+    ///     double with each letter.
+    /// </summary>
+    /// <param name="text">The text, which the pattern does not fit.</param>
+    /// <param name="pattern">The regular expression.</param>
+    /// <param name="times">How often the text is repeated.</param>
+    [Theory]
+    [InlineData("Alice sends the order to Robert and Carol", "([A-Za-z]+ ?)+\\.", 1)]
+    [InlineData("a_name_that_is_long_enough_to_be_a_method", "([a-z]+_?)+\\(", 1)]
+    [InlineData("123,456,789,123,456,789,123,456,789,1234", "(\\d+,?)+;", 1)]
+    [InlineData("one two three four five six", "(\\s*\\w+\\s*)+:", 1)]
+    [InlineData("Alice sends the order to Robert and Carol ", "([A-Za-z]+ ?)+\\.", 1_000)]
+    public void BuiltInFunctions_SplitByRegex_RepeatedGroup_TriesEachWayOnce(string text, string pattern, int times)
+    {
+        var units = 0L;
+        text = string.Concat(Enumerable.Repeat(text, times));
+
+        Assert.Equal([text], new SplitPattern(pattern, u => units = (units += u) < 50_000_000 ? units : throw new TimeoutException()).Split(text));
+
+        Assert.InRange(units, text.Length, 50 * text.Length);
+    }
+
+    /// <summary>
+    ///     Validates that a function charges for each piece that it gives.
+    /// </summary>
+    [Fact]
+    public void BuiltInFunctions_SplitByRegex_ManyPieces_ChargesEach()
+    {
+        var units = 0L;
+        BuiltInFunctions.Call("%splitstr_regex", new CallArguments([PreprocessorValue.Of(new string('a', 10_000)), PreprocessorValue.Of(string.Empty)], new Dictionary<string, PreprocessorValue>()), new PlantUmlLocation(1, 1), u => units += u);
+        Assert.InRange(units, 200_000, 400_000);
+    }
+
+    /// <summary>
     ///     Validates that a pattern of a stranger ends: one that is slow for a program that tries every way, one that
     ///     looks at the rest of the text for each cut, and one that is large or nests deep.
     /// </summary>
@@ -446,9 +500,12 @@ public class BuiltInFunctionsTests
         foreach (var (text, pattern, code) in new[]
         {
             (letters, "(a+)+$", null),
-            (letters + "b", "(a+)+$", PlantUmlDiagnosticCodes.LimitExceeded),
-            (letters, "a(.*b)?", PlantUmlDiagnosticCodes.LimitExceeded),
-            (letters, "(.*a.{10}){5}c", PlantUmlDiagnosticCodes.LimitExceeded),
+            (letters + "b", "(a+)+$", null),
+            (letters, "(a?b?c?d?e?f?g?h?)+x", null),
+            (letters, "(" + string.Concat(Enumerable.Repeat("b?", 60)) + "a)+c", PlantUmlDiagnosticCodes.LimitExceeded),
+            (letters, "a(.*b)?", null),
+            (letters, "(.*a.{10}){5}c", null),
+            (letters, ".*a.{10}.*a.{10}c", PlantUmlDiagnosticCodes.LimitExceeded),
             (letters, "(" + string.Concat(Enumerable.Repeat("b??", 900)) + "a)*", PlantUmlDiagnosticCodes.LimitExceeded),
             (new string('\u0301', 40_000), "\\B", PlantUmlDiagnosticCodes.LimitExceeded),
             ("a", string.Concat(Enumerable.Repeat("(((((a{1999}))))){0}", 2_400)), PlantUmlDiagnosticCodes.SyntaxError),

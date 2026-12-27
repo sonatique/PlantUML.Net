@@ -25,7 +25,7 @@ internal static partial class BuiltInFunctions
     private const int CharactersOfUnit = 4;
 
     /// <summary>The units for an item of a new list.</summary>
-    private const long UnitsOfItem = 6;
+    private const long UnitsOfItem = 20;
 
     /// <summary>The names with the smallest and the largest number of their arguments.</summary>
     private static readonly FrozenDictionary<string, (int Least, int Most)> Counts = new Dictionary<string, (int Least, int Most)>
