@@ -161,7 +161,7 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     /// <param name="top">The top of the block.</param>
     /// <param name="align">The alignment of the lines.</param>
     /// <param name="role">The role of the items.</param>
-    /// <param name="line">The outline of the box, which gives the branches of a tree their width and their dashes, or null for solid lines of 1.</param>
+    /// <param name="line">The outline of the box, which gives the branches of a tree and the lines of a table their width and their dashes, or null for solid lines of 1.</param>
     /// <param name="drawRule">Draws a rule at a y.</param>
     /// <param name="fill">The fill of the box, which the small boxes of a tree have too, or null.</param>
     /// <returns>The items, as of the other method.</returns>
@@ -169,6 +169,9 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     {
         var width = Width;
         var y = top;
+
+        // In PlantUML most texts lose their branches and table lines with an outline of zero; here they are drawn
+        var pen = line is { Width: > 0 } ? line : null;
         foreach (var textLine in Lines)
         {
             y += textLine.Above;
@@ -184,7 +187,7 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
             {
                 var item = ScenePage.Translate(mark, lineX, y) with { Role = role };
                 yield return item is ScenePath { Stroke: { } stroke } path
-                    ? path with { Fill = path.Segments[^1].Kind == SceneSegmentKind.Close ? fill : null, Stroke = stroke with { Width = line?.Width ?? 1, Dash = line?.Dash } }
+                    ? path with { Fill = path.Segments[^1].Kind == SceneSegmentKind.Close ? fill : null, Stroke = stroke with { Width = pen?.Width ?? 1, Dash = pen?.Dash } }
                     : item;
             }
 

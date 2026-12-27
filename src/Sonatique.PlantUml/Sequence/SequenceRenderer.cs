@@ -148,7 +148,7 @@ internal static partial class SequenceRenderer
     /// </summary>
     /// <param name="style">The style.</param>
     /// <returns>The stroke.</returns>
-    private static SceneStroke? StrokeOf(ElementStyle style) => style.Stroke;
+    private static SceneStroke StrokeOf(ElementStyle style) => style.Stroke;
 
     /// <summary>
     ///     Draws the boxes around participants.
@@ -255,7 +255,7 @@ internal static partial class SequenceRenderer
                 Fill = fill,
                 Stroke = !cut ? stroke : fill is { } color ? new SceneStroke(color, 1) : null,
             });
-            if (cut && stroke is not null)
+            if (cut)
             {
                 var (right, segments) = (box.X + 10, new List<SceneSegment>());
                 segments.AddRange(SceneShapes.Line(box.X, box.Y1, box.X, box.Y2));

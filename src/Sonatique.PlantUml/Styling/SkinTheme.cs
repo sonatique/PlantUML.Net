@@ -283,10 +283,11 @@ internal sealed record ElementStyle(
     public IReadOnlyList<double>? Dash { get; init; }
 
     /// <summary>
-    ///     Gets the stroke of the line, or null for a width of zero. Without a line it is transparent, which also hides
-    ///     the rules in the text of the element, as in PlantUML.
+    ///     Gets the stroke of the line. With a width of zero the line is not drawn, but the parts of the element that have
+    ///     a width of their own, such as the rules in its text, still have its color. Without a line it is transparent,
+    ///     which also hides those parts, as in PlantUML.
     /// </summary>
-    public SceneStroke? Stroke => LineWidth > 0 ? new SceneStroke(Line ?? default, LineWidth) { Dash = Dash } : null;
+    public SceneStroke Stroke => new(Line ?? default, LineWidth) { Dash = Dash };
 
     /// <summary>
     ///     Decides whether a color is dark, by PlantUML's gray value of it.

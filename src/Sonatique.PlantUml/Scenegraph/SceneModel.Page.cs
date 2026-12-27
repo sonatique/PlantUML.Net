@@ -198,14 +198,15 @@ internal static class ScenePage
         {
             var (boxWidth, boxHeight) = (legend!.Width + (2 * legendStyle.Padding), legend.Height + (2 * legendStyle.Padding));
             var boxX = X(page.Legend!.Align, boxWidth, legendWidth, 12);
-            var stroke = legendStyle.Line is { } line ? new SceneStroke(line, legendStyle.LineWidth) : null;
             items.Add(new ScenePath(SceneShapes.Rect(boxX, top, boxWidth, boxHeight, legendStyle.RoundCorner / 2))
             {
                 Role = "legend",
                 Fill = legendStyle.Fill,
-                Stroke = stroke,
+                Stroke = legendStyle.Stroke,
             });
-            items.AddRange(legend.Draw(boxX + legendStyle.Padding, top + legendStyle.Padding, TextAlign.Left, "legend", boxWidth, stroke ?? TextRule.Hidden, legendStyle.Padding));
+
+            // As in PlantUML, only the rules in the text know the border
+            items.AddRange(legend.Draw(boxX + legendStyle.Padding, top + legendStyle.Padding, TextAlign.Left, "legend", null, (rule, ruleY) => rule.Draw(boxX, boxX + boxWidth, ruleY, legendStyle.Stroke, "legend")));
             y += boxHeight + 25;
         }
 

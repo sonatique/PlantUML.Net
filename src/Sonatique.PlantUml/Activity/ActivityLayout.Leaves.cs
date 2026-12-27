@@ -106,7 +106,7 @@ internal sealed class BoxTile(ActivityLayout layout, string text, ElementColors?
         {
             var radius = Shape is ActionShape.Procedure or ActionShape.Task ? 0 : _style.RoundCorner / 2;
             canvas.Rect(role, x, y, width, height, radius, fill, stroke);
-            if (Shape == ActionShape.Procedure && stroke is not null)
+            if (Shape == ActionShape.Procedure)
             {
                 canvas.Line(role, x + Inset, y, x + Inset, y + height, stroke);
                 canvas.Line(role, x + width - Inset, y, x + width - Inset, y + height, stroke);

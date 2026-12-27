@@ -146,6 +146,85 @@ public class PlantUmlSystemIntegrationTests
     }
 
     /// <summary>
+    ///     Validates the lines in a text with a border of zero and a wide one: a thin rule has the color of the border and
+    ///     its own width, and a rule of underscores has the width of the border, as in PlantUML's pictures. The branches of
+    ///     a tree are as wide as the border too, but they are also drawn without one; in a legend they always have a width
+    ///     of one. (Some places have no rule of underscores.)
+    /// </summary>
+    /// <param name="name">The name of the element in the settings.</param>
+    /// <param name="thickness">The thickness of the border.</param>
+    /// <param name="body">The text of the diagram, with <c>@</c> for the text with the lines.</param>
+    /// <param name="expected">The widths of the rules that are seen, and those of the branches.</param>
+    [Theory]
+    [InlineData("legend", 0, "legend\n@\nend legend\nA -> B", "1|1")]
+    [InlineData("legend", 3, "legend\n@\nend legend\nA -> B", "1|1")]
+    [InlineData("legend", 3, "class A\nlegend top\n@\nend legend", "1|1")]
+    [InlineData("participant", 0, "participant A [\n@\n]", "1|1")]
+    [InlineData("participant", 3, "participant A [\n@\n]", "1|1")]
+    [InlineData("collections", 0, "collections \"@\" as A", "1|1")]
+    [InlineData("queue", 0, "queue \"@\" as A", "1|1")]
+    [InlineData("queue", 3, "queue \"@\" as A", "1|3")]
+    [InlineData("note", 0, "A -> A : x\nnote right\n@\nend note", "1|1")]
+    [InlineData("note", 3, "A -> A : x\nnote right\n@\nend note", "1 3|3")]
+    [InlineData("note", 0, "A -> A : x\nhnote over A\n@\nend note", "1|1")]
+    [InlineData("activity", 0, "start\n:@;\nstop", "1|1")]
+    [InlineData("activity", 3, "start\n:@;\nstop", "1|3")]
+    [InlineData("activityDiamond", 0, "start\nif (@) then (y)\n:a;\nendif\nstop", "1|1")]
+    [InlineData("note", 0, "start\n:a;\nnote right\n@\nend note\nstop", "1|1")]
+    [InlineData("partition", 0, "start\npartition \"@\" {\n:a;\n}\nstop", "1|1")]
+    [InlineData("state", 0, "state A : @", "1|1")]
+    [InlineData("note", 0, "state A\nnote right of A\n@\nend note", "1|1")]
+    [InlineData("class", 0, "class A {\n@\n}", "1|1")]
+    [InlineData("package", 0, "package \"@\" {\nclass A\n}", "1|1")]
+    [InlineData("component", 0, "component A [\n@\n]", "1|1")]
+    [InlineData("component", 3, "component A [\n@\n]", "1 3|3")]
+    [InlineData("node", 0, "node A [\n@\n]", "1|1")]
+    [InlineData("rectangle", 0, "rectangle \"@\" {\n[B]\n}", "1|1")]
+    [InlineData("usecase", 0, "usecase U as \"@\"", "1|1")]
+    public void PlantUml_LinesInAText_AreDrawnWithAnyBorder(string name, int thickness, string body, string expected)
+    {
+        // Arrange: the rules have the color of the border, and the branches the color of the text
+        var newLine = body.Contains("\n@\n", StringComparison.Ordinal) || body.Contains(":@;", StringComparison.Ordinal) ? "\n" : "\\n";
+        var text = string.Join(newLine, "a", "----", "b", "____", "c", "|_ d");
+        var settings = $"skinparam {name} {{\nBorderThickness {thickness}\nBorderColor #FF0000\n}}\n";
+
+        // Act
+        var scene = PlantUmlDocument.Parse("@startuml\n" + settings + body.Replace("@", text, StringComparison.Ordinal) + "\n@enduml\n").LayoutScene();
+
+        // Assert
+        var lines = scene.Items.OfType<ScenePath>()
+            .Where(p => p.Stroke is { Width: > 0 } && p.Segments.All(s => s.Kind is SceneSegmentKind.MoveTo or SceneSegmentKind.LineTo))
+            .Select(p => p.Stroke!)
+            .ToLookup(s => s.Color, s => s.Width);
+        string Widths(Rgba32 color) => string.Join(' ', lines[color].Distinct().Order());
+        Assert.Equal(expected, Widths(new Rgba32(255, 0, 0, 255)) + "|" + Widths(SkinTheme.Black));
+    }
+
+    /// <summary>
+    ///     Validates that a border of zero takes away only the border, as in PlantUML's pictures: the parts of a symbol
+    ///     that have a width of their own are still drawn in its color, and the lines between lanes are not.
+    /// </summary>
+    /// <param name="name">The name of the element in the settings.</param>
+    /// <param name="body">The text of the diagram.</param>
+    /// <param name="role">The role of the part.</param>
+    /// <param name="width">The expected width of its line.</param>
+    [Theory]
+    [InlineData("participant", "participant A <<(C,yellow) c>>", "class-spot", 1)]
+    [InlineData("collections", "collections A <<(C,yellow) c>>", "class-spot", 1)]
+    [InlineData("control", "control A\nA -> A : x", "participant-head", 1)]
+    [InlineData("control", "control A\n[B]", "description-detail", 1)]
+    [InlineData("swimlane", "|a|\nstart\n|b|\nstop", "lane-divider", 0)]
+    public void PlantUml_BorderOfZero_TakesAwayOnlyTheBorder(string name, string body, string role, double width)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\nskinparam {name} {{\nBorderThickness 0\nBorderColor #FF0000\n}}\n{body}\n@enduml\n").LayoutScene();
+
+        // Assert
+        var strokes = scene.Items.OfType<ScenePath>().Where(p => p.Role == role).Select(p => p.Stroke);
+        Assert.Equal((new Rgba32(255, 0, 0, 255), width), strokes.Where(s => s is not null).Select(s => (s!.Color, s.Width)).MaxBy(s => s.Width));
+    }
+
+    /// <summary>
     ///     Validates that the text color <c>automatic</c> is white for the words on a dark fill of their own element, and
     ///     black for all others, as in PlantUML's pictures.
     /// </summary>

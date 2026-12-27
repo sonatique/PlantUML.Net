@@ -365,8 +365,8 @@ internal static partial class DescriptionRenderer
         /// <summary>The fill, or null.</summary>
         private readonly Rgba32? _fill;
 
-        /// <summary>The stroke, or null.</summary>
-        private readonly SceneStroke? _stroke;
+        /// <summary>The stroke.</summary>
+        private readonly SceneStroke _stroke;
 
         /// <summary>The style around the texts, which gives their trees the line and the fill.</summary>
         private readonly ElementStyle _around;
@@ -387,7 +387,7 @@ internal static partial class DescriptionRenderer
 
             // (PlantUML draws the texts of these three without the line and the fill of the shape)
             _around = element.Symbol is DescriptionSymbol.Interface or DescriptionSymbol.Circle or DescriptionSymbol.Hexagon ? Style with { Fill = null, LineWidth = 0 } : Style;
-            RuleStroke = _stroke is null ? null : _stroke with { Width = skin.LineWidth };
+            RuleStroke = _stroke with { Width = skin.LineWidth };
             Radius = Style.RoundCorner / 2;
             Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
 
@@ -411,11 +411,11 @@ internal static partial class DescriptionRenderer
         /// <summary>Gets the fill, or null.</summary>
         public Rgba32? Fill => _fill;
 
-        /// <summary>Gets the stroke, or null.</summary>
-        public SceneStroke? Stroke => _stroke;
+        /// <summary>Gets the stroke.</summary>
+        public SceneStroke Stroke => _stroke;
 
-        /// <summary>Gets the stroke of the rules in the texts, or null: a line style of the element does not change its width.</summary>
-        public SceneStroke? RuleStroke { get; }
+        /// <summary>Gets the stroke of the rules in the texts: a line style of the element does not change its width.</summary>
+        public SceneStroke RuleStroke { get; }
 
         /// <summary>Gets the laid-out name or description.</summary>
         public TextBlock Name { get; }

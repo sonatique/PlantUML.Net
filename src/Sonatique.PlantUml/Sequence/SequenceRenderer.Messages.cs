@@ -374,7 +374,7 @@ internal static partial class SequenceRenderer
             NoteShape.Box => (4, 8, 1),
             _ => (note.TextX - x, 21, style.LineWidth),
         };
-        var rule = stroke is null ? TextRule.Hidden : stroke with { Width = lineWidth };
+        var rule = stroke with { Width = lineWidth };
         items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text", note.Text.Width + width, rule, margin, fill));
         if (note.Line is var (x1, y1, x2, y2))
         {

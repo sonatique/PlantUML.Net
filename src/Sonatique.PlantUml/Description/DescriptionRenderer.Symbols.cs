@@ -43,8 +43,8 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
     /// <summary>The fill, or null.</summary>
     private readonly Rgba32? _fill;
 
-    /// <summary>The stroke of the outline, or null.</summary>
-    private readonly SceneStroke? _stroke;
+    /// <summary>The stroke of the outline.</summary>
+    private readonly SceneStroke _stroke;
 
     /// <summary>The corner radius.</summary>
     private readonly double _radius;

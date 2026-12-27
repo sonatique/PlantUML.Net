@@ -28,7 +28,7 @@ internal static partial class SequenceRenderer
         var style = participant.Style;
         var fill = participant.Participant.Fill ?? style.Fill;
         var stroke = StrokeOf(style);
-        var rule = stroke is null ? TextRule.Hidden : stroke with { Width = 1 };
+        var rule = stroke with { Width = 1 };
         var text = participant.Text;
         var code = participant.Participant.Code;
         var (x, c, w) = (participant.PosB, participant.PosC, participant.Width);
@@ -37,7 +37,7 @@ internal static partial class SequenceRenderer
         // PlantUML draws the circle beside a name with the pen of the shape around it, and with none below a symbol
         var spotStroke = participant.Participant.Kind switch
         {
-            ParticipantKind.Participant or ParticipantKind.Collections when stroke is not null => new SceneStroke(stroke.Color, 1),
+            ParticipantKind.Participant or ParticipantKind.Collections => new SceneStroke(stroke.Color, 1),
             ParticipantKind.Queue => stroke,
             _ => null,
         };
@@ -117,7 +117,7 @@ internal static partial class SequenceRenderer
     /// <param name="fill">The fill.</param>
     /// <param name="stroke">The stroke.</param>
     /// <returns>The paths.</returns>
-    internal static IEnumerable<ScenePath> Symbol(ParticipantKind kind, double c, double top, Rgba32? fill, SceneStroke? stroke)
+    internal static IEnumerable<ScenePath> Symbol(ParticipantKind kind, double c, double top, Rgba32? fill, SceneStroke stroke)
     {
         var cy = top + 12;
         if (kind == ParticipantKind.Boundary)
@@ -138,10 +138,10 @@ internal static partial class SequenceRenderer
             yield return new ScenePath(SceneShapes.Polygon((c - 4, top), (c + 2, top - 5), (c, top), (c + 2, top + 5)))
             {
                 Role = "participant",
-                Fill = stroke?.Color,
+                Fill = stroke.Color,
 
                 // (the arrow has PlantUML's simple stroke, whatever the outline has)
-                Stroke = stroke is null ? null : new SceneStroke(stroke.Color, 1),
+                Stroke = new SceneStroke(stroke.Color, 1),
             };
         }
         else
