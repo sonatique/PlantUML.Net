@@ -109,6 +109,13 @@ internal sealed partial class StateParser
     {
         var statement = _statements[index];
         var text = statement.Text;
+
+        // (As in PlantUML, 'hide --> A' is a transition from a state of that name; 'remove --> A' is not)
+        if (word is not ("remove" or "restore") && SvekSyntax.IsTransitionAfterPageWord(text))
+        {
+            return null;
+        }
+
         switch (word)
         {
             case "state" when text.Length > 5 && (char.IsWhiteSpace(text[5]) || SvekSyntax.IsQuote(text[5])):

@@ -1,6 +1,7 @@
 using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.Description.DescriptionTestHelpers;
 
 namespace Sonatique.PlantUml.Tests.Description;
@@ -443,6 +444,31 @@ public class DescriptionParserTests
             [DescriptionSymbol.Node, DescriptionSymbol.Package, DescriptionSymbol.Node],
             model.Elements.Where(e => e.IsContainer).Select(e => e.Symbol));
         Assert.Equal(("d", "a"), (ElementOf(model, "c.d").Name, ElementOf(model, "a.b").Container!.Id));
+    }
+
+    /// <summary>
+    ///     Validates that a point in a name makes a package where PlantUML draws a class diagram: an element has a text
+    ///     over several lines, and every other statement is one of a class diagram too.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="ids">The elements.</param>
+    [Theory]
+    [InlineData("component a.b [\nx\n]", "a a.b")]
+    [InlineData("usecase a.b as \"\nx\n\"", "a a.b")]
+    [InlineData("component a.b.c [\nx\n]\na.b --> a.b.c", "a a.b a.b.c")]
+    [InlineData("package p {\nnode a.b [\nx\n]\n}", "p p.a p.a.b")]
+    [InlineData("component a.b [\nx\n]\n[c]", "a.b c")]
+    [InlineData("component a.b [\nx\n]\nnode c", "a.b c")]
+    [InlineData("set separator none\ncomponent a.b [\nx\n]", "a.b")]
+    [InlineData("component a.b", "a.b")]
+    public void PlantUmlDescriptionParser_Parse_PointInANameBesideATextOverSeveralLines_MakesAPackage(string body, string ids)
+    {
+        // Act
+        var source = Preprocessor.Run($"@startuml\n{body}\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
+        var model = DescriptionParser.Parse(source, DiagramDetector.Detect(source, CancellationToken.None), PlantUmlLimits.Default, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(ids, string.Join(' ', model.Elements.Select(e => e.Id)));
     }
 
     /// <summary>

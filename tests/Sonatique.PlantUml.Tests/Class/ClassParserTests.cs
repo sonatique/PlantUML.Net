@@ -103,6 +103,25 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates that a line of a class with blanks after its marks is a text and no line between two parts, as in
+    ///     PlantUML, and that a line of an object is one.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    [Theory]
+    [InlineData("--  ")]
+    [InlineData("-- /' x '/")]
+    public void PlantUmlClassParser_Body_SeparatorWithBlanksAtItsEnd_IsAText(string line)
+    {
+        // Act
+        var model = Parse($"class A {{\na\n{line}\nb\n}}\nobject o {{\na\n{line}\nb\n}}");
+
+        // Assert
+        Assert.False(ClassBody.IsSeparator(model.Entities[0].Body[1]));
+        Assert.Equal("--", model.Entities[0].Body[1].Trim());
+        Assert.Equal(["a", "--", "b"], model.Entities[1].Body);
+    }
+
+    /// <summary>
     ///     Validates that a map reads its entries, and that a link from an entry is refused at its line.
     /// </summary>
     [Fact]

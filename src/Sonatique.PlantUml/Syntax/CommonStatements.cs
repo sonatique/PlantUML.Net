@@ -200,6 +200,8 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
         var shown = $"'{DiagramDetector.Shorten(statement.Text)}'";
         return word switch
         {
+            // (mainframe.b; and left.b; are no page texts)
+            "left" or "right" or "center" or "mainframe" or "rotate" when !EndsWord(statement.Text, word.Length) => null,
             "left" or "right" or "center" =>
                 SvekSyntax.Error($"'{word}' must be followed by 'header' or 'footer'", statement.Location, $"write for example '{word} header text'"),
             "mainframe" => SvekSyntax.Error("the main frame has no text", statement.Location, "write for example 'mainframe Overview'"),

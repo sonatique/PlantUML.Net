@@ -243,6 +243,9 @@ public class CommonStatementsTests
     [InlineData("title#one", null)]
     [InlineData("title\"one\"", null)]
     [InlineData("left header.x -> B", "'left' must be followed by 'header' or 'footer'")]
+    [InlineData("mainframe.b;", null)]
+    [InlineData("rotate.b;", null)]
+    [InlineData("left.b;", null)]
     [InlineData("class A", null)]
     public void PlantUmlCommonStatements_Mistake_SaysWhatIsWrong(string text, string? message)
     {

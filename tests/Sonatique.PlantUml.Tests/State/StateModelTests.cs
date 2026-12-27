@@ -181,6 +181,33 @@ public class StateModelTests
     }
 
     /// <summary>
+    ///     Validates what PlantUML does not draw in the picture of a composite state, which every one is that no line
+    ///     enters or leaves, and every region after the first: the stereotypes of the frames in it, and the text color of
+    ///     the state.
+    /// </summary>
+    /// <param name="after">The statements after the composite state <c>Order</c>.</param>
+    /// <param name="stereotypes">The stereotypes that are drawn.</param>
+    /// <param name="isGreen">Whether the name of the state has its text color.</param>
+    [Theory]
+    [InlineData("state Out", "", false)]
+    [InlineData("Out --> Order", "", false)]
+    [InlineData("Order --> Order", "", false)]
+    [InlineData("Out --> Idle", "\u00ABa\u00BB \u00ABb\u00BB", true)]
+    [InlineData("Order --> Idle", "\u00ABa\u00BB \u00ABb\u00BB", true)]
+    [InlineData("note right of Idle : memo", "\u00ABa\u00BB \u00ABb\u00BB", true)]
+    public void PlantUmlStateModel_Layout_PictureOfACompositeState_LosesStereotypesAndTextColor(string after, string stereotypes, bool isGreen)
+    {
+        // Act
+        var model = Parse($"state Order #pink;text:green {{\nframe F <<a>> {{\nstate Idle\n}}\nframe G <<b>> {{\n}}\n--\nframe H <<c>> {{\nstate Done\n}}\n}}\n{after}");
+        var texts = model.Layout(Context()).Items.OfType<SceneText>().ToList();
+
+        // Assert
+        Assert.Equal(stereotypes, string.Join(' ', texts.Where(t => t.Text.StartsWith('\u00AB')).Select(t => t.Text).Order(StringComparer.Ordinal)));
+        Assert.Equal(isGreen, Assert.Single(texts, t => t.Text == "Order").Runs[0].Color == new Rgba32(0, 0x80, 0, 255));
+        Assert.All(["F", "G", "H"], name => Assert.Single(texts, t => t.Text == name));
+    }
+
+    /// <summary>
     ///     Validates that the only transition of a note is drawn with its label, not as the pointer of the note, when its
     ///     other end is a composite state that a transition enters, as in PlantUML.
     /// </summary>

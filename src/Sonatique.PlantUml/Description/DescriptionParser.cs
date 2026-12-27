@@ -112,7 +112,7 @@ internal sealed partial class DescriptionParser
         _limits = limits;
         _type = detected.DiagramType;
         _followsRefusal = detected.FollowsRefusal;
-        _names = new NameTree<DescriptionNode>(NameSeparator.None, limits);
+        _names = new NameTree<DescriptionNode>(detected.NamesHavePackages ? NameSeparator.Dot : NameSeparator.None, limits);
         _common = new CommonStatements(limits);
     }
 

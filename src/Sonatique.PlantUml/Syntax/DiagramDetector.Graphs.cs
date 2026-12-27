@@ -114,7 +114,12 @@ internal static partial class DiagramDetector
                 type = "component";
             }
 
-            yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
+            // (PlantUML draws the elements with a text over several lines in a class diagram too)
+            bool HasText(SourceStatement s) => ElementTextCloser(s.Text) is not null;
+            yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location)
+            {
+                NamesHavePackages = elements.Any(HasText) && ClassOuterStatements(elements).All(s => HasText(s) || AcceptsClass(s)),
+            };
         }
 
         // The state diagram

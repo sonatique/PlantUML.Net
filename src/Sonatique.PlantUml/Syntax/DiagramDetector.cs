@@ -23,6 +23,12 @@ internal sealed record DetectedDiagram(string DiagramType, string Keyword, Plant
     ///     nothing declares is then refused, as in PlantUML: the text may be the other type with a mistake in it.
     /// </summary>
     public bool FollowsRefusal { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether PlantUML draws these elements in a class diagram, where a point in a name
+    ///     makes a package: the statements are ones of a class diagram, and an element has a text over several lines.
+    /// </summary>
+    public bool NamesHavePackages { get; init; }
 }
 
 /// <summary>
@@ -325,11 +331,12 @@ internal static partial class DiagramDetector
             }
         }
 
-        // Otherwise the error is at the first statement the more likely drawn type refuses
+        // Otherwise the error is at the first statement the more likely drawn type refuses, but a wrong setting comes
+        // before a link of a use case diagram
         var sequenceScore = outer.Count(s => Classify(s.Text) == StatementFamily.Sequence);
         var (reject, family) = activityScore > sequenceScore && activityReject is not null
             ? (activityReject, "an activity")
-            : (sequenceReject ?? outer.First(), "a sequence");
+            : (outer.FirstOrDefault(s => SequenceRefuses(s) && !AcceptsDescription(s) && SettingKeywords.Contains(FirstWord(s.Text))) ?? sequenceReject ?? outer.First(), "a sequence");
         throw CommonStatements.Mistake(reject) ?? new PlantUmlException(
             PlantUmlDiagnosticCodes.SyntaxError,
             $"'{Shorten(reject.Text)}' is not a statement of {family} diagram",
@@ -511,7 +518,7 @@ internal static partial class DiagramDetector
                 return pageText.Length == FirstWord(pageText).Length ? "end" + pageText.ToLowerInvariant() : null;
             case "ref":
                 return HasTextAfterColon(text) ? null : "end ref";
-            case "skinparam":
+            case "skinparam" when SkinParams.IsSkinParam(text):
                 return text.TrimEnd().EndsWith('{') ? SkinParamCloser : null;
             default:
                 return text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ? "</style>" : null;
@@ -749,7 +756,9 @@ internal static partial class DiagramDetector
         ? CommonStatements.EndsWord(text, word.Length)
         : SettingKeywords.Contains(word)
             ? CommonStatements.IsSetting(text) || IsWrongSetting(text, word)
-            : CommonKeywords.Contains(word) && !text.AsSpan(word.Length).StartsWith(".");
+            : word.Equals("skinparam", StringComparison.OrdinalIgnoreCase)
+                ? SkinParams.IsSkinParam(text)
+                : CommonKeywords.Contains(word) && !text.AsSpan(word.Length).StartsWith(".");
 
     /// <summary>
     ///     Decides whether a word, a number or a tag follows a word of the settings (<c>hide A</c>, <c>page 2</c>). No

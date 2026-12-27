@@ -139,6 +139,48 @@ public class StateParserTests
         Assert.Same(frame, model.Transitions.Single().To);
     }
 
+    /// <summary>The statements that every reading of the parser passes: 18 lines after the first one.</summary>
+    private const string ReadSeveralTimes = "title Flow\n/' two\nlines '/\nOrder --> Paid : a /' in '/\nstate Order <<s>> [[http://a.example]] #pink { /' in '/\n' one\nframe \"Box one\" as F <<f>> [[http://a.example{tip} label]] #lime {\nstate Paid <<p>> : words\n} /' in '/\n/' block\nof lines '/\n[*] --> Paid\n--\nstate Sent\n}\nheader\nTop\nend header";
+
+    /// <summary>
+    ///     Validates that the readings of the text, for the declarations, the transitions and the notes, find each
+    ///     statement once beside stereotypes, addresses, comments and page texts.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_StatementsOfEveryReading_AreReadOnce()
+    {
+        // Act
+        var model = Parse(ReadSeveralTimes + "\nnote right of Paid : memo\ncaption Below");
+
+        // Assert
+        Assert.Equal(["Order", "Order.F", "Order.F.Paid", "Order..start.Order", "Order.CONC1.Sent"], model.Elements.Select(e => e.Id));
+        Assert.Equal("Order>Order.F.Paid Order..start.Order>Order.F.Paid", string.Join(' ', model.Transitions.Select(t => $"{t.From.Id}>{t.To.Id}")));
+        Assert.Equal(["words"], ElementOf(model, "Order.F.Paid").Descriptions);
+        Assert.Equal(["f"], ElementOf(model, "Order.F").Stereotypes);
+        Assert.Equal(("memo", ElementOf(model, "Order.F.Paid")), (model.Notes.Single().Text, model.Notes.Single().Target));
+        Assert.Equal(("Flow", "Top", "Below"), (model.Page.Title!.Text, model.Page.Header!.Text, model.Page.Caption!.Text));
+    }
+
+    /// <summary>
+    ///     Validates that each reading gives the line of what it refuses after comments and texts over several lines.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("state P <<inputPin>>", "the <<inputPin>> symbol is not drawn")]
+    [InlineData("state P [[http://a.example]] #zz", "'zz' is not a color")]
+    [InlineData("Order x--> Paid", "the cross at the start of a transition is not drawn")]
+    [InlineData("note right of F : memo", "a note on the frame 'Box one' is not supported")]
+    [InlineData("scale two", "'scale two' is not a size")]
+    public void PlantUmlStateParser_Parse_RefusalOfEveryReading_HasItsLine(string statement, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse($"{ReadSeveralTimes}\n{statement}\nstate Last\nOrder --> Last"));
+
+        // Assert
+        Assert.Equal((20, reason), (ex.Line, ex.Message));
+    }
+
     /// <summary>
     ///     Validates that the last block of a name decides whether it is a frame or a state, as in PlantUML; that it
     ///     keeps its first text and its place, and takes the colors of the last block; and that a declaration without a

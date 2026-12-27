@@ -86,6 +86,43 @@ public class PlantUmlDocumentTests
     }
 
     /// <summary>
+    ///     Validates that page texts, settings and comments before or after the mistake of a class diagram change neither
+    ///     its reason nor its line, and make no other kind of diagram of it.
+    /// </summary>
+    /// <param name="other">The statements before the diagram, or after it.</param>
+    [Theory]
+    [InlineData("title Stock")]
+    [InlineData("title\nStock\nof goods\nend title")]
+    [InlineData("header [x] --> (y)")]
+    [InlineData("caption Stock")]
+    [InlineData("mainframe Stock")]
+    [InlineData("legend\ncomponent c\nend legend")]
+    [InlineData("scale 2")]
+    [InlineData("skinparam classFontColor red")]
+    [InlineData("skinparam{\nclassFontColor red\n}")]
+    [InlineData("hide members")]
+    [InlineData("' actor a")]
+    [InlineData("/' actor a\nnode b '/")]
+    public void PlantUmlDocument_Parse_PageTextsBesideAMistake_KeepTheFirstReason(string other)
+    {
+        foreach (var (body, line, reason) in new[]
+        {
+            ("interface Store\npackage shop {\nclass Store.Order\n}", 4, "the name 'Store' is already used by an element; a package cannot have it"),
+            ("interface Go\nStore --> Store.Order", 3, "the name 'Store' is already used by an element; a package cannot have it"),
+            ("interface Store\nStore::x --> Order", 3, "a link to the member 'Store::x' is not supported"),
+        })
+        {
+            // Act
+            var before = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{other}\n{body}\n@enduml\n"));
+            var after = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n{other}\n@enduml\n"));
+
+            // Assert
+            Assert.Equal((line + 1 + other.Count(c => c == '\n'), reason), (before.Line, before.Message));
+            Assert.Equal((line, reason), (after.Line, after.Message));
+        }
+    }
+
+    /// <summary>
     ///     Validates that a name in an element is refused where PlantUML draws a class diagram without one of the two
     ///     elements: another kind of diagram would not be what PlantUML draws either.
     /// </summary>

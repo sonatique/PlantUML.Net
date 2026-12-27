@@ -16,8 +16,8 @@ namespace Sonatique.PlantUml.State;
 ///         <see cref="StateRenderer"/> image measured with the text layout of the call, every composite state a cluster
 ///         with its image (and, when it has concurrent regions, one cluster without image per region, stacked or side
 ///         by side by the engine with dashed separators, which PlantUML does not draw in a frame or in a composite
-///         state that a transition enters or leaves), and the notes and transitions their Svek counterparts; the Svek
-///         engine lays the diagram out and draws it, and the page texts are placed around it.
+///         state that a transition or the line of a note enters or leaves), and the notes and transitions their Svek
+///         counterparts; the Svek engine lays the diagram out and draws it, and the page texts are placed around it.
 ///     </para>
 ///     <para>
 ///         For the document's facts, the nodes are the simple states, the composite states and frames that hold nothing,
@@ -135,7 +135,8 @@ internal sealed class StateModel : IPlantUmlDiagram
         var regions = new Dictionary<StateRegion, SvekCluster>(ReferenceEqualityComparer.Instance);
         SvekCluster? ClusterOf(StateNode node) => node.Region is { } region ? regions[region] : null;
 
-        // As in PlantUML, a composite state that a transition enters or leaves is one box with all its regions
+        // As in PlantUML, a composite state that a transition enters or leaves is one box with all its regions, also when
+        // it is the line of a note outside to something in it
         static IEnumerable<StateElement> Around(StateNode node)
         {
             for (var region = node.Region; region is not null; region = region.Owner.Region)
@@ -144,7 +145,26 @@ internal sealed class StateModel : IPlantUmlDiagram
             }
         }
 
-        var crossed = Transitions.SelectMany(t => Around(t.From).Except(Around(t.To)).Concat(Around(t.To).Except(Around(t.From)))).ToHashSet();
+        var crossed = Transitions.Select(t => (t.From, t.To))
+            .Concat(Notes.Where(n => n.Target is not null).Select(n => (From: (StateNode)n, To: (StateNode)n.Target!)))
+            .SelectMany(l => Around(l.From).Except(Around(l.To)).Concat(Around(l.To).Except(Around(l.From))))
+            .ToHashSet();
+
+        // PlantUML draws every other composite state, and every region after the first, as a picture of its own: a state
+        // without its text color, and the frames in it without their stereotypes
+        bool IsAlone(StateElement composite) => !composite.IsFrame && !crossed.Contains(composite);
+        bool IsInPicture(StateNode node)
+        {
+            for (var region = node.Region; region is not null; region = region.Owner.Region)
+            {
+                if (region.IsConcurrent || IsAlone(region.Owner))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // The composite states, parents first, with a cluster per region when the regions are concurrent
         var clusters = new List<SvekCluster>();
@@ -155,7 +175,9 @@ internal sealed class StateModel : IPlantUmlDiagram
             var cluster = new SvekCluster(composite.Id)
             {
                 Parent = ClusterOf(composite),
-                Image = composite.IsFrame ? StateRenderer.FrameImage(composite, Theme, context.Text) : StateRenderer.CompositeImage(composite, Theme, context.Text),
+                Image = composite.IsFrame
+                    ? StateRenderer.FrameImage(composite, !IsInPicture(composite), Theme, context.Text)
+                    : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text),
                 Concurrency = concurrent && !composite.IsFrame && !crossed.Contains(composite) ? composite.Concurrency : ClusterConcurrency.None,
             };
             nodes[composite] = cluster;
@@ -181,7 +203,7 @@ internal sealed class StateModel : IPlantUmlDiagram
 
             // (as in PlantUML, 'hide empty description' does not change a composite state without members)
             ISvekEntityImage image = element.IsFrame
-                ? StateRenderer.EmptyFrameImage(element, Theme, context.Text)
+                ? StateRenderer.EmptyFrameImage(element, !IsInPicture(element), Theme, context.Text)
                 : StateRenderer.Image(element, HideEmptyDescription && !element.IsComposite, RankDir, Theme, context.Text);
             var entity = new SvekEntity(element.Id, image)
             {

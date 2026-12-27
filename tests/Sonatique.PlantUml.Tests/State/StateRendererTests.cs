@@ -232,9 +232,9 @@ public class StateRendererTests
         var text = new TextLayout();
 
         // Act
-        var image = StateRenderer.CompositeImage(ElementOf(model, "Active"), model.Theme, text);
-        var colored = StateRenderer.CompositeImage(ElementOf(model, "Colored"), model.Theme, text);
-        var described = StateRenderer.CompositeImage(ElementOf(model, "Described"), model.Theme, text);
+        var image = StateRenderer.CompositeImage(ElementOf(model, "Active"), true, model.Theme, text);
+        var colored = StateRenderer.CompositeImage(ElementOf(model, "Colored"), true, model.Theme, text);
+        var described = StateRenderer.CompositeImage(ElementOf(model, "Described"), true, model.Theme, text);
         var items = image.Draw(new SceneRect(0, 0, 200, 120));
 
         // Assert

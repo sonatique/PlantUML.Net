@@ -161,6 +161,26 @@ public class SkinParamsTests
     }
 
     /// <summary>
+    ///     Validates that the background of the page is also the one of the legend, and that the later of the two settings
+    ///     wins, as in PlantUML.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="green">The green part of the legend's fill, or null when it has none.</param>
+    [Theory]
+    [InlineData("skinparam backgroundColor #FF1100", 0x11)]
+    [InlineData("skinparam backgroundColor transparent", null)]
+    [InlineData("skinparam backgroundColor #FF1100\nskinparam legendBackgroundColor #FF2200", 0x22)]
+    [InlineData("skinparam legendBackgroundColor #FF2200\nskinparam backgroundColor #FF1100", 0x11)]
+    public void PlantUmlSkinParams_Apply_PageBackground_IsTheOneOfTheLegend(string settings, int? green)
+    {
+        // Act
+        var theme = SkinParams.Apply(SkinTheme.Default, Read(settings + "\n"));
+
+        // Assert
+        Assert.Equal(green, theme[SkinElement.Legend].Fill?.G);
+    }
+
+    /// <summary>
     ///     Validates the supported subset: document settings, sequence settings and element properties.
     /// </summary>
     [Fact]

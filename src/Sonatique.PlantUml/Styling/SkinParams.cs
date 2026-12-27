@@ -197,7 +197,7 @@ internal static partial class SkinParams
                 "set the look with 'skinparam' statements");
         }
 
-        if (!IsKeyword(text, "skinparam"))
+        if (!IsSkinParam(text))
         {
             return false;
         }
@@ -279,6 +279,25 @@ internal static partial class SkinParams
         }
 
         return prefix + name;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement sets skin parameters: the word <c>skinparam</c> with a name or a brace after it.
+    ///     (<c>skinparam : x</c> and <c>skinparam --&gt; A</c> are about an element of that name.)
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    internal static bool IsSkinParam(string text)
+    {
+        const string Word = "skinparam";
+        if (!text.StartsWith(Word, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var rest = text.AsSpan(Word.Length);
+        var next = rest.TrimStart();
+        return next.Length > 0 && (next[0] == '{' || (next.Length < rest.Length && (next.StartsWith("<<") || next[0] is '_' or '.' || char.IsLetterOrDigit(next[0]))));
     }
 
     /// <summary>
@@ -498,7 +517,8 @@ internal static partial class SkinParams
         {
             case Setting.BackgroundColor:
                 return Color(value) is { } background
-                    ? AllElements(theme, s => s with { Page = Visible(background) ?? SkinTheme.White }) with { Background = Visible(background) }
+                    ? AllElements(theme, s => s with { Page = Visible(background) ?? SkinTheme.White }).With(SkinElement.Legend, s => s with { Fill = Visible(background) })
+                        with { Background = Visible(background) }
                     : null;
             case Setting.DefaultFontName:
                 return AllElements(theme, s => s with { FontFamily = value });

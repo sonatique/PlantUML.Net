@@ -214,10 +214,11 @@ internal static class StateRenderer
     ///     Builds the image of a composite state.
     /// </summary>
     /// <param name="element">The composite state.</param>
+    /// <param name="showsTextColor">Whether its own text color is drawn (only when a transition or a note's line enters or leaves it).</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    public static StateCompositeImage CompositeImage(StateElement element, SkinTheme theme, TextLayout text)
+    public static StateCompositeImage CompositeImage(StateElement element, bool showsTextColor, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
@@ -225,7 +226,7 @@ internal static class StateRenderer
         var style = StyleOf(element, theme[SkinElement.State]);
 
         // As in PlantUML, text:automatic is not drawn here, and an automatic color of the skin is the one seen on the page
-        var color = element.Colors?.Text is { } written && written != ElementStyle.AutomaticText ? written : (theme[SkinElement.State] with { Fill = null }).FontColor;
+        var color = showsTextColor && element.Colors?.Text is { } written && written != ElementStyle.AutomaticText ? written : (theme[SkinElement.State] with { Fill = null }).FontColor;
         var name = Layout(text, element.Display, style with { FontColor = color, Bold = style.Bold || element.IsImplied }, element.Location);
         var description = Describe(element, theme, text, null);
         return new StateCompositeImage(element, name, description, style);
@@ -235,10 +236,11 @@ internal static class StateRenderer
     ///     Builds the image of a frame around its members.
     /// </summary>
     /// <param name="element">The frame.</param>
+    /// <param name="showsStereotypes">Whether its stereotypes are drawn (not in the picture of a composite state).</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    public static SvekClusterImage FrameImage(StateElement element, SkinTheme theme, TextLayout text)
+    public static SvekClusterImage FrameImage(StateElement element, bool showsStereotypes, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
@@ -252,23 +254,24 @@ internal static class StateRenderer
             LineWidth = state.LineWidth,
             RoundCorner = state.RoundCorner,
         });
-        return SvekRenderer.ClusterImage(ClusterSymbol.Frame, element.Id, element.Display, element.Stereotypes, look, text, element.Location, element.Colors);
+        return SvekRenderer.ClusterImage(ClusterSymbol.Frame, element.Id, element.Display, showsStereotypes ? element.Stereotypes : [], look, text, element.Location, element.Colors);
     }
 
     /// <summary>
     ///     Builds the image of a frame without members.
     /// </summary>
     /// <param name="element">The frame.</param>
+    /// <param name="showsStereotypes">Whether its stereotypes are drawn (not in the picture of a composite state).</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    public static ISvekEntityImage EmptyFrameImage(StateElement element, SkinTheme theme, TextLayout text)
+    public static ISvekEntityImage EmptyFrameImage(StateElement element, bool showsStereotypes, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
         var frame = new DescriptionElement(element.Id, element.Display, DescriptionSymbol.Frame, element.Location)
         {
             Colors = element.Colors,
-            Stereotypes = element.Stereotypes,
+            Stereotypes = showsStereotypes ? element.Stereotypes : [],
         };
         return DescriptionRenderer.Image(frame, theme, text);
     }

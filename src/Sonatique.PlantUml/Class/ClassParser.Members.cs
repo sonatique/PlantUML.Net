@@ -317,8 +317,9 @@ internal sealed partial class ClassParser
             }
             else if (kind != ClassKind.Object)
             {
-                // As in PlantUML, the body loses the blanks of its first line; a line with more blanks starts no block
-                entity.Body.Add(line.Indent[Math.Min(blanks, line.Indent.Length)..] + line.Text);
+                // As in PlantUML, the body loses the blanks of its first line; a line with more blanks, or with blanks at
+                // its end, starts no block
+                entity.Body.Add(line.Indent[Math.Min(blanks, line.Indent.Length)..] + line.Text + (ClassBody.IsSeparator(line.Text) ? line.Trail : string.Empty));
             }
             else if (line.Text.Length > 0)
             {

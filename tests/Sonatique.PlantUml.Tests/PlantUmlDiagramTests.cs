@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Xml;
 using System.Xml.Linq;
+using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Tests;
@@ -240,6 +241,20 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nalt x\nA -> B\nelse #zz y\nA -> B\nend", 5, "'#zz' is not a color")]
     [InlineData("A -> B\nreturn #zz x", 3, "'#zz' is not a color")]
     [InlineData("A -> B\nautonumber stop now", 3, "'autonumber stop now' is not drawn")]
+    [InlineData("actor A\nA --> (u)\nscale: y", 4, "'scale: y' is not a size")]
+    [InlineData("actor A\nA --> (u)\nhide: y", 4, "'hide: y' is not drawn")]
+    [InlineData("actor A\nA --> (u)\nshow: y", 4, "'show: y' is not drawn")]
+    [InlineData("actor A\nA --> (u)\npage: y", 4, "'page: y' is not a number of pages")]
+    [InlineData("actor A\nA --> (u)\nskin: y", 4, "'skin: y' is not drawn")]
+    [InlineData("actor A\nA --> (u)\nrotate: y", 4, "'rotate' has text after it")]
+    [InlineData("actor A\nA --> (u)\nminwidth: y", 4, "'minwidth: y' is not a width")]
+    [InlineData("actor A\nA --> (u)\nset: y", 4, "'set: y' is not a statement of a sequence diagram")]
+    [InlineData("actor A\nA --> (u)\nfootbox: y", 4, "'footbox: y' is not a statement of a sequence diagram")]
+    [InlineData("class A\nmainframe.b;", 3, "'mainframe.b;' is not a class diagram statement")]
+    [InlineData("class A\nrotate.b;", 3, "'rotate.b;' is not a class diagram statement")]
+    [InlineData("class A\nleft.b;", 3, "'left.b;' is not a class diagram statement")]
+    [InlineData("start\n:a;\nskinparam : x", 4, "'skinparam : x' is not a statement of an activity diagram")]
+    [InlineData("[A]\nskinparam : x", 3, "'skinparam : x' is not a component diagram statement")]
     public void ToSvg_WhatWouldBeLost_IsRefused(string body, int line, string message)
     {
         var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
@@ -411,8 +426,46 @@ public class PlantUmlDiagramTests
     [InlineData("state A\nstate footbox\nfootbox : x", "state A\nfootbox : x")]
     [InlineData("class A\nclass hide\nhide : x", "class A\nhide : x")]
     [InlineData("class A\nclass set\nset : x", "class A\nset : x")]
+    [InlineData("class A\nclass skinparam\nskinparam : x", "class A\nskinparam : x")]
+    [InlineData("state A\nstate skinparam\nskinparam : x", "state A\nskinparam : x")]
+    [InlineData("class A\nclass skinparam\nskinparam --> A", "class A\nskinparam --> A")]
+    [InlineData("state A\nstate skinparam\nskinparam --> A", "state A\nskinparam --> A")]
+    [InlineData("state A\nstate hide\nhide --> A", "state A\nhide --> A")]
+    [InlineData("state A\nstate show\nshow -left-> A : x", "state A\nshow -left-> A : x")]
+    [InlineData("state A\nstate set\nset --> A", "state A\nset --> A")]
+    [InlineData("state A\nstate newpage\nnewpage --> A", "state A\nnewpage --> A")]
+    [InlineData("state A\nstate note\nnote --> A", "state A\nnote --> A")]
+    [InlineData("state A\nstate state\nstate --> A", "state A\nstate --> A")]
+    [InlineData("skinparam {\nclassFontColor red\n}\nclass A", "skinparam{\nclassFontColor red\n}\nclass A")]
+    [InlineData("A -> B\nskinparam {\nclass {\nFontColor red\n}\n}", "A -> B\nskinparam{\nclass{\nFontColor red\n}\n}")]
     public void ToSvg_TwoWaysToWriteIt_SameDrawing(string one, string other) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{one}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{other}\n@enduml"));
+
+    /// <summary>
+    ///     Validates the page texts and the scale around a diagram with frames: the main frame is around every frame, each
+    ///     text is drawn once, and the scale is the one of the whole page.
+    /// </summary>
+    /// <param name="body">The diagram body, with the frame <c>Outer</c> around <c>Inner</c>.</param>
+    [Theory]
+    [InlineData("package Outer <<a>> {\nframe Inner {\nclass A\n}\n}\nclass B\nB --> A")]
+    [InlineData("package Outer <<a>> {\nframe Inner {\n[A]\n}\n}\n[B] --> [A]")]
+    [InlineData("frame Outer <<a>> {\nframe Inner {\nstate A\n}\n}\nstate B\nB --> A")]
+    public void LayoutScene_PageAroundFrames_HoldsThemOnce(string body)
+    {
+        // Act
+        static Scene Draw(string text) => PlantUmlDocument.Parse($"@startuml\n{text}\n@enduml").LayoutScene();
+        var scene = Draw($"mainframe Main\ntitle Top\n{body}\nlegend\nBeside\nend legend");
+        var twice = Draw($"scale 2\nmainframe Main\ntitle Top\n{body}\nlegend\nBeside\nend legend");
+
+        // Assert
+        SceneRect Box(string role) => Scene.BoundsOf(scene.Items.Where(i => i.Role == role))!.Value;
+        var (frame, clusters) = (Box("main-frame"), Box("cluster"));
+        Assert.True(frame.X < clusters.X && frame.Y < clusters.Y);
+        Assert.True(frame.X + frame.Width > clusters.X + clusters.Width && frame.Y + frame.Height > clusters.Y + clusters.Height);
+        Assert.All(["Main", "Top", "Beside", "Outer", "Inner", "\u00ABa\u00BB", "A", "B"], t => Assert.Single(scene.Items.OfType<SceneText>(), i => i.Text == t));
+        Assert.Equal((scene.ViewBox, 2.0), (twice.ViewBox, twice.Scale));
+        Assert.Equal(scene.Items.Count, twice.Items.Count);
+    }
 
     /// <summary>
     ///     Validates that a title that looks like a link is the title where PlantUML's pattern of a link does not fit.
@@ -551,6 +604,13 @@ public class PlantUmlDiagramTests
     [InlineData("participant A << (C,red) >>\nparticipant B <<(C,red), >>\nA -> B", "participant A <<(C,red)>>\nparticipant B <<(C,red)>>\nA -> B")]
     [InlineData("participant A\nparticipant A <<b>>\nA -> C : x\nparticipant C <<d>>", "participant A\nA -> C : x")]
     [InlineData("participant A <<O-O>>\nactor B <<o-o>>\nA -> B", "participant A\nactor B\nA -> B")]
+    [InlineData("package p <<a>> [[http://x.y]] #red { /' in '/\n/' two\nlines '/\nclass A\n' one\n} /' in '/", "package p <<a>> #red {\nclass A\n}")]
+    [InlineData("frame \"a (b) [c]\" as F <<a>> <<b>> [[http://x.y{tip} label]] {\n}\nclass A", "frame \"a (b) [c]\" as F <<a>> <<b>> {\n}\nclass A")]
+    [InlineData("together {\nclass A <<a>> [[http://x.y]]\n/' two\nlines '/\nclass B /' in '/\n}", "together {\nclass A <<a>>\nclass B\n}")]
+    [InlineData("component B <<x>>\nnode B <<y>> [[http://x.y]] { /' in '/\n[C]\n}", "node B <<y>> {\n[C]\n}")]
+    [InlineData("package p <<a>> [[http://x.y]] #red {\n/' two\nlines '/\n[A]\n}\ncloud c <<b>> [[http://x.y]] {\n}", "package p <<a>> #red {\n[A]\n}\ncloud c <<b>> {\n}")]
+    [InlineData("frame \"a (b) [c]\" as F <<a>> [[http://x.y]] #red { /' in '/\n/' two\nlines '/\nstate A\n' one\n}\nstate B", "frame \"a (b) [c]\" as F <<a>> #red {\nstate A\n}\nstate B")]
+    [InlineData("state S <<s>> [[http://x.y]] {\nframe F <<a>> [[http://x.y]] {\n}\n}", "state S {\nframe F {\n}\n}")]
     public void ToSvg_WhatPlantUmlDoesNotShow_ChangesNothing(string body, string without) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{without}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
 
