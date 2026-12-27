@@ -5,8 +5,8 @@ namespace Sonatique.PlantUml.Syntax;
 
 /// <content>
 ///     The detection of the diagram families that PlantUML lays out with Graphviz, tried in the order of PlantUML's
-///     factories (<c>PSystemBuilder</c>): the class family (class and object diagrams), the legacy activity diagram,
-///     the description family (use case, component, and deployment diagrams), and the state diagram.
+///     factories (<c>PSystemBuilder</c>): the class family (class and object diagrams), the description family (use
+///     case, component, and deployment diagrams), and the state diagram.
 /// </content>
 internal static partial class DiagramDetector
 {
@@ -53,8 +53,8 @@ internal static partial class DiagramDetector
     };
 
     /// <summary>
-    ///     Detects the graph diagram families in PlantUML's order: the class family, the legacy activity diagram, the
-    ///     description family, and the state diagram.
+    ///     Detects the graph diagram families in PlantUML's order: the class family, the description family, and the
+    ///     state diagram.
     /// </summary>
     /// <param name="statements">The non-empty statements.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
@@ -71,12 +71,6 @@ internal static partial class DiagramDetector
             var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together" or "set") && DeclaresClass(s));
             var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
             return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
-        }
-
-        // The legacy activity diagram: a statement with (*)
-        if (outer.FirstOrDefault(s => s.Text.Contains("(*)", StringComparison.Ordinal)) is { } legacy)
-        {
-            return new DetectedDiagram("activity-legacy", FirstWord(legacy.Text), legacy.Location);
         }
 
         // The description family: use case, then component, then deployment by the constructs it uses
@@ -107,12 +101,39 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
+    ///     Decides whether a statement is a link of the legacy activity diagram: one from the start <c>(*)</c> or
+    ///     <c>(*top)</c>, or one to the end <c>(*)</c>.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsLegacyLink(string text) =>
+        Classify(text) != StatementFamily.Common && TryFindMessageArrow(text, out var left, out _, out var right)
+        && (left.StartsWith("(*)", StringComparison.Ordinal) || left.StartsWith("(*top)", StringComparison.OrdinalIgnoreCase)
+            || right.StartsWith("(*)", StringComparison.Ordinal));
+
+    /// <summary>
+    ///     Decides whether a statement starts with a keyword that takes the rest of the line as its text (<c>loop</c>,
+    ///     <c>title</c>, ...), so that a link after it is no link (<c>loop "a" -- "b"</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool OpensWithText(string text) => FirstWord(text) is var word && (SequenceKeywords.Contains(word) || CommonKeywords.Contains(word));
+
+    /// <summary>
+    ///     Decides whether a statement is a message without a receiver whose label ends with a colon
+    ///     (<c>A --&gt; :x:</c>), which reads as a link to an actor.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsMessageWithoutReceiver(SourceStatement statement) =>
+        SvekSyntax.TryReadLink(statement, out var link, actorEnd: true) && link.To.Kind == SvekNameKind.Colon && !IsGraphLink(link with { To = link.From });
+
+    /// <summary>
     ///     Decides whether a statement is a relationship that only the graph families draw (so a sequence diagram
     ///     refuses it, as PlantUML's message grammar does): a link whose arrow has no head, a dotted or doubled body, a
     ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), or a style that
     ///     no message has (<c>thickness=2</c>, <c>plain</c>, ...); one with a label, a role, or a qualifier at the arrow,
-    ///     or a weight; or one whose ends are not participant names. A message to or from the diagram border never is,
-    ///     nor is the text of a block, a title, ... (<c>loop "a" -- "b"</c>).
+    ///     or a weight; or one whose ends are not participant names. A message to or from the diagram border never is.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it is.</returns>
@@ -121,13 +142,16 @@ internal static partial class DiagramDetector
         ArgumentNullException.ThrowIfNull(statement);
 
         // A message to or from the border is a sequence statement ('?o-> A' reads as a link with the end '?o')
-        var word = FirstWord(statement.Text);
-        if (SequenceKeywords.Contains(word) || CommonKeywords.Contains(word) || IsBorderMessage(statement.Text)
-            || !SvekSyntax.TryReadLink(statement, out var link))
-        {
-            return false;
-        }
+        return !IsBorderMessage(statement.Text) && SvekSyntax.TryReadLink(statement, out var link) && IsGraphLink(link);
+    }
 
+    /// <summary>
+    ///     Decides whether a link has a part that no message has (see <see cref="IsClassOnlyLink"/>).
+    /// </summary>
+    /// <param name="link">The link.</param>
+    /// <returns>True when it has.</returns>
+    private static bool IsGraphLink(SvekLinkStatement link)
+    {
         static bool MessageDecor(LinkDecor decor) => decor is LinkDecor.None or LinkDecor.Arrow or LinkDecor.ArrowTriangle
             or LinkDecor.Aggregation or LinkDecor.NotNavigable or LinkDecor.HalfArrowUp or LinkDecor.HalfArrowDown;
         static bool Headless(LinkDecor decor) => decor is LinkDecor.None or LinkDecor.Aggregation;
@@ -285,7 +309,7 @@ internal static partial class DiagramDetector
             }
 
             outer.Add(statement);
-            inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(FirstWord(text)) && !HasStatements(text);
+            inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(DeclarationWord(text)) && !HasStatements(text);
             previous = text;
         }
 
@@ -374,9 +398,9 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        if (SvekSyntax.TryReadLink(statement, out var link))
+        if (SvekSyntax.TryReadLink(statement, out var link, actorEnd: true))
         {
-            return link.From.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory)
+            return !IsLegacyLink(text) && link.From.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory)
                 && link.To.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory);
         }
 
@@ -473,7 +497,7 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        return SvekSyntax.TryReadLink(statement, out var link)
+        return SvekSyntax.TryReadLink(statement, out var link, actorEnd: true)
             && (link.From.Kind is SvekNameKind.Parenthesized or SvekNameKind.Colon || link.To.Kind is SvekNameKind.Parenthesized or SvekNameKind.Colon);
     }
 
@@ -491,7 +515,7 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        return SvekSyntax.TryReadLink(statement, out var link)
+        return SvekSyntax.TryReadLink(statement, out var link, actorEnd: true)
             && (link.From.Kind is SvekNameKind.Bracketed or SvekNameKind.Interface || link.To.Kind is SvekNameKind.Bracketed or SvekNameKind.Interface);
     }
 }

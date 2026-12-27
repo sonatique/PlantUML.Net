@@ -274,6 +274,21 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates that a colon at the end of a label does not make an actor of it: the quoted name before the label
+    ///     is the second end.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_LabelEndsWithColon_IsALabel()
+    {
+        // Act
+        var model = Parse("class A\nA --> \"Shop b\" : Order:\nA \"1\" --> \"Shop b\" : Order:");
+
+        // Assert
+        Assert.Equal(["A", "Shop b"], model.Entities.Select(e => e.Id));
+        Assert.Equal([("Shop b", null, "Order:"), ("Shop b", "1", "Order:")], model.Links.Select(l => (l.To.Id, l.TailLabel, l.Label)));
+    }
+
+    /// <summary>
     ///     Validates that the opening brace of a class or a package may stand alone on the next line, also after a
     ///     comment.
     /// </summary>

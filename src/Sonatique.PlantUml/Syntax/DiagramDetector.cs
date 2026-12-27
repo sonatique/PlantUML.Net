@@ -236,16 +236,25 @@ internal static partial class DiagramDetector
 
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message)
-        var sequenceReject = outer.FirstOrDefault(s => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph || IsClassOnlyLink(s)
-            || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
+        bool SequenceRefuses(SourceStatement s) => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph
+            || (!OpensWithText(s.Text) && IsClassOnlyLink(s))
+            || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s));
+        var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
+
+        // (Group *-- User alone would open a group around nothing, so it is a link)
         if (sequenceReject is null
-            && outer.FirstOrDefault(s => onlyCommon ? FormOfNote(s.Text) == NoteForm.Participant : Classify(s.Text) != StatementFamily.Common) is { } sequence)
+            && (onlyCommon
+                ? outer.FirstOrDefault(s => FormOfNote(s.Text) == NoteForm.Participant)
+                : outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common && !OpensWithText(s.Text))
+                    ?? outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common && !IsClassOnlyLink(s))) is { } sequence)
         {
             return new DetectedDiagram("sequence", FirstWord(sequence.Text), sequence.Location);
         }
 
-        // Then the graph families in PlantUML's order: class, legacy activity, description, and state
-        if (DetectGraph(statements, cancellationToken) is { } graph)
+        // Then the graph families in PlantUML's order: class, description, and state; but a message without a receiver
+        // (A --> :x: goes back to A) is refused, and not drawn as a link to an actor
+        if ((sequenceReject is null || outer.Any(s => SequenceRefuses(s) && !IsMessageWithoutReceiver(s)))
+            && DetectGraph(statements, cancellationToken) is { } graph)
         {
             return graph;
         }
@@ -256,6 +265,12 @@ internal static partial class DiagramDetector
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
             return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
+        }
+
+        // The legacy activity diagram: no type above accepts its links, but an action may hold one as text
+        if (outer.FirstOrDefault(s => IsLegacyLink(s.Text)) is { } legacy)
+        {
+            return new DetectedDiagram("activity-legacy", FirstWord(legacy.Text), legacy.Location);
         }
 
         // The first statement that only another type uses names that type
@@ -608,6 +623,12 @@ internal static partial class DiagramDetector
             return true;
         }
 
+        // A participant may have the name of an activity keyword (Switch -> Router)
+        if (ActivityKeywords.Contains(word) && StartsWithArrowFromFirstWord(text))
+        {
+            return IsSequenceArrow(text);
+        }
+
         return Classify(text) is StatementFamily.Common or StatementFamily.Sequence && !IsActivityOnly(text);
     }
 
@@ -718,16 +739,12 @@ internal static partial class DiagramDetector
     /// <returns>The type, or null.</returns>
     internal static string? OtherType(string text)
     {
-        // Markers written with brackets come first: [*] is a state, (*) a legacy activity, [x] a component,
-        // (x) a use case, and [x] followed by a gantt verb a gantt chart
-        if (text.Contains("[*]", StringComparison.Ordinal))
+        // Markers written with brackets come first: [*] at an arrow is a state, [x] a component, (x) a use case, and
+        // [x] followed by a gantt verb a gantt chart
+        if (TryFindMessageArrow(text, out var left, out var run, out var right)
+            && (left.StartsWith("[*]", StringComparison.Ordinal) || run.EndsWith("[*]", StringComparison.Ordinal) || right.StartsWith("[*]", StringComparison.Ordinal)))
         {
             return "state";
-        }
-
-        if (text.Contains("(*)", StringComparison.Ordinal))
-        {
-            return "activity-legacy";
         }
 
         if (text.StartsWith('[') && IsGantt(text))
@@ -1028,6 +1045,12 @@ internal static partial class DiagramDetector
         static bool IsArrowChar(char c) => c is '-' or '.' or '<' or '>' or '\\' or '/' or 'x' or 'o' or '*' or '[' or ']' or '#';
         runStart = index;
         while (runStart > 0 && head[runStart - 1] is '<' or '\\' or '/' or '-' or '.')
+        {
+            runStart--;
+        }
+
+        // A circle or a cross after white space is part of the arrow (Class x<- B), not a name (x->B)
+        if (runStart > 1 && head[runStart - 1] is 'x' or 'o' && char.IsWhiteSpace(head[runStart - 2]))
         {
             runStart--;
         }

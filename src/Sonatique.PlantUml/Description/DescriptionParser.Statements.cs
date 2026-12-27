@@ -96,7 +96,7 @@ internal sealed partial class DescriptionParser
 
         // A link first, as PlantUML tries its link command before its declarations and notes (a note alias may start
         // with a keyword: Note .. A)
-        if (SvekSyntax.TryReadLink(statement, out var link))
+        if (SvekSyntax.TryReadLink(statement, out var link, actorEnd: true))
         {
             ReadLink(link);
             return index;

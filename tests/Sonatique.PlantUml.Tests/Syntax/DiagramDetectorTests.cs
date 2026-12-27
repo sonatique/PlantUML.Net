@@ -201,8 +201,87 @@ public class DiagramDetectorTests
     [InlineData("A -> B\ntitle \"a\" -> \"b\"", "sequence")]
     [InlineData("loop \"a\" -- \"b\"\nA -> B\nend", "sequence")]
     [InlineData("A -> B\nreturn \"a\" --> \"b\"", "sequence")]
+    [InlineData("Class x<- B : y", "sequence")]
+    [InlineData("Object o<- B", "sequence")]
+    [InlineData("Map x-> B ++ : x", "sequence")]
+    [InlineData("Enum o-->o B : y", "sequence")]
+    [InlineData("Object x->B", "sequence")]
+    [InlineData("Class o-- B", "class")]
+    [InlineData("class o.B", "class")]
+    [InlineData("Switch -> Router : packet", "sequence")]
+    [InlineData("Start x-> B", "sequence")]
+    [InlineData("Switch *-- Port", "class")]
+    [InlineData("Group *-- User", "class")]
+    [InlineData("Box \"1\" *-- \"many\" Item", "class")]
+    [InlineData("Loop \"1\" *-- \"many\" Item\nA -> B\nend", "sequence")]
+    [InlineData("loop \"a\" -[wavy]-> \"b\"\nA -> B\nend", "sequence")]
+    [InlineData("A -> \"Shop b\" : Order:", "sequence")]
+    [InlineData("A <- \"Shop b\" : Order:", "sequence")]
+    [InlineData("actor A\nA --> \"Shop b\" : Order:", "sequence")]
+    [InlineData("A -- \"Shop b\" : Order:", "class")]
+    [InlineData("class A\nA --> \"Shop b\" : Order:", "class")]
+    [InlineData("(a) --> \"Shop b\" : Order:", "usecase")]
+    [InlineData("[a] --> :u:", "usecase")]
+    [InlineData("A -- :u:", "usecase")]
     public void PlantUmlDiagramDetector_Detect_LinksAlone_FollowTheirArrow(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
+    ///     Validates that what a text says does not decide the kind: the marks of other kinds (<c>(*)</c>, <c>[*]</c>,
+    ///     an arrow, an opening brace) in an action, a test, a note, a title, a lane, a label, or a quoted name.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("start\n:read count(*) of rows;\nstop", "activity")]
+    [InlineData("start\nif (count(*) > 0?) then (yes)\n:a;\nendif\nstop", "activity")]
+    [InlineData("start\nif (a --> (*)) then (yes)\n:a;\nendif\nstop", "activity")]
+    [InlineData("start\n:a;\nnote right: count(*)\nstop", "activity")]
+    [InlineData("title count(*) of rows\nstart\n:a;\nstop", "activity")]
+    [InlineData("title a --> (*)\nstart\n:a;\nstop", "activity")]
+    [InlineData("|count(*)|\nstart\n:a;\nstop", "activity")]
+    [InlineData("start\n:read\nb --> (*)\nc;\nstop", "activity")]
+    [InlineData("start\n:a;\n-> (*);\n:b;\nstop", "activity")]
+    [InlineData("start\n:a;\n(*)\n:b;\nstop", "activity")]
+    [InlineData("start\npartition --Init--> {\n:a;\n}\nstop", "activity")]
+    [InlineData("[Web] --> [Db] : select(*)", "component")]
+    [InlineData("component \"count(*)\" as A\nA --> [Db]", "component")]
+    [InlineData("actor B\nB \"(*)\" --> C", "usecase")]
+    [InlineData("(*)\nactor B", "usecase")]
+    [InlineData("state A\nA : count(*)", "state")]
+    [InlineData("[*] --> A\nnote right of A : (*) --> x", "state")]
+    [InlineData("Object --> A : open {\nA --> (u)", "usecase")]
+    [InlineData("usecase U as \"one\\n--\\ntwo\"", "usecase")]
+    [InlineData("participant \"a\\n--\\nb\" as A\nA -> B : x", "sequence")]
+    [InlineData("component C as \"a --> b\"", "component")]
+    [InlineData("(*) --> a", "activity-legacy")]
+    [InlineData("(*top) --> a", "activity-legacy")]
+    [InlineData("a -->[x] (*)", "activity-legacy")]
+    [InlineData("(*)-down->a : x", "activity-legacy")]
+    [InlineData("a -> b\nb --> (*)", "activity-legacy")]
+    [InlineData("component A\nA --> (*)", "activity-legacy")]
+    public void PlantUmlDiagramDetector_Detect_MarksInsideTexts_DoNotDecide(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
+    ///     Validates that a message without a receiver is refused at its place and not drawn as a link to an actor
+    ///     (<c>A --&gt; :x:</c> goes back to A in PlantUML), and that marks inside a text do not name the kind.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="line">The line of the refused statement.</param>
+    [Theory]
+    [InlineData("actor A\nA --> :x:", 3)]
+    [InlineData("A -> B\nA <- :x: : y", 3)]
+    [InlineData("a -> b : x[*] (*)\nwhat is this", 3)]
+    public void PlantUmlDiagramDetector_Detect_NoKind_ThrowsAtTheStatement(string text, int line)
+    {
+        // Arrange / Act
+        var ex = Assert.Throws<PlantUmlException>(() => Detect($"@startuml\n{text}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, line), (ex.Code, ex.Line));
+        Assert.EndsWith("is not a statement of a sequence diagram", ex.Message.Split('\n')[0], StringComparison.Ordinal);
+    }
 
     /// <summary>
     ///     Validates the kind that a note gives a text: a note at a participant is part of a sequence diagram, also
@@ -595,6 +674,10 @@ public class DiagramDetectorTests
     [InlineData("Agent -> : call tool", true)]
     [InlineData("node --> db", true)]
     [InlineData("State ..> Next : x", true)]
+    [InlineData("Class x<- B : y", true)]
+    [InlineData("Class o->B", true)]
+    [InlineData("x->B", true)]
+    [InlineData("class ox->B", false)]
     [InlineData("agent A --> B", false)]
     [InlineData("node Server", false)]
     [InlineData("-> A : x", false)]

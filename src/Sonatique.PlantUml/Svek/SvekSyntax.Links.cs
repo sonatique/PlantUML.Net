@@ -248,9 +248,13 @@ internal static partial class SvekSyntax
     /// </remarks>
     /// <param name="statement">The statement.</param>
     /// <param name="link">Receives the link.</param>
+    /// <param name="actorEnd">
+    ///     Whether the second end may be an actor between colons, as in a description diagram. Elsewhere a label that
+    ///     ends with a colon stays a label (<c>A --&gt; "Shop b" : Order:</c>).
+    /// </param>
     /// <returns>True when the statement is a link statement.</returns>
     /// <exception cref="PlantUmlException">Thrown when the statement is a link whose style in brackets or color cannot be read.</exception>
-    public static bool TryReadLink(SourceStatement statement, out SvekLinkStatement link)
+    public static bool TryReadLink(SourceStatement statement, out SvekLinkStatement link, bool actorEnd = false)
     {
         ArgumentNullException.ThrowIfNull(statement);
         var text = statement.Text;
@@ -277,7 +281,7 @@ internal static partial class SvekSyntax
 
         foreach (var from in NameEndsCore(text, i, MaxLinkEndParts))
         {
-            if (TryReadLinkAfterFirstEnd(statement, from, out var found))
+            if (TryReadLinkAfterFirstEnd(statement, from, actorEnd, out var found))
             {
                 link = found with { Weight = weight };
                 return true;
@@ -454,9 +458,10 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="from">The candidate first end.</param>
+    /// <param name="actorEnd">Whether the second end may be an actor between colons.</param>
     /// <param name="link">Receives the link.</param>
     /// <returns>True when the rest is a link.</returns>
-    private static bool TryReadLinkAfterFirstEnd(SourceStatement statement, SvekNameCandidate from, out SvekLinkStatement link)
+    private static bool TryReadLinkAfterFirstEnd(SourceStatement statement, SvekNameCandidate from, bool actorEnd, out SvekLinkStatement link)
     {
         var text = statement.Text;
         link = null!;
@@ -476,7 +481,7 @@ internal static partial class SvekSyntax
             {
                 foreach (var to in NameEndsCore(text, end, MaxLinkEndParts))
                 {
-                    if (!TryReadLinkTail(text, to.End, out var tail))
+                    if ((to.Name.Kind == SvekNameKind.Colon && !actorEnd) || !TryReadLinkTail(text, to.End, out var tail))
                     {
                         continue;
                     }

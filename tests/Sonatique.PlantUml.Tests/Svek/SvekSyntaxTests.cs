@@ -206,6 +206,24 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
+    ///     Validates that a name between colons is the second end of a link only where actors may be: elsewhere it is a
+    ///     label that ends with a colon, after the quoted second end.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekSyntax_TryReadLink_NameBetweenColons_IsAnEndOnlyWithActors()
+    {
+        // Act
+        SvekSyntax.TryReadLink(Statement("A --> \"Shop b\" : Order:"), out var label);
+        SvekSyntax.TryReadLink(Statement("A --> \"Shop b\" : Order:"), out var actor, actorEnd: true);
+        var read = SvekSyntax.TryReadLink(Statement("A --> :u:"), out _);
+
+        // Assert
+        Assert.Equal((new SvekName("Shop b", SvekNameKind.Quoted), null, "Order:"), (label.To, label.HeadLabel, label.Label));
+        Assert.Equal((SvekNameKind.Colon, "Shop b", null), (actor.To.Kind, actor.HeadLabel, actor.Label));
+        Assert.False(read);
+    }
+
+    /// <summary>
     ///     Validates the business forms of the description diagrams: a slash after a use case or an actor is part of
     ///     the name (<c>(Pay)/</c>, <c>:Clerk:/</c>), and a name in brackets after an arrow is a qualifier only when
     ///     another name follows it.
