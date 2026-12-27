@@ -662,12 +662,12 @@ internal sealed partial class SvekLayout
             .Select(e => new SceneRect(e.LabelCenter!.Value.X - (e.Slot!.Width / 2), e.LabelCenter.Value.Y - (e.Slot.Height / 2), e.Slot.Width, e.Slot.Height)).ToList();
         (SceneRect Box, double Cost)[] boxes =
         [
-            .. work.Units.Where(u => !ReferenceEquals(u.Node, edge.RepFrom) && !ReferenceEquals(u.Node, edge.RepTo)).Select(u => (Grow(u.Box, LabelClearance), CrossedNode)),
+            .. work.Units.Where(u => !ReferenceEquals(u.Node, edge.RepFrom) && !ReferenceEquals(u.Node, edge.RepTo)).Select(u => (Grow(u.Whole, LabelClearance), CrossedNode)),
             .. FrameBoxes(work, edge, whole: true).Select(b => (Grow(b, LabelClearance), CrossedFrame)),
             .. places.Select(p => (p, CrossedLabel)),
         ];
         List<SceneRect> taken = [.. places, .. FrameBoxes(work, edge, whole: false)];
-        var all = work.Units.Select(u => u.Box).Append(new SceneRect(a.X, a.Y, 0, 0)).Append(new SceneRect(b.X, b.Y, 0, 0)).Aggregate((r, s) => r.Union(s));
+        var all = work.Units.Select(u => u.Whole).Append(new SceneRect(a.X, a.Y, 0, 0)).Append(new SceneRect(b.X, b.Y, 0, 0)).Aggregate((r, s) => r.Union(s));
 
         // An arc that bends near one of its own nodes may go back into it, or lie flat on its side
         var own = new[] { edge.RepFrom, edge.RepTo }.Select(n => EndOutline(work, n)).Select(o => (o.Shape, Box: Grow(o.Box, 2))).ToList();
@@ -1486,7 +1486,7 @@ internal sealed partial class SvekLayout
         var curve = PointsAlong(route);
         var reach = Grow(curve.Select(p => new SceneRect(p.X, p.Y, 0, 0)).Aggregate((r, s) => r.Union(s)), slot.Width + slot.Height + (8 * LabelClearance));
         _meter.Charge((others.Sum(l => l.Count) / 4) + work.Units.Count + blocked.Count);
-        var units = work.Units.Select(u => u.Box).Where(u => Overlaps(u, reach)).ToList();
+        var units = work.Units.Select(u => u.Whole).Where(u => Overlaps(u, reach)).ToList();
         var labels = blocked.Where(b => Overlaps(b, reach)).ToList();
         var lines = _nearLines;
         lines.Clear();

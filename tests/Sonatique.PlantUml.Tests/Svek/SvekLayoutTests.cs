@@ -1390,6 +1390,47 @@ public class SvekLayoutTests
     }
 
     /// <summary>
+    ///     Validates that links without a rank, and their labels, keep clear of the names beside the entities that they
+    ///     pass: they are routed when all names have their place.
+    /// </summary>
+    /// <param name="direction">The rank direction.</param>
+    [Theory]
+    [InlineData("TopToBottom")]
+    [InlineData("LeftToRight")]
+    public void PlantUmlSvekLayout_Run_LinksWithoutARank_KeepClearOfNames(string direction)
+    {
+        var onNames = 0;
+        for (var seed = 0; seed < 40; seed++)
+        {
+            // Arrange: two clusters with entities on their facing borders
+            var random = new Random(seed);
+            var (above, below) = (new SvekCluster("A") { Image = new TestClusterImage(20, 10, 0) }, new SvekCluster("B") { Image = new TestClusterImage(20, 10, 0) });
+            var outputs = Enumerable.Range(0, 3).Select(k => PortOf((k == 1 ? "a longer name " : "o") + k, BorderSide.Out, above)).ToList();
+            var inputs = Enumerable.Range(0, 3).Select(k => PortOf((k == 1 ? "another name " : "i") + k, BorderSide.In, below)).ToList();
+            var free = Enumerable.Range(0, 2).Select(k => new SvekLink("free" + k, outputs[random.Next(3)], inputs[random.Next(3)]) { NoRank = true, Label = "go" }).ToList();
+
+            // Act
+            var placement = Place(new SvekDiagram
+            {
+                Entities = [.. outputs, .. inputs],
+                Clusters = [above, below],
+                Links = [new SvekLink("l", outputs[0], inputs[random.Next(3)]), .. free],
+                RankDir = Enum.Parse<SvekRankDir>(direction),
+            });
+
+            // Assert
+            foreach (var link in free.Select(l => LinkOf(placement, l.Id)))
+            {
+                var names = placement.Entities.Where(e => e.Entity != link.Link.From && e.Entity != link.Link.To).Select(e => e.Name!.Value).ToList();
+                var curve = SvekGeometry.Flatten(link.Route, 40);
+                onNames += names.Count(n => curve.Exists(p => SvekGeometry.Contains(ClipShape.Rectangle, n, p)) || Overlap(n, link.Label!.Box));
+            }
+        }
+
+        Assert.Equal(0, onNames);
+    }
+
+    /// <summary>
     ///     Validates that an entity with a name beside it, but without a border to stand on, has the name below it, and
     ///     that the drawing has room for the name.
     /// </summary>
