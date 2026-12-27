@@ -346,6 +346,13 @@ public class SvekVisibilityTests
     [InlineData("frame p0 {\nstate p5 {\nstate C21\n--\nstate C44\n--\nstate C45\nstate C46\nC45 --> C46\n}\n}\nnote left of p0.p5.C21 : ta0\nstate Z\n[*] --> Z\nremove @unlinked", "C21 Z p0 p5 ta0")]
     [InlineData("state p5 {\nstate C21\n--\nstate C44\n}\nstate Z\nC21 --> Z\nremove p5.*", "Z")]
     [InlineData("frame p1 {\nstate p2 {\nstate C2\n}\n}\nstate C0\nC0 --> C2\nremove p1.p2.C2", "C0")]
+    [InlineData("state p $x {\nstate i <<entryPoint>>\nstate A\n}\nstate B\nhide $x", "B")]
+    [InlineData("state p {\nstate i <<entryPoint>>\nstate A\n}\nstate B\nhide p.i", "A B p")]
+    [InlineData("state p {\nstate i <<entryPoint>>\nstate A\n}\nstate B\nremove p.i\nremove p.A", "B")]
+    [InlineData("state p {\nstate i <<inputPin>>\nstate A\n--\nstate C\n}\nstate B\nhide p", "B")]
+    [InlineData("state o {\nstate p {\nstate i <<exitPoint>>\n}\nstate C\n}\nstate B\nremove o.p.i", "B C o")]
+    [InlineData("state o {\nstate p {\nstate i <<expansionInput>>\n}\n}\nstate B\nhide o.p", "B o")]
+    [InlineData("state o {\nstate p {\nstate i <<entryPoint>>\nstate A\n}\nstate C\n}\nstate B\nhide @unlinked", "o")]
     public void PlantUmlSvekVisibility_StateGroups_DrawsWhatPlantUmlDraws(string statements, string expected) =>
         Assert.Equal(expected, TextsOf(Draw(statements)));
 

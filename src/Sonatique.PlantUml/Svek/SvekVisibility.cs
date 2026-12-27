@@ -266,7 +266,8 @@ internal sealed class SvekVisibilityJudge
             Add(_regions, region.Parent!, region);
         }
 
-        var crossed = new HashSet<SvekNode>(ReferenceEqualityComparer.Instance);
+        // (a composite state with a point on its border is no picture of its own either)
+        var crossed = new HashSet<SvekNode>(diagram.Entities.Where(e => e.Border is not null).Select(e => e.Parent!), ReferenceEqualityComparer.Instance);
         var links = diagram.Links.Select(l => (l.From, l.To))
             .Concat(diagram.Notes.Where(n => n.Target is not null && !n.IsOnMember).Select(n => (From: (SvekNode)n, To: n.Target!)));
         foreach (var (from, to) in links)
