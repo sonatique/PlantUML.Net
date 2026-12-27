@@ -619,6 +619,9 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
     /// <summary>Gets or sets the direction hint.</summary>
     public LinkDirection Direction { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the link moves neither of its ends (<c>norank</c>).</summary>
+    public bool NoRank { get; set; }
+
     /// <summary>Gets or sets the middle label, or null.</summary>
     public string? Label { get; set; }
 

@@ -575,8 +575,8 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the rows of units kept in one rank by links of length 1.</summary>
         public List<Row> Rows { get; } = [];
 
-        /// <summary>Gets the number of links drawn so far in a row between each two units (by their graph ids).</summary>
-        public Dictionary<(string, string), int> RowPairs { get; } = [];
+        /// <summary>Gets the number of links counted so far between each two nodes (by their ids).</summary>
+        public Dictionary<(string, string), int> Pairs { get; } = [];
 
         /// <summary>Gets the number of loops routed so far at each unit.</summary>
         public Dictionary<Unit, int> Loops { get; } = new(ReferenceEqualityComparer.Instance);

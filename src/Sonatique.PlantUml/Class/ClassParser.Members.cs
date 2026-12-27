@@ -814,7 +814,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the roles, qualifiers, middle decorations, and <c>norank</c>
+    ///     Builds a link from a link statement, refusing the roles, qualifiers, and middle decorations
     ///     that are not drawn.
     /// </summary>
     /// <param name="read">The link statement.</param>
@@ -840,11 +840,6 @@ internal sealed partial class ClassParser
             throw Unsupported("the middle decoration of a link is not drawn", location);
         }
 
-        if (arrow.NoRank)
-        {
-            throw Unsupported("'norank' is not supported", location);
-        }
-
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
         {
             CheckLabel(label, location);
@@ -861,6 +856,7 @@ internal sealed partial class ClassParser
             TextColor = read.TextColor,
             Length = arrow.Length,
             Direction = arrow.Direction,
+            NoRank = arrow.NoRank,
             Label = read.Label,
             LabelArrow = read.LabelArrow,
             TailLabel = read.TailLabel,

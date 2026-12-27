@@ -750,11 +750,6 @@ internal sealed partial class DescriptionParser
             throw Unsupported("the middle decoration of a link is not drawn", location);
         }
 
-        if (arrow.NoRank)
-        {
-            throw Unsupported("'norank' is not supported", location);
-        }
-
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
         {
             CheckLabel(label, location);
@@ -780,6 +775,7 @@ internal sealed partial class DescriptionParser
             TextColor = read.TextColor,
             Length = arrow.Length,
             Direction = arrow.Direction,
+            NoRank = arrow.NoRank,
             Label = read.Label,
             LabelArrow = read.LabelArrow,
             TailLabel = read.TailLabel,

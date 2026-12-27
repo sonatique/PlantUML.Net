@@ -22,9 +22,10 @@
 [C1] O--X [C2]
 [C2] X..O [C3]
 
-' A stereotype changes nothing
+' A stereotype changes nothing, and norank only the place
 [C3] --> [C4] <<calls>>
 [C4] ..> [C5] #green <<calls>> : later
+[C1] -[norank]--{ [C6]
 [C6] ~up~> [C7]
 [C7] -up0 [C8]
 @enduml

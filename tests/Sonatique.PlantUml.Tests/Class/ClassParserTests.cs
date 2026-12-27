@@ -518,8 +518,22 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates that a link keeps its crow's foot and its <c>norank</c>.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_Links_KeepNoRank()
+    {
+        // Act
+        var model = Parse("A --> C\nA -[#red,norank]-|{ D");
+
+        // Assert
+        Assert.Equal([false, true], model.Links.Select(l => l.NoRank));
+        Assert.Equal(LinkDecor.LineCrowfoot, model.Links[1].HeadDecor);
+    }
+
+    /// <summary>
     ///     Validates that a link with a part that is not drawn is refused at the statement: a role, a qualifier, a
-    ///     middle decoration, <c>norank</c>, a link to a member, and an association class.
+    ///     middle decoration, a link to a member, and an association class.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -528,7 +542,6 @@ public class ClassParserTests
     [InlineData("A /r1 --> /r2 B", 2, "roles of a link ('/role') are not drawn")]
     [InlineData("A [k] --> B", 2, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("A -0- B", 2, "the middle decoration of a link is not drawn")]
-    [InlineData("A -[norank]-> B", 2, "'norank' is not supported")]
     [InlineData("A::x --> B", 2, "a link to the member 'A::x' is not supported")]
     [InlineData("(A, B) .. C", 2, "association classes ('(A, B) .. C') are not drawn")]
     [InlineData("A \"1\" *-() B", 2, "the circle '() B' at the end of a link is not drawn")]

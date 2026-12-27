@@ -174,11 +174,13 @@ internal sealed partial class SvekLayout
             work.Rows.Add(row);
         }
 
-        // A link between two units of one row is drawn in the row, not by dagre
+        // A link between two units of one row is drawn in the row, not by dagre; one that may move nothing is kept from
+        // dagre too (but a link between a cluster and its own content only has dagre's route)
         foreach (var edge in work.Edges)
         {
-            edge.InRow = work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && work.UnitsByNode.TryGetValue(edge.RepTo, out var to)
-                && from.Row is not null && ReferenceEquals(from.Row, to.Row) && !ReferenceEquals(from, to);
+            edge.Straight = (edge.Link.NoRank && !ReferenceEquals(edge.RepFrom, edge.RepTo) && !IsAround(edge.RepFrom, edge.RepTo) && !IsAround(edge.RepTo, edge.RepFrom))
+                || (work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && work.UnitsByNode.TryGetValue(edge.RepTo, out var to)
+                && from.Row is not null && ReferenceEquals(from.Row, to.Row) && !ReferenceEquals(from, to));
         }
     }
 
@@ -228,6 +230,14 @@ internal sealed partial class SvekLayout
 
         return [.. row];
     }
+
+    /// <summary>
+    ///     Decides whether a node is a cluster that contains another node.
+    /// </summary>
+    /// <param name="outer">The node.</param>
+    /// <param name="inner">The other node.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsAround(SvekNode outer, SvekNode inner) => outer is SvekCluster cluster && IsInside(inner, cluster);
 
     /// <summary>
     ///     Gets the space between two neighbors of a row: <see cref="NoteGap"/> between a note and its entity,
@@ -360,17 +370,21 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Adds the dagre edges of the links that dagre routes (all but the links inside a row).
+    ///     Adds the dagre edges of the links that dagre routes (all but the links inside a row and the links without a
+    ///     rank).
     /// </summary>
     /// <param name="work">The scope's work.</param>
     private void AddGraphEdges(ScopeWork work)
     {
-        foreach (var edge in work.Edges.Where(e => !e.InRow))
+        foreach (var edge in work.Edges.Where(e => !e.Straight))
         {
             var (v, fromCompound) = GraphNode(work, edge.RepFrom);
             var (w, toCompound) = GraphNode(work, edge.RepTo);
             (edge.FromCompound, edge.ToCompound) = (fromCompound, toCompound);
             work.Graph.SetEdge(edge.Reversed ? w : v, edge.Reversed ? v : w, edge.Label, edge.Name);
+
+            // A link without a rank between the same two nodes keeps clear of this one
+            CountPair(work, edge);
         }
     }
 
@@ -456,7 +470,7 @@ internal sealed partial class SvekLayout
         {
             _meter.Charge(edge.Points.Count + work.Units.Count + 1);
             var points = RowRoute(work, edge) ?? edge.Points.ToList();
-            if (edge.Reversed && !edge.InRow)
+            if (edge.Reversed && !edge.Straight)
             {
                 points.Reverse();
             }
@@ -468,12 +482,12 @@ internal sealed partial class SvekLayout
                 points = AvoidUnits(work, edge, points);
             }
 
-            if (edge.InRow && !self)
+            if (edge.Straight && !self)
             {
                 points = SpreadParallel(work, edge, points);
             }
 
-            if (!edge.InRow && !self)
+            if (!edge.Straight && !self)
             {
                 SnapRowEnds(work, edge, points);
             }
@@ -520,18 +534,22 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Gets the route of a link drawn in a row (straight between the centers of its ends), or of a link from a node
-    ///     to itself (a loop at the right of the node: dagre loops it around the whole unit, attached notes included).
+    ///     Gets the route of a link that dagre does not route (straight between the centers of its ends, or from the
+    ///     border of a cluster), or of a link from a node to itself (a loop at the right of the node: dagre loops it
+    ///     around the whole unit, attached notes included).
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
-    /// <returns>The route of a link in a row, or null to keep dagre's route.</returns>
+    /// <returns>The route, or null to keep dagre's.</returns>
     private static List<SvekPoint>? RowRoute(ScopeWork work, EdgeWork edge)
     {
         static SvekPoint Center(SceneRect r) => new(r.X + (r.Width / 2), r.Y + (r.Height / 2));
-        if (edge.InRow)
+        if (edge.Straight)
         {
-            return [Center(work.UnitsByNode[edge.RepFrom].MainBox), Center(work.UnitsByNode[edge.RepTo].MainBox)];
+            var (from, to) = (BoxOf(work, edge.RepFrom), BoxOf(work, edge.RepTo));
+            IReadOnlyList<SvekPoint> route = [Center(from), Center(to)];
+            route = work.UnitsByNode.ContainsKey(edge.RepFrom) ? route : SvekGeometry.CutAtBox(route, from, atEnd: false);
+            return [.. work.UnitsByNode.ContainsKey(edge.RepTo) ? route : SvekGeometry.CutAtBox(route, to, atEnd: true)];
         }
 
         if (ReferenceEquals(edge.RepFrom, edge.RepTo) && work.UnitsByNode.TryGetValue(edge.RepFrom, out var unit))
@@ -553,6 +571,15 @@ internal sealed partial class SvekLayout
 
         return null;
     }
+
+    /// <summary>
+    ///     Gets the box of a node of a scope: of its unit, or of its compound cluster.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The box.</returns>
+    private static SceneRect BoxOf(ScopeWork work, SvekNode node) =>
+        work.UnitsByNode.TryGetValue(node, out var unit) ? unit.MainBox : work.Compounds.First(c => ReferenceEquals(c.Cluster, node)).Box;
 
     /// <summary>
     ///     Replaces a straight route that crosses another node of the scope by an arc over the nodes it crosses (dagre
@@ -670,20 +697,17 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Keeps the links drawn in a row between the same two units apart: the first keeps its route, the further ones
-    ///     are arcs below and above it in turn, each pair <see cref="ParallelArcStep"/> further out (dagre does not route
-    ///     links in a row).
+    ///     Keeps the straight links between the same two nodes apart: the first keeps its route, the further ones (and
+    ///     every one beside a link that dagre routes) are arcs below and above it in turn, each pair
+    ///     <see cref="ParallelArcStep"/> further out (dagre does not route these links).
     /// </summary>
     /// <param name="work">The scope's work.</param>
-    /// <param name="edge">The edge, drawn in a row.</param>
+    /// <param name="edge">The edge.</param>
     /// <param name="points">Its route: two points, or the ends with the control point of an arc.</param>
     /// <returns>The route.</returns>
     private List<SvekPoint> SpreadParallel(ScopeWork work, EdgeWork edge, List<SvekPoint> points)
     {
-        var (from, to) = (work.UnitsByNode[edge.RepFrom], work.UnitsByNode[edge.RepTo]);
-        var key = string.CompareOrdinal(from.Id, to.Id) <= 0 ? (from.Id, to.Id) : (to.Id, from.Id);
-        var count = work.RowPairs.GetValueOrDefault(key);
-        work.RowPairs[key] = count + 1;
+        var count = CountPair(work, edge);
         if (count == 0)
         {
             return points;
@@ -694,6 +718,21 @@ internal sealed partial class SvekLayout
         var (a, b) = (points[0], points[^1]);
         var side = count % 2 == 1 ? -1 : 1;
         return [a, ArcPoint(work, edge, a, b, Crossed(work, edge, a, b), side, ((count + 1) / 2) * ParallelArcStep), b];
+    }
+
+    /// <summary>
+    ///     Counts a link between two nodes.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge of the link.</param>
+    /// <returns>The number of links counted before it between the same nodes, in either direction.</returns>
+    private int CountPair(ScopeWork work, EdgeWork edge)
+    {
+        var (from, to) = (_ids[edge.RepFrom], _ids[edge.RepTo]);
+        var key = string.CompareOrdinal(from, to) <= 0 ? (from, to) : (to, from);
+        var count = work.Pairs.GetValueOrDefault(key);
+        work.Pairs[key] = count + 1;
+        return count;
     }
 
     /// <summary>
@@ -856,8 +895,25 @@ internal sealed partial class SvekLayout
         if (slot.Text is { } text)
         {
             // (dagre placed the label beside its own route, which the drawn curve no longer follows exactly)
-            var shift = ClearOfLink(work, own, others, blocked, new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height));
-            (x, y) = (x + shift.X, y + shift.Y);
+            // No place was kept for the label of a link without a rank: it may go past the boxes at its ends, on either
+            // side of the line
+            var reach = LabelClearSteps;
+            if (edge.Straight && edge.Link.NoRank)
+            {
+                var (from, to) = (BoxOf(work, edge.RepFrom), BoxOf(work, edge.RepTo));
+                reach += (int)Math.Max(Math.Max(from.Width, from.Height), Math.Max(to.Width, to.Height)) / 2;
+            }
+
+            var shift = ClearOfLink(work, own, others, blocked, new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height), reach);
+            if (shift is null && edge.Link.NoRank)
+            {
+                var other = BesideMiddle(placed.Route, slot, before: true);
+                var (left, top) = (other.X - (slot.Width / 2), other.Y - (slot.Height / 2));
+                shift = ClearOfLink(work, own, others, blocked, new SceneRect(left + slot.TextBox.X, top + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height), reach);
+                (x, y) = shift is null ? (x, y) : (left, top);
+            }
+
+            (x, y) = (x + (shift?.X ?? 0), y + (shift?.Y ?? 0));
             var box = new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height);
             double? angle = null;
             if (slot.ArrowSize > 0)
@@ -925,24 +981,25 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Gets how far a label must move, away from the lines its link draws, to keep <see cref="LabelClearance"/> from
-    ///     them and from the lines of the other drawn links and overlap no unit and no other label: one pixel at a time,
-    ///     at most <see cref="LabelClearSteps"/> pixels; a label with no clear place within that distance stays where it
-    ///     was placed.
+    ///     them and from the lines of the other drawn links and overlap no unit and no other label: one pixel at a time;
+    ///     a label with no clear place within its reach stays where it was placed.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="lines">The lines of the link (<see cref="DrawnLines"/>); the first is its curve.</param>
     /// <param name="others">The lines of the other drawn links of the scope.</param>
     /// <param name="blocked">The boxes of the other labels.</param>
     /// <param name="box">The box of the label.</param>
-    /// <returns>The shift.</returns>
-    private SvekPoint ClearOfLink(ScopeWork work, List<List<SvekPoint>> lines, List<List<SvekPoint>> others, List<SceneRect> blocked, SceneRect box)
+    /// <param name="reach">The most pixels it moves.</param>
+    /// <returns>The shift, or null when no place within reach is clear.</returns>
+    private SvekPoint? ClearOfLink(ScopeWork work, List<List<SvekPoint>> lines, List<List<SvekPoint>> others, List<SceneRect> blocked, SceneRect box, int reach)
     {
         var center = new SvekPoint(box.X + (box.Width / 2), box.Y + (box.Height / 2));
 
         // Away from the nearest point of the lines, or, for a label centered on the curve, above a curve that runs
-        // across and right of one that runs down
+        // across and right of one that runs down (on a long way, only the curve tells the direction: a sign at an end
+        // would send the label off to the side)
         var nearest = lines[0][0];
-        foreach (var line in lines)
+        foreach (var line in reach > LabelClearSteps ? lines.Take(1) : lines)
         {
             for (var k = 1; k < line.Count; k++)
             {
@@ -964,7 +1021,7 @@ internal sealed partial class SvekLayout
 
         (ax, ay) = (ax / length, ay / length);
         var points = lines.Sum(l => l.Count) + others.Sum(l => l.Count);
-        for (var shift = 0; shift <= LabelClearSteps; shift++)
+        for (var shift = 0; shift <= reach; shift++)
         {
             _meter.Charge(points + work.Units.Count + blocked.Count + 1);
             var moved = new SceneRect(box.X + (ax * shift), box.Y + (ay * shift), box.Width, box.Height);
@@ -975,8 +1032,7 @@ internal sealed partial class SvekLayout
             }
         }
 
-        // No place within reach is clear: the label stays where it was placed
-        return new SvekPoint(0, 0);
+        return null;
     }
 
     /// <summary>
@@ -1047,8 +1103,9 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="route">The route.</param>
     /// <param name="slot">The slot of the label.</param>
+    /// <param name="before">Whether it goes to the other side: below, or left.</param>
     /// <returns>The center.</returns>
-    private static SvekPoint BesideMiddle(List<SvekPoint> route, LabelSlot slot)
+    private static SvekPoint BesideMiddle(List<SvekPoint> route, LabelSlot slot, bool before = false)
     {
         SvekPoint mid;
         double dx;
@@ -1088,11 +1145,11 @@ internal sealed partial class SvekLayout
 
         if (Math.Abs(dy) <= Math.Abs(dx))
         {
-            return new SvekPoint(mid.X, mid.Y - (slot.Height / 2) - LabelClearance);
+            return new SvekPoint(mid.X, mid.Y - ((before ? -1 : 1) * ((slot.Height / 2) + LabelClearance)));
         }
 
         var aside = (slot.Width / 2) + LabelClearance;
-        return new SvekPoint(slot.Note is not null && route.Count == 3 && route[1].X < mid.X ? mid.X - aside : mid.X + aside, mid.Y);
+        return new SvekPoint(before != (slot.Note is not null && route.Count == 3 && route[1].X < mid.X) ? mid.X - aside : mid.X + aside, mid.Y);
     }
 
     /// <summary>
@@ -1320,8 +1377,11 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the minimum number of ranks the edge spans.</summary>
         public int MinLen { get; init; }
 
-        /// <summary>Gets or sets a value indicating whether both ends are in one row (the link is drawn in the row).</summary>
-        public bool InRow { get; set; }
+        /// <summary>
+        ///     Gets or sets a value indicating whether the link is drawn straight between its ends, not by dagre: both
+        ///     are in one row, or the link has no rank.
+        /// </summary>
+        public bool Straight { get; set; }
 
         /// <summary>Gets or sets the route dagre gave, in the direction of the dagre edge.</summary>
         public List<SvekPoint> Points { get; set; } = [];

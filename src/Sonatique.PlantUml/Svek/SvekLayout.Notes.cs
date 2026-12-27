@@ -163,7 +163,7 @@ internal sealed partial class SvekLayout
             }
 
             // (beside a stack of notes, the line goes to the one it is on)
-            var isWhole = ReferenceEquals(edge.RepFrom, link.From) && ReferenceEquals(edge.RepTo, link.To) && !(edge.InRow && other is SvekNote { Row: not null });
+            var isWhole = ReferenceEquals(edge.RepFrom, link.From) && ReferenceEquals(edge.RepTo, link.To) && !(edge.Straight && other is SvekNote { Row: not null });
             var straight = AttachedNote(note.Note, note.Text, note.Box, boxes[other]);
             if (!points)
             {
@@ -171,7 +171,7 @@ internal sealed partial class SvekLayout
                 continue;
             }
 
-            if (edge.InRow && note.Note.Row is null && HasNotesBetween(work.UnitsByNode[edge.RepFrom], work.UnitsByNode[edge.RepTo]))
+            if (edge.Straight && note.Note.Row is null && HasNotesBetween(work.UnitsByNode[edge.RepFrom], work.UnitsByNode[edge.RepTo]))
             {
                 PointPastNotes(note, isWhole ? OutlineOf(work, other)!.Value : (ClipShape.Rectangle, boxes[other]));
                 placed.Drawn = false;

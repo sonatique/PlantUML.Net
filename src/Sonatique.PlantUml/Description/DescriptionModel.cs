@@ -174,6 +174,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
                 TextColor = link.TextColor,
                 Length = link.Length,
                 Direction = link.Direction,
+                NoRank = link.NoRank,
                 Label = link.Label,
                 LabelArrow = link.LabelArrow,
                 TailLabel = link.TailLabel,

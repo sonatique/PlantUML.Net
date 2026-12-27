@@ -542,6 +542,12 @@ internal sealed class SvekLink(string id, SvekNode from, SvekNode to)
     public LinkDirection Direction { get; init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the link moves neither of its ends (<c>norank</c>, Graphviz's
+    ///     <c>constraint=false</c>): the ranks are those of a diagram without it.
+    /// </summary>
+    public bool NoRank { get; init; }
+
+    /// <summary>
     ///     Gets the label at the middle of the link, or null.
     /// </summary>
     public string? Label { get; init; }

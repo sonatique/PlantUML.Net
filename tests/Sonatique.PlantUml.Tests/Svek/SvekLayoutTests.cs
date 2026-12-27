@@ -256,6 +256,66 @@ public class SvekLayoutTests
     }
 
     /// <summary>
+    ///     Validates that a link without a rank (<c>norank</c>, Graphviz's <c>constraint=false</c> in PlantUML's
+    ///     <c>SvekEdge</c>) moves nothing: the entities are where they are without it, and the link still joins them,
+    ///     around what stands between them, and beside another link of the same two.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_NoRank_MovesNothing()
+    {
+        // Arrange
+        var (a, b, c) = (Entity("A"), Entity("B"), Entity("C"));
+        SvekLink[] ranked = [new("ab", a, b), new("bc", b, c)];
+        SvekLink[] free = [new("ac", a, c) { NoRank = true, Label = "skip" }, new("ba", b, a) { NoRank = true }];
+
+        // Act
+        var without = Place(new SvekDiagram { Entities = [a, b, c], Links = ranked });
+        var with = Place(new SvekDiagram { Entities = [a, b, c], Links = [.. ranked, .. free] });
+
+        // Assert: the same places against A
+        foreach (var id in new[] { "B", "C" })
+        {
+            Assert.Equal(BoxOf(without, id).Y - BoxOf(without, "A").Y, BoxOf(with, id).Y - BoxOf(with, "A").Y, 6);
+            Assert.Equal(BoxOf(without, id).X - BoxOf(without, "A").X, BoxOf(with, id).X - BoxOf(with, "A").X, 6);
+        }
+
+        // Around B, from outline to outline, and beside the link that is there already
+        var skip = LinkOf(with, "ac");
+        Assert.Equal(3, skip.Route.Count);
+        Assert.True(OnBorder(BoxOf(with, "A"), skip.Route[0]) && OnBorder(BoxOf(with, "C"), skip.Route[^1]));
+        Assert.DoesNotContain(SvekGeometry.Flatten(skip.Route, 16), p => SvekGeometry.Contains(ClipShape.Rectangle, BoxOf(with, "B"), p));
+        Assert.Equal(3, LinkOf(with, "ba").Route.Count);
+        var label = skip.Label!.Box;
+        Assert.DoesNotContain(new[] { "A", "B", "C" }, id => BoxOf(with, id) is var box && label.X < box.Right && box.X < label.Right && label.Y < box.Bottom && box.Y < label.Bottom);
+    }
+
+    /// <summary>
+    ///     Validates that a link without a rank to a cluster ends at its border, and that its ends are side by side.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_NoRankToACluster_EndsAtItsBorder()
+    {
+        // Arrange: a link that crosses the border makes the cluster part of the graph
+        var package = new SvekCluster("P");
+        var (a, b, c) = (Entity("A", parent: package), Entity("B"), Entity("C"));
+        var diagram = new SvekDiagram
+        {
+            Entities = [a, b, c],
+            Clusters = [package],
+            Links = [new SvekLink("ac", a, c), new SvekLink("bp", b, package) { NoRank = true }],
+        };
+
+        // Act
+        var placement = Place(diagram);
+
+        // Assert
+        var box = placement.Clusters.Single().Box;
+        var route = LinkOf(placement, "bp").Route;
+        Assert.True(OnBorder(box, route[^1]) && OnBorder(BoxOf(placement, "B"), route[0]));
+        Assert.True(BoxOf(placement, "B").Y < BoxOf(placement, "C").Y);
+    }
+
+    /// <summary>
     ///     Validates that a hidden link is laid out (its ends get ranks) but not drawn.
     /// </summary>
     [Fact]

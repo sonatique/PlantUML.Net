@@ -302,6 +302,9 @@ internal sealed class DescriptionLink(string id, DescriptionNode from, Descripti
     /// <summary>Gets the direction hint.</summary>
     public LinkDirection Direction { get; init; }
 
+    /// <summary>Gets a value indicating whether the link moves neither of its ends (<c>norank</c>).</summary>
+    public bool NoRank { get; init; }
+
     /// <summary>Gets the label after the colon, or null.</summary>
     public string? Label { get; init; }
 
