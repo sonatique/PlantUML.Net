@@ -36,14 +36,16 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
 {
     /// <summary>
     ///     Reads colors at an index: <c>#red</c>, <c>#back:red;line:blue;text:green;header:pink;line.dashed</c>, the older
-    ///     <c>##[dashed]green</c>, or one of the first two with the older one after it.
+    ///     <c>##[dashed]green</c>, or one of the first two with the older one after it. As in PlantUML, <c>shadowing:</c>
+    ///     and a value that is no color are passed over.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="index">The index of the hash; advanced past the colors and the white space after them.</param>
     /// <param name="location">The location for the error.</param>
+    /// <param name="isLink">Whether the colors belong to a link, whose color without a name is that of its line.</param>
     /// <returns>The colors, or null when there is no hash at the index.</returns>
     /// <exception cref="PlantUmlException">Thrown when a part is no color and no line style.</exception>
-    public static ElementColors? Read(string text, ref int index, PlantUmlLocation location)
+    public static ElementColors? Read(string text, ref int index, PlantUmlLocation location, bool isLink = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (index >= text.Length || text[index] != '#')
@@ -67,14 +69,11 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
                 var stop = semicolon < 0 ? end : semicolon;
                 if (stop > start)
                 {
-                    var read = ReadPart(text, start, stop, location);
-                    if (start > first && read.Back is not null && !text.AsSpan(start, stop - start).Contains(':'))
+                    colors = ReadPart(colors, text, start, stop, location, isLink ? "line" : "back");
+                    if (start > first && !text.AsSpan(start, stop - start).ContainsAny(':', '.'))
                     {
                         throw SvekSyntax.Error($"'{DiagramDetector.Shorten(text[start..stop])}' does not say what it colors", location, "name every part after the first, for example #red;line:blue;text:green");
                     }
-
-                    LinePattern?[] patterns = [colors.Pattern, read.Pattern];
-                    colors = colors.With(read) with { Pattern = patterns.Min() };
                 }
 
                 start = stop + 1;
@@ -128,36 +127,33 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
     /// <summary>
     ///     Reads one part of the colors: a color, a named color, or a line style with or without a color.
     /// </summary>
+    /// <param name="colors">The colors of the parts before it.</param>
     /// <param name="text">The text.</param>
     /// <param name="start">The index of the part.</param>
     /// <param name="end">The index after the part.</param>
     /// <param name="location">The location for the error.</param>
-    /// <returns>The colors with this part alone.</returns>
-    private static ElementColors ReadPart(string text, int start, int end, PlantUmlLocation location)
+    /// <param name="unnamed">The name that a color without one stands for.</param>
+    /// <returns>The colors with this part.</returns>
+    private static ElementColors ReadPart(ElementColors colors, string text, int start, int end, PlantUmlLocation location, string unnamed)
     {
-        var none = new ElementColors(null, null, null, null, null);
         var part = text[start..end];
         var colon = part.IndexOf(':', StringComparison.Ordinal);
         var name = (colon < 0 ? part : part[..colon]).ToLowerInvariant();
-        Rgba32? color = colon < 0 ? null : ReadColor(part[(colon + 1)..], location);
+        Rgba32? color = TryReadColor(part[(colon + 1)..], out var read) ? read : null;
         if (name.StartsWith("line.", StringComparison.Ordinal))
         {
-            return none with { Line = color, Pattern = ReadPattern(name["line.".Length..], location) };
+            LinePattern?[] patterns = [colors.Pattern, ReadPattern(name["line.".Length..], location)];
+            return colors with { Line = colon < 0 ? colors.Line : color, Pattern = patterns.Min() };
         }
 
-        if (color is null)
+        if (colon < 0 && color is null)
         {
-            if (TryReadColor(part, out var back))
-            {
-                return none with { Back = back };
-            }
-
             // #foo:red names a part that is not drawn; #foo: x is a wrong color before a text
             var after = end + 1;
             if (end < text.Length && text[end] == ':')
             {
                 DiagramDetector.SkipColorWord(text, ref after);
-                if (name == "shadowing" || TryReadColor(text[(end + 1)..after], out _))
+                if (TryReadColor(text[(end + 1)..after], out _))
                 {
                     throw SvekSyntax.Unsupported($"'{DiagramDetector.Shorten(text[start..after])}' is not drawn", location);
                 }
@@ -166,12 +162,14 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
             throw NoColor(part, location);
         }
 
-        return name switch
+        // A value that is no color takes an earlier one away, as in PlantUML
+        return (colon < 0 ? unnamed : name) switch
         {
-            "line" => none with { Line = color },
-            "text" => none with { Text = color },
-            "header" => none with { Header = color },
-            _ => none with { Back = color },
+            "line" => colors with { Line = color },
+            "text" => colors with { Text = color },
+            "header" => colors with { Header = color },
+            "back" => colors with { Back = color },
+            _ => colors,
         };
     }
 

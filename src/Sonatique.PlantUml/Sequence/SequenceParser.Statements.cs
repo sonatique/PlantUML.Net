@@ -759,11 +759,10 @@ internal sealed partial class SequenceParser
             {
                 // An unquoted title runs up to a trailing color
                 title = reader.Rest;
-                var hash = title.LastIndexOf(" #", StringComparison.Ordinal);
-                if (hash > 0 && DiagramDetector.EndOfColor(title, hash + 1) == title.Length
-                    && SkinParams.TryParseColor(title[(hash + 1)..].Split(';')[0], out var trailing))
+                if (DiagramDetector.ColorsAtEnd(title) is var hash and > 0)
                 {
-                    fill = trailing;
+                    var at = hash;
+                    fill = ElementColors.Read(title, ref at, statement.Location)?.Back;
                     title = title[..hash].TrimEnd();
                 }
 

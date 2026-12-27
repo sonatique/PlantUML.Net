@@ -503,7 +503,7 @@ internal static partial class SvekSyntax
 
                     // The whole statement matches: check the style and the color, then split the label
                     var colorStart = tail.ColorStart;
-                    var colors = colorStart < 0 ? null : ElementColors.Read(text, ref colorStart, statement.Locate(colorStart));
+                    var colors = colorStart < 0 ? null : ElementColors.Read(text, ref colorStart, statement.Locate(colorStart), isLink: true);
                     var checkedArrow = WithPattern(CheckStyle(arrow, statement, i), colors?.Pattern);
                     var atArrow = tailLabel is not null || headLabel is not null;
                     var (label, labelArrow, splitTail, splitHead) = tail.Label is null
@@ -520,7 +520,7 @@ internal static partial class SvekSyntax
                         HeadQualifier = headQualifier,
                         Label = label,
                         LabelArrow = labelArrow,
-                        Color = colors?.Line ?? colors?.Back,
+                        Color = colors?.Line,
                         TextColor = colors?.Text,
                         HasColorParts = colors is not null && text.AsSpan(tail.ColorStart, colorStart - tail.ColorStart).IndexOfAny(':', ';', '.') >= 0,
                         Stereotypes = tail.Stereotypes,
@@ -712,19 +712,25 @@ internal static partial class SvekSyntax
             return arrow;
         }
 
-        // Several styles with a semicolon between them all apply to the link, but a color after a semicolon draws a line
-        // of its own
+        // Several styles with a semicolon between them all apply to the link, but every color after a semicolon draws a
+        // line of its own
         var location = statement.Locate(arrowStart);
         var result = arrow;
-        var parts = styleText.Split(';');
-        var further = new Rgba32?[parts.Length];
-        foreach (var (item, part) in parts.SelectMany((items, k) => items.Split(',').Select(raw => (raw.Trim(), k))))
+        var further = new List<Rgba32>();
+        foreach (var (item, isFirst) in styleText.Split(';').SelectMany((items, k) => items.Split(',').Select(raw => (raw.Trim(), k == 0))))
         {
             var lower = item.ToLowerInvariant();
-            if (item.StartsWith('#'))
+            var at = 0;
+            if (ReadColor(item, ref at, location) is { } color)
             {
-                var k = 0;
-                further[part] = ReadColor(item, ref k, location);
+                if (isFirst)
+                {
+                    result = result with { Color = color };
+                }
+                else
+                {
+                    further.Add(color);
+                }
             }
             else if (lower.StartsWith("thickness=", StringComparison.Ordinal)
                 && double.TryParse(lower.AsSpan(10), NumberStyles.Float, CultureInfo.InvariantCulture, out var thickness)
@@ -750,7 +756,7 @@ internal static partial class SvekSyntax
             }
         }
 
-        return result with { StyleText = null, Color = further[0], Colors = further.Skip(1).OfType<Rgba32>().ToList() };
+        return result with { StyleText = null, Colors = further };
     }
 
     /// <summary>

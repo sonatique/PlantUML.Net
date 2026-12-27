@@ -882,20 +882,22 @@ public class ClassParserTests
 
     /// <summary>
     ///     Validates that a later declaration replaces the colors of an earlier one, also with none, and that a member
-    ///     line and a link do not.
+    ///     line, a link, a namespace and an empty package do not.
     /// </summary>
     [Fact]
     public void PlantUmlClassParser_SecondDeclaration_ReplacesTheColors()
     {
         // Act
-        var model = Parse("class A #red\nclass B #red;line:blue\nclass C #red\npackage p #red {\n}\nclass A\nclass B ##[dashed]blue\nC : x\nC --> A\npackage p {\n}");
+        var model = Parse("class A #red\nclass B #red;line:blue\nclass C #red\npackage p #red {\n}\nclass A\nclass B ##[dashed]blue\nC : x\nC --> A\npackage p {\n}"
+            + "\nnamespace n #red {\n}\nnamespace n {\n}\npackage e #red {}\npackage e {}\npackage m #red;line:blue {\n}\nnamespace m #blue {\n}");
 
         // Assert
         var colors = model.Entities.ToDictionary(e => e.Id, e => e.Colors);
         Assert.Null(colors["A"]);
         Assert.Equal(new ElementColors(null, new Rgba32(0, 0, 255, 255), null, null, LinePattern.Dashed), colors["B"]);
         Assert.Equal(new Rgba32(255, 0, 0, 255), colors["C"]!.Back);
-        Assert.Null(model.Packages.Single().Colors);
+        var (red, blue) = (new Rgba32(255, 0, 0, 255), new Rgba32(0, 0, 255, 255));
+        Assert.Equal([null, (red, null), (red, null), (blue, blue)], model.Packages.Select(p => p.Colors is { } c ? (c.Back, c.Line) : ((Rgba32?, Rgba32?)?)null));
     }
 
     /// <summary>

@@ -599,9 +599,13 @@ internal sealed partial class ClassParser
         }
 
         SvekSyntax.SkipAddress(text, ref i);
-        package.Colors = ElementColors.Read(text, ref i, statement.Locate(i));
+        var colors = ElementColors.Read(text, ref i, statement.Locate(i));
         var rest = text[i..].Trim();
         var onNextLine = rest.Length == 0 && BraceIsOnNextLine(index);
+
+        // As in PlantUML, only a package that opens replaces the colors of an earlier one, also with none; a namespace
+        // and an empty package add theirs
+        package.Colors = keyword == "package" && (rest == "{" || onNextLine) ? colors : package.Colors?.With(colors) ?? colors;
         if (rest == "{" || onNextLine)
         {
             Open(new OpenBlock(package, place, null, statement.Location, keyword));

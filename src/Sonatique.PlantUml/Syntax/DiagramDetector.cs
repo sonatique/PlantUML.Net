@@ -456,8 +456,7 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Finds the end of a color and of the look that may follow it (<c>#red;line:blue;line.dashed</c>): parts with
-    ///     a semicolon between them, where <c>back</c>, <c>header</c>, <c>line</c>, <c>text</c> and a line style take a
-    ///     value.
+    ///     a semicolon between them, where a part with a name (<see cref="IsNamedPart"/>) takes a value.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <param name="hash">The index of the hash.</param>
@@ -470,25 +469,48 @@ internal static partial class DiagramDetector
             var name = ++i;
             SkipColorWord(text, ref i);
 
-            // The colon of a value (line:blue), not the one before a text (#red : x); a line style needs no value, so only
-            // a color is one (line.dashed:blue, but line.dashed:text)
-            if (i + 1 >= text.Length || text[i] != ':' || char.IsWhiteSpace(text[i + 1]))
+            // The colon of a value (line:blue), not the one before a text (#red : x)
+            if (i + 1 < text.Length && text[i] == ':' && !char.IsWhiteSpace(text[i + 1]) && IsNamedPart(text[name..i]))
             {
-                continue;
-            }
-
-            var part = text[name..i].ToLowerInvariant();
-            var value = i + 1;
-            SkipColorWord(text, ref value);
-            if (part is "back" or "header" or "line" or "text"
-                || (part is "line.dashed" or "line.dotted" or "line.bold" && value > i + 2 && SkinParams.TryParseColor("#" + text[(i + 1)..value].TrimStart('#'), out _)))
-            {
-                i = value;
+                i++;
+                SkipColorWord(text, ref i);
             }
         }
         while (i < text.Length && text[i] == ';');
         return i;
     }
+
+    /// <summary>
+    ///     Finds the colors at the end of a title (<c>Name #red;line:blue</c>). As in PlantUML, every part after the
+    ///     first needs a name, so <c>Bug #12;13</c> is a title without colors.
+    /// </summary>
+    /// <param name="title">The title, trimmed.</param>
+    /// <returns>The index of the hash, or -1 when the title ends otherwise.</returns>
+    internal static int ColorsAtEnd(string title)
+    {
+        var hash = title.LastIndexOf(' ') + 1;
+        if (hash == 0 || title[hash] != '#' || title.EndsWith('"') || EndOfColor(title, hash) != title.Length)
+        {
+            return -1;
+        }
+
+        var word = title[hash..];
+        if (word.AsSpan().IndexOfAny(':', ';', '.') < 0)
+        {
+            return SkinParams.TryParseColor(word, out _) ? hash : -1;
+        }
+
+        var parts = word[1..].TrimEnd(';').Split(';');
+        return (parts.Length > 1 || IsNamedPart(parts[0])) && parts.Skip(1).All(IsNamedPart) ? hash : -1;
+    }
+
+    /// <summary>
+    ///     Decides whether a part of a color starts with the name of what it colors, or of a line style.
+    /// </summary>
+    /// <param name="part">The part, with or without its value.</param>
+    /// <returns>True when it does.</returns>
+    private static bool IsNamedPart(string part) => part.Split(':')[0].ToLowerInvariant() is
+        "back" or "header" or "line" or "text" or "shadowing" or "line.dashed" or "line.dotted" or "line.bold";
 
     /// <summary>
     ///     Skips one word of a color, which may start with its own hash (<c>line:#0000FF</c>).

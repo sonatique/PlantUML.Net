@@ -1010,9 +1010,7 @@ internal sealed partial class ActivityParser
 
         // Colors may be written before or after the name; PlantUML draws the background alone
         Rgba32? fill = null;
-        var last = name.LastIndexOf(' ') + 1;
-        if (last > 0 && name[last] == '#' && DiagramDetector.EndOfColor(name, last) == name.Length
-            && (name.AsSpan(last).IndexOfAny(':', ';') > 0 || SkinParams.TryParseColor(name[last..], out _)))
+        if (DiagramDetector.ColorsAtEnd(name) is var last and > 0)
         {
             var i = last;
             fill = ElementColors.Read(name, ref i, statement.Location)?.Back;

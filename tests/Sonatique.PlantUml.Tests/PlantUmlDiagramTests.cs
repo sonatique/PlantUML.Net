@@ -313,7 +313,6 @@ public class PlantUmlDiagramTests
     [InlineData("component A\nskin rose", 3, "'skin' is not drawn")]
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("component A\ncomponent B\nA /x --> B", 4, "roles of a link ('/role') are not drawn")]
-    [InlineData("class A #red;shadowing:true", 2, "'shadowing:true' is not drawn")]
     [InlineData("node N {\nA --> B", 2, "the node is not closed")]
     [InlineData("Loop -> Bob", 2, "'Loop' is a keyword; a participant of this name needs quotes")]
     [InlineData("Note -> Bob : x", 2, "'Note' is a keyword; a participant of this name needs quotes")]
@@ -356,6 +355,43 @@ public class PlantUmlDiagramTests
     [InlineData("database D #red;line:blue\nD --> A")]
     [InlineData("partition p #1: x {\n:a;\n}")]
     public void ToSvg_WhatIsNearIt_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
+    [Theory]
+    [InlineData("participant A\nnote over A #pink;shadowing:true : words")]
+    [InlineData("participant A\nnote over A #pink;line:foo : words")]
+    [InlineData("box \"words\" #pink;line:foo;shadowing:false\nparticipant A\nend box")]
+    [InlineData("box words #pink;shadowing:false\nparticipant A\nend box")]
+    [InlineData("package words #pink;shadowing:false {\nclass A\n}")]
+    [InlineData("package words #pink;line:foo {\nclass A\n}")]
+    [InlineData("component words #shadowing:true;back:pink")]
+    [InlineData("state words #pink;shadowing:true")]
+    [InlineData("start\n:words; <<#pink;shadowing:true;line:foo>>")]
+    [InlineData("partition words #pink;shadowing:false {\n:a;\n}")]
+    [InlineData("partition #pink;line:foo words {\n:a;\n}")]
+    public void ToSvg_ShadowOrUnknownValueAfterAColor_IsPassedOver(string body)
+    {
+        var svg = PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
+        Assert.Contains("#FFC0CB", svg, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(">words<", svg, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("partition Bug #12;13 {\n:a;\n}", "Bug #12;13")]
+    [InlineData("partition \"Bug #12;line:red\" {\n:a;\n}", "Bug #12;line:red")]
+    [InlineData("partition p #red;line:red;13 {\n:a;\n}", "p #red;line:red;13")]
+    [InlineData("partition p #red; {\n:a;\n}", "p #red;")]
+    [InlineData("partition #red \"Bug #12;13\" {\n:a;\n}", "Bug #12;13")]
+    [InlineData("partition p #red;line:blue; {\n:a;\n}", "p")]
+    [InlineData("partition p #line.dashed {\n:a;\n}", "p")]
+    [InlineData("box Bug #12;13\nparticipant A\nend box", "Bug #12;13")]
+    [InlineData("box p #back:red\nparticipant A\nend box", "p")]
+    public void ToSvg_TitleWithAHash_LosesOnlyColors(string body, string title)
+    {
+        var svg = XDocument.Parse(PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+
+        Assert.Contains(svg.Descendants(), e => e.Name.LocalName == "text" && e.Value == title);
+    }
 
     [Theory]
     [InlineData("class \"** Order **\" as O", "Order")]

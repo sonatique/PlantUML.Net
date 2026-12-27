@@ -18,7 +18,7 @@ public class ElementColorsTests
 
     /// <summary>
     ///     Validates that every part is read, that the last one of a kind wins, and that dashes win over dots and dots
-    ///     over a bold line, as in PlantUML.
+    ///     over a bold line, as in PlantUML; a shadow, and a value that is no color, are passed over.
     /// </summary>
     /// <param name="text">The colors.</param>
     /// <param name="expected">The parts as "back line text header pattern", with a dash for none.</param>
@@ -33,6 +33,11 @@ public class ElementColorsTests
     [InlineData("#line.bold;line.dotted;line.dashed", "- - - - Dashed")]
     [InlineData("#line.dotted;line.bold", "- - - - Dotted")]
     [InlineData("#blue;back:red", "red - - - -")]
+    [InlineData("#red;shadowing:true", "red - - - -")]
+    [InlineData("#Shadowing:false;text:green", "- - green - -")]
+    [InlineData("#red;line:foo", "red - - - -")]
+    [InlineData("#red;back:foo", "- - - - -")]
+    [InlineData("#line.dashed:foo;text:green", "- - green - Dashed")]
     [InlineData("##blue", "- blue - - -")]
     [InlineData("##[dashed]blue", "- blue - - Dashed")]
     [InlineData("##[bold]", "- - - - Bold")]
@@ -74,7 +79,6 @@ public class ElementColorsTests
     [InlineData("#", PlantUmlDiagnosticCodes.SyntaxError, "'#' is not a color")]
     [InlineData("#foo", PlantUmlDiagnosticCodes.SyntaxError, "'foo' is not a color")]
     [InlineData("#foo : x", PlantUmlDiagnosticCodes.SyntaxError, "'foo' is not a color")]
-    [InlineData("#red;line:foo", PlantUmlDiagnosticCodes.SyntaxError, "'foo' is not a color")]
     [InlineData("#red;line", PlantUmlDiagnosticCodes.SyntaxError, "'line' is not a color")]
     [InlineData("#line.wavy", PlantUmlDiagnosticCodes.SyntaxError, "'wavy' is not a line style")]
     [InlineData("##foo", PlantUmlDiagnosticCodes.SyntaxError, "'foo' is not a color")]
@@ -82,7 +86,7 @@ public class ElementColorsTests
     [InlineData("##[dashed", PlantUmlDiagnosticCodes.SyntaxError, "'[dashed' is not closed")]
     [InlineData("#red;blue", PlantUmlDiagnosticCodes.SyntaxError, "'blue' does not say what it colors")]
     [InlineData("#foo:red", PlantUmlDiagnosticCodes.StatementUnsupported, "'foo:red' is not drawn")]
-    [InlineData("#red;shadowing:true", PlantUmlDiagnosticCodes.StatementUnsupported, "'shadowing:true' is not drawn")]
+    [InlineData("#red;shadowing", PlantUmlDiagnosticCodes.SyntaxError, "'shadowing' is not a color")]
     public void Read_WrongWord_IsRefused(string text, string code, string message)
     {
         // Act
