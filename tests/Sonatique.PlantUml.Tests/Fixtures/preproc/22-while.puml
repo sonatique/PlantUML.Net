@@ -1,0 +1,69 @@
+@startuml
+title While
+' The condition is worked out before each turn (L1)
+!$i = 0
+!while $i < 3
+!$i = $i + 1
+A -> B : turn $i
+!endwhile
+A -> B : $i
+!while $i
+!$i = $i - 1
+!endwhile
+A -> B : $i
+!while 0
+A -> B : never
+!endwhile
+!while($i != 2)
+!$i = $i + 1
+!endwhile whatever $i )
+A -> B : $i
+' Inside each other
+!$row = 1
+!while $row <= 2
+!$column = 1
+!while $column <= $row
+A -> B : $row/$column
+!$column = $column + 1
+!endwhile
+!$row = $row + 1
+!endwhile
+' A condition with a value that grows, and one with a list
+!$t = "a"
+!while %strlen($t) < 6
+!$t = $t + $t
+!endwhile
+A -> B : $t
+!$l = ["x", "y"]
+!$n = 0
+!while $n < %size($l)
+A -> B : $l[$n]
+!$n = $n + 1
+!endwhile
+' A loop without a turn looks only for its own kind (L7), but every !if in it is worked out
+!while 0
+!while garbage + )
+!endfor
+!foreach
+!$i = 1 / 0
+!endwhile
+!if $i
+!endif
+!endwhile
+A -> B : behind
+' Large letters at the end, and lines in a note
+note over A
+  !$k = 0
+  !while $k < 2
+  !$k = $k + 1
+  line $k
+
+  !EndWhile
+end note
+' Many turns
+!$many = 0
+!while $many < 900
+!$many = $many + 1
+!endwhile
+A -> B : $many
+@enduml

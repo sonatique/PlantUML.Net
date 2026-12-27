@@ -453,8 +453,8 @@ public class PreprocessorTests
     }
 
     /// <summary>
-    ///     Validates that an unsupported directive is refused at its line: a macro with parameters, a block, a function, a
-    ///     theme, and a built-in function.
+    ///     Validates that an unsupported directive is refused at its line: a macro with parameters, a function, a theme,
+    ///     and a built-in function.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <param name="code">The code.</param>
@@ -462,7 +462,6 @@ public class PreprocessorTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("!define F(x) x", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the macro 'F' has parameters, which are not supported")]
-    [InlineData("!if %true()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!if' is not supported")]
     [InlineData("!function $f()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!function' is not supported")]
     [InlineData("!theme cerulean", PlantUmlDiagnosticCodes.ThemeUnsupported, 1, "'!theme' is not supported")]
     [InlineData("B -> C : %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 10, "the built-in function '%date()' is not supported (the drawing would change with the time)")]
@@ -470,7 +469,7 @@ public class PreprocessorTests
     public void PlantUmlPreprocessor_Run_UnsupportedDirective_IsRefused(string line, string code, int column, string reason)
     {
         // Arrange / Act
-        var ex = Assert.Throws<PlantUmlException>(() => Run("A -> B\n" + line + "\n!endif\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => Run("A -> B\n" + line));
 
         // Assert
         Assert.Equal((code, 2, column, reason), (ex.Code, ex.Line, ex.Column, ex.Message));

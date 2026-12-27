@@ -1,0 +1,129 @@
+@startuml
+title Conditions
+!$level = 2
+' The first branch that is true (C1)
+!if $level == 1
+A -> B : one
+!elseif $level == 2
+A -> B : two
+!elseif $level < 9
+A -> B : never
+!else
+A -> B : other
+!endif
+!if $level > 5
+A -> B : never
+!elseif ""
+A -> B : never
+!else
+  A -> B : other
+  !endif
+' What is a condition
+!if ($level + 1) * 2 == 6 && %true()
+A -> B : expression
+!endif
+!if(0)
+A -> B : never
+!elseif(1)
+A -> B : without a blank
+!endif
+!if "0"
+A -> B : a text
+!endif
+!if %strlen("") || []
+A -> B : an empty list
+!endif
+' In a false branch nothing is read, and the blocks are only counted (C4, C5, I20)
+!if 0
+!theme nowhere
+!include <nowhere>
+!include nowhere.puml
+A : %getenv("PATH")
+!$level = 1 / 0
+!$other = {
+!define LOST 1
+!undef
+!return
+!assert 0
+!while 1
+!foreach
+!endfor
+!if garbage + )
+A -> B : never
+!elseif 1
+A -> B : never
+!else
+A -> B : never
+!endif
+!endif
+A -> B : LOST $other $level
+!if 1
+!elseif garbage + )
+!else
+!endif
+' Inside each other
+!if $level
+!if $level == 3
+A -> B : never
+!else
+A -> B : inner
+!endif
+A -> B : outer
+!else
+!if 1
+A -> B : never
+!endif
+!endif
+' Two else (C6), and one more elseif
+!if 0
+A -> B : never
+!else
+A -> B : first
+!else
+A -> B : second
+!elseif 1
+A -> B : third
+!else
+A -> B : never
+!endif
+' Words behind (C7), and large letters
+!if 0
+!else whatever $level )
+A -> B : words
+!endif whatever $level )
+!if 1
+!ELSEIF 1
+A -> B : never
+!ELSE
+A -> B : never
+!EndIf
+' A comment behind, and a joined line
+!if $level == \
+  2 /' two '/
+A -> B : joined
+!endif
+' In a note, and in a JSON value
+note over A
+  !if $level == 2
+  two
+
+  !else
+  other
+  !endif
+  ! if 0
+  !iffy
+end note
+!$o = {
+!if $level == 2
+"a": "two"
+!else
+"a": "other"
+!endif
+}
+A -> B : $o.a
+' The open branch runs, so the end may be missing (C9)
+!if 0
+A -> B : never
+!else
+A -> B : last
+@enduml

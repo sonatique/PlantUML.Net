@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 
@@ -37,6 +38,30 @@ internal enum LineKind
     /// <summary><c>!startsub</c> or <c>!endsub</c>.</summary>
     PartMark,
 
+    /// <summary><c>!if</c>, <c>!ifdef</c> or <c>!ifndef</c>.</summary>
+    If,
+
+    /// <summary><c>!elseif</c>.</summary>
+    ElseIf,
+
+    /// <summary><c>!else</c>.</summary>
+    Else,
+
+    /// <summary><c>!endif</c>.</summary>
+    EndIf,
+
+    /// <summary><c>!while</c>.</summary>
+    While,
+
+    /// <summary><c>!endwhile</c>.</summary>
+    EndWhile,
+
+    /// <summary><c>!foreach</c>.</summary>
+    Foreach,
+
+    /// <summary><c>!endfor</c>.</summary>
+    EndFor,
+
     /// <summary>A directive of PlantUML that is not supported.</summary>
     Unsupported,
 }
@@ -46,7 +71,13 @@ internal enum LineKind
 /// </content>
 internal sealed partial class PreprocessorRun
 {
-    /// <summary>The total length of the values of the macros so far.</summary>
+    /// <summary>The units of a name in an <c>!ifdef</c>, on top of one for each character.</summary>
+    private const long UnitsOfName = 10;
+
+    /// <summary>The length of the last value that <c>!define</c> gave to each name, so that a loop does not count one again.</summary>
+    private readonly Dictionary<string, int> _definedLengths = new(StringComparer.Ordinal);
+
+    /// <summary>The sum of <see cref="_definedLengths"/>.</summary>
     private long _defined;
 
     /// <summary>
@@ -85,8 +116,23 @@ internal sealed partial class PreprocessorRun
                 return LineKind.Option;
             case "startsub" or "endsub":
                 return LineKind.PartMark;
-            case "if" or "ifdef" or "ifndef" or "else" or "elseif" or "endif" or "while" or "endwhile" or "foreach" or "endfor" or
-                "return" or "endfunction" or "endprocedure" or "enddefinelong" or
+            case "if" or "ifdef" or "ifndef":
+                return LineKind.If;
+            case "elseif":
+                return LineKind.ElseIf;
+            case "else":
+                return LineKind.Else;
+            case "endif":
+                return LineKind.EndIf;
+            case "while":
+                return LineKind.While;
+            case "endwhile":
+                return LineKind.EndWhile;
+            case "foreach":
+                return LineKind.Foreach;
+            case "endfor":
+                return LineKind.EndFor;
+            case "return" or "endfunction" or "endprocedure" or "enddefinelong" or
                 "theme" or "include" or "include_once" or "include_many" or "includeurl" or "includesub" or "includedef" or "import":
             case "definelong" when StartsName(text, end, canHaveDollar: false):
             case "function" or "procedure" when StartsName(text, end, canHaveDollar: true):
@@ -109,12 +155,12 @@ internal sealed partial class PreprocessorRun
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
-        var (name, scope, isConditional, index) = ReadAssignment(line.Text) ?? throw new ArgumentException("The line is no assignment.", nameof(line));
+        var (place, scope, isConditional, index) = ReadAssignment(line.Text) ?? throw new ArgumentException("The line is no assignment.", nameof(line));
+        var name = line.Text[place];
         var end = EndOfName(name, name[0] == '$' ? 1 : 0);
         if (end < name.Length)
         {
-            var place = line.Text.IndexOf(name, StringComparison.Ordinal) + end;
-            throw SvekSyntax.Error($"'{name[end]}' cannot stand in a name", line.Locate(place), "a name has letters, digits, and '_'");
+            throw SvekSyntax.Error($"'{name[end]}' cannot stand in a name", line.Locate(place.Start.Value + end), "a name has letters, digits, and '_'");
         }
 
         if (isConditional && _memory.Get(name) is not null)
@@ -139,18 +185,106 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
+    ///     Works out the condition of an <c>!if</c>, <c>!ifdef</c>, <c>!ifndef</c>, <c>!elseif</c> or <c>!while</c>
+    ///     (PlantUML's <c>EaterIf</c>, <c>EaterIfdef</c>, <c>EaterIfndef</c>, <c>EaterElseIf</c>, <c>EaterWhile</c>).
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>Whether it holds.</returns>
+    /// <exception cref="PlantUmlException">Thrown when it has a mistake.</exception>
+    public bool Holds(SourceStatement line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var word = CheckWord(line);
+        var index = 1 + word.Length;
+        return word switch
+        {
+            "ifdef" => DefinedNames.Read(line, index, IsDefined),
+
+            // (as in PlantUML, words behind the name are passed over)
+            "ifndef" => !IsDefined(ReadName(line, ref index)),
+            _ => Expressions.Read(line, ref index).IsTrue,
+        };
+
+        bool IsDefined(string name)
+        {
+            // Both spellings of the name are looked for
+            Charge(UnitsOfName + name.Length, line.Location);
+            return _memory.Get(name) is not null || IsFunction(name);
+        }
+    }
+
+    /// <summary>
+    ///     Reads <c>!foreach $name in value</c> (PlantUML's <c>EaterForeach</c>).
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The name, and the list or the object; null for a text or a number, which gives no turn.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the line has a mistake, or a JSON value is neither of the two.</exception>
+    public (string Name, JsonValue? Value) ReadForeach(SourceStatement line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var index = 1 + CheckWord(line).Length;
+        var name = ReadName(line, ref index);
+        index = SkipBlanks(line.Text, index);
+        if (string.CompareOrdinal(line.Text, index, "in", 0, 2) != 0)
+        {
+            throw SvekSyntax.Error("the '!foreach' has no 'in' behind its name", line.Locate(index), "write '!foreach $item in $list'");
+        }
+
+        index = SkipBlanks(line.Text, index + 2);
+        var start = index;
+        var value = Expressions.Read(line, ref index);
+        return value.Json is not JsonScalar
+            ? (name, value.Json)
+            : throw SvekSyntax.Error($"'{DiagramDetector.Shorten(value.ToString())}' is no list and no object", line.Locate(start), "write '!foreach $item in $list'");
+    }
+
+    /// <summary>
+    ///     Refuses an <c>!if</c> without an end when its open branch does not run, because everything behind it is lost.
+    ///     When the branch runs, nothing is.
+    /// </summary>
+    /// <exception cref="PlantUmlException">Thrown at the first one of those that are open.</exception>
+    public void CheckConditions()
+    {
+        if (_memory.Conditions.LastOrDefault(c => !c.IsRunning) is { } condition)
+        {
+            throw NotClosed(condition.Line, "endif");
+        }
+    }
+
+    /// <summary>
+    ///     Creates the error of a line that goes on with a block, or ends it, when none is open.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="start">The word that starts such a block.</param>
+    /// <returns>The error.</returns>
+    public static PlantUmlException NotOpen(SourceStatement line, string start) =>
+        SvekSyntax.Error($"no '!{start}' is open for this '!{WordOf(line)}'", line.Location, $"write '!{start}' before it, or take the line out");
+
+    /// <summary>
+    ///     Creates the error of a block without an end.
+    /// </summary>
+    /// <param name="line">Its first line.</param>
+    /// <param name="end">The word that ends it.</param>
+    /// <returns>The error.</returns>
+    public static PlantUmlException NotClosed(SourceStatement line, string end) =>
+        SvekSyntax.Error($"the '!{WordOf(line)}' has no '!{end}'", line.Location, $"write '!{end}' behind the last line of the block; one in a branch that does not run is not seen");
+
+    /// <summary>
     ///     Reads the parts of an assignment.
     /// </summary>
     /// <param name="text">The line, trimmed.</param>
     /// <returns>
-    ///     The name, the word before it, whether only a new name gets the value (<c>?=</c>), and the index of the value; or
+    ///     Where the name is, the word before it, whether only a new name gets the value (<c>?=</c>), and the index of the value; or
     ///     null when the line is no assignment.
     /// </returns>
-    private static (string Name, VariableScope Scope, bool IsConditional, int Value)? ReadAssignment(string text)
+    private static (Range Name, VariableScope Scope, bool IsConditional, int Value)? ReadAssignment(string text)
     {
         var start = SkipBlanks(text, 1);
         var end = EndOfVariable(text, start);
-        var scope = text[start..end].ToUpperInvariant() switch { "LOCAL" => VariableScope.Local, "GLOBAL" => VariableScope.Global, _ => VariableScope.None };
+        var word = text.AsSpan(start, end - start);
+        var scope = word.Equals("local", StringComparison.OrdinalIgnoreCase) ? VariableScope.Local
+            : word.Equals("global", StringComparison.OrdinalIgnoreCase) ? VariableScope.Global
+            : VariableScope.None;
         var next = SkipBlanks(text, end);
         if (scope != VariableScope.None && next < text.Length && EndOfVariable(text, next) is var second && second > next)
         {
@@ -164,7 +298,7 @@ internal sealed partial class PreprocessorRun
 
         var isConditional = next < text.Length && text[next] == '?';
         next += isConditional ? 1 : 0;
-        return end > start && next < text.Length && text[next] == '=' ? (text[start..end], scope, isConditional, SkipBlanks(text, next + 1)) : null;
+        return end > start && next < text.Length && text[next] == '=' ? (start..end, scope, isConditional, SkipBlanks(text, next + 1)) : null;
     }
 
     /// <summary>
@@ -241,10 +375,9 @@ internal sealed partial class PreprocessorRun
     private void Execute(SourceStatement line)
     {
         var kind = KindOf(line.Text);
-        if (kind is LineKind.Define or LineKind.Undef or LineKind.Assert or LineKind.Log or LineKind.DumpMemory or LineKind.Option
-            && WordOf(line) is var word && word.Any(char.IsUpper))
+        if (kind is LineKind.Define or LineKind.Undef or LineKind.Assert or LineKind.Log or LineKind.DumpMemory or LineKind.Option)
         {
-            throw SvekSyntax.Error($"'!{word}' is not written in small letters", line.Location, $"write '!{word.ToLowerInvariant()}'");
+            _ = CheckWord(line);
         }
 
         switch (kind)
@@ -303,7 +436,8 @@ internal sealed partial class PreprocessorRun
         var value = Replace(written, result, _ => TooLong()) ? result.ToString() : written.Text;
 
         // (macros that double the one before would fill the memory)
-        _defined += value.Length;
+        _defined += value.Length - _definedLengths.GetValueOrDefault(name);
+        _definedLengths[name] = value.Length;
         if (_defined > limits.MaxTextSize)
         {
             throw TooLong();
@@ -341,6 +475,35 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
+    ///     Gets the word of a directive, which must have small letters.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The word without its <c>!</c>.</returns>
+    /// <exception cref="PlantUmlException">Thrown when it has large ones.</exception>
+    private static string CheckWord(SourceStatement line)
+    {
+        var word = WordOf(line);
+        return word.Any(char.IsUpper)
+            ? throw SvekSyntax.Error($"'!{word}' is not written in small letters", line.Location, $"write '!{word.ToLowerInvariant()}'")
+            : word;
+    }
+
+    /// <summary>
+    ///     Reads the name behind the word of a directive.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="index">The index behind the word; advanced behind the name.</param>
+    /// <returns>The name.</returns>
+    /// <exception cref="PlantUmlException">Thrown when there is none.</exception>
+    private static string ReadName(SourceStatement line, ref int index)
+    {
+        var start = SkipBlanks(line.Text, index);
+        CheckName(line, start);
+        index = EndOfName(line.Text, start + 1);
+        return line.Text[start..index];
+    }
+
+    /// <summary>
     ///     Refuses a directive without a name.
     /// </summary>
     /// <param name="line">The line.</param>
@@ -361,7 +524,7 @@ internal sealed partial class PreprocessorRun
     /// <param name="value">Creates the value.</param>
     /// <param name="scope">Where the variable belongs.</param>
     /// <param name="location">The place that a refusal gets.</param>
-    private void Set(string name, Func<PreprocessorValue> value, VariableScope scope, PlantUmlLocation location)
+    public void Set(string name, Func<PreprocessorValue> value, VariableScope scope, PlantUmlLocation location)
     {
         try
         {
@@ -393,11 +556,35 @@ internal sealed partial class PreprocessorRun
 
         var joined = new SourceStatement.Builder();
         var last = line;
+        var (length, lengthBefore) = (line.Text.Length, 0);
         joined.Append(line);
         while (depth > 0)
         {
-            source.Next();
-            if (source.Peek() is not { } next)
+            SourceStatement? next;
+            try
+            {
+                source.Next();
+                next = source.Peek();
+                Charge(1 + (next?.Text.Length ?? 0), line.Location);
+                if (length > (long)limits.MaxTextSize * Preprocessor.SourceLengthFactor)
+                {
+                    // (only a loop brings more characters than the whole text has)
+                    throw TooLong();
+                }
+            }
+            catch (PlantUmlException)
+            {
+                // The value took the end of a block. It is to blame when PlantUML, which reads the value again with each
+                // line, saw a mistake in it before that
+                if (IndexOfMistake() > lengthBefore)
+                {
+                    throw;
+                }
+
+                break;
+            }
+
+            if (next is null)
             {
                 break;
             }
@@ -408,12 +595,29 @@ internal sealed partial class PreprocessorRun
             }
 
             last = next;
-            Charge(1 + next.Text.Length, next.Location);
+            (length, lengthBefore) = (length + next.Text.Length, length);
             joined.Append(next);
             Follow(next.Text);
         }
 
-        return joined.Build(line.Lines, last.OriginOf(last.Text.Length));
+        return Build();
+
+        SourceStatement Build() => joined.Build(line.Lines, last.OriginOf(last.Text.Length));
+
+        int IndexOfMistake()
+        {
+            var index = start;
+            try
+            {
+                _ = Expressions.Read(Build(), ref index);
+            }
+            catch (PlantUmlException)
+            {
+                // The index is at the mistake, or at the end when only more lines are missing
+            }
+
+            return index;
+        }
 
         void Follow(ReadOnlySpan<char> text)
         {

@@ -1,0 +1,23 @@
+@startuml
+title Names
+A -> B : a define
+A -> B : an empty value
+A -> B : the other spelling
+A -> B : elseif
+A -> B : else
+A -> B : or
+A -> B : or twice
+A -> B : and before or
+A -> B : or behind and
+A -> B : not
+A -> B : not twice
+A -> B : parentheses
+A -> B : no blank
+A -> B : blanks
+A -> B : not closed
+A -> B : names of all kinds
+A -> B : not defined
+A -> B : defined
+A -> B : the sign alone
+A -> B : once
+@enduml

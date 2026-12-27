@@ -15,10 +15,10 @@ namespace Sonatique.PlantUml.Preprocessing;
 ///         outside one. What a value brings into a line is never read again, neither for names nor for directives.
 ///     </para>
 ///     <para>
-///         Work and memory are bounded: an expression, a call, and a value that is put into a text are charged to the
-///         budget of the picture before they take memory, and the lines have at most
-///         <see cref="PlantUmlLimits.MaxTextSize"/> characters. A line in which nothing is replaced costs nothing. An
-///         instance expands one text on one thread.
+///         Work and memory are bounded: an expression, a call, a value that is put into a text, and the lines of each
+///         further turn of a loop are charged to the budget of the picture before they take memory, and the lines have at
+///         most <see cref="PlantUmlLimits.MaxTextSize"/> characters. Outside a loop, a line in which nothing is replaced
+///         costs nothing. An instance expands one text on one thread.
 ///     </para>
 /// </remarks>
 /// <param name="limits">The limits of the call.</param>
@@ -47,6 +47,7 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
     public List<SourceStatement> Run(IReadOnlyList<SourceStatement> lines)
     {
         Execute(lines, _memory);
+        CheckConditions();
 
         // As in PlantUML this comes last, so that a cut line can still be one with what stands before and after it
         return [.. _lines.SelectMany(CutAtBreaklines)];
@@ -64,7 +65,10 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
         _memory = memory;
 
         // The order is that of PlantUML's buildCodeIterator. The comments are gone already
-        LineReader reader = new ListReader(lines);
+        LineReader reader = new ListReader(lines, this);
+        reader = new ConditionReader(reader, this, memory.Conditions);
+        reader = new WhileReader(reader, this);
+        reader = new ForeachReader(reader, this);
         reader = new AssignmentReader(reader, this);
         for (; reader.Peek() is { } line; reader.Next())
         {
@@ -115,14 +119,15 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
     }
 
     /// <summary>
-    ///     Counts the length of a line of the diagram.
+    ///     Counts the length of a line of the diagram. A loop can make many lines without a character, so their number
+    ///     has a limit too: that of a text without loops.
     /// </summary>
     /// <param name="length">The length.</param>
     /// <exception cref="PlantUmlException">Thrown when the lines are longer than the limit allows.</exception>
     private void Count(int length)
     {
         _length += length;
-        if (_length > limits.MaxTextSize)
+        if (_length > limits.MaxTextSize || _lines.Count > (long)limits.MaxTextSize * Preprocessor.SourceLengthFactor)
         {
             throw TooLong();
         }

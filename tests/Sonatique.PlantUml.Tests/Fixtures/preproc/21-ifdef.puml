@@ -1,0 +1,99 @@
+@startuml
+title Names
+!define FLAG
+!define NUMBER 5
+!$local = ""
+!text = "x"
+' With $ and without it (C2)
+!ifdef FLAG
+A -> B : a define
+!endif
+!ifdef $local
+A -> B : an empty value
+!endif
+!ifdef local && $text && $FLAG
+A -> B : the other spelling
+!endif
+!ifdef NOPE
+A -> B : never
+!elseif NUMBER == 5
+A -> B : elseif
+!endif
+!ifdef NOPE
+!else
+A -> B : else
+!endif
+' The signs: ! before &, and & before |
+!ifdef NOPE | FLAG
+A -> B : or
+!endif
+!ifdef NOPE || NOPE | FLAG
+A -> B : or twice
+!endif
+!ifdef FLAG & NOPE || NUMBER && FLAG
+A -> B : and before or
+!endif
+!ifdef FLAG | FLAG & NOPE
+A -> B : or behind and
+!endif
+!ifdef !NOPE
+A -> B : not
+!endif
+!ifdef !NOPE & !!FLAG & ! ! NUMBER
+A -> B : not twice
+!endif
+!ifdef !(NOPE | FLAG) | (FLAG & !(NOPE))
+A -> B : parentheses
+!endif
+!ifdef(FLAG)
+A -> B : no blank
+!endif
+!ifdef   FLAG&&NUMBER||NOPE  
+A -> B : blanks
+!endif
+!ifdef (FLAG & (NOPE | NUMBER
+A -> B : not closed
+!endif
+!ifdef 5 | FLAG$NOPE | größe
+A -> B : never
+!else
+A -> B : names of all kinds
+!endif
+!undef FLAG
+!ifdef FLAG
+A -> B : never
+!endif
+' One name, and words that nobody reads (C3)
+!ifndef NOPE
+A -> B : not defined
+!endif
+!ifndef NUMBER
+A -> B : never
+!else
+A -> B : defined
+!endif
+!ifndef $text whatever + )
+A -> B : never
+!endif
+!ifndef $
+A -> B : the sign alone
+!endif
+' The way to define a name once
+!ifndef ONCE
+!define ONCE 1
+A -> B : once
+!endif
+!ifndef ONCE
+A -> B : never
+!endif
+' Not read in a false branch
+!if 0
+!ifdef FLAG
+!else
+A -> B : never
+!endif
+!ifndef FLAG
+A -> B : never
+!endif
+!endif
+@enduml

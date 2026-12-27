@@ -42,8 +42,8 @@ internal static class PlantUmlDiagnosticCodes
     public const string MultipleDiagrams = "plantuml-multiple-diagrams";
 
     /// <summary>
-    ///     A preprocessor directive outside the supported subset (<c>!if</c>, <c>!function</c>, a <c>!define</c> with
-    ///     parameters, ...).
+    ///     A preprocessor directive outside the supported subset (<c>!function</c>, <c>!procedure</c>, a <c>!define</c>
+    ///     with parameters, ...).
     /// </summary>
     public const string PreprocessorUnsupported = "plantuml-preprocessor-unsupported";
 

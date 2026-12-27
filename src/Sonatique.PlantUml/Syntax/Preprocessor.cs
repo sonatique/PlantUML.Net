@@ -64,19 +64,21 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///     <para>
 ///         <b>Directives.</b> <c>!define NAME [value]</c> (no parameters), <c>!undef NAME</c>, <c>!$name = expression</c>,
 ///         <c>!$name ?= expression</c>, <c>!assert</c>, <c>!log</c>, <c>!dump_memory</c> and <c>!option</c> are carried
-///         out. In every other line the names of the variables and the calls of the built-in functions are replaced,
-///         once: a value is not expanded again.
+///         out, and so are the blocks of <c>!if</c>, <c>!ifdef</c>, <c>!ifndef</c>, <c>!while</c> and <c>!foreach</c>: a
+///         branch that does not run is not looked at, and all loops together may go back 999 times, as in PlantUML.
+///         In every other line the names of the variables and the calls of the built-in functions are replaced, once: a
+///         value is not expanded again.
 ///         An include, in every form, is refused at its line, because a diagram reads no file. The other directives of
-///         PlantUML (<c>!theme</c>, <c>!if</c>, <c>!function</c>, ...) are refused too, and so are the functions whose
-///         result is not that of the text alone (<c>%date()</c>, ...). A line with another word behind its <c>!</c>
+///         PlantUML (<c>!theme</c>, <c>!function</c>, <c>!procedure</c>, ...) are refused too, and so are the functions
+///         whose result is not that of the text alone (<c>%date()</c>, ...). A line with another word behind its <c>!</c>
 ///         stays a statement: <see cref="CommonStatements"/> reads <c>!pragma</c> and <c>!assume</c>, and what no diagram
 ///         reads is a mistake there.
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> The original text may be at most <see cref="SourceLengthFactor"/> times
 ///         <see cref="PlantUmlLimits.MaxTextSize"/> and the statements at most <see cref="PlantUmlLimits.MaxTextSize"/>;
-///         so may the values of all <c>!define</c> lines together. The work counts for the drawing
-///         (<see cref="PreprocessedSource.Work"/>).
+///         so may the values of all <c>!define</c> lines together, where a name counts once. The work counts for the
+///         drawing (<see cref="PreprocessedSource.Work"/>).
 ///         No regular expression runs on the text and no file is read. The class is stateless and safe for concurrent
 ///         use.
 ///     </para>

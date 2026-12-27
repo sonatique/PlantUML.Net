@@ -9,7 +9,7 @@ namespace Sonatique.PlantUml.Tests.Preprocessing;
 ///     (<see cref="PreprocessorReferenceTests"/>) do not cover: the places, the refusals, the limits, and what is drawn.
 ///     The numbers in the comments are the rows of the inventory of stage 3.
 /// </summary>
-public class PreprocessorRunTests
+public partial class PreprocessorRunTests
 {
     /// <summary>
     ///     Expands a text.
@@ -197,12 +197,6 @@ public class PreprocessorRunTests
     [InlineData("!$b = [1,\n  \n2]", -3, "an empty line stands in a JSON value")]
     [InlineData("!$b = {\"a\":\nA -> B", -1, "a value is missing before 'A -> B")]
     [InlineData("!$b = [1, 2]]", 13, "']' cannot follow the JSON value")]
-    [InlineData("!if 1", 1, "the preprocessor directive '!if' is not supported")]
-    [InlineData("!IF 1", 1, "the preprocessor directive '!if' is not supported")]
-    [InlineData("!ifdef X", 1, "the preprocessor directive '!ifdef' is not supported")]
-    [InlineData("!endif", 1, "the preprocessor directive '!endif' is not supported")]
-    [InlineData("!while 1", 1, "the preprocessor directive '!while' is not supported")]
-    [InlineData("!foreach $x in [1]", 1, "the preprocessor directive '!foreach' is not supported")]
     [InlineData("!return 1", 1, "the preprocessor directive '!return' is not supported")]
     [InlineData("!unquoted final procedure $p()", 1, "the preprocessor directive '!unquoted' is not supported")]
     [InlineData("!end function", 1, "the preprocessor directive '!end' is not supported")]

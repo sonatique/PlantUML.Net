@@ -1,0 +1,25 @@
+@startuml
+title Conditions
+A -> B : two
+  A -> B : other
+A -> B : expression
+A -> B : without a blank
+A -> B : a text
+A -> B : an empty list
+A -> B : LOST $other 2
+A -> B : inner
+A -> B : outer
+A -> B : first
+A -> B : second
+A -> B : third
+A -> B : words
+A -> B : joined
+note over A
+  two
+
+  ! if 0
+  !iffy
+end note
+A -> B : two
+A -> B : last
+@enduml

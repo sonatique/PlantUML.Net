@@ -20,7 +20,7 @@ internal enum VariableScope
 
 /// <summary>
 ///     The variables of a text, and its macros without parameters, which are variables too (PlantUML's
-///     <c>TMemoryGlobal</c> and <c>VariableAlias</c>).
+///     <c>TMemoryGlobal</c> and <c>VariableAlias</c>), and the conditions that are open.
 /// </summary>
 /// <remarks>
 ///     <c>$x</c> and <c>x</c> are one variable. It has the name that its first assignment wrote, and only that name is
@@ -30,6 +30,12 @@ internal sealed class PreprocessorMemory
 {
     /// <summary>The values by the names that the first assignments wrote.</summary>
     private readonly Dictionary<string, PreprocessorValue> _values = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     Gets the conditions that are open, the last one on top. They stand here because an <c>!if</c> of a file goes on
+    ///     behind its <c>!include</c>, and one of a procedure ends with the call (PlantUML's <c>ExecutionContexts</c>).
+    /// </summary>
+    public Stack<OpenCondition> Conditions { get; } = [];
 
     /// <summary>
     ///     Gets a value indicating whether there is no variable.

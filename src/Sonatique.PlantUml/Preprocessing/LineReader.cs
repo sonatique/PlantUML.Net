@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Globalization;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Preprocessing;
@@ -30,20 +31,32 @@ internal abstract class LineReader
     public abstract void Next();
 
     /// <summary>
-    ///     Goes back or forth to a line, as a loop does.
+    ///     Goes back to a line, as a loop does.
     /// </summary>
     /// <param name="position">A value of <see cref="Position"/>.</param>
-    public abstract void GoTo(int position);
+    /// <param name="location">The place that a refusal gets.</param>
+    /// <exception cref="PlantUmlException">Thrown when the loops went back too often, or the lines need too much work.</exception>
+    public abstract void GoTo(int position, PlantUmlLocation location);
 }
 
 /// <summary>
 ///     The lowest reader, which gives the lines of a list (PlantUML's <c>CodeIteratorImpl</c>).
 /// </summary>
 /// <param name="lines">The lines.</param>
-internal sealed class ListReader(IReadOnlyList<SourceStatement> lines) : LineReader
+/// <param name="run">The run.</param>
+internal sealed class ListReader(IReadOnlyList<SourceStatement> lines, PreprocessorRun run) : LineReader
 {
+    /// <summary>How often all loops of the lines together may go back, as in PlantUML.</summary>
+    private const int MaxJumps = 999;
+
+    /// <summary>The units of a line that is read again, on top of one for each character.</summary>
+    private const long UnitsOfLine = 20;
+
     /// <summary>The index of the line that comes next.</summary>
     private int _index;
+
+    /// <summary>How often the loops went back.</summary>
+    private int _jumps;
 
     /// <inheritdoc/>
     public override int Position => _index;
@@ -55,7 +68,27 @@ internal sealed class ListReader(IReadOnlyList<SourceStatement> lines) : LineRea
     public override void Next() => _index++;
 
     /// <inheritdoc/>
-    public override void GoTo(int position) => _index = position;
+    public override void GoTo(int position, PlantUmlLocation location)
+    {
+        if (++_jumps > MaxJumps)
+        {
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(CultureInfo.InvariantCulture, $"the loops go back more than {MaxJumps} times"),
+                location,
+                "check that the condition of a '!while' stops being true; PlantUML has the same limit");
+        }
+
+        // The lines of the turn that ended stand for those of the next one, which are paid before they run
+        var units = 0L;
+        for (var i = position; i < _index; i++)
+        {
+            units += UnitsOfLine + lines[i].Text.Length;
+        }
+
+        run.Charge(units, location);
+        _index = position;
+    }
 }
 
 /// <summary>
@@ -76,7 +109,7 @@ internal abstract class UpperReader(LineReader source) : LineReader
     public override void Next() => Source.Next();
 
     /// <inheritdoc/>
-    public override void GoTo(int position) => Source.GoTo(position);
+    public override void GoTo(int position, PlantUmlLocation location) => Source.GoTo(position, location);
 }
 
 /// <summary>

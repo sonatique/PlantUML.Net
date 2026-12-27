@@ -1,0 +1,88 @@
+@startuml
+title Foreach
+' The items of a list (L2)
+!foreach $i in [1, "b", 2.5, -3, ""]
+A -> B : <$i>
+!endfor
+' The variable keeps the last item, and is global (L10)
+!foreach $i in [1, 2]
+!endfor
+A -> B : $i
+!$list = ["x", ["y", "z"], {"k": 3}, []]
+!foreach $item in $list
+A -> B : $item
+!$copy = $item
+A -> B : $copy
+!endfor
+!foreach $word in %splitstr("a-b-c", "-")
+A -> B : $word
+!endfor
+!foreach $n in[7]
+A -> B : no blank $n
+!endfor whatever $n )
+' The keys of an object (L3)
+!$sizes = {"small": 1, "large": {"width": 9}}
+!foreach $key in $sizes
+A -> B : $key $sizes[$key]
+!endfor
+!foreach $key in $sizes.large
+A -> B : $key $sizes.large[$key]
+!endfor
+!foreach $key in {"a": 1, "b": 2}
+A -> B : $key
+!endfor
+' Nothing to go through (L4)
+!foreach $none in []
+A -> B : never
+!endfor
+!foreach $none in {}
+A -> B : never
+!endfor
+!foreach $none in "abc"
+A -> B : never
+!endfor
+!foreach $none in 5
+A -> B : never
+!endfor
+!foreach $none in $sizes.nope
+A -> B : never
+!endfor
+A -> B : $none
+' A name without its sign, which is one with it when that is there
+!foreach e in [1, 2]
+A -> B : e $e
+!endfor
+!$f = 0
+!foreach f in [1, 2]
+A -> B : f $f
+!endfor
+' Inside each other, with items that have members
+!$rows = [{"name": "one", "cells": [1, 2]}, {"name": "two", "cells": []}]
+!foreach $row in $rows
+A -> B : $row.name
+!foreach $cell in $row.cells
+A -> B : $row.name $cell
+!endfor
+!endfor
+' The list is that of the start
+!foreach $x in $list
+!$list = []
+A -> B : $x
+!endfor
+A -> B : $list
+' No other word ends it (L8)
+note over A
+!foreach $i in [1, 2]
+  $i
+!endforeach
+
+!ENDFOR
+end note
+' A value with lines from a loop: no name is replaced in them
+!$made = [
+!foreach $i in ["p", "q"]
+"$i",
+!endfor
+0]
+A -> B : $made
+@enduml

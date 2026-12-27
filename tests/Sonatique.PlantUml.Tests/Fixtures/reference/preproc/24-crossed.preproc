@@ -1,0 +1,23 @@
+@startuml
+title Crossed
+A -> B : 1
+A -> B : 2
+A -> B : while 1
+A -> B : else 1
+A -> B : else behind it
+A -> B : no loop here
+A -> B : 1
+A -> B : 1
+A -> B : x 1
+A -> B : x 2
+A -> B : before
+!endif
+A -> B
+!else
+A -> B : behind
+A -> B : joined
+A -> B : paused
+A -> B : v1
+A -> B : v2
+A -> B : v2
+@enduml

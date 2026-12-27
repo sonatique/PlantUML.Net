@@ -93,7 +93,8 @@ Eight kinds of diagrams. The library knows a large part of what PlantUML 1.2026.
   name, a stereotype, a tag or `@unlinked`, in all kinds but sequence and activity diagrams.
 - `newpage`, in all kinds but activity and state diagrams, as in PlantUML.
 - Comments, and of the preprocessor: variables (`!$x = 1 + 2`, `!$x ?= "value"`), also with JSON values and their paths
-  (`$x.name[0]`), `!define NAME value`, `!undef`, `!assert`, and most built-in functions, such as `%upper("a")`.
+  (`$x.name[0]`), `!define NAME value`, `!undef`, `!assert`, conditions (`!if`, `!ifdef`, `!ifndef`, `!elseif`, `!else`),
+  loops (`!while`, `!foreach`), and most built-in functions, such as `%upper("a")`.
 - A diagram inside a text: the lines from `{{` to `}}` in a note, a title, the body of a class and so on, up to three
   deep.
 
@@ -119,7 +120,7 @@ Refused are:
 
 - other kinds of diagrams (mind maps, Gantt, timing, `@startjson` and so on), and activity diagrams of the old syntax
   (`(*) --> "a"`);
-- the rest of the preprocessor (`!if`, `!procedure`, macros with parameters, functions such as `%date()`), `!theme` and
+- the rest of the preprocessor (`!procedure`, macros with parameters, functions such as `%date()`), `!theme` and
   `<style>`;
 - pictures (`<img:...>`, `<qrcode:...>`), sprites, emoji (`<:smile:>`) and formulas (`<math>`, `<latex>`) in a text;
 - a block without its end, such as `loop` without `end`, and a second diagram in the same text;

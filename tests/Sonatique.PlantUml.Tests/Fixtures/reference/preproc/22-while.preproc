@@ -1,0 +1,23 @@
+@startuml
+title While
+A -> B : turn 1
+A -> B : turn 2
+A -> B : turn 3
+A -> B : 3
+A -> B : 0
+A -> B : 2
+A -> B : 1/1
+A -> B : 2/1
+A -> B : 2/2
+A -> B : aaaaaaaa
+A -> B : x
+A -> B : y
+A -> B : behind
+note over A
+  line 1
+
+  line 2
+
+end note
+A -> B : 900
+@enduml

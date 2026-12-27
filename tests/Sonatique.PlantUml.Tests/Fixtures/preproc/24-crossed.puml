@@ -1,0 +1,85 @@
+@startuml
+title Crossed
+' The end of the loop stands inside the condition (L6)
+!foreach $i in [1, 2]
+!if 1
+A -> B : $i
+!endfor
+!endif
+!endif
+' The end of the condition stands behind that of a loop with one turn
+!$n = 0
+!if $n == 0
+!while $n < 1
+!$n = $n + 1
+A -> B : while $n
+!endif
+!endwhile
+' A condition that begins in a loop and has its else behind it
+!foreach $i in [1]
+!if $i == 2
+A -> B : never
+!else
+A -> B : else $i
+!endfor
+!else
+A -> B : else behind it
+!endif
+' A false condition counts only conditions (L7)
+!if 0
+!foreach $i in [1, 2]
+!while 1
+!else
+A -> B : no loop here
+!endif
+' A list without items counts only lists, so the !while in it runs
+!foreach $i in []
+!$n = 5
+!while 0
+!endfor
+!endwhile
+!$n = 6
+!endfor
+A -> B : $n
+' A !while without a turn passes over the start of a !foreach
+!while 0
+!foreach $i in [8]
+!endwhile
+A -> B : $i
+' The two kinds of loops crossed: each turn of the !while opens one !foreach more
+!$k = 0
+!while $k < 2
+!$k = $k + 1
+!foreach $i in ["x"]
+A -> B : $i $k
+!endwhile
+!endfor
+!endfor
+' What a line brings is no end of a block (R12)
+!$end = "!endif"
+!if 1
+A -> B : before
+$end
+A -> B%breakline()!else
+A -> B : behind
+!endif
+' A comment line, a joined line, and a pause in a branch
+!if 0
+' !endif
+!els\
+e
+A -> B : joined
+!endif
+!if 1
+@pause
+!else
+@unpause
+A -> B : paused
+!endif
+' Names of a loop in a define
+!foreach $i in [1, 2]
+!define LAST v$i
+A -> B : LAST
+!endfor
+A -> B : LAST
+@enduml

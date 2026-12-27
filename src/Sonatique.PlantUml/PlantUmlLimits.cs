@@ -129,8 +129,8 @@ internal sealed class PlantUmlLimits
     ///     <para>
     ///         The layout charges its iterative work (the ranks, orders and places of a graph and the ways of its links;
     ///         the constraint passes that place the participants, the rows of the messages, notes and blocks, and the
-    ///         lines of their texts) to this budget, and so does the reading for the expressions, the functions and the
-    ///         values of the preprocessor, so a pathological diagram fails with
+    ///         lines of their texts) to this budget, and so does the reading for the loops, the expressions, the functions
+    ///         and the values of the preprocessor, so a pathological diagram fails with
     ///         <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> instead of running for minutes.
     ///     </para>
     ///     <para>
