@@ -93,6 +93,11 @@ internal sealed partial class SequenceLayout
         {
             Tick();
             var info = _info[i];
+            foreach (var (p, left, right) in info.LifeChanges)
+            {
+                state.Extent(positions[p] - left, positions[p] + right);
+            }
+
             switch (events[i])
             {
                 case SequenceArrow message:

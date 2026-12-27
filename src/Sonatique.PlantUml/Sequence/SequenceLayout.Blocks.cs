@@ -84,12 +84,22 @@ internal sealed partial class SequenceLayout
             Tick();
             var info = _info[i];
             var group = groups.Count > 0 ? groups[^1] : null;
+            foreach (var (p, left, right) in info.LifeChanges)
+            {
+                group?.Add(p, -left, p, right, true);
+            }
+
             switch (_model.Events[i])
             {
                 case SequenceArrow message:
                     AddMessageConstraint(message, info, constraints);
                     reach = ReachOf(message, info);
-                    group?.Add(reach.First, -reach.DrawnLeft, reach.Last, reach.DrawnRight, message is SequenceMessage { IsSelf: true });
+
+                    // (as in PlantUML, a loop with a note pushes the participants outside on the side of the note only)
+                    var loop = message is SequenceMessage { IsSelf: true };
+                    var side = _model.Events.ElementAtOrDefault(i + 1) is SequenceNote { OnMessage: true } at ? at.Position : (NotePosition?)null;
+                    group?.Min.Add((reach.First, -reach.DrawnLeft, loop && side != NotePosition.Right));
+                    group?.Max.Add((reach.Last, reach.DrawnRight, loop && side != NotePosition.Left));
                     break;
                 case SequenceNote note:
                     AddNoteAnchors(note, info, reach, group);
@@ -200,7 +210,7 @@ internal sealed partial class SequenceLayout
     ///     by 9 pixels; the participant right before the group's first participant is at least 25 pixels left of it
     ///     and clears the reach of the group's loops and notes on the left. The header starts at the first participant,
     ///     less what the group's own notes stand out there. Messages do not push beyond that baseline. A nested group's
-    ///     extents reach 25 pixels further on the right and 19 on the left (its frame margin and outer margin).
+    ///     extents reach 25 pixels further on both sides.
     /// </remarks>
     /// <param name="group">The closed group.</param>
     /// <param name="parent">The enclosing group, or null.</param>
@@ -230,7 +240,7 @@ internal sealed partial class SequenceLayout
             constraints.AddRange(group.Min.Where(a => a.Stable).Select(a => (a.P, first - 1, Clear - a.O)));
         }
 
-        parent?.Min.AddRange(group.Min.Select(a => (a.P, a.O - FrameMargin - FrameOuterLeft, a.Stable)));
+        parent?.Min.AddRange(group.Min.Select(a => (a.P, a.O - Clear, a.Stable)));
         parent?.Max.AddRange(group.Max.Select(a => (a.P, a.O + Clear, a.Stable)).Append((title.P, title.O + FrameOuterRight, true)));
     }
     /// <summary>

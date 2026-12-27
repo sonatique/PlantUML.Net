@@ -589,12 +589,12 @@ internal sealed partial class SequenceLayout
                 MeasureMessage(message, info, levels);
                 foreach (var change in message.Changes)
                 {
-                    ApplyLevel(change, levels, maxLevels);
+                    ApplyLevel(change, info, levels, maxLevels);
                 }
 
                 break;
             case SequenceLifeEvent life:
-                ApplyLevel(life.Change, levels, maxLevels);
+                ApplyLevel(life.Change, info, levels, maxLevels);
                 break;
             case SequenceNote note:
                 MeasureNote(note, info, levels);
@@ -666,9 +666,10 @@ internal sealed partial class SequenceLayout
     ///     Changes the activation level of a participant.
     /// </summary>
     /// <param name="change">The change.</param>
+    /// <param name="info">The measures of its event.</param>
     /// <param name="levels">The current levels.</param>
     /// <param name="maxLevels">The deepest levels.</param>
-    private static void ApplyLevel(LifeChange change, int[] levels, int[] maxLevels)
+    private static void ApplyLevel(LifeChange change, EventInfo info, int[] levels, int[] maxLevels)
     {
         var p = change.Participant;
         levels[p] = change.Action switch
@@ -678,6 +679,7 @@ internal sealed partial class SequenceLayout
             _ => 0,
         };
         maxLevels[p] = Math.Max(maxLevels[p], levels[p]);
+        info.LifeChanges.Add((p, levels[p] > 0 ? LiveDelta : 0, LiveDelta * levels[p]));
     }
 
     /// <summary>
@@ -870,6 +872,12 @@ internal sealed partial class SequenceLayout
 
         /// <summary>Gets or sets how much lower each end of a slanted arrow is.</summary>
         public (double Left, double Right) Slant { get; set; }
+
+        /// <summary>
+        ///     Gets the participants whose life changes at the event, each with the reach of its activations after that to
+        ///     the left and to the right: a group goes around them.
+        /// </summary>
+        public List<(int Participant, double Left, double Right)> LifeChanges { get; } = [];
 
         /// <summary>Gets or sets the width of a group's header tab.</summary>
         public double TabWidth { get; set; }

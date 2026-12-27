@@ -276,8 +276,9 @@ public class SequenceLayoutTests
     }
 
     /// <summary>
-    ///     Validates that a group goes around the loops and the notes in it as PlantUML's does: a loop on the left and a
-    ///     note at a loop push the participants outside, and the title starts at the first participant.
+    ///     Validates that a group goes around the loops, the notes and the activations in it as PlantUML's does: a loop
+    ///     on the left and a note at a loop push the participants outside, the title starts at the first participant, and
+    ///     a group in a group moves both borders by as much.
     /// </summary>
     [Fact]
     public void PlantUmlSequenceLayout_Groups_GoAroundLoopsAndTheirNotes()
@@ -287,11 +288,18 @@ public class SequenceLayoutTests
         var (_, title) = SequenceTestHelpers.Layout(
             "participant A\nparticipant B\nalt a rather long title of the outer group\nA <- A : hello\nend\nalt a rather long title of the outer group\n[-> A : a long text\nend");
 
+        var (_, active) = SequenceTestHelpers.Layout("participant A\nparticipant B\nparticipant C\nloop\nC -> A ++ : two\\nlines\nend");
+        var (_, side) = SequenceTestHelpers.Layout(
+            "participant A\nparticipant C\nparticipant D\nloop\nC -> C : two\\nlines\nnote left : n\nnote over A : over\nend");
+        var (_, nested) = SequenceTestHelpers.Layout("participant A\nparticipant B\nloop\nalt\nB <- B : one\nend\nend");
 
         // Assert
         static double[] At(SequenceGeometry geometry, IEnumerable<double> xs) => xs.Select(x => Math.Round(x + geometry.OffsetX, 2)).ToArray();
         Assert.Equal([21.67, 122.56, 224.89], At(notes, notes.Participants.Select(p => p.PosC)));
         Assert.Equal([106.56, 215.89, 30.67, 138.56], At(notes, notes.Items.OfType<PlacedGroup>().SelectMany(g => new[] { g.X, g.X + g.Width })));
+        Assert.Equal([34, 13], At(active, [active.Participants[0].PosC, active.Items.OfType<PlacedGroup>().Single().X]));
+        Assert.Equal(140.87, At(side, [side.Participants[2].PosC])[0]);
+        Assert.Equal(92, Math.Round(nested.Participants[1].PosC - nested.Participants[0].PosC, 2));
         Assert.Equal(278.50, Math.Round(title.Participants[1].PosC - title.Participants[0].PosC, 2));
     }
 
