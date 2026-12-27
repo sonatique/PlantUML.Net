@@ -1016,7 +1016,7 @@ internal static partial class SvekSyntax
     /// <returns>The role, or null.</returns>
     private static string? ReadRole(string text, ref int index)
     {
-        if (index + 1 >= text.Length || text[index] != '/' || text[index + 1] == '/')
+        if (index + 1 >= text.Length || text[index] != '/' || text[index + 1] == '/' || char.IsWhiteSpace(text[index + 1]))
         {
             return null;
         }

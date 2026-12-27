@@ -13,8 +13,9 @@ namespace Sonatique.PlantUml.Tests.Class;
 public class ClassMemberLinkTests
 {
     /// <summary>
-    ///     Validates that the end of a link is split at its last <c>::</c>, also in quotes, unless an element has the whole
-    ///     name or <c>::</c> separates the parts of names.
+    ///     Validates that the end of a link is split at its last <c>::</c>, unless an element has the whole name or
+    ///     <c>::</c> separates the parts of names; in quotes only when the diagram has the element before it, also when it
+    ///     is declared later.
     /// </summary>
     /// <param name="body">The diagram body, whose last link is looked at.</param>
     /// <param name="ends">Its ends, with <c>|</c> before the member.</param>
@@ -22,7 +23,14 @@ public class ClassMemberLinkTests
     [InlineData("A::x --> B", "A|x B")]
     [InlineData("A --> B::y", "A B|y")]
     [InlineData("A::x -- A::y", "A|x A|y")]
-    [InlineData("\"A::f(int, int)\" --> B", "A|f(int, int) B")]
+    [InlineData("class A\n\"A::f(int, int)\" --> B", "A|f(int, int) B")]
+    [InlineData("\"A::x\" --> B\nclass A {\nx\n}", "A|x B")]
+    [InlineData("package p {\nclass A {\nx\n}\n}\nB --> \"p.A::x\"", "B p.A|x")]
+    [InlineData("class Baz\nBaz --> \"std::vector<int>\"", "Baz std::vector<int>")]
+    [InlineData("class Baz\n\"boost::asio::ip\" <|-- Baz", "boost::asio::ip Baz")]
+    [InlineData("class Baz\nBaz --> \"text with :: in it\"", "Baz text with :: in it")]
+    [InlineData("\"A::x\" --> \"A::y\"", "A::x A::y")]
+    [InlineData("\"A::x\" --> \"A::x::y\"", "A::x A::x|y")]
     [InlineData("A::b::x --> B", "A::b|x B")]
     [InlineData("B -up-> A::x", "A|x B")]
     [InlineData("class A::x\nA::x --> B", "A::x B")]
@@ -52,7 +60,9 @@ public class ClassMemberLinkTests
     [Theory]
     [InlineData("class A {\nx\n}\nA::nope --> B", 5, 1, "no member 'nope' is drawn in 'A'")]
     [InlineData("class A {\nx\n}\nhide A members\nB --> A::nope", 6, 1, "no member 'nope' is drawn in 'A'")]
-    [InlineData("class B\n\"std::string\" --> B", 3, 1, "no member 'string' is drawn in 'std'")]
+    [InlineData("class std\n\"std::string\" --> B", 3, 1, "no member 'string' is drawn in 'std'")]
+    [InlineData("\"std::string\" --> B\nclass std", 2, 1, "no member 'string' is drawn in 'std'")]
+    [InlineData("std::string --> B", 2, 1, "no member 'string' is drawn in 'std'")]
     [InlineData("class A\n\"A::\" --> B", 3, 1, "no member '' is drawn in 'A'")]
     [InlineData("package p {\nclass Q\n}\np::Q --> B", 5, 1, "no member 'Q' is drawn in 'p'")]
     [InlineData("class C\njson J {\n\"a\": 1\n}\nJ::a --> C", 6, 1, "no member 'a' is drawn in 'J'")]
@@ -135,6 +145,13 @@ public class ClassMemberLinkTests
     [InlineData("top to bottom direction", "A::x --> A::y")]
     [InlineData("left to right direction", "A::y -> A::x : text")]
     [InlineData("top to bottom direction", "A::x --> A")]
+    [InlineData("top to bottom direction", "A::x -up-> A::y")]
+    [InlineData("top to bottom direction", "A::x -left-> A::y")]
+    [InlineData("top to bottom direction", "A::x <-up- A::y")]
+    [InlineData("top to bottom direction", "A::y \"x\" -up-|> \"y\" A")]
+    [InlineData("top to bottom direction", "A::y [key] -left-> [k] A::x")]
+    [InlineData("left to right direction", "A::x -up-> A::y : text")]
+    [InlineData("left to right direction", "A::x -left-> A::y")]
     public void PlantUmlClass_LineToMember_EndsAtItsRow(string direction, string link)
     {
         foreach (var around in new[] { "", "\nA --> B\nB --> C\nnote right of A : a note", "\nA::x --> C\nA::x --> D\nA::y --> C\nD --> B::u" })
@@ -264,6 +281,27 @@ public class ClassMemberLinkTests
     }
 
     /// <summary>
+    ///     Validates that a <c>/</c> without a role behind it is refused, as in PlantUML: it is not left out.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    [Theory]
+    [InlineData("A / --> B")]
+    [InlineData("A --> / B")]
+    [InlineData("A \"1\" / --> B")]
+    [InlineData("A --> \"1\" / B")]
+    [InlineData("A --> /\"\" B")]
+    [InlineData("(A, B) / .. C")]
+    [InlineData("C .. / (A, B)")]
+    public void PlantUmlClass_EmptyRole_IsRefused(string link)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\nclass A\nclass B\n{link}\n@enduml"));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 4), (ex.Code, ex.Line));
+    }
+
+    /// <summary>
     ///     Validates that thousands of links to members are drawn or refused with the limit, in a short time.
     /// </summary>
     /// <param name="classes">The number of classes.</param>
@@ -294,6 +332,29 @@ public class ClassMemberLinkTests
         // Assert
         Assert.True(ex is null or PlantUmlException { Code: PlantUmlDiagnosticCodes.LimitExceeded }, ex?.ToString());
         Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30);
+    }
+
+    /// <summary>
+    ///     Validates that a large diagram whose links to members all have a label is within the work of the layout.
+    /// </summary>
+    /// <param name="seed">The seed of the links.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void PlantUmlClass_ManyLabelledLinksToMembers_AreDrawn(int seed)
+    {
+        // Arrange
+        var random = new Random(seed);
+        string End() => $"C{random.Next(200)}::m{random.Next(4)}";
+        var classes = Enumerable.Range(0, 200).Select(i => $"class C{i} {{\nm0 : int\nm1 : int\nm2 : int\nm3 : int\n}}");
+        var links = Enumerable.Range(0, 300).Select(i => $"{End()} --> {End()} : label {i}");
+
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\n{string.Join('\n', classes.Concat(links))}\n@enduml").LayoutScene();
+
+        // Assert
+        Assert.Equal((300, 300), (scene.Items.Count(i => i.Role == "link"), scene.Items.Count(i => i.Role == "link-label")));
     }
 
     /// <summary>

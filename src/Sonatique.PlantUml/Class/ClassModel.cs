@@ -62,6 +62,10 @@ internal sealed class ClassModel : IPlantUmlDiagram
         (Page, Theme, KeywordLocation) = (page, theme, keywordLocation);
         SubgraphCount = packages.Count(p => p.HasMembers);
         NodeCount = entities.Count + packages.Count - SubgraphCount;
+
+        // (a link with a point in its middle is two links, and what keeps two points apart is none)
+        EdgeCount = links.Count(l => !l.TouchesNote && l is not { From: ClassPoint, To: ClassPoint, Style: LinkStyle.Hidden })
+            - links.SelectMany(l => new[] { l.From, l.To }).OfType<ClassPoint>().Distinct().Count();
         _showsLabel = SvekPortionStatement.ShownLabels(rules.Where(r => r.Portion == SvekPortion.Stereotype).Select(r => (r.Show, r.Package is null && !r.EmptyOnly ? r.Gender : null)));
         foreach (var package in packages)
         {
@@ -124,7 +128,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
     public int NodeCount { get; }
 
     /// <inheritdoc/>
-    public int EdgeCount => Links.Count(l => !l.TouchesNote && l is not { From: ClassPoint, To: ClassPoint, Style: LinkStyle.Hidden }) - Points.Count;
+    public int EdgeCount { get; }
 
     /// <inheritdoc/>
     public int SubgraphCount { get; }

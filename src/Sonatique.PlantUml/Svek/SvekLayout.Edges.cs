@@ -529,9 +529,12 @@ internal sealed partial class SvekLayout
             _meter.Charge(edge.Points.Count + work.Units.Count + 1);
             var link = edge.Link;
             var self = ReferenceEquals(edge.RepFrom, edge.RepTo);
-            var toRow = !self && (edge.TailRow ?? edge.HeadRow) is not null;
+            var hasRow = (edge.TailRow ?? edge.HeadRow) is not null;
+            var toRow = hasRow && !self;
             var points = toRow ? RouteToRows(work, edge) : RowRoute(work, edge) ?? edge.Points.ToList();
-            if (edge.Reversed && !edge.Straight && !toRow)
+
+            // (a route to a row is in the order of the link)
+            if (edge.Reversed && !edge.Straight && !hasRow)
             {
                 points.Reverse();
             }
@@ -1622,7 +1625,8 @@ internal sealed partial class SvekLayout
         var points = lines.Sum(l => l.Count) + others.Sum(l => l.Count);
         for (var shift = 0; shift <= LabelClearSteps; shift++)
         {
-            _meter.Charge(points + work.Units.Count + blocked.Count + 1);
+            // (nearly all of them only need the quick test)
+            _meter.Charge(((points + work.Units.Count + blocked.Count) / 4) + 1);
             var moved = new SceneRect(box.X + (ax * shift), box.Y + (ay * shift), box.Width, box.Height);
             var near = Grow(moved, LabelClearance);
             if (lines.Concat(others).All(l => IsClear(l, moved, near))

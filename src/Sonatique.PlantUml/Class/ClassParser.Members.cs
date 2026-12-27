@@ -939,7 +939,7 @@ internal sealed partial class ClassParser
         var place = _names.Find(CurrentPlace, read.Element + "lol", reuse: false, location);
         var package = EnsurePackage(place.Parent!, location);
         CountNode(location);
-        var circle = new ClassEntity("circle\"" + (_entities.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), read.Circle, read.IsHalf ? ClassKind.HalfLollipop : ClassKind.Lollipop, location)
+        var circle = new ClassEntity("circle\"" + (_entities.Count + 1).ToString(CultureInfo.InvariantCulture), read.Circle, read.IsHalf ? ClassKind.HalfLollipop : ClassKind.Lollipop, location)
         {
             Package = package,
             Together = CurrentTogether,
@@ -978,7 +978,7 @@ internal sealed partial class ClassParser
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links"),
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} links"),
                 link.Location,
                 "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
         }

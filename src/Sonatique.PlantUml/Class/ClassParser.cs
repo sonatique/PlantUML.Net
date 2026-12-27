@@ -107,6 +107,15 @@ internal sealed partial class ClassParser
     /// <summary>The link between two elements read last (the target of <c>note on link</c>), or null.</summary>
     private ClassLink? _lastLink;
 
+    /// <summary>The names in quotes that are links to members of elements that a later line declares.</summary>
+    private readonly HashSet<string> _quotedMembers;
+
+    /// <summary>
+    ///     The names in quotes with a <c>::</c> that were read as one name: each with its place and the part before the last
+    ///     <c>::</c>.
+    /// </summary>
+    private readonly List<(NamePlace<ClassNode> Place, string Owner, string Name)> _wholeNames = [];
+
     /// <summary>The number of links created.</summary>
     private int _linkCount;
 
@@ -121,9 +130,11 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <param name="statements">The statements.</param>
     /// <param name="limits">The limits.</param>
-    private ClassParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits)
+    /// <param name="quotedMembers">The names in quotes that are links to members of elements that a later line declares.</param>
+    private ClassParser(IReadOnlyList<SourceStatement> statements, PlantUmlLimits limits, HashSet<string> quotedMembers)
     {
         _statements = statements;
+        _quotedMembers = quotedMembers;
         _limits = limits;
         _names = new NameTree<ClassNode>(NameSeparator.Dot, limits);
         _common = new CommonStatements(limits);
@@ -161,8 +172,17 @@ internal sealed partial class ClassParser
         ArgumentNullException.ThrowIfNull(limits);
         return PagedDiagram.Read(detected.Location, limits, start =>
         {
-            var parser = new ClassParser(source.Block.Statements, limits);
+            var parser = new ClassParser(source.Block.Statements, limits, []);
             var next = parser.ReadPage(start, cancellationToken);
+
+            // Only at the end it is known whether the page has the element before the '::' of a name in quotes
+            var members = parser._wholeNames.Where(n => parser._names.Get(n.Place, n.Owner) is not null).Select(n => n.Name).ToHashSet(StringComparer.Ordinal);
+            if (members.Count > 0)
+            {
+                parser = new ClassParser(source.Block.Statements, limits, members);
+                next = parser.ReadPage(start, cancellationToken);
+            }
+
             return (parser.Build(start.Location), next);
         });
     }
@@ -663,7 +683,8 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Resolves the end of a link, which can be a member of an element (<c>A::member</c>).
+    ///     Resolves the end of a link, which can be a member of an element (<c>A::member</c>). A name in quotes is one only
+    ///     when the diagram has that element: <c>"std::string"</c> is a name of its own, where PlantUML loses the last part.
     /// </summary>
     /// <param name="name">The name as written.</param>
     /// <param name="statement">The statement.</param>
@@ -673,7 +694,12 @@ internal sealed partial class ClassParser
         // (as in PlantUML, the whole text is the name when something has it)
         if (name.Kind is SvekNameKind.Plain or SvekNameKind.Quoted && !_names.IsKnown(name.Text) && SplitMember(name.Text) is { Member: { } member, Owner: var owner })
         {
-            return (ResolveEnd(name with { Text = owner }, statement), member);
+            if (name.Kind == SvekNameKind.Plain || _quotedMembers.Contains(name.Text) || _names.Get(CurrentPlace, owner) is not null)
+            {
+                return (ResolveEnd(name with { Text = owner }, statement), member);
+            }
+
+            _wholeNames.Add((CurrentPlace, owner, name.Text));
         }
 
         return (ResolveEnd(name, statement), null);

@@ -3,6 +3,7 @@ using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Svek;
 using static Sonatique.PlantUml.Tests.Class.ClassTestHelpers;
+using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
 
 namespace Sonatique.PlantUml.Tests.Class;
 
@@ -159,6 +160,52 @@ public class ClassAssociationTests
         Assert.Equal((a.Y + b.Y) / 2, point.Y, 0.6);
         Assert.Equal(beside, Math.Abs(c.X - point.X) > 20 && Math.Abs(c.Y - point.Y) < 1);
         Assert.Equal(!beside, Math.Abs(c.Y - point.Y) > 20 && Math.Abs(c.X - point.X) < 1);
+    }
+
+    /// <summary>
+    ///     Validates that every line of an association ends on the outline of its element and comes from outside, also the
+    ///     second one between an element and its point, when the element is wide or high.
+    /// </summary>
+    /// <param name="element">The element, which has the name <c>A</c>.</param>
+    /// <param name="links">The links.</param>
+    [Theory]
+    [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A - A\n(A, A) .. C")]
+    [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A \"1\" -> \"n\" A\n(A, A) .. C")]
+    [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A [key] -> [k] A\n(A, A) .. C")]
+    [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A -- A\n(A, A) .. C")]
+    [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A - B\n(A, B) .> A")]
+    [InlineData("class \"A person with a very long name\" as A {\na\nb\nc\n}", "A -- B\n(A, B) .> A")]
+    [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A - A\n(A, A) .. C")]
+    [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A [key] -> [k] A\n(A, A) .. C")]
+    [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A -- A\n(A, A) .. C")]
+    [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A - B\n(A, B) .> A")]
+    [InlineData("class A {\nnumber : String\nb\nc\nd\ne\nf\n}", "A -- B\n(A, B) ..> A")]
+    public void PlantUmlClass_Association_EndsOnTheOutlines(string element, string links)
+    {
+        foreach (var direction in new[] { "top to bottom direction", "left to right direction" })
+        {
+            // Act
+            var placement = Place(Parse($"{direction}\n{element}\n{links}").Lower(ClassTestHelpers.Context()));
+
+            // Assert
+            void AssertEnd(SvekNode node, PlacedLabel? qualifier, SvekPoint end, SvekPoint next)
+            {
+                if (node.Id is not ("A" or "B" or "C"))
+                {
+                    return;
+                }
+
+                var box = placement.Entities.Single(e => ReferenceEquals(e.Entity, node)).Box;
+                Assert.True(OnBorder(qualifier?.Box ?? box, end, 0.6), $"{direction}: {end} is not on the border of {node.Id} {box}");
+                Assert.False(next.X > box.X && next.X < box.Right && next.Y > box.Y && next.Y < box.Bottom, $"{direction}: the line comes from inside {node.Id}");
+            }
+
+            Assert.All(placement.Links, l =>
+            {
+                AssertEnd(l.Link.From, l.TailQualifier, l.Route[0], l.Route[1]);
+                AssertEnd(l.Link.To, l.HeadQualifier, l.Route[^1], l.Route[^2]);
+            });
+        }
     }
 
     /// <summary>

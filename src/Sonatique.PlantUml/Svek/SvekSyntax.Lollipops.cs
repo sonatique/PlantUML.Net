@@ -45,13 +45,13 @@ internal static partial class SvekSyntax
 
     /// <summary>
     ///     The statement (<c>CommandLinkLollipop.getRegexConcat</c>). It is matched without backtracking, as a long line has
-    ///     many ways to be split into names.
+    ///     many ways to be split into names. It takes a tenth of a second to build, so only a circle on a line builds it.
     /// </summary>
-    private static readonly Regex Lollipop = new(
+    private static readonly Lazy<Regex> Lollipop = new(() => new Regex(
         @"\A(?:@(?<weight>[0-9.]+)\s+)?" + LollipopEnd.Replace("#>", "1>", StringComparison.Ordinal) + @"\s*(?:[""\u201C\u201D](?<label1>[^""\u201C\u201D]+)[""\u201C\u201D])?\s*"
         + @"(?:(?<before>[()]\))(?<line>[-=.]+)|(?<line>[-=.]+)(?<after>\([()]))"
         + @"\s*(?:[""\u201C\u201D](?<label2>[^""\u201C\u201D]+)[""\u201C\u201D])?\s*" + LollipopEnd.Replace("#>", "2>", StringComparison.Ordinal) + @"\s*(?::\s*(?<label>.+))?\z",
-        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
 
     /// <summary>A text between the two links before it (<c>CommandConstraintOnLinks</c>).</summary>
     [GeneratedRegex(@"\Aconstraint\s*on\s+links\s*(?:(?<color>#[^\s:]+)\s*)?:(?<text>.*)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -84,13 +84,13 @@ internal static partial class SvekSyntax
         ArgumentNullException.ThrowIfNull(statement);
         lollipop = null!;
         var text = statement.Text;
-        if (!text.Contains("(", StringComparison.Ordinal) && !text.Contains("))", StringComparison.Ordinal))
+        if (!HasCircleOnLine(text))
         {
             return false;
         }
 
         // PlantUML reads 'A -()foo' as a link to the class ')foo'
-        var match = Lollipop.Match(text);
+        var match = Lollipop.Value.Match(text);
         if (!match.Success || (match.Groups["after"] is { Success: true } after && match.Groups["name2"] is var name && name.Index == after.Index + 2 && !IsQuote(name.Value[0])))
         {
             return false;
@@ -113,5 +113,25 @@ internal static partial class SvekSyntax
             StereotypeAt = stereotype.Success ? stereotype.Index : null,
         };
         return true;
+    }
+
+    /// <summary>
+    ///     Decides whether a text has a circle or a half circle next to a line: <c>()</c> or <c>))</c> before it, <c>()</c>
+    ///     or <c>((</c> after it.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>True when it has one.</returns>
+    private static bool HasCircleOnLine(ReadOnlySpan<char> text)
+    {
+        for (var i = 0; i + 2 < text.Length; i++)
+        {
+            if ((text[i] is '(' or ')' && text[i + 1] == ')' && IsBodyChar(text[i + 2], description: false))
+                || (IsBodyChar(text[i], description: false) && text[i + 1] == '(' && text[i + 2] is '(' or ')'))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
