@@ -87,6 +87,12 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public ElementColors? Colors { get; set; }
 
     /// <summary>
+    ///     Gets or sets a value indicating whether only the name of a state in it made it a state (<c>A</c> in
+    ///     <c>A.B : text</c>); its name is then drawn bold.
+    /// </summary>
+    public bool IsImplied { get; set; }
+
+    /// <summary>
     ///     Gets the regions of a composite state, in order (empty for a simple state); the first region holds what is
     ///     written before the first <c>--</c> or <c>||</c>.
     /// </summary>
@@ -124,16 +130,10 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
 /// <summary>
 ///     A region of a composite state: the part before the first concurrent separator, or after one.
 /// </summary>
-/// <param name="prefix">The prefix of the ids of its members (the composite's id, or <c>Composite.CONCn</c>).</param>
 /// <param name="owner">The composite state.</param>
 /// <param name="index">The index of the region in the composite (0 for the first).</param>
-internal sealed class StateRegion(string prefix, StateElement owner, int index)
+internal sealed class StateRegion(StateElement owner, int index)
 {
-    /// <summary>
-    ///     Gets the prefix of the ids of the members (PlantUML's qualified name of the region).
-    /// </summary>
-    public string Prefix { get; } = prefix;
-
     /// <summary>
     ///     Gets the composite state.
     /// </summary>
@@ -143,12 +143,6 @@ internal sealed class StateRegion(string prefix, StateElement owner, int index)
     ///     Gets the index of the region in its composite.
     /// </summary>
     public int Index { get; } = index;
-
-    /// <summary>
-    ///     Gets the last segment of the prefix (the name PlantUML gives the pseudo-states of the region:
-    ///     <c>Active..start.Active</c>).
-    /// </summary>
-    public string ShortName => Prefix[(Prefix.LastIndexOf('.') + 1)..];
 
     /// <summary>
     ///     Gets a value indicating whether the region is one of the concurrent regions after the first (PlantUML's

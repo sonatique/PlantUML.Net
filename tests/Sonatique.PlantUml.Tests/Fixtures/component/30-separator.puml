@@ -1,0 +1,24 @@
+@startuml
+' Without a separator a dot is a letter, and a name is one element in the whole diagram
+component site.shop
+component "«cart»"
+node Host {
+  component Cache
+  database "«store»" as Store
+}
+folder Backup {
+  component Disk
+  site.shop --> Cache
+}
+component "the ""old"" shop" as Old
+Old --> "«cart»"
+set separator .
+[depot.shelf] --> Cache
+component depot.scale
+package depot {
+  component floor
+}
+interface depot.gate.Left
+Left -- floor
+note right of depot.scale : weighs
+@enduml

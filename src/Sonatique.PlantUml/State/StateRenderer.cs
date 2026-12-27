@@ -218,7 +218,7 @@ internal static class StateRenderer
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
         var style = StyleOf(element, theme[SkinElement.State]);
-        var name = Layout(text, element.Display, style, element.Location);
+        var name = Layout(text, element.Display, element.IsImplied ? style with { Bold = true } : style, element.Location);
         var description = Describe(element, theme, text);
         return new StateCompositeImage(element, name, description, style);
     }

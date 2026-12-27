@@ -54,7 +54,7 @@ internal sealed partial class ClassParser
 
     /// <summary>
     ///     Decides whether a statement that starts with a keyword is a declaration: the keyword is followed by white
-    ///     space and the start of a name (not an arrow, so that an element named like a keyword can be linked).
+    ///     space and a name (not an arrow, so that an element named like a keyword can be linked).
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <param name="word">The keyword.</param>
@@ -68,22 +68,23 @@ internal sealed partial class ClassParser
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
-        return i < text.Length && (SvekSyntax.IsIdentifierChar(text[i]) || SvekSyntax.IsQuote(text[i]));
+        return i < text.Length && (SvekSyntax.IsIdentifierChar(text[i]) || SvekSyntax.IsQuote(text[i]) || SvekSyntax.IsDeclarationOfName(text));
     }
 
     /// <summary>
-    ///     Reads a class declaration: <c>[abstract] class|interface|... Name [&lt;T&gt;] [&lt;&lt;S&gt;&gt;] [#color]
-    ///     [##line] [extends A] [implements B] [{ ... }]</c>.
+    ///     Reads a class declaration: <c>[-] [abstract] class|interface|... Name [&lt;T&gt;] [&lt;&lt;S&gt;&gt;] [#color]
+    ///     [##line] [extends A, B] [implements C] [{ ... }]</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
+    /// <param name="start">The index of the keyword: not zero after a visibility character.</param>
     /// <returns>The index of the last statement read (the closing brace of a body).</returns>
-    private int ReadDeclaration(int index)
+    private int ReadDeclaration(int index, int start)
     {
         var statement = _statements[index];
         var text = statement.Text;
-        var word = SvekSyntax.FirstWord(text);
+        var word = SvekSyntax.FirstWord(text[start..]);
         var kind = ClassKeywords[word];
-        var i = word.Length;
+        var i = start + word.Length;
         SvekSyntax.SkipSpaces(text, ref i);
         if (word is "abstract" or "static")
         {
@@ -95,44 +96,73 @@ internal sealed partial class ClassParser
             }
         }
 
-        var (name, display, generic) = ReadEntityName(statement, ref i, allowGeneric: true);
+        var (name, display, generic) = ReadEntityName(statement, ref i, allowGeneric: true, anyCharacter: true);
         var entity = Declare(name, kind, display, statement);
+        entity.Visibility = start == 0 ? MemberVisibility.None : ClassMember.VisibilityOf(text);
         entity.Generic = generic ?? entity.Generic;
         CheckLabel(entity.Generic, statement.Location);
         ReadStereotypes(statement, ref i, entity);
         ReadColors(statement, ref i, entity);
 
-        // extends and implements: links from the parents, drawn as extensions (dashed for implements)
-        foreach (var (keyword, style) in new[] { ("extends", LinkStyle.Solid), ("implements", LinkStyle.Dashed) })
+        // extends and implements: links from the parents, drawn as extensions (dashed from a class to an interface)
+        foreach (var keyword in new[] { "extends", "implements" })
         {
-            var at = i;
-            if (!SvekSyntax.TryKeyword(text, ref at, keyword))
+            if (!SvekSyntax.TryKeyword(text, ref i, keyword))
             {
                 continue;
             }
 
-            i = at;
-            while (true)
+            var interfaces = keyword == "implements" || entity.Kind == ClassKind.Interface;
+            foreach (var parentName in ReadParentNames(statement, ref i, keyword))
             {
-                SvekSyntax.SkipSpaces(text, ref i);
-                if (!SvekSyntax.TryReadName(text, ref i, out var parentName) || parentName.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted))
-                {
-                    throw Error($"'{keyword}' needs the name of a class", statement.Locate(i), $"write for example 'class B {keyword} A'");
-                }
-
-                var parent = ResolveEnd(parentName, statement);
+                var place = PlaceOf(new SvekName(SvekSyntax.CleanName(parentName), SvekNameKind.Plain), reuse: false, statement);
+                var parent = place.Data ?? Create(place, interfaces ? ClassKind.Interface : ClassKind.Class, statement.Location);
+                var style = interfaces && entity.Kind != ClassKind.Interface ? LinkStyle.Dashed : LinkStyle.Solid;
                 AddLink(new ClassLink(NextLinkId(), parent, entity, statement.Location) { TailDecor = LinkDecor.Extends, Style = style });
-                SvekSyntax.SkipSpaces(text, ref i);
-                if (i >= text.Length || text[i] != ',')
-                {
-                    break;
-                }
-
-                i++;
             }
+
+            _lastEntity = entity;
         }
 
         return ReadBodyOpener(index, i, entity);
+    }
+
+    /// <summary>
+    ///     Reads the names after <c>extends</c> or <c>implements</c>: <c>A, B</c>, or <c>"A, B"</c>. As in PlantUML, the
+    ///     generic parameters after them are not drawn, and only a declaration with a body has them.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="i">The index after the keyword; advanced past the names and the white space after them.</param>
+    /// <param name="keyword">The keyword.</param>
+    /// <returns>The names.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a name is missing.</exception>
+    private static List<string> ReadParentNames(SourceStatement statement, ref int i, string keyword)
+    {
+        var text = statement.Text;
+        var names = new List<string>();
+        SvekName read;
+        do
+        {
+            // (a comma without white space after it is a character of the name that is read)
+            SvekSyntax.SkipSpaces(text, ref i);
+            if (!SvekSyntax.TryReadName(text, ref i, out read) || read.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted)
+                || read.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is not { Length: > 0 } parts)
+            {
+                throw Error($"'{keyword}' needs the name of a class", statement.Locate(i), $"write for example 'class B {keyword} A'");
+            }
+
+            names.AddRange(parts);
+            SvekSyntax.SkipSpaces(text, ref i);
+        }
+        while (read.Kind == SvekNameKind.Plain && i < text.Length && text[i] == ',' && ++i > 0);
+
+        if (text.EndsWith('{'))
+        {
+            SvekSyntax.ReadGeneric(text, ref i);
+            SvekSyntax.SkipSpaces(text, ref i);
+        }
+
+        return names;
     }
 
     /// <summary>
@@ -200,7 +230,7 @@ internal sealed partial class ClassParser
         var statement = _statements[index];
         var i = "object".Length;
         SvekSyntax.SkipSpaces(statement.Text, ref i);
-        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
+        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false, anyCharacter: true);
         var entity = Declare(name, ClassKind.Object, display, statement);
         ReadStereotypes(statement, ref i, entity);
         ReadColors(statement, ref i, entity);
@@ -390,22 +420,41 @@ internal sealed partial class ClassParser
 
     /// <summary>
     ///     Reads the name of a declared entity: <c>Name</c>, <c>"Display"</c>, <c>"Display" as Name</c>, or
-    ///     <c>Name as "Display"</c>, with optional generic parameters after the name.
+    ///     <c>Name as "Display"</c>, with optional generic parameters after the name or in the display.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index of the name; advanced past it and the white space after it.</param>
     /// <param name="allowGeneric">Whether generic parameters may follow the name.</param>
+    /// <param name="anyCharacter">Whether the name may hold more than letters, digits, and separators (see <see cref="SvekSyntax.DeclaredNameEnd"/>).</param>
     /// <returns>The name that identifies the entity, its display (or null for the name's), and the generic parameters (or null).</returns>
     /// <exception cref="PlantUmlException">Thrown when there is no name.</exception>
-    private static (SvekName Name, string? Display, string? Generic) ReadEntityName(SourceStatement statement, ref int i, bool allowGeneric)
+    private (SvekName Name, string? Display, string? Generic) ReadEntityName(SourceStatement statement, ref int i, bool allowGeneric, bool anyCharacter = false)
     {
         var text = statement.Text;
-        if (!SvekSyntax.TryReadName(text, ref i, out var first) || first.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted))
+        bool TryReadName(ref int at, out SvekName read)
+        {
+            if (anyCharacter && at < text.Length && !SvekSyntax.IsQuote(text[at]))
+            {
+                var start = at;
+                at = SvekSyntax.DeclaredNameEnd(text, at);
+                read = new SvekName(text[start..at], SvekNameKind.Plain);
+                return at > start;
+            }
+
+            return SvekSyntax.TryReadName(text, ref at, out read) && read.Kind is SvekNameKind.Plain or SvekNameKind.Quoted;
+        }
+
+        SvekName first;
+        if (SvekSyntax.TryReadShownNameBeforeAs(text, ref i, out var shown))
+        {
+            first = new SvekName(shown, SvekNameKind.Quoted);
+        }
+        else if (!TryReadName(ref i, out first))
         {
             throw Error("the declaration needs a name", statement.Locate(i), "write for example 'class Car' or 'class \"Long name\" as L'");
         }
 
-        string? generic = allowGeneric ? ReadGeneric(text, ref i) : null;
+        string? generic = allowGeneric ? SvekSyntax.ReadGeneric(text, ref i) : null;
         string? display = null;
         var name = first;
         var at = i;
@@ -413,7 +462,12 @@ internal sealed partial class ClassParser
         if (SvekSyntax.TryKeyword(text, ref at, "as"))
         {
             SvekSyntax.SkipSpaces(text, ref at);
-            if (!SvekSyntax.TryReadName(text, ref at, out var second) || second.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted))
+            SvekName second;
+            if (SvekSyntax.TryReadShownNameAfterAs(text, ref at, out shown))
+            {
+                second = new SvekName(shown, SvekNameKind.Quoted);
+            }
+            else if (!TryReadName(ref at, out second))
             {
                 throw Error("'as' needs a name", statement.Locate(at), "write for example 'class \"Long name\" as L'");
             }
@@ -423,57 +477,48 @@ internal sealed partial class ClassParser
                 ? (second, first.Text)
                 : (first, second.Text);
             i = at;
-            generic ??= allowGeneric ? ReadGeneric(text, ref i) : null;
-        }
-
-        SvekSyntax.SkipSpaces(text, ref i);
-        if (generic is null && allowGeneric)
-        {
-            generic = ReadGeneric(text, ref i);
-            SvekSyntax.SkipSpaces(text, ref i);
-        }
-
-        return (name, display, generic);
-    }
-
-    /// <summary>
-    ///     Reads generic parameters (<c>&lt;T&gt;</c>, nested brackets balanced), but not a stereotype.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="i">The index; advanced past the parameters when they are read.</param>
-    /// <returns>The parameters, or null.</returns>
-    private static string? ReadGeneric(string text, ref int i)
-    {
-        var at = i;
-        SvekSyntax.SkipSpaces(text, ref at);
-        if (at >= text.Length || text[at] != '<' || (at + 1 < text.Length && text[at + 1] == '<'))
-        {
-            return null;
-        }
-
-        var depth = 0;
-        for (var k = at; k < text.Length; k++)
-        {
-            depth += text[k] switch
+            generic ??= allowGeneric ? SvekSyntax.ReadGeneric(text, ref i) : null;
+            CheckLabel(display, statement.Location);
+            if (allowGeneric)
             {
-                '<' => 1,
-                '>' => -1,
-                _ => 0,
-            };
-            if (depth == 0)
-            {
-                var generic = text[(at + 1)..k].Trim();
-                if (generic.Length == 0)
-                {
-                    return null;
-                }
-
-                i = k + 1;
-                return generic;
+                (display, var shownGeneric) = SvekSyntax.SplitGeneric(display);
+                generic = shownGeneric ?? generic;
             }
         }
 
-        return null;
+        SvekSyntax.SkipSpaces(text, ref i);
+        return (name with { Text = SvekSyntax.CleanName(name.Text) }, display, generic);
+    }
+
+    /// <summary>
+    ///     Gives stereotypes to an element that is already there (<c>Name &lt;&lt;S&gt;&gt;</c>). As in PlantUML, they
+    ///     replace the ones it has and are drawn as they are written, and a note does not show them.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="stereotypes">The stereotypes.</param>
+    /// <param name="statement">The statement.</param>
+    /// <exception cref="PlantUmlException">Thrown when nothing has the name.</exception>
+    private void ReadStereotypesOf(SvekName name, IReadOnlyList<string> stereotypes, SourceStatement statement)
+    {
+        foreach (var stereotype in stereotypes)
+        {
+            CheckLabel(stereotype, statement.Location);
+        }
+
+        switch (PlaceOf(name, reuse: true, statement).Data)
+        {
+            case ClassEntity entity:
+                (entity.SpotCharacter, entity.SpotColor) = (null, null);
+                entity.Stereotypes.Clear();
+                entity.Stereotypes.AddRange(stereotypes);
+                break;
+            case ClassPackage package:
+                package.Stereotypes.Clear();
+                package.Stereotypes.AddRange(stereotypes);
+                break;
+            case null:
+                throw Error($"there is no class '{Shorten(name.Text)}' to give a stereotype to", statement.Location, "declare the class before this statement");
+        }
     }
 
     /// <summary>
@@ -539,7 +584,8 @@ internal sealed partial class ClassParser
         var i = keyword.Length;
         SvekSyntax.SkipSpaces(text, ref i);
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
-        var package = DeclarePackage(name, statement.Location);
+        var place = PlaceOf(name, reuse: false, statement);
+        var package = EnsurePackage(place, statement.Location)!;
         if (display is not null)
         {
             CheckLabel(display, statement.Location);
@@ -564,7 +610,7 @@ internal sealed partial class ClassParser
         var onNextLine = rest.Length == 0 && BraceIsOnNextLine(index);
         if (rest == "{" || onNextLine)
         {
-            Open(new OpenBlock(package, statement.Location, keyword));
+            Open(new OpenBlock(package, place, statement.Location, keyword));
         }
         else if (rest.Length > 0 && rest.Replace(" ", string.Empty, StringComparison.Ordinal) != "{}")
         {
@@ -591,15 +637,20 @@ internal sealed partial class ClassParser
         CountNode(statement.Location);
         if (read.IsFloating)
         {
-            var alias = read.Alias ?? NextNoteId();
-            if (_noteByAlias.ContainsKey(alias) || _entityById.ContainsKey(alias) || _packageById.ContainsKey(alias))
+            var place = read.Alias is { } alias ? PlaceOf(new SvekName(alias, SvekNameKind.Plain), reuse: false, statement) : null;
+            if (place is { Data: not null })
             {
-                throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(place.Id)}' is already used", statement.Location, "give the note another name");
             }
 
-            var floating = new ClassNote(alias, read.Text, read.Location) { Colors = read.Colors, Package = CurrentPackage };
-            _noteByAlias[alias] = floating;
+            var package = place is null ? CurrentPackage : EnsurePackage(place.Parent!, statement.Location);
+            var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package };
             _notes.Add(floating);
+            if (place is not null)
+            {
+                place.Data = floating;
+            }
+
             return index;
         }
 

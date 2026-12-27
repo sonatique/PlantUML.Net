@@ -1,0 +1,23 @@
+@startuml
+' A dotted name makes the states around it
+state Oven.Heating
+state "Warm enough" as Oven.Ready
+state Oven.Door.Open
+Oven.Heating --> Oven.Ready : 180
+Oven.Ready --> Oven.Door.Open
+Oven.Door.Open : light on
+' A state of the outside is found from the inside by its whole name
+state Shop {
+  state Closed
+  Shop.Closed --> Shop.Selling : 8 h
+  state Selling
+  state Till.Empty <<choice>>
+}
+state Shop.Till.Full #LightGreen
+[*] --> Oven
+Oven --> Shop
+note right of Shop.Closed : at night
+state "Yard" as Mill.Yard {
+  state Cart
+}
+@enduml

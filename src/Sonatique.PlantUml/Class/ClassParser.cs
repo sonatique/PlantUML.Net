@@ -17,8 +17,9 @@ namespace Sonatique.PlantUml.Class;
 ///         their kin (<c>class</c>, <c>abstract</c>, <c>interface</c>, <c>enum</c>, <c>annotation</c>, <c>entity</c>,
 ///         <c>exception</c>, <c>struct</c>, <c>protocol</c>, <c>metaclass</c>, <c>stereotype</c>, <c>record</c>,
 ///         <c>dataclass</c>) with display names, generic parameters, stereotypes, colors, <c>extends</c> and
-///         <c>implements</c>, and bodies; objects and maps; members added with <c>Name : text</c>; relationships;
-///         packages and namespaces (nested, dotted names making implicit packages, stereotypes choosing their
+///         <c>implements</c>, and bodies; objects and maps; members added with <c>Name : text</c> and stereotypes added
+///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships; packages and namespaces (nested, the names with parts
+///         making implicit packages, <c>set separator</c> choosing what separates the parts, stereotypes choosing their
 ///         outline); JSON tables; notes; <c>hide</c> and <c>show</c>; page texts; the direction; <c>scale</c>; and
 ///         <c>skinparam</c>.
 ///     </para>
@@ -60,23 +61,14 @@ internal sealed partial class ClassParser
     /// <summary>The entities in order of declaration.</summary>
     private readonly List<ClassEntity> _entities = [];
 
-    /// <summary>The entities by id.</summary>
-    private readonly Dictionary<string, ClassEntity> _entityById = new(StringComparer.Ordinal);
-
-    /// <summary>The entities by short name (the last segment of their id).</summary>
-    private readonly Dictionary<string, List<ClassEntity>> _entityByShortName = new(StringComparer.Ordinal);
+    /// <summary>The names of the entities, the packages and the floating notes.</summary>
+    private readonly NameTree<ClassNode> _names;
 
     /// <summary>The packages in order of declaration.</summary>
     private readonly List<ClassPackage> _packages = [];
 
-    /// <summary>The packages by id.</summary>
-    private readonly Dictionary<string, ClassPackage> _packageById = new(StringComparer.Ordinal);
-
     /// <summary>The notes in order.</summary>
     private readonly List<ClassNote> _notes = [];
-
-    /// <summary>The floating notes by alias.</summary>
-    private readonly Dictionary<string, ClassNote> _noteByAlias = new(StringComparer.Ordinal);
 
     /// <summary>The links in order.</summary>
     private readonly List<ClassLink> _links = [];
@@ -95,9 +87,6 @@ internal sealed partial class ClassParser
 
     /// <summary>The diagram's own scale.</summary>
     private double _scale = 1;
-
-    /// <summary>The separator of qualified names (<c>set namespaceSeparator</c>), or null for none.</summary>
-    private string? _separator = ".";
 
     /// <summary>The entity declared or first named last (the target of a note without <c>of</c>), or null.</summary>
     private ClassEntity? _lastEntity;
@@ -120,12 +109,18 @@ internal sealed partial class ClassParser
     {
         _statements = statements;
         _limits = limits;
+        _names = new NameTree<ClassNode>(NameSeparator.Dot, limits);
     }
 
     /// <summary>
     ///     Gets the package that receives the elements being read (the innermost open package), or null at the top.
     /// </summary>
     private ClassPackage? CurrentPackage => _open.LastOrDefault()?.Package;
+
+    /// <summary>
+    ///     Gets the place of the innermost open package, or the top of the diagram.
+    /// </summary>
+    private NamePlace<ClassNode> CurrentPlace => _open.LastOrDefault()?.Place ?? _names.Root;
 
     /// <summary>
     ///     Reads a class or object diagram.
@@ -221,9 +216,11 @@ internal sealed partial class ClassParser
         }
 
         // A class may have the name of a keyword (Circle "1" *-- "0..*" Point), and the name of a declared class may
-        // hold an arrow (class o.B)
-        var isLink = SvekSyntax.TryReadLink(statement, out var link);
-        if ((!isLink || SvekSyntax.MayBeDeclaration(text, link!)) && ReadKeywordStatement(index, SvekSyntax.FirstWord(text)) is { } last)
+        // hold an arrow (class o.B); a.b : text, a.b <<S>>, and () a.b hold none
+        var hasStereotypes = SvekSyntax.TryReadStereotypesOfName(text, out var name, out var stereotypes);
+        SvekLinkStatement? link = null;
+        var isLink = !hasStereotypes && !SvekSyntax.IsTextOfDottedName(text, spaces: true) && !SvekSyntax.IsDottedCircle(text) && SvekSyntax.TryReadLink(statement, out link);
+        if ((!isLink || SvekSyntax.IsDeclarationOfName(text)) && ReadKeywordStatement(index, SvekSyntax.FirstWord(text)) is { } last)
         {
             return last;
         }
@@ -231,6 +228,12 @@ internal sealed partial class ClassParser
         if (isLink)
         {
             ReadLink(statement, link!);
+            return index;
+        }
+
+        if (hasStereotypes)
+        {
+            ReadStereotypesOf(name, stereotypes, statement);
             return index;
         }
 
@@ -286,7 +289,7 @@ internal sealed partial class ClassParser
             case "class" or "abstract" or "interface" or "enum" or "annotation" or "entity" or "exception" or "struct" or "protocol"
                 or "metaclass" or "stereotype" or "record" or "dataclass" or "static" or "circle" or "diamond"
                 when IsDeclaration(text, word):
-                return ReadDeclaration(index);
+                return ReadDeclaration(index, 0);
             case "object" when IsDeclaration(text, word):
                 return ReadObject(index);
             case "map" when IsDeclaration(text, word):
@@ -304,7 +307,7 @@ internal sealed partial class ClassParser
             case "together" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported("'together' groups are not drawn", statement.Location);
             case "set":
-                ReadSet(statement);
+                _names.Separator = NameSeparator.Read(statement);
                 return index;
             case "json" when IsDeclaration(text, word):
                 return ReadJson(index);
@@ -314,30 +317,23 @@ internal sealed partial class ClassParser
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
-        // A declaration after a visibility character (+class A): the visibility is not drawn
-        if (text.Length > 1 && text[0] is '+' or '-' or '#' or '~' && SvekSyntax.FirstWord(text[1..]) is { } after && IsClassKeyword(after) && IsDeclaration(text[1..], after))
+        // A declaration after a visibility character (+class A)
+        var declaration = DiagramDetector.WithoutVisibility(text);
+        var keyword = SvekSyntax.FirstWord(declaration);
+        if (declaration.Length < text.Length && IsDeclaration(declaration, keyword))
         {
-            throw Unsupported("the visibility of a class is not drawn", statement.Location);
+            if (IsClassKeyword(keyword))
+            {
+                return ReadDeclaration(index, text.Length - declaration.Length);
+            }
+
+            if (keyword == "package")
+            {
+                throw Unsupported("the visibility of a package is not drawn", statement.Location);
+            }
         }
 
         return null;
-    }
-
-    /// <summary>
-    ///     Reads a <c>set</c> statement: <c>set namespaceSeparator X</c> (or <c>none</c>) changes how qualified names are
-    ///     split into packages; anything else is refused.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    private void ReadSet(SourceStatement statement)
-    {
-        var parts = statement.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 3 && parts[1].ToLowerInvariant() is "namespaceseparator" or "separator")
-        {
-            _separator = parts[2].Equals("none", StringComparison.OrdinalIgnoreCase) ? null : parts[2];
-            return;
-        }
-
-        throw Unsupported($"'{Shorten(statement.Text)}' is not drawn", statement.Location);
     }
 
     /// <summary>
@@ -447,22 +443,25 @@ internal sealed partial class ClassParser
     private ClassEntity Declare(SvekName name, ClassKind kind, string? display, SourceStatement statement)
     {
         CheckLabel(display, statement.Location);
-        var entity = Lookup(name, shortNames: false) switch
+
+        // (as in PlantUML, only the form of a json table on one line declares the name in the current package)
+        var reuse = kind is ClassKind.Object or ClassKind.Map || (kind == ClassKind.Json && statement.Text.EndsWith('{'));
+        var place = PlaceOf(name, reuse, statement);
+        var entity = place.Data switch
         {
             ClassEntity { IsShape: false, Kind: not ClassKind.Json } existing when kind is not (ClassKind.Circle or ClassKind.Diamond or ClassKind.Json) => existing,
-            null => Create(name, kind, statement),
+            null => Create(place, kind, statement.Location),
             var other => throw NameUsed(name, other, statement),
         };
         entity.Kind = kind;
-        entity.Display = display ?? entity.Display;
+        entity.Display = display ?? (kind == ClassKind.Map ? name.Text : entity.Display);
         _lastEntity = entity;
         return entity;
     }
 
     /// <summary>
     ///     Resolves the name of a link end, a note target, or a member owner: a floating note, an entity, or a package
-    ///     it identifies (in the current package, its parents, or by its short name when that is unique), or a new
-    ///     class in the current package.
+    ///     it identifies (see <see cref="NameTree{T}.Find"/>), or a new class.
     /// </summary>
     /// <param name="name">The name as written.</param>
     /// <param name="statement">The statement.</param>
@@ -488,203 +487,76 @@ internal sealed partial class ClassParser
             throw Unsupported($"the circle '() {Shorten(name.Text)}' at the end of a link is not drawn", statement.Location);
         }
 
-        if (name.Kind == SvekNameKind.Plain && _separator != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0)
+        if (name.Kind == SvekNameKind.Plain && _names.Separator.Text != "::" && name.Text.IndexOf("::", StringComparison.Ordinal) > 0)
         {
             throw Unsupported($"a link to the member '{Shorten(name.Text)}' is not supported", statement.Location);
         }
 
-        return Lookup(name, shortNames: true) ?? Create(name, ClassKind.Class, statement);
+        var place = PlaceOf(name, reuse: true, statement);
+        return place.Data ?? Create(place, ClassKind.Class, statement.Location);
     }
 
     /// <summary>
-    ///     Finds the node a name identifies.
+    ///     Finds the place of a name (see <see cref="NameTree{T}.Find"/>).
     /// </summary>
     /// <param name="name">The name.</param>
-    /// <param name="shortNames">Whether a name is also looked up in the parent packages and by its short name (for references, not declarations).</param>
-    /// <returns>The node, or null.</returns>
-    private ClassNode? Lookup(SvekName name, bool shortNames)
-    {
-        if (_noteByAlias.TryGetValue(name.Text, out var note))
-        {
-            return note;
-        }
-
-        var segments = Segments(name);
-        var package = ContextOf(segments);
-        while (true)
-        {
-            var id = Join(package?.Id, segments);
-            if (_entityById.TryGetValue(id, out var entity))
-            {
-                return entity;
-            }
-
-            if (_packageById.TryGetValue(id, out var found))
-            {
-                return found;
-            }
-
-            if (package is null || !shortNames)
-            {
-                break;
-            }
-
-            package = package.Package;
-        }
-
-        // A short name that identifies exactly one entity
-        if (shortNames && segments.Count == 1 && _entityByShortName.TryGetValue(segments[0], out var candidates) && candidates.Count == 1)
-        {
-            return candidates[0];
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    ///     Creates an entity in the current package, creating the implicit packages of a qualified name.
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <param name="kind">The kind.</param>
+    /// <param name="reuse">Whether the statement uses the name; false when it declares it.</param>
     /// <param name="statement">The statement.</param>
-    /// <returns>The entity.</returns>
-    private ClassEntity Create(SvekName name, ClassKind kind, SourceStatement statement)
+    /// <returns>The place.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is too long or cannot be split.</exception>
+    private NamePlace<ClassNode> PlaceOf(SvekName name, bool reuse, SourceStatement statement)
     {
-        var segments = Segments(name);
-        var parent = ContextOf(segments);
-        foreach (var segment in segments.Take(segments.Count - 1))
-        {
-            parent = EnsurePackage(parent, segment, statement.Location);
-        }
+        CheckLabel(name.Text, statement.Location);
+        return _names.Find(CurrentPlace, name.Text, reuse, statement.Location);
+    }
 
-        var shortName = segments[^1];
-        var id = Join(parent?.Id, [shortName]);
-        if (_packageById.TryGetValue(id, out var package))
-        {
-            throw NameUsed(name, package, statement);
-        }
-
-        if (_noteByAlias.ContainsKey(id))
-        {
-            throw Error($"the name '{Shorten(id)}' is already used by a note", statement.Location, "give the element or the note another name");
-        }
-
-        CheckLabel(shortName, statement.Location);
-        CountNode(statement.Location);
-        var entity = new ClassEntity(id, shortName, kind, statement.Location) { Package = parent };
+    /// <summary>
+    ///     Creates an entity at a place, and the packages around it that no statement declared.
+    /// </summary>
+    /// <param name="place">The place, which holds nothing.</param>
+    /// <param name="kind">The kind.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The entity.</returns>
+    private ClassEntity Create(NamePlace<ClassNode> place, ClassKind kind, PlantUmlLocation location)
+    {
+        var package = EnsurePackage(place.Parent!, location);
+        CountNode(location);
+        var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package };
         _entities.Add(entity);
-        _entityById[id] = entity;
-        if (!_entityByShortName.TryGetValue(shortName, out var list))
-        {
-            list = [];
-            _entityByShortName[shortName] = list;
-        }
-
-        list.Add(entity);
+        place.Data = entity;
         _lastEntity = entity;
         return entity;
     }
 
     /// <summary>
-    ///     Declares a package (and the implicit packages of a qualified name) in the current package.
+    ///     Gets the package at a place, creating it and the packages around it when they do not exist.
     /// </summary>
-    /// <param name="name">The name.</param>
+    /// <param name="place">The place.</param>
     /// <param name="location">The location of the statement.</param>
-    /// <returns>The innermost package.</returns>
-    private ClassPackage DeclarePackage(SvekName name, PlantUmlLocation location)
-    {
-        var segments = Segments(name);
-        var package = ContextOf(segments);
-        foreach (var segment in segments)
-        {
-            package = EnsurePackage(package, segment, location);
-        }
-
-        return package!;
-    }
-
-    /// <summary>
-    ///     Gets the package of a name in a parent, creating it when it does not exist.
-    /// </summary>
-    /// <param name="parent">The parent, or null at the top.</param>
-    /// <param name="name">The short name.</param>
-    /// <param name="location">The location of the statement.</param>
-    /// <returns>The package.</returns>
+    /// <returns>The package, or null at the top of the diagram.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is a class or a note, or the packages nest too deeply.</exception>
-    private ClassPackage EnsurePackage(ClassPackage? parent, string name, PlantUmlLocation location)
+    private ClassPackage? EnsurePackage(NamePlace<ClassNode> place, PlantUmlLocation location)
     {
-        var id = Join(parent?.Id, [name]);
-        if (_packageById.TryGetValue(id, out var existing))
+        if (place.Parent is null || place.Data is ClassPackage)
         {
-            return existing;
+            return place.Data as ClassPackage;
         }
 
-        var usedByNote = _noteByAlias.ContainsKey(id);
-        if (usedByNote || _entityById.ContainsKey(id))
+        if (place.Data is { } other)
         {
-            throw Error($"the name '{Shorten(id)}' is already used by {(usedByNote ? "a note" : "an element")}; a package cannot have it", location, "give the package another name");
+            throw Error($"the name '{Shorten(place.Id)}' is already used by {(other is ClassNote ? "a note" : "an element")}; a package cannot have it", location, "give the package another name");
         }
 
-        var depth = 1;
-        for (var p = parent; p is not null; p = p.Package)
-        {
-            depth++;
-        }
-
-        if (depth > _limits.MaxNestingDepth)
+        var parent = EnsurePackage(place.Parent, location);
+        if (place.Depth > _limits.MaxNestingDepth)
         {
             throw NestingError(location);
         }
 
-        CheckLabel(name, location);
-        var package = new ClassPackage(id, name, location) { Package = parent };
+        var package = new ClassPackage(place.Id, place.Name, location) { Package = parent };
         _packages.Add(package);
-        _packageById[id] = package;
+        place.Data = package;
         return package;
-    }
-
-    /// <summary>
-    ///     Splits a name into the segments of its packages and its short name (a quoted name, and every name when the
-    ///     separator is <c>none</c>, is one segment).
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <returns>The segments.</returns>
-    private List<string> Segments(SvekName name)
-    {
-        if (name.Kind == SvekNameKind.Quoted || _separator is null)
-        {
-            return [name.Text];
-        }
-
-        var parts = name.Text.Split(_separator);
-        return parts.Any(p => p.Length == 0) ? [name.Text] : [.. parts];
-    }
-
-    /// <summary>
-    ///     Gets the package a qualified name is relative to: the top of the diagram when its first segment is a package
-    ///     at the top (<c>package a.b</c> inside <c>package a</c> is <c>a.b</c>), else the current package (<c>class
-    ///     x.C</c> inside <c>package p</c> is <c>p.x.C</c>), as PlantUML resolves names.
-    /// </summary>
-    /// <param name="segments">The segments of the name.</param>
-    /// <returns>The package, or null for the top.</returns>
-    private ClassPackage? ContextOf(List<string> segments) =>
-        segments.Count > 1 && _packageById.TryGetValue(segments[0], out var root) && root.Package is null ? null : CurrentPackage;
-
-    /// <summary>
-    ///     Joins a package id and name segments into a qualified id.
-    /// </summary>
-    /// <param name="prefix">The id of the package, or null at the top.</param>
-    /// <param name="segments">The segments.</param>
-    /// <returns>The id.</returns>
-    private string Join(string? prefix, IReadOnlyList<string> segments)
-    {
-        if (_separator is null)
-        {
-            return segments[^1];
-        }
-
-        var tail = string.Join(_separator, segments);
-        return prefix is null ? tail : prefix + _separator + tail;
     }
 
     /// <summary>
@@ -702,7 +574,7 @@ internal sealed partial class ClassParser
             ClassNote => "a note",
             _ => "an element",
         };
-        return Error($"'{Shorten(name.Text)}' is already {what}", statement.Location, "give the element another name");
+        return Error($"'{Shorten(name.Text)}' is already {what}", statement.Location, node is ClassNote ? "give the element or the note another name" : "give the element another name");
     }
 
     /// <summary>
@@ -722,7 +594,8 @@ internal sealed partial class ClassParser
     ///     An open block: a package or namespace.
     /// </summary>
     /// <param name="Package">The package.</param>
+    /// <param name="Place">The place of its name.</param>
     /// <param name="Location">The location of the opening statement.</param>
     /// <param name="Keyword">What the block is, for the error of an unclosed block.</param>
-    private sealed record OpenBlock(ClassPackage Package, PlantUmlLocation Location, string Keyword);
+    private sealed record OpenBlock(ClassPackage Package, NamePlace<ClassNode> Place, PlantUmlLocation Location, string Keyword);
 }

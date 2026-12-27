@@ -57,8 +57,8 @@ internal static partial class ClassRenderer
     }
 
     /// <summary>
-    ///     Measures the header of a class box: the circled character, the stereotypes, the name, and the generic
-    ///     parameters.
+    ///     Measures the header of a class box: the circled character, the stereotypes, the visibility icon, the name, and
+    ///     the generic parameters.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
     /// <param name="portions">What is shown of the entity.</param>
@@ -77,7 +77,8 @@ internal static partial class ClassRenderer
         var spot = portions.Circle
             ? new ClassSpot(entity.SpotCharacter ?? SpotCharacter(entity.Kind), entity.SpotColor ?? SpotColor(entity.Kind), radius)
             : null;
-        return new ClassHeader(name, stereotype, generic, spot);
+        var iconSize = entity.Visibility == MemberVisibility.None ? 0 : painter.Theme.ClassAttributeIconSize;
+        return new ClassHeader(name, stereotype, generic, spot, iconSize);
     }
 
     /// <summary>
@@ -114,7 +115,7 @@ internal static partial class ClassRenderer
             }
         }
 
-        var diff = header.Height - header.StereotypeHeight - header.Name.Height;
+        var diff = header.Height - header.StereotypeHeight - header.NameHeight;
         if (header.Stereotype is { } stereotype)
         {
             var sx = x + header.CircleWidth + ((stereoAndName - header.StereotypeWidth) / 2) + h1 + h2 + 1;
@@ -125,7 +126,13 @@ internal static partial class ClassRenderer
         }
 
         var nx = x + header.CircleWidth + ((stereoAndName - header.NameWidth) / 2) + h1 + h2 + 3;
-        foreach (var item in painter.DrawText(header.Name, nx, y + (diff / 2) + header.StereotypeHeight, TextAlign.Center, "class-name"))
+        var ny = y + (diff / 2) + header.StereotypeHeight;
+        if (header.IconSize > 0)
+        {
+            yield return Icon(painter.Entity.Visibility, true, nx, ny + ((header.NameHeight - header.IconHeight) / 2) + 4, header.IconSize) with { Id = painter.Id };
+        }
+
+        foreach (var item in painter.DrawText(header.Name, nx + header.IconWidth, ny + ((header.NameHeight - header.Name.Height) / 2), TextAlign.Center, "class-name"))
         {
             yield return item;
         }
@@ -157,13 +164,15 @@ internal static partial class ClassRenderer
 
     /// <summary>
     ///     A measured header (PlantUML's <c>HeaderLayout</c>): the circle with its margins (4 left, 5 above and below),
-    ///     the stereotypes (1 each side), the name (3 each side), and the generic box (its text with a margin of 2).
+    ///     the stereotypes (1 each side), the visibility icon (4 above) and the name (3 each side of both), and the
+    ///     generic box (its text with a margin of 2).
     /// </summary>
     /// <param name="Name">The name.</param>
     /// <param name="Stereotype">The stereotypes, or null.</param>
     /// <param name="Generic">The generic parameters, or null.</param>
     /// <param name="Spot">The circled character, or null when it is hidden.</param>
-    private sealed record ClassHeader(TextBlock Name, TextBlock? Stereotype, TextBlock? Generic, ClassSpot? Spot)
+    /// <param name="IconSize">The size of the visibility icon, or zero without one.</param>
+    private sealed record ClassHeader(TextBlock Name, TextBlock? Stereotype, TextBlock? Generic, ClassSpot? Spot, double IconSize)
     {
         /// <summary>Gets the width of the circle with its margins.</summary>
         public double CircleWidth => Spot is null ? 0 : (2 * Spot.Radius) + 4;
@@ -171,8 +180,17 @@ internal static partial class ClassRenderer
         /// <summary>Gets the height of the circle with its margins.</summary>
         public double CircleHeight => Spot is null ? 0 : (2 * Spot.Radius) + 10;
 
-        /// <summary>Gets the width of the name with its margins.</summary>
-        public double NameWidth => Name.Width + 6;
+        /// <summary>Gets the width of the visibility icon.</summary>
+        public double IconWidth => IconSize > 0 ? IconSize + 1 : 0;
+
+        /// <summary>Gets the height of the visibility icon with its margin.</summary>
+        public double IconHeight => IconSize > 0 ? IconSize + 5 : 0;
+
+        /// <summary>Gets the width of the visibility icon and the name with their margins.</summary>
+        public double NameWidth => IconWidth + Name.Width + 6;
+
+        /// <summary>Gets the height of the visibility icon and the name.</summary>
+        public double NameHeight => Math.Max(IconHeight, Name.Height);
 
         /// <summary>Gets the width of the stereotypes with their margins.</summary>
         public double StereotypeWidth => Stereotype is null ? 0 : Stereotype.Width + 2;
@@ -187,6 +205,6 @@ internal static partial class ClassRenderer
         public double Width => CircleWidth + Math.Max(StereotypeWidth, NameWidth) + GenericWidth;
 
         /// <summary>Gets the height of the header.</summary>
-        public double Height => Math.Max(Math.Max(CircleHeight, StereotypeHeight + Name.Height + 10), Generic is null ? 0 : Generic.Height + 4);
+        public double Height => Math.Max(Math.Max(CircleHeight, StereotypeHeight + NameHeight + 10), Generic is null ? 0 : Generic.Height + 4);
     }
 }

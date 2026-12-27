@@ -407,6 +407,11 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public ClassKind Kind { get; set; } = kind;
 
     /// <summary>
+    ///     Gets or sets the visibility written before its last declaration (<c>-class A</c>).
+    /// </summary>
+    public MemberVisibility Visibility { get; set; }
+
+    /// <summary>
     ///     Gets the stereotype labels, in order (without the brackets).
     /// </summary>
     public List<string> Stereotypes { get; } = [];

@@ -73,7 +73,7 @@ internal sealed partial class StateParser
             return last;
         }
 
-        if (SvekSyntax.TryReadLink(statement, out var link))
+        if (!SvekSyntax.IsTextOfDottedName(text, spaces: false) && SvekSyntax.TryReadLink(statement, out var link))
         {
             ReadTransition(statement, link);
             return index;
@@ -118,9 +118,12 @@ internal sealed partial class StateParser
             case "scale":
                 _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
                 return index;
+            case "set":
+                _names.Separator = NameSeparator.Read(statement);
+                return index;
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a state diagram", statement.Location);
-            case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe" or "allowmixing" or "allow_mixing" or "set":
+            case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe" or "allowmixing" or "allow_mixing":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
@@ -176,15 +179,21 @@ internal sealed partial class StateParser
             throw Unsupported("a concurrent separator outside a composite state is not drawn", statement.Location);
         }
 
-        var composite = _open[^1].Composite;
+        var (composite, place, location) = _open[^1];
         if (composite.Concurrency == ClusterConcurrency.None)
         {
             composite.Concurrency = statement.Text[0] == '-' ? ClusterConcurrency.Stacked : ClusterConcurrency.SideBySide;
         }
 
         _concurrentCount++;
-        var prefix = composite.Id + ".CONC" + _concurrentCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        composite.Regions.Add(new StateRegion(prefix, composite, composite.Regions.Count));
+        var region = new StateRegion(composite, composite.Regions.Count);
+        composite.Regions.Add(region);
+
+        // (no name has a line feed)
+        var name = "CONC" + _concurrentCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        place = _names.Child(_concurrentRegions.ContainsKey(place) ? place.Parent! : place, name + "\n", name);
+        _concurrentRegions.Add(place, region);
+        _open[^1] = (composite, place, location);
     }
 
     /// <summary>
@@ -201,7 +210,8 @@ internal sealed partial class StateParser
         SvekSyntax.SkipSpaces(text, ref i);
         var (name, display) = ReadStateName(statement, ref i);
         CheckLabel(display, statement.Location);
-        var element = Resolve(name, statement.Location);
+        var place = PlaceOf(name, reuse: true, statement.Location);
+        var element = StateAt(place, statement.Location, declares: true);
         if (display is not null)
         {
             element.Display = display;
@@ -230,15 +240,18 @@ internal sealed partial class StateParser
 
         // What follows: nothing, a block opener, or a description
         var rest = text[i..].Trim();
-        if (rest.Length == 0)
+        if (rest == "{" || rest.Equals("begin", StringComparison.OrdinalIgnoreCase))
         {
+            element.IsImplied = false;
+            EnsureComposite(element, statement.Location);
+            _declaredComposites.Add(element);
+            _open.Add((element, place, statement.Location));
             return;
         }
 
-        if (rest == "{" || rest.Equals("begin", StringComparison.OrdinalIgnoreCase))
+        DeclareWithParents(place, element, statement);
+        if (rest.Length == 0)
         {
-            EnsureComposite(element, statement.Location);
-            _open.Add((element, statement.Location));
             return;
         }
 
@@ -249,6 +262,30 @@ internal sealed partial class StateParser
         }
 
         throw Error($"'{Shorten(rest)}' cannot follow the state '{Shorten(element.Display)}'", statement.Locate(i), "write a description after a colon, or open a composite state with '{'");
+    }
+
+    /// <summary>
+    ///     Notes that a state is declared without a block. As in PlantUML, that also declares the composite states around
+    ///     it that only names made.
+    /// </summary>
+    /// <param name="place">The place of the state.</param>
+    /// <param name="element">The state.</param>
+    /// <param name="statement">The statement.</param>
+    /// <exception cref="PlantUmlException">Thrown when the state is in another concurrent region.</exception>
+    private void DeclareWithParents(NamePlace<StateNode> place, StateElement element, SourceStatement statement)
+    {
+        if (element.Region != CurrentRegion && (element.Region is { IsConcurrent: true } || CurrentRegion is { IsConcurrent: true }))
+        {
+            throw Error($"the state '{Shorten(place.Name)}' is not in this concurrent region; it cannot be declared here", statement.Location, "give the state another name, or declare it in its own region");
+        }
+
+        _declared.Add(element);
+        element.IsImplied = false;
+        for (var at = place.Parent; at?.Data is StateElement { IsImplied: true } parent; at = at.Parent)
+        {
+            parent.IsImplied = false;
+            _declaredComposites.Add(parent);
+        }
     }
 
     /// <summary>
@@ -268,7 +305,7 @@ internal sealed partial class StateParser
 
         var at = i;
         SvekSyntax.SkipSpaces(text, ref at);
-        string? display = first.Kind == SvekNameKind.Quoted ? first.Text : null;
+        string? display = null;
         var name = first.Text;
         if (SvekSyntax.TryKeyword(text, ref at, "as"))
         {
@@ -355,7 +392,8 @@ internal sealed partial class StateParser
             return false;
         }
 
-        var element = Resolve(name.Text, statement.Location);
+        var element = StateAt(PlaceOfUse(name.Text, statement.Location), statement.Location, declares: true);
+        _declared.Add(element);
         _lastElement = element;
         AddDescription(element, text[(i + 1)..].Trim(), statement.Location);
         return true;
@@ -476,33 +514,26 @@ internal sealed partial class StateParser
         switch (name.Kind)
         {
             case SvekNameKind.Star:
-                return Pseudo(source ? StateKind.Start : StateKind.End, CurrentRegion, location);
+                return Pseudo(source ? StateKind.Start : StateKind.End, CurrentPlace, location);
             case SvekNameKind.History or SvekNameKind.DeepHistory:
                 {
                     var kind = name.Kind == SvekNameKind.History ? StateKind.History : StateKind.DeepHistory;
                     if (name.Text.Length == 0)
                     {
-                        return Pseudo(kind, CurrentRegion, location);
+                        return Pseudo(kind, CurrentPlace, location);
                     }
 
                     // X[H]: the history of the composite state X (made composite when it is not)
-                    var owner = Resolve(name.Text, location);
+                    var place = PlaceOf(name.Text, reuse: true, location);
+                    var owner = StateAt(place, location, declares: false);
                     EnsureComposite(owner, location);
-                    return Pseudo(kind, owner.Regions[0], location);
+                    _declaredComposites.Add(owner);
+                    return Pseudo(kind, place, location);
                 }
 
             case SvekNameKind.Plain or SvekNameKind.Quoted:
-                if (_noteByAlias.TryGetValue(name.Text, out var note))
-                {
-                    return note;
-                }
-
-                if (FindScopedNote(name.Text) is { } scoped)
-                {
-                    return scoped;
-                }
-
-                return Resolve(name.Text, location);
+                var end = PlaceOfUse(name.Text, location);
+                return end.Data ?? StateAt(end, location, declares: false);
             default:
                 throw Error($"'{Shorten(name.Text)}' is not a state", location, "write a state name, [*], [H], or [H*]");
         }
@@ -525,15 +556,20 @@ internal sealed partial class StateParser
         CountNode(statement.Location);
         if (read.IsFloating)
         {
-            var alias = read.Alias ?? NextNoteId();
-            if (_noteByAlias.ContainsKey(alias) || _byId.ContainsKey(alias) || Find(alias) is not null)
+            var place = read.Alias is { } alias ? PlaceOf(alias, reuse: false, statement.Location) : null;
+            if (place is { Data: not null })
             {
-                throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(place.Id)}' is already used", statement.Location, "give the note another name");
             }
 
-            var floating = new StateNote(alias, read.Text, read.Location) { Colors = read.Colors, Region = CurrentRegion };
-            _noteByAlias[alias] = floating;
+            var region = place is null ? CurrentRegion : RegionAt(place.Parent!, statement.Location, declares: true);
+            var floating = new StateNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Region = region };
             _notes.Add(floating);
+            if (place is not null)
+            {
+                place.Data = floating;
+            }
+
             return index;
         }
 
@@ -544,12 +580,13 @@ internal sealed partial class StateParser
         }
         else if (read.Target is { } target)
         {
-            if (target.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted) || _noteByAlias.ContainsKey(target.Text))
+            var place = target.Kind is SvekNameKind.Plain or SvekNameKind.Quoted ? PlaceOf(target.Text, reuse: true, statement.Location) : null;
+            if (place is null or { Data: StateNote })
             {
                 throw Error($"'{Shorten(target.Text)}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state");
             }
 
-            note.Target = Resolve(target.Text, statement.Location);
+            note.Target = StateAt(place, statement.Location, declares: false);
         }
         else
         {

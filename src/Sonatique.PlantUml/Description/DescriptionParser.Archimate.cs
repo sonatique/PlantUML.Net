@@ -93,14 +93,20 @@ internal sealed partial class DescriptionParser
         }
 
         // PlantUML changes an element that has the name already, wherever it is; only a text over several lines makes a new one
-        var element = _byId.GetValueOrDefault(Join(CurrentContainer, code)) ?? _byName.GetValueOrDefault(code)?[0];
+        var place = PlaceOf(code, reuse: !multiline, statement.Location);
+        if (place.Data is DescriptionNote)
+        {
+            throw Error($"the name '{Shorten(place.Id)}' is already used by a note", statement.Location, "give the element another name");
+        }
+
+        var element = place.Data as DescriptionElement;
         if (element is not null && (multiline || (container && !element.IsContainer)))
         {
             throw Error($"the element '{Shorten(code)}' is already defined as {Article(element)}", statement.Location, "give this one another name");
         }
 
         // The form over several lines has the look of a rectangle in PlantUML, also for the skin parameters
-        element ??= Create(code, multiline ? DescriptionSymbol.Rectangle : DescriptionSymbol.Archimate, statement.Location);
+        element ??= Create(place, multiline ? DescriptionSymbol.Rectangle : DescriptionSymbol.Archimate, statement.Location);
         element.IsContainer |= container;
         element.Display = display;
         element.Colors = colors.Colors;
@@ -113,7 +119,7 @@ internal sealed partial class DescriptionParser
         _lastElement = element;
         if (!multiline)
         {
-            ReadOpener(statement, i, element, DescriptionSymbol.Archimate);
+            ReadOpener(statement, i, element, place, DescriptionSymbol.Archimate);
         }
 
         return index;

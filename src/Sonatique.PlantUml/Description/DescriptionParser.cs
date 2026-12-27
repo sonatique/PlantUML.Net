@@ -24,17 +24,18 @@ namespace Sonatique.PlantUml.Description;
 ///         <c>skinparam</c>.
 ///     </para>
 ///     <para>
-///         Names are resolved as PlantUML resolves them: a declaration names an element of the current container
-///         (whose id is the container's id and the name joined with a dot, <c>Server.DB</c>); a link names an element of
-///         the current container, of the containers around it, or by a name that only one element was created with,
-///         and otherwise creates one in the current container, whose symbol the way it is written gives
-///         (<c>[x]</c> a component, <c>() x</c> an interface, <c>(x)</c> a use case, <c>:x:</c> an actor). A name only
-///         written in links becomes an actor when the diagram has a use case or an actor, and an interface otherwise.
-///         Declaring an element again with another symbol, a port outside a container, a statement of another diagram
-///         type, and a name that several elements share are located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A
-///         statement PlantUML accepts but this version does not draw (ports, the middle decoration of a
-///         link, roles, <c>together</c>, <c>hide</c>, <c>remove</c>, an <c>archimate</c> element with an icon, ...) is
-///         refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
+///         Names are resolved as PlantUML resolves them (see <see cref="NameTree{T}.Find"/>): a name is one element in
+///         the whole diagram, wherever it is declared; after <c>set separator</c> a name has parts, a declaration names
+///         an element of the current container (whose id is the container's id and the name joined with a dot,
+///         <c>Server.DB</c>), and the parts before the last one are packages. A link to a new name creates an element in
+///         the current container, whose symbol the way it is written gives (<c>[x]</c> a component, <c>() x</c> an
+///         interface, <c>(x)</c> a use case, <c>:x:</c> an actor). A name only written in links becomes an actor when the
+///         diagram has a use case or an actor, and an interface otherwise. Declaring an element again with another
+///         symbol, a port outside a container, and a statement of another diagram type are located
+///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A statement PlantUML accepts but this version does not
+///         draw (ports, the middle decoration of a link, roles, <c>together</c>, <c>hide</c>, <c>remove</c>, an
+///         <c>archimate</c> element with an icon, ...) is refused as
+///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
 ///         The elements and notes, the links, the label lengths, and the container nesting are bounded
 ///         by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
@@ -62,17 +63,14 @@ internal sealed partial class DescriptionParser
     /// <summary>The elements in order of creation.</summary>
     private readonly List<DescriptionElement> _elements = [];
 
-    /// <summary>The elements by id.</summary>
-    private readonly Dictionary<string, DescriptionElement> _byId = new(StringComparer.Ordinal);
+    /// <summary>The names of the elements and the floating notes.</summary>
+    private readonly NameTree<DescriptionNode> _names;
 
-    /// <summary>The elements by the name they were created with.</summary>
-    private readonly Dictionary<string, List<DescriptionElement>> _byName = new(StringComparer.Ordinal);
+    /// <summary>The packages that no statement declares, only the names of the elements in them.</summary>
+    private readonly HashSet<DescriptionElement> _implied = [];
 
     /// <summary>The notes in order.</summary>
     private readonly List<DescriptionNote> _notes = [];
-
-    /// <summary>The floating notes by alias.</summary>
-    private readonly Dictionary<string, DescriptionNote> _noteByAlias = new(StringComparer.Ordinal);
 
     /// <summary>The links in order.</summary>
     private readonly List<DescriptionLink> _links = [];
@@ -112,12 +110,18 @@ internal sealed partial class DescriptionParser
         _statements = statements;
         _limits = limits;
         _type = type;
+        _names = new NameTree<DescriptionNode>(NameSeparator.None, limits);
     }
 
     /// <summary>
     ///     Gets the container that receives the elements being read (the innermost open container), or null at the top.
     /// </summary>
     private DescriptionElement? CurrentContainer => _open.LastOrDefault()?.Container;
+
+    /// <summary>
+    ///     Gets the place of the innermost open container, or the top of the diagram.
+    /// </summary>
+    private NamePlace<DescriptionNode> CurrentPlace => _open.LastOrDefault()?.Place ?? _names.Root;
 
     /// <summary>
     ///     Reads a description diagram.
@@ -252,89 +256,76 @@ internal sealed partial class DescriptionParser
     private static string Shorten(string text) => DiagramDetector.Shorten(text);
 
     /// <summary>
-    ///     Joins the id of a container and a name into an id.
-    /// </summary>
-    /// <param name="container">The container, or null for the top.</param>
-    /// <param name="name">The name.</param>
-    /// <returns>The id.</returns>
-    private static string Join(DescriptionElement? container, string name) => container is null ? name : container.Id + "." + name;
-
-    /// <summary>
-    ///     Finds the element a name of a link or a note identifies: in the current container, in the containers around
-    ///     it, or by a name that only one element was created with.
+    ///     Finds the place of a name (see <see cref="NameTree{T}.Find"/>).
     /// </summary>
     /// <param name="name">The name.</param>
+    /// <param name="reuse">Whether the statement uses the name; false when it declares it.</param>
     /// <param name="location">The location of the statement.</param>
-    /// <returns>The element, or null when the name identifies none.</returns>
-    /// <exception cref="PlantUmlException">Thrown when several elements in different containers have the name.</exception>
-    private DescriptionElement? Find(string name, PlantUmlLocation location)
+    /// <returns>The place.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is too long or cannot be split.</exception>
+    private NamePlace<DescriptionNode> PlaceOf(string name, bool reuse, PlantUmlLocation location)
     {
-        var container = CurrentContainer;
-        while (true)
-        {
-            if (_byId.TryGetValue(Join(container, name), out var found))
-            {
-                return found;
-            }
-
-            if (container is null)
-            {
-                break;
-            }
-
-            container = container.Container;
-        }
-
-        if (!_byName.TryGetValue(name, out var candidates))
-        {
-            return null;
-        }
-
-        if (candidates.Count > 1)
-        {
-            // The id of an element in a container without a name holds a line feed, and no statement can name it
-            throw Error(
-                $"'{Shorten(name)}' names {candidates.Count} elements in different containers",
-                location,
-                candidates.Find(c => !c.Id.Contains('\n')) is { } named
-                    ? $"name the element by its qualified name, for example '{Shorten(named.Id)}'"
-                    : "give each element another name");
-        }
-
-        return candidates[0];
+        CheckLabel(name, location);
+        return _names.Find(CurrentPlace, name, reuse, location);
     }
 
     /// <summary>
-    ///     Creates an element in the current container.
+    ///     Creates an element at a place, and the packages around it that no statement declared.
     /// </summary>
-    /// <param name="name">The name (the last part of the id).</param>
+    /// <param name="place">The place, which holds nothing.</param>
     /// <param name="symbol">The symbol.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The element.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the name is a note, or a limit is exceeded.</exception>
-    private DescriptionElement Create(string name, DescriptionSymbol symbol, PlantUmlLocation location)
+    private DescriptionElement Create(NamePlace<DescriptionNode> place, DescriptionSymbol symbol, PlantUmlLocation location)
     {
-        var container = CurrentContainer;
-        var id = Join(container, name);
-        if (_noteByAlias.ContainsKey(id))
-        {
-            throw Error($"the name '{Shorten(id)}' is already used by a note", location, "give the element another name");
-        }
-
-        CheckLabel(name, location);
+        var container = EnsureContainer(place.Parent!, location);
         CountNode(location);
-        var element = new DescriptionElement(id, name, symbol, location) { Container = container };
+        var element = new DescriptionElement(place.Id, place.Name, symbol, location) { Container = container };
         _elements.Add(element);
-        _byId[id] = element;
-        if (!_byName.TryGetValue(name, out var list))
-        {
-            list = [];
-            _byName[name] = list;
-        }
-
-        list.Add(element);
+        place.Data = element;
         return element;
     }
+
+    /// <summary>
+    ///     Gets the container at a place, creating a package there when there is nothing.
+    /// </summary>
+    /// <param name="place">The place.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The container, or null at the top of the diagram.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is an element that holds none or a note, or the containers nest too deeply.</exception>
+    private DescriptionElement? EnsureContainer(NamePlace<DescriptionNode> place, PlantUmlLocation location)
+    {
+        if (place.Parent is null || place.Data is DescriptionElement { IsContainer: true })
+        {
+            return place.Data as DescriptionElement;
+        }
+
+        if (place.Data is { } other)
+        {
+            throw Error($"the name '{Shorten(place.Id)}' is already used by {(other is DescriptionNote ? "a note" : "an element")}; a container cannot have it", location, "give the container another name");
+        }
+
+        if (place.Depth > _limits.MaxNestingDepth)
+        {
+            throw NestingError(location);
+        }
+
+        var package = Create(place, DescriptionSymbol.Package, location);
+        package.IsContainer = true;
+        _implied.Add(package);
+        return package;
+    }
+
+    /// <summary>
+    ///     Creates the exception of containers that nest too deeply.
+    /// </summary>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The exception.</returns>
+    private PlantUmlException NestingError(PlantUmlLocation location) => new(
+        PlantUmlDiagnosticCodes.LimitExceeded,
+        string.Create(CultureInfo.InvariantCulture, $"the containers nest more than {_limits.MaxNestingDepth} deep"),
+        location,
+        "nest fewer containers, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
 
     /// <summary>
     ///     Opens a block, bounded by <see cref="PlantUmlLimits.MaxNestingDepth"/>.
@@ -346,11 +337,7 @@ internal sealed partial class DescriptionParser
         // A block that opens a container again may lie deeper than the open blocks
         if (Math.Max(_open.Count, block.Container.Depth) >= _limits.MaxNestingDepth)
         {
-            throw new PlantUmlException(
-                PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the containers nest more than {_limits.MaxNestingDepth} deep"),
-                block.Location,
-                "nest fewer containers, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
+            throw NestingError(block.Location);
         }
 
         _open.Add(block);
@@ -405,7 +392,8 @@ internal sealed partial class DescriptionParser
     ///     An open container.
     /// </summary>
     /// <param name="Container">The container.</param>
+    /// <param name="Place">The place of its name.</param>
     /// <param name="Location">The location of the opening statement.</param>
     /// <param name="Keyword">What the block is, for the error of an unclosed block.</param>
-    private sealed record OpenBlock(DescriptionElement Container, PlantUmlLocation Location, string Keyword);
+    private sealed record OpenBlock(DescriptionElement Container, NamePlace<DescriptionNode> Place, PlantUmlLocation Location, string Keyword);
 }

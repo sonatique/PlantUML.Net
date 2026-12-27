@@ -140,6 +140,140 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates the separators of names: any of PlantUML's, also in quoted names and changed in the middle; a name
+    ///     that starts with the separator starts at the top; and without a separator a name is one class in the whole
+    ///     diagram.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_Separators_SplitNames()
+    {
+        // Act
+        var quoted = Parse("A --> \"v1.0 server\"\nclass \"p.q\"");
+        var changed = Parse("set separator ::\nclass a::B\npackage a {\nclass ::C\n}\nset namespaceSeparator \\\\\nclass a\\\\D\nset separator /\nclass a/E.F");
+        var none = Parse("set separator none\npackage p {\nclass X\n}\npackage q {\nclass X\nclass p.X\n}");
+
+        // Assert
+        Assert.Equal(["A", "v1.0 server", "p.q"], quoted.Entities.Select(e => e.Id));
+        Assert.Equal(["A", "0 server", "q"], quoted.Entities.Select(e => e.Display));
+        Assert.Equal(["v1", "p"], quoted.Packages.Select(p => p.Id));
+        Assert.Equal([("a::B", "a"), ("C", null), ("a\\\\D", "a"), ("a/E.F", "a")], changed.Entities.Select(e => (e.Id, e.Package?.Id)));
+        Assert.Equal([("X", "p"), ("p.X", "q")], none.Entities.Select(e => (e.Display, e.Package?.Id)));
+        Assert.Equal(none.Entities.Count + none.Packages.Count, none.Entities.Select(e => e.Id).Concat(none.Packages.Select(p => p.Id)).Distinct().Count());
+    }
+
+    /// <summary>
+    ///     Validates which characters the name of a declared class may hold, also in a declaration with a body that would
+    ///     read as a link, and that a pair of marks around the name is not a part of it.
+    /// </summary>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="id">The expected id.</param>
+    /// <param name="display">The expected shown name.</param>
+    [Theory]
+    [InlineData("class Ready?", "Ready?", "Ready?")]
+    [InlineData("class Stop! {\nx\n}", "Stop!", "Stop!")]
+    [InlineData("class Turn(left)", "Turn(left)", "Turn(left)")]
+    [InlineData("class (Plain)", "Plain", "Plain")]
+    [InlineData("class [Plain]", "Plain", "Plain")]
+    [InlineData("class x--y {\nx\n}", "x--y", "x--y")]
+    [InlineData("class \"\u00ABRoom\u00BB\"", "Room", "Room")]
+    [InlineData("class class", "class", "class")]
+    [InlineData("class extends", "extends", "extends")]
+    [InlineData("class \"a \"\"b\"\" c\" as A", "A", "a \"\"b\"\" c")]
+    [InlineData("class A as \"a \"\"b\"\" c\" <<s>>", "A", "a \"\"b\"\" c")]
+    [InlineData("object Ready?", "Ready?", "Ready?")]
+    [InlineData("map m.n {\na => 1\n}", "m.n", "m.n")]
+    public void PlantUmlClassParser_DeclaredName_HoldsAnyCharacter(string declaration, string id, string display)
+    {
+        // Act
+        var entity = Parse("class First\n" + declaration).Entities[1];
+
+        // Assert
+        Assert.Equal((id, display), (entity.Id, entity.Display));
+    }
+
+    /// <summary>
+    ///     Validates that the generic parameters at the end of a shown name are the ones of the class, and that other
+    ///     angle brackets stay in the name.
+    /// </summary>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="display">The expected shown name.</param>
+    /// <param name="generic">The expected generic parameters.</param>
+    [Theory]
+    [InlineData("class \"Shelf<T>\" as A", "Shelf", "T")]
+    [InlineData("class A as \"Shelf<K, V<T>>\"", "Shelf", "K, V<T>")]
+    [InlineData("class A<T>", "A", "T")]
+    [InlineData("class \"a < b\" as A", "a < b", null)]
+    [InlineData("class \"<b>a</b>\" as A", "<b>a</b>", null)]
+    [InlineData("class \"a<>\" as A", "a<>", null)]
+    public void PlantUmlClassParser_GenericInTheShownName_IsRead(string declaration, string display, string? generic)
+    {
+        // Act
+        var entity = Parse(declaration).Entities.Single();
+
+        // Assert
+        Assert.Equal((display, generic), (entity.Display, entity.Generic));
+    }
+
+    /// <summary>
+    ///     Validates the visibility before a declaration: each character, with and without white space after it, and that
+    ///     a second declaration without one takes it away.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_VisibilityOfAClass_IsRead()
+    {
+        // Act
+        var model = Parse("-class A {\n- x\n}\n# abstract class B\n~interface C\n+enum D\n{\nx\n}\n+class E\nclass E\nclass F");
+
+        // Assert
+        Assert.Equal(
+            [MemberVisibility.Private, MemberVisibility.Protected, MemberVisibility.Package, MemberVisibility.Public, MemberVisibility.None, MemberVisibility.None],
+            model.Entities.Select(e => e.Visibility));
+        Assert.Equal((ClassKind.AbstractClass, "- x"), (model.Entities[1].Kind, model.Entities[0].Body.Single()));
+    }
+
+    /// <summary>
+    ///     Validates the parents of a class: several, also in one quoted text, the kind of a new parent, and the dashed
+    ///     line from a class to an interface.
+    /// </summary>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="parents">The expected parents, each with its kind and style.</param>
+    [Theory]
+    [InlineData("class A extends B, C", "B Class Solid|C Class Solid")]
+    [InlineData("class A extends B,C", "B Class Solid|C Class Solid")]
+    [InlineData("class A extends \"B, C\" implements D", "B Class Solid|C Class Solid|D Interface Dashed")]
+    [InlineData("interface A extends B", "B Interface Solid")]
+    [InlineData("interface A implements B", "B Interface Solid")]
+    [InlineData("class A extends p.B<T> {\nx\n}", "p.B Class Solid")]
+    [InlineData("class A extends \"\u00ABB\u00BB, (C)\"", "B Class Solid|C Class Solid")]
+    [InlineData("class extends extends implements", "implements Class Solid")]
+    public void PlantUmlClassParser_Parents_AreLinked(string declaration, string parents)
+    {
+        // Act
+        var model = Parse(declaration);
+
+        // Assert
+        Assert.Equal(parents, string.Join('|', model.Links.Select(l => $"{l.From.Id} {((ClassEntity)l.From).Kind} {l.Style}")));
+        Assert.All(model.Links, l => Assert.Equal((LinkDecor.Extends, model.Entities[0]), (l.TailDecor, l.To)));
+    }
+
+    /// <summary>
+    ///     Validates that stereotypes after a name replace the ones of the class or the package that has the name.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_LaterStereotypes_ReplaceTheOthers()
+    {
+        // Act
+        var model = Parse("class p.A <<(X,red) old>>\npackage q {\n}\nclass \"b c\" <<old>>\nA <<new>> <<(Y,blue) two>>\nq <<tier>>\n\"b c\" <<three>>");
+
+        // Assert
+        Assert.Equal(["new", "(Y,blue) two"], model.Entities[0].Stereotypes);
+        Assert.Null(model.Entities[0].SpotCharacter);
+        Assert.Equal(["three"], model.Entities[1].Stereotypes);
+        Assert.Equal(["tier"], model.Packages[1].Stereotypes);
+        Assert.Empty(model.Links);
+    }
+
+    /// <summary>
     ///     Validates packages and namespaces: nested, with a title, a symbol chosen by a stereotype, other stereotypes,
     ///     and a color.
     /// </summary>
@@ -438,7 +572,7 @@ public class ClassParserTests
     [InlineData("scale max 200 width", 3, "this 'scale' form is not drawn")]
     [InlineData("A -() B", 3, "the circle '() B' at the end of a link is not drawn")]
     [InlineData("node N {\nclass X\n}", 3, "'node' frames of a class diagram are not drawn")]
-    [InlineData("+class V", 3, "the visibility of a class is not drawn")]
+    [InlineData("-package V {\n}", 3, "the visibility of a package is not drawn")]
     [InlineData("hide @unlinked", 3, "'hide @unlinked' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
     [InlineData("hide private members", 3, "'hide private members' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
     [InlineData("hide A", 3, "'hide A' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
@@ -521,9 +655,16 @@ public class ClassParserTests
     [InlineData("class A\nnote right {\nx", 2, "}")]
     [InlineData("package A {\nclass B\n}\nnote \"n\" as A", 4, "give the note another name")]
     [InlineData("class p.B\nnote \"n\" as p", 2, "give the note another name")]
-    [InlineData("package p {\nnote \"n\" as p\n}", 2, "give the note another name")]
+    [InlineData("package p {\nnote \"n\" as q\nnote \"n\" as q\n}", 3, "give the note another name")]
     [InlineData("note \"n\" as A\npackage A {\nclass B\n}", 2, "give the package another name")]
     [InlineData("note \"n\" as p.A\npackage p {\nclass A\n}", 3, "give the element or the note another name")]
+    [InlineData("class a.", 1, "set separator none")]
+    [InlineData("A --> \"b..c\"", 1, "set separator none")]
+    [InlineData("set separator ab", 1, "set separator ::")]
+    [InlineData("A <<x>>", 1, "declare the class before")]
+    [InlineData("class A extends", 1, "class B extends A")]
+    [InlineData("class A implements \" , \"", 1, "class B implements A")]
+    [InlineData("class A\nclass A.B", 2, "give the package another name")]
     public void PlantUmlClassParser_MalformedStatements_AreLocatedErrors(string body, int line, string hint)
     {
         // Act
@@ -552,6 +693,10 @@ public class ClassParserTests
     [InlineData("MaxLabelLength", 5, "A --> B : long label", 1)]
     [InlineData("MaxNestingDepth", 2, "class a.b.c.D", 1)]
     [InlineData("MaxNestingDepth", 1, "package p {\npackage q {\n}\n}", 2)]
+    [InlineData("MaxNestingDepth", 2, "class A\nA --> b.c.d.e.F", 2)]
+    [InlineData("MaxNestingDepth", 2, "set separator none\npackage p {\npackage q {\n}\n}\npackage q {\npackage r {\n}\n}", 7)]
+    [InlineData("MaxLabelLength", 5, "class A\nA --> longer", 2)]
+    [InlineData("MaxLabelLength", 5, "class A\nA <<longer>>", 2)]
     public void PlantUmlClassParser_Limits_FailClosedAtTheLine(string limit, int value, string body, int line)
     {
         // Arrange
@@ -586,6 +731,7 @@ public class ClassParserTests
     [InlineData("json \"The title\" as J <<x>> #red {\"k\": true}", "The title", "true")]
     [InlineData("json J as \"The title\" <<x>> {\n\"k\": {\n\"l\": \"}\"\n}\n}", "The title", "}")]
     [InlineData("json J {\n[\nnull\n]\n}\nA --> J", "J", "null")]
+    [InlineData("json J 1\npackage p {\njson J 2\n}", "J", "1")]
     public void PlantUmlClassParser_Json_IsRead(string statement, string display, string last)
     {
         // Act
@@ -622,6 +768,7 @@ public class ClassParserTests
     [InlineData("class A\nA --> J\njson J {\n\"a\": 1\n}", 4, 1, "'J' is already an element")]
     [InlineData("class A extends J\njson J 1", 3, 1, "'J' is already an element")]
     [InlineData("package J {\nclass A\n}\njson J 1", 5, 1, "'J' is already a package")]
+    [InlineData("package p {\njson J {\n\"a\": 1\n}\n}\njson J {\n\"b\": 2\n}", 7, 1, "'J' is already an element")]
     [InlineData("json J 1\nJ : x", 3, 1, "'J' is not a class, so it has no members")]
     [InlineData("class A\njson J", 3, 7, "a value is missing at the end")]
     [InlineData("class A\njson J <<x>> [1, 2,]", 3, 20, "a value is missing before ']'")]

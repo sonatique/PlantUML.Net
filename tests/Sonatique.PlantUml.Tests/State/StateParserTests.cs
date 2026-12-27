@@ -106,8 +106,7 @@ public class StateParserTests
         // Assert
         var running = ElementOf(model, "Running");
         var panel = ElementOf(model, "Panel");
-        Assert.Equal(["Running", "Running.CONC1", "Running.CONC2"], running.Regions.Select(r => r.Prefix));
-        Assert.Equal(["Panel", "Panel.CONC3"], panel.Regions.Select(r => r.Prefix));
+        Assert.Equal((3, 2), (running.Regions.Count, panel.Regions.Count));
         Assert.Equal((ClusterConcurrency.Stacked, ClusterConcurrency.SideBySide), (running.Concurrency, panel.Concurrency));
         Assert.Equal("Running.CONC1..start.CONC1", model.Elements.Single(e => e.Kind == StateKind.Start && e.Region!.Index == 1).Id);
         Assert.Equal(["Running.CONC2.C", "Panel.L", "Panel.CONC3.R"], model.Elements.Where(e => e.Id.EndsWith(".C", StringComparison.Ordinal) || e.Id.EndsWith('L') || e.Id.EndsWith('R')).Select(e => e.Id));
@@ -195,24 +194,43 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates that a short name inside a composite state finds the floating note whose alias is qualified with
-    ///     the composite state (as PlantUML links it), unless a state of that name is nearer, and that the diagram
-    ///     lays out.
+    ///     Validates that the alias of a floating note is a name like any other: in a composite state it finds the note
+    ///     from the outside and from a state in it, no state can have it, and the diagram lays out.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_ScopedNoteAlias_LinksTheNote()
     {
         // Act
-        var model = Parse("state A {\nnote \"x\" as A.N\nN --> B\nstate C {\nstate N\nN --> D\n}\n}");
+        var model = Parse("state A {\nnote \"x\" as A.N\nN --> B\nstate C {\nN --> D\n}\n}");
         var scene = model.Layout(Context());
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("state A {\nnote \"x\" as N\nstate C {\nstate N\n}\n}"));
 
         // Assert
         var note = Assert.Single(model.Notes);
         Assert.Equal("A.N", note.Id);
         Assert.Same(note, model.Transitions[0].From);
         Assert.Equal("A.B", model.Transitions[0].To.Id);
-        Assert.Equal("A.C.N", model.Transitions[1].From.Id);
+        Assert.Same(note, model.Transitions[1].From);
         Assert.NotEmpty(scene.Items);
+        Assert.Equal((5, "'N' is a note, not a state"), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates dotted names: they make the composite states around them, which are found by their whole names from
+    ///     everywhere, and another separator or none may stand in for the dot.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_DottedNames_MakeCompositeStates()
+    {
+        // Act
+        var model = Parse("state A.B\nstate \"see\" as A.C\nstate D {\nA.B --> A.C\nA.B : text\n}\nstate E.F {\nstate G\n}\nstate \"h.i\"");
+        var other = Parse("set separator ::\nstate A::B.C\nset separator none\nstate D::E");
+
+        // Assert
+        Assert.Equal(["A", "A.B", "A.C", "D", "E", "E.F", "E.F.G", "h", "h.i"], model.Elements.Select(e => e.Id));
+        Assert.Equal(["see", "text"], [model.Elements[2].Display, .. model.Elements[1].Descriptions]);
+        Assert.Equal(["E"], model.Elements.Where(e => e.IsImplied).Select(e => e.Id));
+        Assert.Equal(["A", "A::B.C", "D::E"], other.Elements.Select(e => e.Id));
     }
 
     /// <summary>
@@ -291,6 +309,11 @@ public class StateParserTests
     [InlineData("state A\nnote \"x\" as A\nnote \"y\" as A", 3)]
     [InlineData("state A {\nstate B\n}\nnote \"x\" as A", 5)]
     [InlineData("state B\nnote \"x\" as A\nstate A {\n}", 4)]
+    [InlineData("state A\nstate A.B", 3)]
+    [InlineData("state B\nA.C --> B", 3)]
+    [InlineData("state A.", 2)]
+    [InlineData("state A\nset separator ab", 3)]
+    [InlineData("state A {\nstate B\n--\nstate B\n}", 5)]
     public void PlantUmlStateParser_Parse_Errors_AreLocated(string body, int line)
     {
         // Act
@@ -348,6 +371,8 @@ public class StateParserTests
     [InlineData("MaxEdges", "A --> B\nB --> A\nA --> A", 4)]
     [InlineData("MaxLabelLength", "state A\nA : a description far too long", 3)]
     [InlineData("MaxNestingDepth", "state A {\nstate B {\nstate C {\n}\n}\n}", 4)]
+    [InlineData("MaxNestingDepth", "state X\nstate A.B.C.D", 3)]
+    [InlineData("MaxNestingDepth", "state X\nX --> A.B.C.D.E", 3)]
     public void PlantUmlStateParser_Limits_FailClosedAtTheLine(string limit, string body, int line)
     {
         // Arrange

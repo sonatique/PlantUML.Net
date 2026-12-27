@@ -193,7 +193,7 @@ public class DescriptionParserTests
     public void PlantUmlDescriptionParser_Parse_ArchimateWithQualifiedName_ChangesTheElement()
     {
         // Act
-        var model = Parse("node a {\nnode b\nnode c {\n}\n}\narchimate #Physical a.b\narchimate #Physical a.c {\nnode d\n}");
+        var model = Parse("set separator .\nnode a {\nnode b\nnode c {\n}\n}\narchimate #Physical a.b\narchimate #Physical a.c {\nnode d\n}");
 
         // Assert
         Assert.Equal(["a", "a.b", "a.c", "a.c.d"], model.Elements.Select(e => e.Id));
@@ -241,19 +241,61 @@ public class DescriptionParserTests
     }
 
     /// <summary>
-    ///     Validates the resolution of the names of links: a short name from outside its container finds the element
-    ///     when it is unique, a name inside a container finds the element of an outer scope, and a qualified name finds
-    ///     its element.
+    ///     Validates that a name is one element in the whole diagram, in links and in declarations, and that a dot is a
+    ///     letter of it, as long as no statement sets a separator.
     /// </summary>
     [Fact]
     public void PlantUmlDescriptionParser_Parse_Names_ResolveInScope()
     {
         // Act
-        var model = Parse("[Top]\nnode N {\ncomponent C\n[B] --> [Q]\n[B] --> [Top]\n}\n[C] --> D\n[Q] --> [R]\nN.C --> [E]");
+        var model = Parse("[Top]\nnode N {\ncomponent C\n[B] --> [Q]\n[B] --> [Top]\n}\n[C] --> D\n[Q] --> [R]\nn.c --> [E]");
+        var again = Parse("node N {\n[B]\n}\nnode M {\n[B]\n}\n[B] --> [X]\ncomponent B");
 
         // Assert
-        Assert.Equal(["N.B->N.Q", "N.B->Top", "N.C->D", "N.Q->R", "N.C->E"], model.Links.Select(l => l.From.Id + "->" + l.To.Id));
+        Assert.Equal(["N.B->N.Q", "N.B->Top", "N.C->D", "N.Q->R", "n.c->E"], model.Links.Select(l => l.From.Id + "->" + l.To.Id));
         Assert.Equal(DescriptionSymbol.Interface, ElementOf(model, "D").Symbol);
+        Assert.Equal(["N", "N.B", "M", "X"], again.Elements.Select(e => e.Id));
+    }
+
+    /// <summary>
+    ///     Validates names with a separator: the parts before the last one are packages, which a statement may declare
+    ///     later as other containers, and a name in a container is one of its own.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_Separator_MakesPackages()
+    {
+        // Act
+        var model = Parse("component site.y\nset separator .\n[a.b] --> \"c.d\"\nnode a {\n[b]\n[x]\n}\nnode e {\n[b]\n}");
+
+        // Assert
+        Assert.Equal(["site.y", "a", "a.b", "c", "c.d", "a.x", "e", "e.b"], model.Elements.Select(e => e.Id));
+        Assert.Equal(
+            [DescriptionSymbol.Node, DescriptionSymbol.Package, DescriptionSymbol.Node],
+            model.Elements.Where(e => e.IsContainer).Select(e => e.Symbol));
+        Assert.Equal(("d", "a"), (ElementOf(model, "c.d").Name, ElementOf(model, "a.b").Container!.Id));
+    }
+
+    /// <summary>
+    ///     Validates the shown name of an element without <c>as</c>: a pair of marks around the name is not drawn, and
+    ///     quotes inside a shown name are.
+    /// </summary>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="id">The expected id.</param>
+    /// <param name="display">The expected shown name.</param>
+    [Theory]
+    [InlineData("component \"\u00ABc\u00BB\"", "\u00ABc\u00BB", "c")]
+    [InlineData("component \"\u00ABc\u00BB\" as A", "A", "\u00ABc\u00BB")]
+    [InlineData("component \"a \"\"b\"\" c\" as A", "A", "a \"\"b\"\" c")]
+    [InlineData("component A as \"a \"\"b\"\" c\" #red", "A", "a \"\"b\"\" c")]
+    [InlineData("component \"a\" as \"b\"", "a\" as \"b", "a\" as \"b")]
+    [InlineData("component \"a b\" as [A]", "A", "a b")]
+    public void PlantUmlDescriptionParser_Parse_ShownName_LosesOnlyItsMarks(string declaration, string id, string display)
+    {
+        // Act
+        var element = Parse(declaration).Elements.Single();
+
+        // Assert
+        Assert.Equal((id, display), (element.Id, element.Display));
     }
 
     /// <summary>
@@ -401,9 +443,9 @@ public class DescriptionParserTests
     ///     it), an unclosed container, a closing brace without a container, a port outside a container, statements of
     ///     class and state diagrams, a start of a state diagram, a description after a colon, a one-line description in
     ///     brackets, a bad color, a line color or style written <c>##</c> (PlantUML refuses it in a description diagram),
-    ///     an interface that holds elements, an ambiguous short name, an unclosed multi-line
-    ///     description, a note alias that names an element, a statement no description diagram has, and the forms of an
-    ///     archimate statement that PlantUML refuses.
+    ///     an interface that holds elements, an unclosed multi-line description, a note alias that names an element, a
+    ///     name in an element that holds none, an empty part of a name, a statement no description diagram has, and the
+    ///     forms of an archimate statement that PlantUML refuses.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="line">The line of the error.</param>
@@ -424,7 +466,9 @@ public class DescriptionParserTests
     [InlineData("[A]\nusecase U ##Blue", 3)]
     [InlineData("interface I {\n}", 2)]
     [InlineData("actor A {\n(U)\n}", 2)]
-    [InlineData("node N {\n[B]\n}\nnode M {\n[B]\n}\n[B] --> [X]", 8)]
+    [InlineData("[A]\nset separator .\n[A.B]", 4)]
+    [InlineData("[A]\nset separator .\n[B.]", 4)]
+    [InlineData("[A]\nset separator ab", 3)]
     [InlineData("component C [\nline", 2)]
     [InlineData("component A\nnote \"x\" as A", 3)]
     [InlineData("node A {\n[B]\n}\nnote \"x\" as A", 5)]
@@ -446,8 +490,8 @@ public class DescriptionParserTests
     [InlineData("[A]\narchimate #Business A [\ntext\n]", 3)]
     [InlineData("[A]\narchimate #Business A {\n}", 3)]
     [InlineData("node N {\nnode A\n}\narchimate #Business A [\ntext\n]", 5)]
-    [InlineData("node N {\nnode A\n}\narchimate #Business N.A [\ntext\n]", 5)]
-    [InlineData("node N {\nnode A\n}\narchimate #Business N.A {\n}", 5)]
+    [InlineData("set separator .\nnode N {\nnode A\n}\narchimate #Business N.A [\ntext\n]", 6)]
+    [InlineData("set separator .\nnode N {\nnode A\n}\narchimate #Business N.A {\n}", 6)]
     [InlineData("archimate #Business a\nnode a", 3)]
     [InlineData("note \"x\" as N\narchimate #Business N", 3)]
     public void PlantUmlDescriptionParser_Parse_Errors_AreLocated(string body, int line)
@@ -476,7 +520,6 @@ public class DescriptionParserTests
     [InlineData("node N {\nnode A {\n}\n[A]\n}", 5, 1, "the element 'A' is already defined as a node container")]
     [InlineData("usecase U\nactor U", 3, 1, "the element 'U' is already defined as a usecase")]
     [InlineData("actor U\nusecase U", 3, 1, "the element 'U' is already defined as an actor")]
-    [InlineData("node {\n[B]\n}\nnode {\n[B]\n}\nB --> [X]", 8, 1, "'B' names 2 elements in different containers")]
     public void PlantUmlDescriptionParser_Parse_ElementInAReason_IsNamedAsWritten(string body, int line, int column, string reason)
     {
         // Act
@@ -485,24 +528,6 @@ public class DescriptionParserTests
         // Assert
         Assert.Equal((line, column, reason), (ex.Line, ex.Column, ex.Message));
         Assert.DoesNotContain('\n', ex.Hint!);
-    }
-
-    /// <summary>
-    ///     Validates the hint for a name of several elements: a qualified name that can be written, or another name
-    ///     when all are in containers without a name.
-    /// </summary>
-    /// <param name="second">The name of the second container.</param>
-    /// <param name="hint">The hint.</param>
-    [Theory]
-    [InlineData("M", "name the element by its qualified name, for example 'M.B'")]
-    [InlineData("", "give each element another name")]
-    public void PlantUmlDescriptionParser_Parse_NameOfSeveralElements_HintCanBeWritten(string second, string hint)
-    {
-        // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse("node {\n[B]\n}\nnode " + second + " {\n[B]\n}\nB --> [X]"));
-
-        // Assert
-        Assert.Equal(hint, ex.Hint);
     }
 
     /// <summary>
@@ -540,6 +565,8 @@ public class DescriptionParserTests
     [InlineData("MaxLabelLength", "[A]\ncomponent \"a name far too long\" as L", 3)]
     [InlineData("MaxNestingDepth", "node A {\nnode B {\nnode C {\n}\n}\n}", 4)]
     [InlineData("MaxNestingDepth", "node A {\nnode B {\n}\n}\narchimate #Business B {\nnode C {\n}\n}", 7)]
+    [InlineData("MaxNestingDepth", "node A {\nnode B {\n}\n}\nnode B {\nnode C {\n}\n}", 7)]
+    [InlineData("MaxNestingDepth", "[X]\nset separator .\n[a.b.c.D]", 4)]
     public void PlantUmlDescriptionParser_Limits_FailClosedAtTheLine(string limit, string body, int line)
     {
         // Arrange

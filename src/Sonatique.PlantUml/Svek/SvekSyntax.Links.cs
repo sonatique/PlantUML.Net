@@ -535,23 +535,6 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Decides whether a statement that reads as a link may be the declaration of an element whose name holds an
-    ///     arrow (<c>class o.B</c>). It may not when no name follows the first word (<c>Circle "1" *-- Point</c>,
-    ///     <c>Node --&gt; B</c>) or when white space follows the arrow (<c>Class o-- B</c>).
-    /// </summary>
-    /// <param name="text">The statement text.</param>
-    /// <param name="link">The link read from it.</param>
-    /// <returns>True when it may.</returns>
-    public static bool MayBeDeclaration(string text, SvekLinkStatement link)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(link);
-        var rest = text.AsSpan(FirstWord(text).Length).TrimStart();
-        return rest.Length > 0 && IsIdentifierChar(rest[0])
-            && !(rest.StartsWith(link.Arrow.Text) && rest.Length > link.Arrow.Text.Length && char.IsWhiteSpace(rest[link.Arrow.Text.Length]));
-    }
-
-    /// <summary>
     ///     Gets the ways to read what stands between an arrow and the second end: a quoted label, a role, and a
     ///     qualifier. A quoted text is a label, and a name in brackets a qualifier, only when a second end follows it
     ///     (<c>A --&gt; "C d"</c>, <c>[Web] --&gt; [Db]</c>), so each is also left out.

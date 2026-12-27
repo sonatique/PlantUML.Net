@@ -23,11 +23,12 @@ namespace Sonatique.PlantUml.State;
 ///         texts, the direction, <c>scale</c>, and <c>skinparam</c>.
 ///     </para>
 ///     <para>
-///         Names are resolved as PlantUML resolves them: in the current composite state, then in the composite states
-///         around it, then by a short name that only one state has; a new name creates a state in the current composite
-///         state, whose id is the composite's id and the name joined with a dot (<c>Active.Online</c>). A transition
-///         between two concurrent regions is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML
-///         refuses it. A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a
+///         Names are resolved as PlantUML resolves them (see <see cref="NameTree{T}.Find"/>): a name that only one
+///         state has is that state, wherever it is; another one is a state in the current composite state, whose id is
+///         the composite's id and the name joined with a dot (<c>Active.Online</c>). A name of several parts
+///         (<c>Active.Online</c>, or with another separator after <c>set separator</c>) also makes the composite states
+///         around it. A transition between two concurrent regions is a located
+///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses it. A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a
 ///         cross or a circle at an end of a transition, a stereotype of a transition, other <c>hide</c> forms, ...)
 ///         is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
 ///         transitions, the label lengths, and the nesting of composite states are bounded by
@@ -51,23 +52,26 @@ internal sealed partial class StateParser
     /// <summary>The states and pseudo-states in order of creation.</summary>
     private readonly List<StateElement> _elements = [];
 
-    /// <summary>The states and pseudo-states by id.</summary>
-    private readonly Dictionary<string, StateElement> _byId = new(StringComparer.Ordinal);
+    /// <summary>The names of the states, the pseudo-states and the floating notes.</summary>
+    private readonly NameTree<StateNode> _names;
 
-    /// <summary>The states by the name they were created with.</summary>
-    private readonly Dictionary<string, List<StateElement>> _byName = new(StringComparer.Ordinal);
+    /// <summary>The regions after a concurrent separator, by their places.</summary>
+    private readonly Dictionary<NamePlace<StateNode>, StateRegion> _concurrentRegions = [];
+
+    /// <summary>The states that a declaration or a description names.</summary>
+    private readonly HashSet<StateElement> _declared = [];
+
+    /// <summary>The composite states that a declaration, a description, or a note makes, not only a transition.</summary>
+    private readonly HashSet<StateElement> _declaredComposites = [];
 
     /// <summary>The notes in order.</summary>
     private readonly List<StateNote> _notes = [];
 
-    /// <summary>The floating notes by alias.</summary>
-    private readonly Dictionary<string, StateNote> _noteByAlias = new(StringComparer.Ordinal);
-
     /// <summary>The transitions in order.</summary>
     private readonly List<StateTransition> _transitions = [];
 
-    /// <summary>The composite states whose blocks are open, innermost last.</summary>
-    private readonly List<(StateElement Composite, PlantUmlLocation Location)> _open = [];
+    /// <summary>The composite states whose blocks are open, innermost last, each with the place of its current region.</summary>
+    private readonly List<(StateElement Composite, NamePlace<StateNode> Place, PlantUmlLocation Location)> _open = [];
 
     /// <summary>The page texts read so far.</summary>
     private PageTexts _page = PageTexts.None;
@@ -102,13 +106,19 @@ internal sealed partial class StateParser
     {
         _statements = statements;
         _limits = limits;
+        _names = new NameTree<StateNode>(NameSeparator.Dot, limits);
     }
 
     /// <summary>
-    ///     Gets the region that receives the elements being read (the last region of the innermost open composite
-    ///     state), or null at the top of the diagram.
+    ///     Gets the place of the region that receives the elements being read (the last region of the innermost open
+    ///     composite state), or the top of the diagram.
     /// </summary>
-    private StateRegion? CurrentRegion => _open.Count == 0 ? null : _open[^1].Composite.Regions[^1];
+    private NamePlace<StateNode> CurrentPlace => _open.Count == 0 ? _names.Root : _open[^1].Place;
+
+    /// <summary>
+    ///     Gets the region that receives the elements being read, or null at the top of the diagram.
+    /// </summary>
+    private StateRegion? CurrentRegion => _concurrentRegions.GetValueOrDefault(CurrentPlace) ?? (CurrentPlace.Data as StateElement)?.Regions[0];
 
     /// <summary>
     ///     Reads a state diagram.
@@ -149,20 +159,30 @@ internal sealed partial class StateParser
 
         if (_open.Count > 0)
         {
-            var (composite, location) = _open[^1];
+            var (composite, _, location) = _open[^1];
             throw Error($"the composite state '{Shorten(composite.Display)}' is not closed", location, "close it with '}'");
         }
     }
 
     /// <summary>
-    ///     Builds the model: checks the transitions between concurrent regions and the notes of composite states, and
-    ///     applies the skin parameters.
+    ///     Builds the model: checks the transitions between concurrent regions, the composite states that only a
+    ///     transition names, and the notes of composite states, and applies the skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a transition leaves a concurrent region or a note is on a composite state.</exception>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when a transition leaves a concurrent region or names a state in one that is not declared, or a note is
+    ///     on a composite state.
+    /// </exception>
     private StateModel Build(PlantUmlLocation keywordLocation)
     {
+        // PlantUML reads the transitions after the declarations
+        if (_elements.Find(e => e.Region is { } region && !_declaredComposites.Contains(region.Owner)) is { } inner)
+        {
+            var outer = Shorten(inner.Region!.Owner.Id);
+            throw Error($"the state '{Shorten(inner.Id)}' cannot be used here: '{outer}' is not declared as a composite state", inner.Location, $"declare it with 'state {Shorten(inner.Id)}'");
+        }
+
         CheckConcurrentTransitions();
 
         // The engine attaches notes to simple elements; a state can become a composite state after its note
@@ -312,121 +332,93 @@ internal sealed partial class StateParser
     private static string Shorten(string text) => DiagramDetector.Shorten(text);
 
     /// <summary>
-    ///     Joins the prefix of a region and a name into an id.
-    /// </summary>
-    /// <param name="region">The region, or null for the top.</param>
-    /// <param name="name">The name.</param>
-    /// <returns>The id.</returns>
-    private static string Join(StateRegion? region, string name) => region is null ? name : region.Prefix + "." + name;
-
-    /// <summary>
-    ///     Finds the state a name identifies: in the current region, in the regions around it, or by a name that only
-    ///     one state was created with.
+    ///     Finds the place of a name (see <see cref="NameTree{T}.Find"/>). Quotes, guillemets, and brackets around the
+    ///     name are not a part of it.
     /// </summary>
     /// <param name="name">The name.</param>
-    /// <returns>The state, or null.</returns>
-    private StateElement? Find(string name)
+    /// <param name="reuse">Whether the name may be one of a state that is not in the current composite state.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The place.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is too long or cannot be split.</exception>
+    private NamePlace<StateNode> PlaceOf(string name, bool reuse, PlantUmlLocation location)
     {
-        var region = CurrentRegion;
-        while (true)
-        {
-            if (_byId.TryGetValue(Join(region, name), out var found))
-            {
-                return found;
-            }
-
-            if (region is null)
-            {
-                break;
-            }
-
-            region = region.Owner.Region;
-        }
-
-        return _byName.TryGetValue(name, out var candidates) && candidates.Count == 1 ? candidates[0] : null;
+        CheckLabel(name, location);
+        return _names.Find(CurrentPlace, SvekSyntax.CleanName(name), reuse, location);
     }
 
     /// <summary>
-    ///     Finds the floating note a short name identifies inside a composite state: the note whose alias joins the
-    ///     prefix of the current region or of a region around it with the name, unless a state of that name is
-    ///     nearer (PlantUML links <c>N</c> inside <c>A</c> to the note <c>A.N</c>).
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <returns>The note, or null.</returns>
-    private StateNote? FindScopedNote(string name)
-    {
-        for (var region = CurrentRegion; region is not null; region = region.Owner.Region)
-        {
-            var id = Join(region, name);
-            if (_byId.ContainsKey(id))
-            {
-                return null;
-            }
-
-            if (_noteByAlias.TryGetValue(id, out var note))
-            {
-                return note;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    ///     Finds the state a name identifies, or creates it in the current region.
+    ///     Finds the place of a name in a description or a transition, where the current composite state has its name too.
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="location">The location of the statement.</param>
-    /// <returns>The state.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the name is a note, or a limit is exceeded.</exception>
-    private StateElement Resolve(string name, PlantUmlLocation location)
-    {
-        if (Find(name) is { } existing)
-        {
-            return existing;
-        }
-
-        if (_noteByAlias.ContainsKey(name))
-        {
-            throw Error($"'{Shorten(name)}' is a note, not a state", location, "give the state another name");
-        }
-
-        return Create(Join(CurrentRegion, name), name, name, StateKind.State, location);
-    }
+    /// <returns>The place.</returns>
+    private NamePlace<StateNode> PlaceOfUse(string name, PlantUmlLocation location) =>
+        CurrentPlace.Name == name ? CurrentPlace : PlaceOf(name, reuse: true, location);
 
     /// <summary>
-    ///     Creates an element in the current region.
+    ///     Gets the state at a place, creating it when it does not exist.
     /// </summary>
-    /// <param name="id">The id.</param>
-    /// <param name="name">The name it is found by.</param>
+    /// <param name="place">The place.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <param name="declares">Whether the statement may make the composite states around it.</param>
+    /// <returns>The state.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is a note, or a limit is exceeded.</exception>
+    private StateElement StateAt(NamePlace<StateNode> place, PlantUmlLocation location, bool declares) => place.Data switch
+    {
+        StateElement existing => existing,
+        null => Create(place, place.Name, StateKind.State, location, declares),
+        _ => throw Error($"'{Shorten(place.Name)}' is a note, not a state", location, "give the state or the note another name"),
+    };
+
+    /// <summary>
+    ///     Creates an element at a place, and the composite states around it.
+    /// </summary>
+    /// <param name="place">The place, which holds nothing.</param>
     /// <param name="display">The name that is drawn.</param>
     /// <param name="kind">The kind.</param>
     /// <param name="location">The location of the statement.</param>
+    /// <param name="declares">Whether the statement may make the composite states around it.</param>
     /// <returns>The element.</returns>
-    private StateElement Create(string id, string name, string display, StateKind kind, PlantUmlLocation location)
+    private StateElement Create(NamePlace<StateNode> place, string display, StateKind kind, PlantUmlLocation location, bool declares)
     {
-        if (_noteByAlias.ContainsKey(id))
-        {
-            throw Error($"the name '{Shorten(id)}' is already used by a note", location, "give the state or the note another name");
-        }
-
-        CheckLabel(name, location);
+        var region = RegionAt(place.Parent!, location, declares);
         CountNode(location);
-        var element = new StateElement(id, display, kind, location) { Region = CurrentRegion };
+        var element = new StateElement(place.Id, display, kind, location) { Region = region };
         _elements.Add(element);
-        _byId[id] = element;
-        if (kind == StateKind.State)
-        {
-            if (!_byName.TryGetValue(name, out var list))
-            {
-                list = [];
-                _byName[name] = list;
-            }
+        place.Data = element;
+        return element;
+    }
 
-            list.Add(element);
+    /// <summary>
+    ///     Gets the region that holds the names in a place, making a composite state there when there is none.
+    /// </summary>
+    /// <param name="place">The place.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <param name="declares">Whether the statement may make a composite state; a transition may not.</param>
+    /// <returns>The region, or null at the top of the diagram.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is a note or a state declared without states, or a limit is exceeded.</exception>
+    private StateRegion? RegionAt(NamePlace<StateNode> place, PlantUmlLocation location, bool declares)
+    {
+        if (_concurrentRegions.TryGetValue(place, out var region) || place.Parent is null)
+        {
+            return region;
         }
 
-        return element;
+        var isNew = place.Data is null;
+        var element = StateAt(place, location, declares);
+        element.IsImplied |= isNew;
+        if (!element.IsComposite && _declared.Contains(element))
+        {
+            throw Error($"the state '{Shorten(place.Id)}' is declared without states, so it cannot hold one", location, "declare the composite state with '{' and '}'");
+        }
+
+        EnsureComposite(element, location);
+        if (declares)
+        {
+            _declaredComposites.Add(element);
+        }
+
+        return element.Regions[0];
     }
 
     /// <summary>
@@ -435,10 +427,10 @@ internal sealed partial class StateParser
     ///     <c>Active</c>).
     /// </summary>
     /// <param name="kind">The kind.</param>
-    /// <param name="region">The region, or null for the top.</param>
+    /// <param name="group">The place of the region.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The pseudo-state.</returns>
-    private StateElement Pseudo(StateKind kind, StateRegion? region, PlantUmlLocation location)
+    private StateNode Pseudo(StateKind kind, NamePlace<StateNode> group, PlantUmlLocation location)
     {
         var mark = kind switch
         {
@@ -447,22 +439,8 @@ internal sealed partial class StateParser
             StateKind.History => ".historical.",
             _ => ".deephistory.",
         };
-        var id = region is null ? mark : region.Prefix + "." + mark + region.ShortName;
-        if (_byId.TryGetValue(id, out var existing))
-        {
-            return existing;
-        }
-
-        if (_noteByAlias.ContainsKey(id))
-        {
-            throw Error($"the name '{Shorten(id)}' of a pseudo-state is already used by a note", location, "give the note another name");
-        }
-
-        CountNode(location);
-        var element = new StateElement(id, string.Empty, kind, location) { Region = region };
-        _elements.Add(element);
-        _byId[id] = element;
-        return element;
+        var place = _names.Child(group, mark + "\n", mark + group.Name.TrimEnd('\n'));
+        return place.Data ?? Create(place, string.Empty, kind, location, declares: false);
     }
 
     /// <summary>
@@ -493,7 +471,7 @@ internal sealed partial class StateParser
                 "nest fewer composite states, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }
 
-        element.Regions.Add(new StateRegion(element.Id, element, 0));
+        element.Regions.Add(new StateRegion(element, 0));
     }
 
     /// <summary>

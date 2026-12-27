@@ -1,0 +1,27 @@
+@startuml
+' The separator of the start is a dot, also in a quoted name
+class farm.barn.Cow
+class "v1.0 plough"
+farm.barn.Cow --> "field.north Gate"
+' Another one
+set separator ::
+class farm::barn::Hen
+namespace mill::loft {
+  class Miller
+  class sack.flour
+  Miller --> sack.flour
+  class ::Owner
+}
+Owner --> mill::loft::Miller
+set namespaceSeparator /
+class mill/yard/Cart
+Hen --> Cart
+' None: a dot is a letter like any other
+set separator none
+class well.rope
+package yard.back {
+  class Post
+}
+Post --> well.rope
+note "a note in a package" as N
+@enduml

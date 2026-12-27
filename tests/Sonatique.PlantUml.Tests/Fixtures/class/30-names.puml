@@ -1,0 +1,43 @@
+@startuml
+' Characters of names
+class Ready?
+class Stop!
+class Turn(left)
+class (Plain)
+' Visibility
+-class Key {
+  - teeth : int
+}
+# abstract class Lock
+~interface Slot
++enum Side <<rim>> {
+  LEFT
+  RIGHT
+}
+' Quotes and generic parameters in the shown name
+class "the ""front"" door" as Front
+interface Back as "the ""back"" door"
+class "Shelf<T>" as Shelf
+class "Drawer<K,V>" as Drawer <<oak>>
+class Box as "Crate<Item>"
+' Parents, also several in one text
+interface Opens
+interface Slides extends Opens
+class Gate implements Opens, Rolls
+class Hatch extends "Lock, Gate" implements Slides
+' Members with escaped marks
+class "«Room»" {
+  \~sweep()
+  \-paint()
+  ~air()
+}
+' A name that looks like a link, with a body
+class yard--shed {
+  path
+}
+' Stereotypes of a class that is already there
+Key <<brass>>
+Side <<outer>> <<inner>>
+"Stop!" --> Front
+Back <<iron>>
+@enduml

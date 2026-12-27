@@ -162,7 +162,10 @@ internal sealed partial class DescriptionParser
                 throw Unsupported($"'{word}' is not supported", statement.Location);
             case "allowmixing" or "allow_mixing":
                 throw Unsupported($"'allowmixing' is not supported; a {_type} diagram draws only its own elements", statement.Location);
-            case "set" or "skin" or "url" or "newpage" or "mainframe":
+            case "set":
+                _names.Separator = NameSeparator.Read(statement);
+                return index;
+            case "skin" or "url" or "newpage" or "mainframe":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
@@ -246,13 +249,13 @@ internal sealed partial class DescriptionParser
 
             var name = text[i..end];
             var named = name.StartsWith("<<", StringComparison.Ordinal) && name.EndsWith(">>", StringComparison.Ordinal);
-            var group = named
+            var (group, groupPlace) = named
                 ? Declare(name, anonymous, SvekSyntax.Guillemets(name), statement, container: true)
                 : Declare(NextAnonymousName(), anonymous, string.Empty, statement, container: true);
             i = named ? end : i;
             SvekSyntax.SkipSpaces(text, ref i);
             ReadAttributes(statement, ref i, group);
-            ReadOpener(statement, i, group, anonymous);
+            ReadOpener(statement, i, group, groupPlace, anonymous);
             return index;
         }
 
@@ -265,7 +268,7 @@ internal sealed partial class DescriptionParser
         {
             // component C as " ... " over several lines
             var (lines, last) = ReadMultiline(index, display ?? string.Empty, '"');
-            var element = Declare(code, symbol, lines, statement, container: false);
+            var (element, _) = Declare(code, symbol, lines, statement, container: false);
             AddStereotypes(element, stereotypes, statement);
             return last;
         }
@@ -275,7 +278,7 @@ internal sealed partial class DescriptionParser
             throw Error($"the {SymbolKeyword(symbol)} '{Shorten(code)}' cannot hold elements", statement.Locate(i), "hold elements in a container symbol such as node, package, or rectangle");
         }
 
-        var declared = Declare(code, symbol, display, statement, container);
+        var (declared, place) = Declare(code, symbol, display, statement, container);
         AddStereotypes(declared, stereotypes, statement);
         ReadAttributes(statement, ref i, declared);
         rest = text[i..].Trim();
@@ -288,7 +291,7 @@ internal sealed partial class DescriptionParser
             return last;
         }
 
-        ReadOpener(statement, i, declared, symbol);
+        ReadOpener(statement, i, declared, place, symbol);
         return index;
     }
 
@@ -307,7 +310,13 @@ internal sealed partial class DescriptionParser
     private (string Code, string? Display, DescriptionSymbol Symbol, bool Multiline, IReadOnlyList<string> Stereotypes) ReadNames(SourceStatement statement, ref int i, DescriptionSymbol? keyword)
     {
         var text = statement.Text;
-        if (!TryReadElementName(text, ref i, out var first))
+        var start = i;
+        SvekName first;
+        if (SvekSyntax.TryReadShownNameBeforeAs(text, ref i, out var shown))
+        {
+            first = new SvekName(shown, SvekNameKind.Quoted);
+        }
+        else if (!TryReadElementName(text, ref i, out first))
         {
             throw Error("the element needs a name", statement.Locate(i), "write for example 'component Web', '[Web]', or 'node \"Long name\" as N'");
         }
@@ -324,10 +333,24 @@ internal sealed partial class DescriptionParser
         else
         {
             SvekSyntax.SkipSpaces(text, ref at);
-            if (TryReadElementName(text, ref at, out var second) && second.Kind != SvekNameKind.Interface)
+            if (SvekSyntax.TryReadShownNameAfterAs(text, ref at, out shown))
+            {
+                if (first.Kind == SvekNameKind.Quoted)
+                {
+                    // PlantUML reads "a" as "b" as one name, from the first quote to the last
+                    (code, early) = (new SvekName(text[(start + 1)..(at - 1)], SvekNameKind.Quoted), []);
+                }
+                else
+                {
+                    display = new SvekName(shown, SvekNameKind.Quoted);
+                }
+
+                i = at;
+            }
+            else if (TryReadElementName(text, ref at, out var second) && second.Kind != SvekNameKind.Interface)
             {
                 // "Display" as Code, Display as Code, and Code as "Display" (PlantUML's three forms)
-                (code, display) = second.Kind == SvekNameKind.Plain ? (second, first) : (first, second);
+                (code, display) = second.Kind == SvekNameKind.Plain || first.Kind != SvekNameKind.Plain ? (second, first) : (first, second);
                 i = at;
             }
             else if (at < text.Length && SvekSyntax.IsQuote(text[at]) && keyword is not null && first.Kind == SvekNameKind.Plain)
@@ -345,7 +368,7 @@ internal sealed partial class DescriptionParser
             SvekSyntax.SkipSpaces(text, ref i);
         }
 
-        var symbol = ShapeSymbol(code) ?? (display is { } d ? ShapeSymbol(d) : null) ?? keyword ?? DescriptionSymbol.Actor;
+        var symbol = ShapeSymbol(first) ?? ShapeSymbol(code) ?? (display is { } d ? ShapeSymbol(d) : null) ?? keyword ?? DescriptionSymbol.Actor;
         if (symbol is DescriptionSymbol.UseCase && keyword is DescriptionSymbol.BusinessUseCase)
         {
             symbol = DescriptionSymbol.BusinessUseCase;
@@ -416,42 +439,50 @@ internal sealed partial class DescriptionParser
     };
 
     /// <summary>
-    ///     Declares an element in the current container, or finds the one the name already declares there (PlantUML
-    ///     refuses a declaration that changes its symbol: "This element is already defined").
+    ///     Declares an element, or finds the one the name already declares (PlantUML refuses a declaration that changes
+    ///     its symbol: "This element is already defined").
     /// </summary>
     /// <param name="code">The name.</param>
     /// <param name="symbol">The symbol.</param>
     /// <param name="display">The display, or null for the name (empty for an anonymous container).</param>
     /// <param name="statement">The statement.</param>
     /// <param name="container">Whether the declaration opens a container.</param>
-    /// <returns>The element.</returns>
+    /// <returns>The element, and the place of its name.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is already used otherwise, or a limit is exceeded.</exception>
-    private DescriptionElement Declare(string code, DescriptionSymbol symbol, string? display, SourceStatement statement, bool container)
+    private (DescriptionElement Element, NamePlace<DescriptionNode> Place) Declare(string code, DescriptionSymbol symbol, string? display, SourceStatement statement, bool container)
     {
-        var id = Join(CurrentContainer, code);
-        if (_byId.TryGetValue(id, out var existing))
+        var place = PlaceOf(code, reuse: false, statement.Location);
+        if (place.Data is DescriptionNote)
         {
-            if (existing.Symbol != symbol || existing.IsContainer != container)
+            throw Error($"the name '{Shorten(place.Id)}' is already used by a note", statement.Location, "give the element another name");
+        }
+
+        if (place.Data is not DescriptionElement element)
+        {
+            // (a container may open again elsewhere, so the open ones do not count the ones around this one)
+            if (container && place.Depth > _limits.MaxNestingDepth)
             {
-                throw Error(
-                    $"the element '{Shorten(code)}' is already defined as {Article(existing)}",
-                    statement.Location,
-                    "declare each element once, before the links that use it, or give this one another name");
+                throw NestingError(statement.Location);
             }
+
+            element = Create(place, symbol, statement.Location);
+            element.IsContainer = container;
         }
-        else
+        else if (container && _implied.Remove(element))
         {
-            existing = Create(code, symbol, statement.Location);
-            existing.IsContainer = container;
+            element.Symbol = symbol;
+        }
+        else if (element.Symbol != symbol || element.IsContainer != container)
+        {
+            throw Error(
+                $"the element '{Shorten(code)}' is already defined as {Article(element)}",
+                statement.Location,
+                "declare each element once, before the links that use it, or give this one another name");
         }
 
-        if (display is not null)
-        {
-            existing.Display = display;
-        }
-
-        _lastElement = existing;
-        return existing;
+        element.Display = display ?? element.Display ?? SvekSyntax.CleanName(element.Name);
+        _lastElement = element;
+        return (element, place);
     }
 
     /// <summary>
@@ -521,9 +552,10 @@ internal sealed partial class DescriptionParser
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index of the rest.</param>
     /// <param name="element">The element.</param>
+    /// <param name="place">The place of its name.</param>
     /// <param name="symbol">The symbol of the declaration.</param>
     /// <exception cref="PlantUmlException">Thrown when something else follows.</exception>
-    private void ReadOpener(SourceStatement statement, int i, DescriptionElement element, DescriptionSymbol symbol)
+    private void ReadOpener(SourceStatement statement, int i, DescriptionElement element, NamePlace<DescriptionNode> place, DescriptionSymbol symbol)
     {
         var rest = statement.Text[i..].Trim();
         if (rest.Length == 0)
@@ -533,7 +565,7 @@ internal sealed partial class DescriptionParser
 
         if (rest == "{" && element.IsContainer)
         {
-            Open(new OpenBlock(element, statement.Location, SymbolKeyword(symbol)));
+            Open(new OpenBlock(element, place, statement.Location, SymbolKeyword(symbol)));
             return;
         }
 
@@ -650,12 +682,8 @@ internal sealed partial class DescriptionParser
             throw Error($"'{Shorten(mark)}' is a pseudo-state of a state diagram", location, MixingHint);
         }
 
-        if (_noteByAlias.TryGetValue(name.Text, out var note))
-        {
-            return note;
-        }
-
-        return Find(name.Text, location) ?? Create(name.Text, ShapeSymbol(name) ?? DescriptionSymbol.Unknown, location);
+        var place = PlaceOf(name.Text, reuse: true, location);
+        return place.Data ?? Create(place, ShapeSymbol(name) ?? DescriptionSymbol.Unknown, location);
     }
 
     /// <summary>
@@ -757,15 +785,20 @@ internal sealed partial class DescriptionParser
         CountNode(statement.Location);
         if (read.IsFloating)
         {
-            var alias = read.Alias ?? NextNoteId();
-            if (_noteByAlias.ContainsKey(alias) || _byId.ContainsKey(alias) || _byName.ContainsKey(alias))
+            var place = read.Alias is { } alias ? PlaceOf(alias, reuse: false, statement.Location) : null;
+            if (place is { Data: not null })
             {
-                throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(place.Id)}' is already used", statement.Location, "give the note another name");
             }
 
-            var floating = new DescriptionNote(alias, read.Text, read.Location) { Colors = read.Colors, Container = CurrentContainer };
-            _noteByAlias[alias] = floating;
+            var container = place is null ? CurrentContainer : EnsureContainer(place.Parent!, statement.Location);
+            var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container };
             _notes.Add(floating);
+            if (place is not null)
+            {
+                place.Data = floating;
+            }
+
             return index;
         }
 

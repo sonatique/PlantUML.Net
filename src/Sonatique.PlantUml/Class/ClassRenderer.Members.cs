@@ -192,7 +192,7 @@ internal static partial class ClassRenderer
     /// <summary>
     ///     Builds the icon of a visibility (<c>VisibilityModifier.drawInternal</c>): a square (private), a diamond
     ///     (protected), a triangle (package), or a circle (public, and black for mandatory), hollow for a field and
-    ///     filled for a method. The labels of links have it too.
+    ///     filled for a method or a class. The labels of links have it too.
     /// </summary>
     /// <param name="visibility">The visibility.</param>
     /// <param name="filled">Whether the icon is filled.</param>

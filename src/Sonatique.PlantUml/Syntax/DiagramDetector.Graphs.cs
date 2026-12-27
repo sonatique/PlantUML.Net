@@ -300,7 +300,15 @@ internal static partial class DiagramDetector
     /// <param name="text">The text of the declaration.</param>
     /// <returns>True when it does.</returns>
     internal static bool TakesBraceOfNextLine(string text) =>
-        !text.EndsWith('{') && !text.EndsWith('}') && BraceOnNextLineKeywords.Contains(DeclarationWord(text.TrimStart('+', '-', '#', '~')));
+        !text.EndsWith('{') && !text.EndsWith('}') && BraceOnNextLineKeywords.Contains(ClassWord(text));
+
+    /// <summary>
+    ///     Leaves out the visibility character before the keyword of a class (<c>-class A</c>, <c># enum E</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The text from the keyword on.</returns>
+    internal static string WithoutVisibility(string text) =>
+        text.Length > 1 && text[0] is '+' or '-' or '#' or '~' ? text[1..].TrimStart() : text;
 
     /// <summary>
     ///     Gets the statements of a class diagram outside the bodies of its classes, objects, maps, and json blocks
@@ -344,7 +352,7 @@ internal static partial class DiagramDetector
             }
 
             outer.Add(statement);
-            inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(DeclarationWord(text)) && !HasStatements(text);
+            inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(ClassWord(text)) && !HasStatements(text);
             inJson = inBody && FirstWord(text).Equals("json", StringComparison.OrdinalIgnoreCase);
             (inJsonText, openBraces) = (false, 0);
             previous = text;
@@ -392,6 +400,18 @@ internal static partial class DiagramDetector
         StartsWithArrowFromFirstWord(text) ? string.Empty : FirstWord(text);
 
     /// <summary>
+    ///     Gets the word of a statement that may be a declaration keyword of the class family: the one after a
+    ///     visibility character, also when the name after it holds an arrow (<c>class x--y</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>The word, or empty.</returns>
+    private static string ClassWord(string text)
+    {
+        var declaration = WithoutVisibility(text);
+        return SvekSyntax.IsDeclarationOfName(declaration) ? FirstWord(declaration) : DeclarationWord(declaration);
+    }
+
+    /// <summary>
     ///     Decides whether a statement starts with a keyword of the class family that is not the name of the first end of
     ///     a link (<c>Object "1" --&gt; B</c>).
     /// </summary>
@@ -399,12 +419,12 @@ internal static partial class DiagramDetector
     /// <returns>True when it does.</returns>
     private static bool DeclaresClass(SourceStatement statement) =>
         ClassFamilyKeywords.Contains(DeclarationWord(statement.Text))
-        && !(SvekSyntax.TryReadLink(statement, out var link) && !SvekSyntax.MayBeDeclaration(statement.Text, link));
+        && (SvekSyntax.IsDeclarationOfName(statement.Text) || !SvekSyntax.TryReadLink(statement, out _));
 
     /// <summary>
     ///     Decides whether a class diagram accepts a statement: a common statement, a declaration of the class family, a
     ///     circle <c>() x</c>, a diamond <c>&lt;&gt; x</c>, the opener of a frame, a closing brace, a direction, a member
-    ///     (<c>Name : text</c>), or a relationship between named elements.
+    ///     (<c>Name : text</c>), stereotypes (<c>Name &lt;&lt;S&gt;&gt;</c>), or a relationship between named elements.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it does.</returns>
@@ -412,12 +432,8 @@ internal static partial class DiagramDetector
     {
         var text = statement.Text;
         var word = DeclarationWord(text);
-        if (Classify(text) == StatementFamily.Common || text == "}" || ClassFamilyKeywords.Contains(word) || SvekSyntax.TryReadDirection(text, out _))
-        {
-            return true;
-        }
-
-        if (text.Length > 1 && text[0] is '+' or '-' or '#' or '~' && ClassFamilyKeywords.Contains(FirstWord(text[1..])))
+        if (Classify(text) == StatementFamily.Common || text == "}" || ClassFamilyKeywords.Contains(ClassWord(text)) || SvekSyntax.TryReadDirection(text, out _)
+            || SvekSyntax.TryReadStereotypesOfName(text, out _, out _) || SvekSyntax.IsDottedCircle(text))
         {
             return true;
         }
@@ -507,7 +523,7 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        if (SvekSyntax.TryReadLink(statement, out var link))
+        if (!SvekSyntax.IsTextOfDottedName(text, spaces: false) && SvekSyntax.TryReadLink(statement, out var link))
         {
             return !link.Arrow.HasSeveralStyles
                 && link.From.Kind is not (SvekNameKind.Parenthesized or SvekNameKind.Bracketed or SvekNameKind.Colon or SvekNameKind.Interface)

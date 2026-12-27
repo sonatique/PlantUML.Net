@@ -38,6 +38,24 @@ public class PlantUmlDiagramTests
         finally { CultureInfo.CurrentCulture = before; }
     }
 
+    // The letter i of 'interface', 'title' and 'set separator' has another capital in Turkish
+    [Theory]
+    [InlineData("class", "30-names")]
+    [InlineData("class", "31-separators")]
+    [InlineData("state", "30-dotted-names")]
+    [InlineData("component", "30-separator")]
+    public void ToSvg_NamesInTurkishWithWindowsLineEnds_SameDrawing(string type, string name)
+    {
+        var source = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"))
+            .Replace("set separator", "SET SEPARATOR", StringComparison.Ordinal)
+            .Replace("interface", "INTERFACE", StringComparison.Ordinal);
+        var before = CultureInfo.CurrentCulture;
+        var expected = PlantUmlDiagram.ToSvg(source);
+        CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+        try { Assert.Equal(expected, PlantUmlDiagram.ToSvg(source.ReplaceLineEndings("\r\n"))); }
+        finally { CultureInfo.CurrentCulture = before; }
+    }
+
     [Fact]
     public void ToSvg_ManyAtOnce_SameDrawingsAsOneByOne()
     {
@@ -46,7 +64,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(141, sources.Length);
+        Assert.Equal(145, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -220,7 +238,13 @@ public class PlantUmlDiagramTests
     [InlineData("class A\nA -[#LONG]-> B")]
     [InlineData("class A\nA --> B #LONG")]
     [InlineData("class A\nnote right of A #LONG : t")]
-    [InlineData("rectangle a {\ncomponent LONG\n}\nrectangle b {\ncomponent LONG\n}\nLONG --> [z]")]
+    [InlineData("class LONG.")]
+    [InlineData("class A\nset separator LONG")]
+    [InlineData("class A\nset LONG")]
+    [InlineData("class A\nLONG <<x>>")]
+    [InlineData("component A\nset separator .\n[LONG.]")]
+    [InlineData("state A\nLONG.B --> A")]
+    [InlineData("state LONG\nstate LONG.B")]
     [InlineData("component A\nnote \"x\" as LONG\ncomponent LONG")]
     [InlineData("component LONG\nactor LONG")]
     [InlineData("component LONG foo")]
