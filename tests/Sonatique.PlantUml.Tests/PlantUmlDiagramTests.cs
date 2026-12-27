@@ -119,6 +119,13 @@ public class PlantUmlDiagramTests
     public void PlantUmlDiagram_ToSvg_TitleWithLineMarks_IsWrittenWithSigns(string title) =>
         Assert.Contains(@"<title>a\nb\n c</title>", PlantUmlDiagram.ToSvg($"@startuml\n{title}\nA -> B\n@enduml"), StringComparison.Ordinal);
 
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_MistakeWithLineMarks_IsQuotedWithSigns()
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\nnope a\uE100b\uE110n\uE111c\n@enduml"));
+        Assert.Equal((3, 1, @"'nope a\nb\n c' is not a statement of a sequence diagram"), (ex.Line, ex.Column, ex.Message));
+    }
+
     // Statements in capitals: in Turkish the small letter of I is not i
     [Theory]
     [InlineData("A -> B : one\nCREATE Ida\nA -> Ida : init\nREF OVER A, Ida\ninit\nEND REF")]
