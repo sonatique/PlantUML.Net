@@ -84,6 +84,9 @@ internal sealed class ClassModel : IPlantUmlDiagram
     /// <summary>Gets the points in the middle of links, in order. A link with one is two links here, and one in the count.</summary>
     public IReadOnlyList<ClassPoint> Points { get; init; } = [];
 
+    /// <summary>Gets the constraints between links, in order.</summary>
+    public IReadOnlyList<ClassConstraint> Constraints { get; init; } = [];
+
     /// <summary>Gets the hide and show rules in order.</summary>
     public IReadOnlyList<ClassHideRule> Rules { get; }
 
@@ -335,6 +338,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             Clusters = clusters,
             Notes = notes.OrderBy(n => order[n.Id]).ToList(),
             Links = Links.Select(l => links[l]).ToList(),
+            Constraints = Constraints.Select(c => new SvekConstraint(links[c.First], links[c.Second], c.Text, c.Location)).ToList(),
             RankDir = RankDir,
             NodeSep = NodeSep,
             RankSep = RankSep,

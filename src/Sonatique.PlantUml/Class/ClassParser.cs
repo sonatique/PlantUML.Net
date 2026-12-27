@@ -19,15 +19,15 @@ namespace Sonatique.PlantUml.Class;
 ///         <c>exception</c>, <c>struct</c>, <c>protocol</c>, <c>metaclass</c>, <c>stereotype</c>, <c>record</c>,
 ///         <c>dataclass</c>) with display names, generic parameters, stereotypes, colors, <c>extends</c> and
 ///         <c>implements</c>, and bodies; objects and maps; members added with <c>Name : text</c> and stereotypes added
-///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships, also to members, association classes, and small circles on a line; packages and namespaces (nested, the names with parts
+///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships, also to members, association classes, small circles on a line, and constraints on links; packages and namespaces (nested, the names with parts
 ///         making implicit packages, <c>set separator</c> choosing what separates the parts, stereotypes choosing their
 ///         outline), frames in the shape of an element (<c>node N {</c>), and <c>together</c>; JSON tables; notes;
 ///         <c>hide</c>, <c>show</c>, <c>remove</c> and <c>restore</c>, and the tags they find elements by; page texts;
 ///         pages; the direction; <c>scale</c>; and <c>skinparam</c>.
 ///     </para>
 ///     <para>
-///         A statement PlantUML accepts but this version does not draw (a constraint on links, a stereotype at
-///         a circle on a line, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
+///         A statement PlantUML accepts but this version does not draw (a stereotype at a circle on a line, the
+///         color of a constraint on links, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
 ///         of a description diagram (an actor, a use case, a component, ...) is a located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses to mix them without <c>allowmixing</c>.
 ///         The entities and notes, the links, the label lengths, and the package nesting are bounded by
@@ -244,6 +244,7 @@ internal sealed partial class ClassParser
             HiddenMembers = _hiddenMembers.Count == 0 ? null : _hiddenMembers,
             Visibility = _visibility,
             Points = _points,
+            Constraints = _constraints,
         };
     }
 
@@ -292,6 +293,12 @@ internal sealed partial class ClassParser
         if (!hasStereotypes && SvekSyntax.TryReadLollipop(statement, out var lollipop))
         {
             ReadLollipop(statement, lollipop);
+            return index;
+        }
+
+        if (SvekSyntax.TryReadConstraint(text, out var constraint, out var colorAt))
+        {
+            ReadConstraint(statement, constraint, colorAt);
             return index;
         }
 

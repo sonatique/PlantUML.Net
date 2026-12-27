@@ -846,6 +846,9 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the links.</summary>
         public List<WLink> Links { get; } = [];
 
+        /// <summary>Gets the constraints between links, which are placed last, in the whole diagram.</summary>
+        public List<WConstraint> Constraints { get; } = [];
+
         /// <summary>Gets the boundaries between the regions of a concurrent cluster's content, from its origin.</summary>
         public List<double> Boundaries { get; } = [];
 
@@ -899,6 +902,11 @@ internal sealed partial class SvekLayout
                 }
             }
 
+            foreach (var constraint in Constraints)
+            {
+                (constraint.From, constraint.To, constraint.Box) = (MovePoint(constraint.From), MovePoint(constraint.To), Move(constraint.Box, dx, dy));
+            }
+
             (OriginX, OriginY) = (OriginX + dx, OriginY + dy);
         }
 
@@ -922,7 +930,7 @@ internal sealed partial class SvekLayout
             SceneRect? bounds = null;
             void Include(SceneRect r) => bounds = bounds is { } b ? b.Union(r) : r;
             var qualifiers = Links.SelectMany(l => new[] { l.TailQualifier, l.HeadQualifier }).OfType<WLabel>();
-            foreach (var r in Entities.Select(e => e.Box).Concat(Clusters.Select(c => c.Box)).Concat(Notes.Select(n => n.Box)).Concat(qualifiers.Select(q => q.Box)))
+            foreach (var r in Entities.Select(e => e.Box).Concat(Clusters.Select(c => c.Box)).Concat(Notes.Select(n => n.Box)).Concat(Constraints.Select(c => c.Box)).Concat(qualifiers.Select(q => q.Box)))
             {
                 Include(r);
             }
@@ -993,7 +1001,10 @@ internal sealed partial class SvekLayout
                         TailQualifier = Label(l.TailQualifier),
                         HeadQualifier = Label(l.HeadQualifier),
                     })
-                    .ToList());
+                    .ToList())
+            {
+                Constraints = Constraints.ConvertAll(c => new PlacedConstraint(c.Text, c.From, c.To, c.Box)),
+            };
         }
     }
 }

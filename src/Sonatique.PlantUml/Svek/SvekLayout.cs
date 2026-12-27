@@ -115,6 +115,15 @@ internal sealed record PlacedLink(SvekLink Link, IReadOnlyList<SvekPoint> Route)
 }
 
 /// <summary>
+///     A constraint placed by the layout: a dotted line between two links, with a text on its middle.
+/// </summary>
+/// <param name="Text">The laid-out text.</param>
+/// <param name="From">The end at the first link.</param>
+/// <param name="To">The end at the second link.</param>
+/// <param name="Box">The box of the text.</param>
+internal sealed record PlacedConstraint(TextBlock Text, SvekPoint From, SvekPoint To, SceneRect Box);
+
+/// <summary>
 ///     The result of a layout: the size of the drawing and every placed element, in scene units with the drawing's
 ///     top-left corner at the origin.
 /// </summary>
@@ -130,7 +139,11 @@ internal sealed record SvekPlacement(
     IReadOnlyList<PlacedEntity> Entities,
     IReadOnlyList<PlacedCluster> Clusters,
     IReadOnlyList<PlacedNote> Notes,
-    IReadOnlyList<PlacedLink> Links);
+    IReadOnlyList<PlacedLink> Links)
+{
+    /// <summary>Gets the constraints between two links, in the order of the diagram; without those of a link that is not drawn.</summary>
+    public IReadOnlyList<PlacedConstraint> Constraints { get; init; } = [];
+}
 
 /// <summary>
 ///     The layout of the shared engine: places the entities, clusters, notes, and links of a <see cref="SvekDiagram"/>
@@ -373,6 +386,7 @@ internal sealed partial class SvekLayout
     {
         Prepare();
         var root = LayoutScope(null);
+        PlaceConstraints(root);
         root.Normalize();
         return root.ToPlacement(_diagram);
     }

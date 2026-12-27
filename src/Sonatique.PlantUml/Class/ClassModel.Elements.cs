@@ -714,6 +714,28 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
 internal sealed class ClassPoint(string id, PlantUmlLocation location) : ClassNode(id, location);
 
 /// <summary>
+///     A text between two links (<c>constraint on links : xor</c>).
+/// </summary>
+/// <param name="first">The first link.</param>
+/// <param name="second">The second link.</param>
+/// <param name="text">The text.</param>
+/// <param name="location">The location of the statement.</param>
+internal sealed class ClassConstraint(ClassLink first, ClassLink second, string text, PlantUmlLocation location)
+{
+    /// <summary>Gets or sets the first link: a later association class may split it.</summary>
+    public ClassLink First { get; set; } = first;
+
+    /// <summary>Gets or sets the second link.</summary>
+    public ClassLink Second { get; set; } = second;
+
+    /// <summary>Gets the text.</summary>
+    public string Text { get; } = text;
+
+    /// <summary>Gets the location of the statement.</summary>
+    public PlantUmlLocation Location { get; } = location;
+}
+
+/// <summary>
 ///     A <c>hide</c> or <c>show</c> rule of a class diagram, applied in text order.
 /// </summary>
 /// <param name="Show">True for <c>show</c>.</param>

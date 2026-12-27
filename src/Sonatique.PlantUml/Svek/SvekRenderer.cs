@@ -108,6 +108,13 @@ internal static partial class SvekRenderer
             items.AddRange(DrawLink(link, diagram.Theme, dx, dy));
         }
 
+        // (always black, as in PlantUML)
+        foreach (var (text, from, to, box) in placement.Constraints)
+        {
+            items.Add(new ScenePath(SceneShapes.Line(from.X + dx, from.Y + dy, to.X + dx, to.Y + dy)) { Role = "link-constraint", Stroke = new SceneStroke(SkinTheme.Black, 1) { Dash = [3, 3] } });
+            items.AddRange(text.Draw(box.X + dx, box.Y + dy, TextAlign.Center, "link-constraint-text"));
+        }
+
         var view = new SceneRect(0, 0, placement.Width + MarginLeft + MarginRight, placement.Height + MarginTop + MarginBottom);
         return new Scene(view, items) { Background = diagram.Theme.Background };
     }

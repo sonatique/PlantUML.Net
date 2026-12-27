@@ -7,12 +7,15 @@ namespace Sonatique.PlantUml.Class;
 
 /// <content>
 ///     The reader of the association classes: <c>(A, B) .. C</c> puts a point in the middle of the link between
-///     <c>A</c> and <c>B</c>, and a line from there to <c>C</c>.
+///     <c>A</c> and <c>B</c>, and a line from there to <c>C</c>. And the reader of the constraints between two links.
 /// </content>
 internal sealed partial class ClassParser
 {
     /// <summary>The association classes read so far.</summary>
     private readonly List<Association> _associations = [];
+
+    /// <summary>The constraints between links, in order.</summary>
+    private readonly List<ClassConstraint> _constraints = [];
 
     /// <summary>The points in the middle of links, in order.</summary>
     private readonly List<ClassPoint> _points = [];
@@ -146,9 +149,51 @@ internal sealed partial class ClassParser
             note.OnLink = half1;
         }
 
+        foreach (var constraint in _constraints)
+        {
+            (constraint.First, constraint.Second) = (constraint.First == whole ? half1 : constraint.First, constraint.Second == whole ? half1 : constraint.Second);
+        }
+
         AddLink(half1);
         AddLink(half2);
         return (point, half1, half2, whole.Length);
+    }
+
+    /// <summary>
+    ///     Reads a constraint between the two links before it; a link with a note does not count (PlantUML's
+    ///     <c>getTwoLastLinks</c>).
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="text">The text of the constraint.</param>
+    /// <param name="colorAt">The index of its color, or null.</param>
+    /// <exception cref="PlantUmlException">Thrown when there are no two links, or PlantUML would lose a part without a word.</exception>
+    private void ReadConstraint(SourceStatement statement, string text, int? colorAt)
+    {
+        var location = statement.Location;
+        var last = Enumerable.Reverse(_links).Where(l => !l.TouchesNote && l is not { From: ClassPoint, To: ClassPoint, Style: LinkStyle.Hidden }).Take(2).ToList();
+        if (last.Count < 2)
+        {
+            throw Error("a constraint needs two links before it", location, "write 'constraint on links : text' after the two links");
+        }
+
+        if (colorAt is { } at)
+        {
+            throw Unsupported("the color of a constraint is not drawn", statement.Locate(at));
+        }
+
+        if (last.Exists(l => l.Style == LinkStyle.Hidden))
+        {
+            throw Unsupported("a constraint on a hidden link is not drawn", location);
+        }
+
+        // PlantUML draws the last one only
+        if (_constraints.Exists(c => last.Contains(c.First) || last.Contains(c.Second)))
+        {
+            throw Unsupported("a second constraint on the same link is not drawn", location);
+        }
+
+        CheckLabel(text, location);
+        _constraints.Add(new ClassConstraint(last[1], last[0], text, location));
     }
 
     /// <summary>

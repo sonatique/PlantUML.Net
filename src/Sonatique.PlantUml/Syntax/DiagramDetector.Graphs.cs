@@ -507,7 +507,7 @@ internal static partial class DiagramDetector
     ///     Decides whether a class diagram accepts a statement: a common statement, a declaration of the class family, a
     ///     circle <c>() x</c>, a diamond <c>&lt;&gt; x</c>, the opener of a frame, a closing brace, a direction, a member
     ///     (<c>Name : text</c>), stereotypes (<c>Name &lt;&lt;S&gt;&gt;</c>), a small circle at an element
-    ///     (<c>A -() x</c>), or a relationship between named elements.
+    ///     (<c>A -() x</c>), a constraint between links, or a relationship between named elements.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it does.</returns>
@@ -521,7 +521,7 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        if (SvekSyntax.TryReadLollipop(statement, out _))
+        if (SvekSyntax.TryReadLollipop(statement, out _) || SvekSyntax.TryReadConstraint(text, out _, out _))
         {
             return true;
         }
