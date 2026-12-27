@@ -431,6 +431,8 @@ public class SvekSyntaxTests
     [InlineData("A --Xy", "A None None Xy")]
     [InlineData("A <--X.b", "A Arrow None X.b")]
     [InlineData("A <--X[H]", "A Arrow None X")]
+    [InlineData("A --X\"B\"", "A None NotNavigable B")]
+    [InlineData("A <--X\"B c\"", "A Arrow NotNavigable B c")]
     public void PlantUmlSvekSyntax_TryReadLink_LargeX_IsACrossOrPartOfAName(string text, string expected)
     {
         // Act

@@ -393,15 +393,17 @@ internal static partial class SvekSyntax
 
     /// <summary>
     ///     Decides whether a statement that starts with the word of a page text and a blank is a link of a class diagram:
-    ///     <c>title --&gt; B</c> is one, and <c>title --&gt; (B)</c> and <c>title -[x]-&gt; B</c> are titles.
+    ///     <c>title --&gt; B</c> is one, and <c>title --&gt; (B)</c> and <c>title -[x]-&gt; B</c> are titles. Unlike in
+    ///     PlantUML, <c>title X-ray</c> with a large <c>X</c> is a title too, so that no such text is lost.
     /// </summary>
     /// <param name="statement">The statement.</param>
-    /// <returns>True when PlantUML's pattern of a link fits.</returns>
+    /// <returns>True when PlantUML's pattern of a link fits and the text does not start with a large <c>X</c> and a sign.</returns>
     /// <exception cref="PlantUmlException">Thrown when the statement is a link whose color cannot be read.</exception>
     public static bool IsClassLinkAfterPageWord(SourceStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        return !OtherLineStyle().IsMatch(statement.Text) && TryReadLink(statement, out var link)
+        return statement.Text[FirstWord(statement.Text).Length..].TrimStart() is not ['X', '-' or '.' or '=', ..]
+            && !OtherLineStyle().IsMatch(statement.Text) && TryReadLink(statement, out var link)
             && !(link.Label is null && statement.Text.EndsWith(':'))
             && (link.To.Kind is SvekNameKind.Plain or SvekNameKind.Quoted || CoupleOf(link.To) is not null);
     }
@@ -932,7 +934,7 @@ internal static partial class SvekSyntax
     private static IEnumerable<(string Text, LinkDecor Decor)> DecorCandidates(string text, int index, (string Text, LinkDecor Decor)[] table, bool ignoreCase)
     {
         // (a large X is a cross everywhere, but the first letter of the second name when it touches it: A --Xy)
-        var largeCross = index + 1 < text.Length && text[index] == 'X' && (table == TailDecors || char.IsWhiteSpace(text[index + 1]));
+        var largeCross = index + 1 < text.Length && text[index] == 'X' && (table == TailDecors || char.IsWhiteSpace(text[index + 1]) || IsQuote(text[index + 1]));
         bool Matches(string decor) =>
             string.Compare(text, index, decor, 0, decor.Length, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) == 0 || (largeCross && decor == "x");
 

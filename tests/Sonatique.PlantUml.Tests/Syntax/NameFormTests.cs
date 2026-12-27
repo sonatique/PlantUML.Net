@@ -65,6 +65,7 @@ public class NameFormTests
     [InlineData("A -> B\nhide \"a-b\"", "A|B")]
     [InlineData("A X--> B\nA : text", "A|B|text")]
     [InlineData("A X--> B\nobject O", "A|B|O", "object")]
+    [InlineData("A --X\"1\" \"B c\"\nclass A", "1|A|B c")]
     [InlineData("class A\nhide \"a\" --> \"b.c\"", "A|a|b|c|hide")]
     [InlineData("class A $x: #red\nnote left of A $x:$y : b", "A|b")]
     [InlineData("class A\nnote left of A $x: #red : b", "A|b")]
@@ -231,6 +232,30 @@ public class NameFormTests
     [InlineData("() D$x\nclass A", "A|D$x")]
     [InlineData("namespace P", "P")]
     public void PlantUml_NamesBesideClasses_StayInAClassDiagram(string text, string words) => Check(text, words, "class");
+
+    /// <summary>
+    ///     Validates that a page text of one word that starts with a large <c>X</c> and a sign is drawn, alone and beside a
+    ///     class. PlantUML reads a link with a cross (<c>title X-ray</c> links <c>ay</c> to the class <c>title</c>), and the
+    ///     text would be lost; a small <c>x</c> makes the link here too.
+    /// </summary>
+    /// <param name="keyword">The keyword of the page text.</param>
+    [Theory]
+    [InlineData("title")]
+    [InlineData("header")]
+    [InlineData("footer")]
+    [InlineData("caption")]
+    [InlineData("legend")]
+    [InlineData("mainframe")]
+    public void PlantUml_PageTextWithALargeX_IsNoLink(string keyword)
+    {
+        foreach (var text in new[] { "X-ray", "X.509", "X=y", "X--> B", "X.509 #zz" })
+        {
+            Check($"{keyword} {text}", text, "class");
+            Check($"{keyword} {text}\nclass A", $"A|{text}", "class");
+        }
+
+        Check($"{keyword} x-ray\nclass A", $"A|ay|{keyword}", "class");
+    }
 
     /// <summary>
     ///     Validates that a color before the name of an element is refused, because PlantUML draws the element without it.
