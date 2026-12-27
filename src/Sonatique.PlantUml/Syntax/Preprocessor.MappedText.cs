@@ -166,14 +166,19 @@ internal sealed class SourceStatement
 
     /// <summary>
     ///     Gets the white space that was after the statement (before a comment too), which counts in the lines of a text
-    ///     block; nothing for an empty statement.
+    ///     block. An empty statement has some only when a no-break space or the like is in its line.
     /// </summary>
     public string Trail { get; }
 
     /// <summary>
-    ///     Gets the number of blanks at the start of the line. A line of blanks alone has them only in the source.
+    ///     Gets the number of blanks at the start of the line.
     /// </summary>
-    public int Blanks => Text.Length > 0 ? Indent.Length : Lines.LineText(Lines.IndexOf(OriginOf(0))).Length;
+    public int Blanks => Text.Length > 0 ? Indent.Length : LineBlanks ?? Lines.LineText(Lines.IndexOf(OriginOf(0))).Length;
+
+    /// <summary>
+    ///     Gets the number of blanks of a line of blanks alone, or null when it is that of the source.
+    /// </summary>
+    private int? LineBlanks { get; init; }
 
     /// <summary>
     ///     Gets the line table of the text that has the statement: the original text or an included file.
@@ -209,7 +214,7 @@ internal sealed class SourceStatement
     /// </summary>
     /// <param name="index">The index.</param>
     /// <returns>The same statement with the index.</returns>
-    public SourceStatement WithIndex(int index) => new(Text, _origins, Lines, Indent, Trail) { Index = index };
+    public SourceStatement WithIndex(int index) => new(Text, _origins, Lines, Indent, Trail) { Index = index, LineBlanks = LineBlanks };
 
     /// <summary>
     ///     Creates the statement of a substring, keeping the original offsets.
@@ -222,6 +227,35 @@ internal sealed class SourceStatement
         var origins = new int[length + 1];
         Array.Copy(_origins, start, origins, 0, length + 1);
         return new SourceStatement(Text.Substring(start, length), origins, Lines) { Index = Index };
+    }
+
+    /// <summary>
+    ///     Creates the statement of a part that is a line: the white space at its ends becomes its indent and its trail.
+    /// </summary>
+    /// <param name="start">The start index.</param>
+    /// <param name="end">The index after the part.</param>
+    /// <param name="indent">White space that stands before the part.</param>
+    /// <param name="trail">White space that stands after it.</param>
+    /// <returns>The statement of the line.</returns>
+    public SourceStatement Line(int start, int end, string indent = "", string trail = "")
+    {
+        var part = Text.AsSpan(start, end - start);
+        var first = end - part.TrimStart().Length;
+        var last = first + part.Trim().Length;
+        indent += Text[start..first];
+        trail = Text[last..end] + trail;
+        if (first < last)
+        {
+            return new SourceStatement(Text[first..last], _origins[first..(last + 1)], Lines, indent, trail) { Index = Index };
+        }
+
+        // Plain blanks alone are an empty line; one that is not removed at the start of a line is drawn
+        var blanks = indent + trail;
+        return new SourceStatement(string.Empty, [_origins[end]], Lines, trail: blanks.AsSpan().ContainsAnyExcept(" \t") ? blanks : string.Empty)
+        {
+            Index = Index,
+            LineBlanks = blanks.Length,
+        };
     }
 
     /// <summary>
@@ -455,6 +489,29 @@ internal sealed class SourceStatement
         }
 
         /// <summary>
+        ///     Appends a whole line: a statement with the white space before and after it.
+        /// </summary>
+        /// <param name="line">The line.</param>
+        public void Append(SourceStatement line)
+        {
+            ArgumentNullException.ThrowIfNull(line);
+            AppendInserted(line.Indent, line.OriginOf(0));
+            for (var i = 0; i < line.Text.Length; i++)
+            {
+                Append(line.Text[i], line.OriginOf(i));
+            }
+
+            AppendInserted(line.Trail, line.OriginOf(line.Text.Length));
+        }
+
+        /// <summary>
+        ///     Replaces a character everywhere in the text built so far.
+        /// </summary>
+        /// <param name="c">The character.</param>
+        /// <param name="replacement">The character that takes its place.</param>
+        public void Replace(char c, char replacement) => _text.Replace(c, replacement);
+
+        /// <summary>
         ///     Appends inserted text, every character mapped to one original offset.
         /// </summary>
         /// <param name="text">The text.</param>
@@ -475,30 +532,44 @@ internal sealed class SourceStatement
         /// <param name="indent">White space that was already taken off its start.</param>
         /// <param name="trail">White space that was already taken off its end.</param>
         /// <returns>The statement.</returns>
-        public SourceStatement Build(SourceLines lines, int endOrigin, string indent = "", string trail = "")
+        public SourceStatement Build(SourceLines lines, int endOrigin, string indent = "", string trail = "") =>
+            Whole(lines, endOrigin).Line(0, _text.Length, indent, trail);
+
+        /// <summary>
+        ///     Builds the lines that the line feeds in the text divide, each as <see cref="Build"/> does. As in PlantUML, the
+        ///     empty ones at the end are left out, also when all are empty.
+        /// </summary>
+        /// <param name="lines">The line table.</param>
+        /// <param name="endOrigin">The original offset of the end of the text.</param>
+        /// <returns>The statements.</returns>
+        public List<SourceStatement> BuildLines(SourceLines lines, int endOrigin)
         {
-            // Trim while keeping the offsets of the characters that remain
-            var start = 0;
-            var end = _text.Length;
-            while (start < end && char.IsWhiteSpace(_text[start]))
+            var whole = Whole(lines, endOrigin);
+            var text = whole.Text.AsSpan().TrimEnd('\n');
+            var result = new List<SourceStatement>();
+            if (text.Length > 0 || whole.Text.Length == 0)
             {
-                start++;
+                foreach (var range in text.Split('\n'))
+                {
+                    result.Add(whole.Line(range.Start.Value, range.End.Value));
+                }
             }
 
-            while (end > start && char.IsWhiteSpace(_text[end - 1]))
-            {
-                end--;
-            }
-
-            var origins = new int[end - start + 1];
-            for (var i = start; i < end; i++)
-            {
-                origins[i - start] = _origins[i];
-            }
-
-            origins[end - start] = end < _origins.Count ? _origins[end] : endOrigin;
-            var after = end > start ? _text.ToString(end, _text.Length - end) + trail : string.Empty;
-            return new SourceStatement(_text.ToString(start, end - start), origins, lines, indent + _text.ToString(0, start), after);
+            return result;
         }
+
+        /// <summary>
+        ///     Gets the text built so far.
+        /// </summary>
+        /// <returns>The text.</returns>
+        public override string ToString() => _text.ToString();
+
+        /// <summary>
+        ///     Builds the statement of the whole text, not trimmed.
+        /// </summary>
+        /// <param name="lines">The line table.</param>
+        /// <param name="endOrigin">The original offset of the end of the text.</param>
+        /// <returns>The statement.</returns>
+        private SourceStatement Whole(SourceLines lines, int endOrigin) => new(_text.ToString(), [.. _origins, endOrigin], lines);
     }
 }

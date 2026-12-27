@@ -1,0 +1,39 @@
+@startuml
+title Line ends that a value brings
+A -> B : a
+B -> C : b
+A -> B : c
+D
+
+E
+A -> B : x
+y z
+A -> B : [
+
+]
+A -> B : x
+one
+two
+  indented
+  too
+A -> B : a
+B -> C : b
+
+F
+G
+
+
+
+  a 
+  b  
+A -> B : {{ab}} c
+d
+A -> B : }} {{ x
+y
+A -> B : {{{ab}} cd}} e
+f
+A -> B : ab \n  c
+  
+
+last
+@enduml

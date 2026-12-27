@@ -1,0 +1,18 @@
+@startuml
+title JSON values
+A -> B : tea [1,25,-3] true [null] yes
+A -> B : 25 a b 5 ["b","c"]
+A -> B : {"name":"tea","sizes":[1,25,-3],"hot":true,"sugar":null,"in":{"cup":{"big":"yes"}}}
+A -> B : tea tea tea yes
+A -> B : tea, x and tea-1 and (tea) and tea/2 and "tea"
+A -> B : ateab ab ab
+A -> B : [] [] []
+A -> B : 5.b 5[1] name.x
+A -> B : 1 3 }] {[ " x
+A -> B : [1,2]
+A -> B : ["one two",12]
+"left": 1
+}
+A -> B : 15 tea! 3 yes
+A -> B : -3 and tea
+@enduml

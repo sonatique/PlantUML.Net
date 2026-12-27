@@ -22,7 +22,7 @@ internal static class NestedDiagrams
     private const string Closer = "}}";
 
     /// <summary>The character that marks the place of a nested diagram. No text that is read has it.</summary>
-    private const char Mark = '\uFDEF';
+    public const char Mark = '\uFDEF';
 
     /// <summary>The kinds that PlantUML reads after the opener.</summary>
     private static readonly HashSet<string> Kinds = new(StringComparer.Ordinal)
@@ -165,8 +165,8 @@ internal static class NestedDiagrams
             }
         }
 
-        var alone = Preprocessor.Run(string.Join('\n', lines[(start + 1)..end]), PlantUmlLimits.Default, default);
-        return (alone.Block with { Tag = tag, Nested = block.Nested }, false);
+        var alone = Preprocessor.Plain(string.Join('\n', lines[(start + 1)..end]));
+        return (alone with { Tag = tag, Nested = block.Nested }, false);
 
         static (int, string?, int?) LineOf(PlantUmlLocation place) => (place.Line, place.InFile?.Name, place.InFile?.Line);
     }

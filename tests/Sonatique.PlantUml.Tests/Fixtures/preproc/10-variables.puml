@@ -1,0 +1,70 @@
+@startuml
+title Variables and small directives
+' The value is that of an expression (V1), and a name can do without its $ (V2)
+!$sum = 1 + 2
+!$name="tea"
+!cups = $sum * 2
+A -> B : $sum $name cups $cups cupsize
+' Only a new name gets a value here (V3)
+!$name ?= "coffee"
+!$milk ?= "no milk"
+A -> B : $name, $milk
+' $b and b are one variable. A line knows the spelling of the first one, an expression both (V9)
+!$b = 5
+!b = 6
+!c = "see"
+!$d = $b + b
+!$e = $c + c
+A -> B : $b b $c c $d $e
+' Taken away with either spelling (V10)
+!undef b
+!undef $cups
+!undef $nothing
+!undef $d.x and more
+A -> B : $b cups $d
+' Blanks beside the !, and capitals in the scope (R6, R7)
+!  $wide   =   "w"
+  ! global $g = 1
+!GLOBAL $h = 2
+!Global$i = 3
+A -> B : $wide $g $h $i
+! define X 1
+! undef $g
+! log $g
+' Words of PlantUML can be names
+!define = 5
+!global = "world"
+!$local = 7
+!if = "i"
+A -> B : define global $local if
+' Members get no value: these are lines with a name in them (V18, R13)
+!$g.a = 5
+!$g += 1
+!$$g = 5
+!nope $g
+!$1 = 2
+!pragma teoz $g
+!assume transparent dark
+' Without and with a value (M1, M2)
+!define FLAG
+!define FOO  $g   b  
+!define BAR=5
+A -> B : [FLAG] [FOO] [BAR]
+!define FOO again
+A -> B : FOO
+' These draw nothing (D1 to D4)
+!log a $g %upper("x")
+!log
+!dump_memory
+!dump_memory $g now
+!assert $g == 1 : "not one"
+!assert "text"
+!assert ($g + 1) * 2 == 4
+!option handwritten true
+!option SVG_TITLE "a title"
+!option nothing
+' Marks of parts, which only a file needs
+!startsub ONE
+A -> B : in a part
+!endsub
+@enduml

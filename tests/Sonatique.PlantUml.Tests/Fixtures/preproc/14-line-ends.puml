@@ -1,0 +1,34 @@
+@startuml
+title Line ends that a value brings
+!$nl = %chr(10)
+!$text = {"a": "x\ny", "b": "\n\n", "c": "x\n"}
+!define TWO one%chr(10)two
+' A line feed divides the line at once, and those at its end go (R19)
+A -> B : a%chr(10)B -> C : b
+A -> B : c$nl
+$nl
+D
+%chr(10)E
+A -> B : $text.a z
+A -> B : [$text.b]
+A -> B : $text.c
+TWO
+  indented%chr(10)  too
+' %breakline() divides it when all is expanded
+A -> B : a%breakline()B -> C : b
+%breakline()F
+G%breakline()
+%breakline()
+  a %breakline()  b  
+' But not in {{ }}
+A -> B : {{a%breakline()b}} c%breakline()d
+A -> B : }} {{ x%breakline()y
+A -> B : {{{a%breakline()b}} c%breakline()d}} e%breakline()f
+' These are signs in a text, and divide nothing here
+A -> B : a%newline()b \n %n() %tab()c
+' An empty value leaves a line with its blanks
+!$empty = ""
+  $empty
+$empty
+last
+@enduml

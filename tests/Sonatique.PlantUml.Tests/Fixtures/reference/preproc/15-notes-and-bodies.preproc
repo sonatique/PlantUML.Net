@@ -1,0 +1,25 @@
+@startuml
+note over A
+  !important for Ann
+  ! if 0
+  Bob is waiter
+
+  ROLE!
+  2 !Bob = "Cid"
+  5
+end note
+class Bob {
+  +Dan : ROLE
+}
+A -> B : see {{
+  C -> D : in Dan
+  D -> C : %upper("k")
+}} in
+legend
+!pragma x
+!endforeach
+!include_foo
+!logx
+!function
+end legend
+@enduml

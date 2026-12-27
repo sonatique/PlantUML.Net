@@ -13,7 +13,7 @@ namespace Sonatique.PlantUml;
 ///     <para>
 ///         <b>Reading.</b> The first <c>@startuml</c> ... <c>@enduml</c> block of the text is the diagram (a text without
 ///         an <c>@start</c> tag is one diagram, as PlantUML reads a piped text). It is preprocessed (comments, continued
-///         lines, and the supported subset of the preprocessor: <c>!define</c>, <c>!undef</c> and <c>!$variable</c>),
+///         lines, and the supported part of the preprocessor: variables, expressions, built-in functions, <c>!define</c>),
 ///         its diagram type is detected as PlantUML detects it, and the diagram is parsed. Reading is fail-fast and
 ///         fail-closed: text that holds no diagram, a type that is not drawn, or a statement that cannot be read or
 ///         drawn throws a <see cref="PlantUmlException"/> with the line and column in the original text. Reading opens
@@ -104,7 +104,8 @@ internal sealed class PlantUmlDocument
         limits ??= PlantUmlLimits.Default;
 
         // The pipeline of PlantUML's reading: frame and preprocess, detect the type, then parse it
-        return ParseBlock(Preprocessor.Run(NestedDiagrams.WithoutMarks(text), limits, cancellationToken).Block, [], limits, cancellationToken);
+        var read = Preprocessor.Run(NestedDiagrams.WithoutMarks(text), limits, cancellationToken);
+        return ParseBlock(read.Block, [], limits, cancellationToken, read.Work);
     }
 
     /// <summary>
@@ -114,11 +115,13 @@ internal sealed class PlantUmlDocument
     /// <param name="settings">The skin parameters that it has from the diagram around it.</param>
     /// <param name="limits">The limits.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
+    /// <param name="work">The work of the reading, or null for a diagram in the text of another, whose work has it.</param>
     /// <returns>The parsed document.</returns>
     /// <exception cref="PlantUmlException">Thrown when the text holds no diagram that can be drawn, or exceeds a limit.</exception>
-    internal static PlantUmlDocument ParseBlock(DiagramBlock block, IReadOnlyList<SkinParamEntry> settings, PlantUmlLimits limits, CancellationToken cancellationToken)
+    internal static PlantUmlDocument ParseBlock(
+        DiagramBlock block, IReadOnlyList<SkinParamEntry> settings, PlantUmlLimits limits, CancellationToken cancellationToken, LayoutWork? work = null)
     {
-        var source = new PreprocessedSource(NestedDiagrams.TakeOut(block)) { Settings = settings };
+        var source = new PreprocessedSource(NestedDiagrams.TakeOut(block)) { Settings = settings, Work = work ?? new LayoutWork() };
         var detected = DiagramDetector.Detect(source, cancellationToken);
         try
         {
@@ -164,7 +167,8 @@ internal sealed class PlantUmlDocument
     /// <returns>The pages from top to bottom.</returns>
     /// <exception cref="PlantUmlException">Thrown as by <see cref="LayoutScene"/>.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
-    internal IReadOnlyList<Scene> LayoutPages(CancellationToken cancellationToken = default) => LayoutPages(0, new LayoutWork(), cancellationToken);
+    internal IReadOnlyList<Scene> LayoutPages(CancellationToken cancellationToken = default) =>
+        LayoutPages(0, new LayoutWork { Used = _source.Work.Used }, cancellationToken);
 
     /// <summary>
     ///     Lays the diagram out with the diagrams in its texts.

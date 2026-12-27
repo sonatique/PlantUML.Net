@@ -1,0 +1,50 @@
+@startuml
+---
+title: a header
+$x: is no line of the diagram
+---
+title What comes first
+' A line that becomes a directive stays a line (R12)
+!define DIR !$x = 5
+!$x = 1
+DIR
+A -> B : $x
+%string("!$x = 7")
+A -> B%breakline()!$x = 6
+A -> B : $x
+' Lines are joined before the directives are read (R4)
+!$long = "one" \
+  + " two"
+!def\
+ine JOINED a\
+ b
+A -> B : $lo\
+ng JOINED
+' Comments beside a directive (R3)
+/' before '/ !$c = 3
+!$d = 4 /' behind '/
+!define KEPT a ' b
+A -> B : $c $d KEPT
+' What stands in a pause is left out, but for @append (R10)
+A -> B : one
+@pause
+lost
+!$x = "lost"
+@append B -> C : $x
+@a C -> D
+* @append D -> E
+@appendix lost
+@unpause
+A -> B : two
+\pause
+lost
+\unpause
+@append E -> F
+A -> B : three
+@unpause
+A -> B : four
+' Nothing behind it is read (R11)
+!exit
+lost
+!$x = 
+@enduml

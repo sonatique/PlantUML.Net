@@ -1,0 +1,22 @@
+@startuml
+title Variables and small directives
+A -> B : 3 tea 6 $6 cupsize
+A -> B : tea, no milk
+A -> B : 6 b $see see 12 seesee
+A -> B : $b cups $d
+A -> B : w 1 2 3
+! define X 1
+! undef 1
+! log 1
+A -> B : 5 world 7 i
+!1.a = 5
+!1 += 1
+!$1 = 5
+!nope 1
+!$1 = 2
+!pragma teoz 1
+!assume transparent dark
+A -> B : [] [1   b] [=5]
+A -> B : again
+A -> B : in a part
+@enduml

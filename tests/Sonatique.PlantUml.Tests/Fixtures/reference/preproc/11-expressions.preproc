@@ -1,0 +1,13 @@
+@startuml
+title Expressions
+A -> B : 5 6 x2y"ab
+A -> B : 1 0 1 1
+A -> B : 1 abc ab.more.2 5EL say "hi"
+A -> B : ABCx and x2
+A -> B : 10A 5Bc
+A -> B : ["a","b"] 3
+A -> B : 50% of (x), foo(1), $f(2), %nope(3), %upper, 100%
+A -> B : %upper ("a")
+A -> B : ##A## 2B##
+A -> B : %upper("k") $two
+@enduml

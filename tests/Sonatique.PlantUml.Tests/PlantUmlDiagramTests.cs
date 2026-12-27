@@ -79,7 +79,8 @@ public class PlantUmlDiagramTests
         finally { CultureInfo.CurrentCulture = before; }
     }
 
-    // '#' is a text with every mark that a function can put into it, in each place of the kind that has a text
+    // '#' is a text with every mark that a function can put into it, in each place of the kind that has a text. The mark of
+    // %breakline() divides a line, but between {{ and }}
     [Theory]
     [InlineData("title #\nheader #\nfooter #\ncaption #\nlegend\n#\n|= # | # |\n|_ #\n<code>\n#\n</code>\nend legend\nmainframe #\nparticipant \"#\" as A <<#>>\nparticipant B [\n= #\n----\n#\n]\nbox \"#\"\nactor C\nend box\nautonumber \"0 #\"\nA -> B : #\nnote right : #\nnote over A\n* #\n#\n-- # --\nend note\nalt # [#]\nA -> B ++ : [[http://a.b{#} #]]\nelse #\nreturn #\nend\nref over A : #\nref over A\n#\nend ref\n== # ==\n...#...\nnewpage #\nA -> B : x")]
     [InlineData("title\n#\nend title\n|#|\nstart\n:#;\n:x\n#;\n-> #;\nif (#) then (#)\n:a;\nelseif (#) then (#)\n:b;\nelse (#)\n:c;\nendif\nwhile (#) is (#)\n:d;\nendwhile (#)\nrepeat :#;\nbackward :#;\nrepeat while (#) is (#) not (#)\nswitch (#)\ncase (#)\n:e;\ncase (#)\n:f;\nendswitch\nnote right : #\npartition \"#\" {\n:g;\n}\nnote left\n#\nend note\nstop")]
@@ -91,7 +92,7 @@ public class PlantUmlDiagramTests
     [InlineData("node \"#\" {\nartifact \"#\" as A\n}\ndatabase \"#\" as D\ncloud \"#\" as C\nqueue \"#\" as Q\nstack \"#\" as S\nfile \"#\" as F\nlabel \"#\" as L\nagent \"#\" as T\nA --> D : #")]
     public void PlantUmlDiagram_ToSvg_LineMarks_AreNeverInTheDrawing(string body)
     {
-        var svg = PlantUmlDiagram.ToSvg($"@startuml\n{body.Replace("#", "a\uE100b\uE101c\uE102d\uE103e\uE110n\uE111f", StringComparison.Ordinal)}\n@enduml");
+        var svg = PlantUmlDiagram.ToSvg($"@startuml\n{body.Replace("#", "a\uE100b\uE101c\uE102d{{\uE103}}e\uE110n\uE111f", StringComparison.Ordinal)}\n@enduml");
         Assert.DoesNotContain(svg, c => c is >= '\uE100' and <= '\uE111');
         Assert.Contains(@"e\n", svg, StringComparison.Ordinal);
     }
@@ -101,7 +102,6 @@ public class PlantUmlDiagramTests
     [InlineData('\uE100')]
     [InlineData('\uE101')]
     [InlineData('\uE102')]
-    [InlineData('\uE103')]
     public void PlantUmlDiagram_ToSvg_LineMarkInANestedDiagram_KeepsItsPlaces(char mark)
     {
         var source = $"@startuml\ncomponent C [{{{{\nX -> Y : a{mark}b\nX -> Y : z\n!!bad\n}}}}]\n@enduml";

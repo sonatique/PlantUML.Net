@@ -67,7 +67,7 @@ public class PackageTests
     [InlineData("`!if`", "!if (1 == 1)\nA -> B\n!endif", "the preprocessor directive '!if' is not supported")]
     [InlineData("`!procedure`", "!procedure $x()\n!endprocedure", "the preprocessor directive '!procedure' is not supported")]
     [InlineData("macros with parameters", "!define X(a) a", "the macro 'X' has parameters, which are not supported")]
-    [InlineData("`%date()`", "A -> B : %date()", "the built-in function '%date()' is not supported")]
+    [InlineData("`%date()`", "A -> B : %date()", "the built-in function '%date()' is not supported (the drawing would change with the time)")]
     [InlineData("`!theme`", "!theme plain\nA -> B", "'!theme' is not supported")]
     [InlineData("`<style>`", "<style>\n</style>\nA -> B", "<style> blocks are not supported")]
     [InlineData("`<img:...>`", "A -> B : <img:x.png>", "the creole markup '<img:x.png>' is not supported")]

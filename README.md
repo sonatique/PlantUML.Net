@@ -92,7 +92,8 @@ Eight kinds of diagrams. The library knows a large part of what PlantUML 1.2026.
 - `left to right direction`, `skinparam linetype ortho` and `polyline`, and `hide`, `show`, `remove` and `restore` by a
   name, a stereotype, a tag or `@unlinked`, in all kinds but sequence and activity diagrams.
 - `newpage`, in all kinds but activity and state diagrams, as in PlantUML.
-- Comments, `!define NAME value`, `!undef`, `!$x = "value"` and `!$x ?= "value"`.
+- Comments, and of the preprocessor: variables (`!$x = 1 + 2`, `!$x ?= "value"`), also with JSON values and their paths
+  (`$x.name[0]`), `!define NAME value`, `!undef`, `!assert`, and most built-in functions, such as `%upper("a")`.
 - A diagram inside a text: the lines from `{{` to `}}` in a note, a title, the body of a class and so on, up to three
   deep.
 

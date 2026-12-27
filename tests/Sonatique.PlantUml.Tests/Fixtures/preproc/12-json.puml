@@ -1,0 +1,52 @@
+@startuml
+title JSON values
+!$o = {"name": "tea", "sizes": [1, 25, -3], "hot": true, "sugar": null, "in": {"cup": {"big": "yes"}}}
+!$l = ["a", ["b", "c"], {"d": 5}]
+!$key = "name"
+!define cold name
+A -> B : $o.name $o.sizes $o.hot [$o.sugar] $o.in.cup.big
+A -> B : $o.sizes[1] $l[0] $l[1][0] $l[2].d $l[1]
+A -> B : $o
+' The word in brackets is a name as it is written, or a variable
+A -> B : $o[name] $o[$key] $o[cold] $o[in][cup].big
+' The end of a path
+A -> B : $o.name, x and $o.name-1 and ($o.name) and $o.name/2 and "$o.name"
+A -> B : a##$o.name##b $l[0]##b $l[0]b
+' Not there
+A -> B : [$o.none] [$o.in.none] [$o.nöne]
+' A variable that is no JSON has no members
+!$n = 5
+A -> B : $n.b $n[1] $key.x
+' Over several lines, with comments between them and blanks before them
+!$lines = {
+  "a": 1,
+  ' a comment
+  "b": [
+    1, 2,
+  /' another
+  one '/
+    3
+  ],
+  "c": "}] {[ \" x"
+}
+A -> B : $lines.a $lines.b[2] $lines.c
+!$short = [1,
+2]
+A -> B : $short
+!$cut = ["one tw
+o", 1
+2]
+A -> B : $cut
+' The value of a name that has one is not read, so its other lines are lines of the diagram
+!$n ?= {
+"left": 1
+}
+' In expressions
+!$next = $o.sizes[0] + $l[2].d
+!$path = $o[$key] + "!"
+!$size = %size($o.sizes)
+!$inner = $o.in
+A -> B : $next $path $size $inner.cup.big
+!define SMALL $o.sizes[2] and $o.name
+A -> B : SMALL
+@enduml

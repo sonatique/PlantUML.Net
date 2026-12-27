@@ -1,0 +1,31 @@
+@startuml
+title Expressions
+!$two = 2
+!$text = "ab"
+!$sum = 1 + $two * 3 - 4 / 2
+!$brackets = (1 + $two) * (3 - 1)
+!$joined = "x" + $two + 'y"' + $text
+!$same = $two == 2
+!$other = $text != "ab"
+!$both = $two > 1 && $text == "ab"
+!$one = $two < 1 || $text <= "b"
+!$less = -3 - -4
+!$word = abc
+!$inWord = $text.more.$two
+!$calls = %strlen($text + "cde") + %upper(%substr("hello", 1, $two))
+!$quote = 'say "hi"'
+A -> B : $sum $brackets $joined
+A -> B : $same $other $both $one
+A -> B : $less $word $inWord $calls $quote
+' A call in a line has expressions as its arguments, and is no word before its name
+A -> B : %upper($text + "c")x and x%strlen($text)
+A -> B : %true()%false( )%upper( "a" ) 5%upper("b")c
+A -> B : %splitstr("a,b", ",") %string(1 + 2)
+' What only looks like a call is text
+A -> B : 50% of (x), foo(1), $f(2), %nope(3), %upper, 100%
+A -> B : %upper ("a")
+' The names around a call have nothing to do with it
+A -> B : ##%upper("a")## ##$two##%upper("b")##
+' What a function gives is not read again
+A -> B : %percent()upper("k") %chr(36)two
+@enduml

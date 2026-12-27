@@ -131,6 +131,9 @@ public class PreprocessorTests
     [InlineData("A -> B : x /'''a b'''/ z", "A -> B : x /'''a b'''/ z")]
     [InlineData("A -> B : x /' z", "A -> B : x /' z")]
     [InlineData("A -> B : it's '/", "A -> B : it's '/")]
+    [InlineData("A -> B : x /' y '/\u00a0", "A -> B : x /' y '/")]
+    [InlineData("\u00a0/' y '/ x", "/' y '/ x")]
+    [InlineData("\u00a0/' y '/\u00a0", null)]
     [InlineData("'/ A -> B", null)]
     [InlineData("/' '/", null)]
     [InlineData("/'/", null)]
@@ -428,6 +431,13 @@ public class PreprocessorTests
     public void PlantUmlPreprocessor_Run_NoFunction_IsAText(string text) => Assert.Equal(["A -> B : " + text], Texts(Run($"A -> B : {text}\n")));
 
     /// <summary>
+    ///     Validates that the value of an expression (V1) and the mark of a function (R19) stand in the text.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPreprocessor_Run_ExpressionAndFunction_AreReplaced() =>
+        Assert.Equal(["B -> C : 3 a\uE100b"], Texts(Run("!$sum = 1 + 2\nB -> C : $sum a%newline()b")));
+
+    /// <summary>
     ///     Validates that a substituted character is located at the name it replaces.
     /// </summary>
     [Fact]
@@ -443,8 +453,8 @@ public class PreprocessorTests
     }
 
     /// <summary>
-    ///     Validates that an unsupported directive is refused at its line: a macro with parameters, an expression, a
-    ///     block, a function, a theme, and a built-in function.
+    ///     Validates that an unsupported directive is refused at its line: a macro with parameters, a block, a function, a
+    ///     theme, and a built-in function.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <param name="code">The code.</param>
@@ -452,13 +462,11 @@ public class PreprocessorTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("!define F(x) x", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the macro 'F' has parameters, which are not supported")]
-    [InlineData("!$sum = 1 + 2", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the value of the variable is an expression, which is not supported")]
     [InlineData("!if %true()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!if' is not supported")]
     [InlineData("!function $f()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!function' is not supported")]
     [InlineData("!theme cerulean", PlantUmlDiagnosticCodes.ThemeUnsupported, 1, "'!theme' is not supported")]
-    [InlineData("B -> C : %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 10, "the built-in function '%date()' is not supported")]
-    [InlineData("!define X a %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 13, "the built-in function '%date()' is not supported")]
-    [InlineData("B -> C : a%newline()b", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 11, "the built-in function '%newline()' is not supported")]
+    [InlineData("B -> C : %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 10, "the built-in function '%date()' is not supported (the drawing would change with the time)")]
+    [InlineData("!define X a %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 13, "the built-in function '%date()' is not supported (the drawing would change with the time)")]
     public void PlantUmlPreprocessor_Run_UnsupportedDirective_IsRefused(string line, string code, int column, string reason)
     {
         // Arrange / Act

@@ -1,0 +1,20 @@
+@startuml
+title What comes first
+!$x = 5
+A -> B : 1
+!$x = 7
+A -> B
+!1 = 6
+A -> B : 1
+A -> B : one two a b
+A -> B : 3 4 a ' b
+A -> B : one
+B -> C : 1
+C -> D
+D -> E
+A -> B : two
+@append E -> F
+A -> B : three
+@unpause
+A -> B : four
+@enduml

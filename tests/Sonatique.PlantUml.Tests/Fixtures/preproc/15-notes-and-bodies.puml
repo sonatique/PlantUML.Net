@@ -1,0 +1,42 @@
+@startuml
+' Directives work in notes, bodies and diagrams in texts (R15), and other words behind a ! are text (R13)
+!$who = "Ann"
+!define ROLE cook
+note over A
+  !important for $who
+  ! if 0
+  !$who = "Bob"
+  !define ROLE waiter
+  $who is ROLE
+  !undef ROLE
+  !undef $nobody
+
+  ROLE!
+  !$list = [1,
+  2]
+  $list[1] !$who = "Cid"
+  ! global $new = 5
+  $new
+  /' a comment '/
+  ' and one more
+end note
+class $who {
+  !$who = "Dan"
+  +$who : ROLE
+}
+A -> B : see {{
+  !$inner = "in"
+  C -> D : $inner $who
+  !log $inner
+  ' (what a function makes of a % is no call there)
+  D -> C : %percent()upper("k")
+}} $inner
+legend
+!pragma x
+!assert 1
+!endforeach
+!include_foo
+!logx
+!function
+end legend
+@enduml
