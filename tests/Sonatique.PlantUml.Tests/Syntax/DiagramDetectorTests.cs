@@ -522,6 +522,63 @@ public class DiagramDetectorTests
     }
 
     /// <summary>
+    ///     Validates that a mistake is named where PlantUML names it: at the first statement that is refused by the kind
+    ///     that reads the most lines, whatever a line further on declares; and that the reason names this kind. An action
+    ///     without its end is a mistake where it starts.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line that PlantUML names.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("A -> B\nbogus\nactivate B", 3, "'bogus' is not a statement of a sequence diagram")]
+    [InlineData("A -> B\nbogus\nclass C", 3, "'bogus' is not a class diagram statement")]
+    [InlineData("A -> B\nbogus\njson J {\n\"a\": 1\n}", 3, "'bogus' is not a class diagram statement")]
+    [InlineData("start\n:a;\n(A)\nstpo", 5, "'stpo' is not a statement of an activity diagram")]
+    [InlineData("start\nif (x) then (yes)\n:a;\nendif\nstpo", 6, "'stpo' is not a statement of an activity diagram")]
+    [InlineData("left to right direction\nAlice -> Bob : x\nactivate Alice", 4, "'activate Alice' is not a class diagram statement")]
+    [InlineData("actor Customer\nCustomer -> (Buy)\nwrong line", 4, "'wrong line' is not a usecase diagram statement")]
+    [InlineData(":User: --> (Buy)\nstpo\n(Buy) --> (Pay)", 3, "'stpo' is not a usecase diagram statement")]
+    [InlineData("Order --> clock\nclock : tick()\nbogus", 4, "'bogus' is not a class diagram statement")]
+    [InlineData("class A\nobject O\nbogus\ncomponent C", 4, "'bogus' is not a class diagram statement")]
+    [InlineData("[*] --> A\nbogus\nclass B", 3, "'bogus' is not a state diagram statement")]
+    [InlineData("start\n:a;\n:b\nstop", 4, "the action is not closed")]
+    [InlineData(":a\nstop", 2, "the action is not closed")]
+    [InlineData("allowmixing\nstart", 2, "'allowmixing' is not a statement of an activity diagram")]
+    public void PlantUmlDiagramDetector_Detect_Mistake_IsNamedByTheKindThatReadsTheMost(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that a text of a kind that is not drawn says so, but not when only a later line is one of such a
+    ///     kind; and that a macro of a library names no kind.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the reason.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("[Task] lasts 3 days\n[Other] lasts 2 days", 2, "'gantt' diagrams are not drawn by this version")]
+    [InlineData("Project starts 2020-01-01\n[Task] lasts 3 days", 3, "'gantt' diagrams are not drawn by this version")]
+    [InlineData("A -> B\nbogus\nbogus\n[Task] lasts 3 days", 3, "'bogus' is not a statement of a sequence diagram")]
+    [InlineData("robust \"Web\" as W\n@0\nW is Idle", 2, "'timing' diagrams are not drawn by this version")]
+    [InlineData("nwdiag {\nnetwork n {\n}\n}", 2, "'nwdiag' diagrams are not drawn by this version")]
+    [InlineData("json\n{ \"a\": 1 }", 2, "'json' diagrams are not drawn by this version")]
+    [InlineData("class A\nbogus\nrobust \"Web\" as W", 3, "'bogus' is not a class diagram statement")]
+    [InlineData("Person(a, \"A\")\nSystem(b, \"B\")", 2, "'Person(a, \"A\")' is not a statement of any kind of diagram")]
+    public void PlantUmlDiagramDetector_Detect_KindThatIsNotDrawn_IsNamedWhereItStarts(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+    }
+
+    /// <summary>
     ///     Validates that an action without its colon is refused at its place, also when it starts with a word that
     ///     declares an element of a deployment diagram.
     /// </summary>

@@ -251,7 +251,7 @@ public class MixedElementsTests
     [InlineData("allowmixing\nnode N {\nport p\np : text\n}", 5, 1, "'p' is not a class, so its member is not drawn")]
     [InlineData("class A\nnode N {\nport p\n}", 4, 1, "'port' is not an element of a class diagram")]
     [InlineData("class A\nactor :Main Admin:", 3, 1, "'actor' is not an element of a class diagram")]
-    [InlineData("actor :p: as Q\nclass A", 2, 1, "'actor' is not an element of a class diagram")]
+    [InlineData("actor :p: as Q\nclass A", 3, 1, "'class' is not an element of a usecase diagram, which line 2 makes this")]
     [InlineData("allowmixing\nactor B as \"Long\"", 3, 9, "'as \"Long\"' cannot follow the declaration of 'B'")]
     [InlineData("allowmixing\nstate S {\n}", 3, 9, "'{' cannot follow the declaration of 'S'")]
     [InlineData("allowmixing\nnode B #line:red", 3, 8, "an element of another kind has only a background color here")]

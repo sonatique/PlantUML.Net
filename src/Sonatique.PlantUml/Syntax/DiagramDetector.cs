@@ -28,6 +28,30 @@ internal sealed record DetectedDiagram(string DiagramType, string Keyword, Plant
 }
 
 /// <summary>
+///     How far one kind of diagram reads a text.
+/// </summary>
+/// <param name="Refused">The statements that the kind refuses, found when they are asked for.</param>
+/// <param name="Kind">Gets the kind, which takes another look at the text.</param>
+internal sealed record Reading(IEnumerable<SourceStatement> Refused, Func<DetectedDiagram> Kind)
+{
+    /// <summary>
+    ///     Gets the first statement that the kind refuses, or null when it accepts all of them.
+    /// </summary>
+    public SourceStatement? Mistake { get; } = Refused.FirstOrDefault();
+
+    /// <summary>
+    ///     Gets the line of the first statement that the kind refuses.
+    /// </summary>
+    public int Line => Mistake?.Location.Line ?? int.MaxValue;
+
+    /// <summary>
+    ///     Finds the line of the second statement that the kind refuses.
+    /// </summary>
+    /// <returns>The line, or the highest number when there is none.</returns>
+    public int NextLine() => Refused.ElementAtOrDefault(1)?.Location.Line ?? int.MaxValue;
+}
+
+/// <summary>
 ///     Detects the type of a diagram from its <c>@start</c> tag and, for <c>@startuml</c>, from its statements, in the
 ///     order PlantUML's diagram factories try them.
 /// </summary>
@@ -38,10 +62,10 @@ internal sealed record DetectedDiagram(string DiagramType, string Keyword, Plant
 ///         hint that names the nearest known tag. Inside <c>@startuml</c> (or a text without a tag), PlantUML tries its
 ///         types in a fixed order, and the first that accepts every statement is the type: the sequence diagram, the
 ///         class family, the legacy activity diagram, the description family, the state diagram, and the activity
-///         diagram of the new syntax. When none does, the first statement with a keyword that only another type uses
-///         (<c>class</c>, <c>usecase</c>, <c>[*]</c>, <c>(*)</c>, <c>component</c>, <c>node</c>, ...) names that type,
-///         which is drawn or only recognized; else the text is a syntax error at the first statement that the more
-///         likely of the sequence and activity diagrams does not accept.
+///         diagram of the new syntax. When none does, it is the type that accepts the most lines, and its parser names
+///         the mistake at the first statement that it does not accept (those of the sequence and the activity diagram
+///         are named here). When that statement is one of a type that is not drawn (<c>robust</c>, <c>nwdiag</c>, ...),
+///         or no type accepts a line and a later one is, that type is named instead.
 ///     </para>
 ///     <para>
 ///         The statements are recognized by their leading keywords and arrows only; the diagram parser then reads them
@@ -169,7 +193,7 @@ internal static partial class DiagramDetector
         "scale", "hide", "show", "skin", "minwidth", "page", "rotate", "footbox", "set",
     };
 
-    /// <summary>The keywords that only another (not drawn) type uses, with that type, in the order they are tried.</summary>
+    /// <summary>The keywords that declare something in one type, drawn or not, with that type, in the order they are tried.</summary>
     private static readonly (string Keyword, string Type)[] OtherTypeKeywords =
     [
         ("class", "class"),
@@ -305,12 +329,12 @@ internal static partial class DiagramDetector
             && ((!AcceptsSequence(s.Text) && !withText.Contains(s)) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsOnlyElement(s.Text)
                 || HidesElements(s.Text) || ElementTextCloser(s.Text) is not null || s == emptied || EntityOfClassDiagram().IsMatch(s.Text)
                 || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
-        var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
         // (Group *-- User alone would open a group around nothing, so it is a link; a partition around nothing is one of an
         // activity diagram)
         bool IsSequence(SourceStatement s) => Classify(s.Text) != StatementFamily.Common && !IsPartition(s.Text);
-        if (sequenceReject is null
+        var readings = new List<Reading> { new(outer.Where(SequenceRefuses), () => Detected("sequence", outer)) };
+        if (readings[0].Mistake is null
             && (outer.FirstOrDefault(s => IsSequence(s) && !withText.Contains(s))
                 ?? outer.FirstOrDefault(s => IsSequence(s) && !IsClassOnlyLink(s))
                 ?? (onlyCommon || outer.Any(s => IsPartition(s.Text)) ? outer.FirstOrDefault(s => FormOfNote(s.Text) == NoteForm.Participant) : null)) is { } sequence)
@@ -319,28 +343,28 @@ internal static partial class DiagramDetector
         }
 
         // Then the graph families in PlantUML's order: class, description, and state
-        if (DetectGraphs(statements, cancellationToken).FirstOrDefault() is { } graph)
+        foreach (var graph in DetectGraphs(statements, cancellationToken))
         {
-            return graph;
-        }
-
-        // Then the activity diagram of the new syntax; the later lines of its tests and arrow texts are text
-        var activity = Each(OuterStatements(statements, withActions: true, cancellationToken, withTests: true), cancellationToken);
-        var activityReject = activity.FirstOrDefault(s => !AcceptsActivity(s.Text));
-        DetectedDiagram? openActivity = null;
-        if (activityReject is null && activity.Any(s => Classify(s.Text) == StatementFamily.Activity))
-        {
-            var first = activity.First(s => Classify(s.Text) != StatementFamily.Common);
-            var detected = new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
-            var last = activity.Last().Text;
-            if ((!OpensAction(last) && !OpensBackward(last)) || EndsAction(statements[^1].Text))
+            if (graph.Mistake is null)
             {
-                return detected;
+                return graph.Kind();
             }
 
-            // An action without its end takes all later lines, whatever they are, so another type comes first
-            openActivity = detected;
+            readings.Add(graph);
         }
+
+        // Then the activity diagram of the new syntax; the later lines of its tests and arrow texts are text. As in
+        // PlantUML, an action without its end is a mistake, although it takes all later lines
+        var activity = Each(OuterStatements(statements, withActions: true, cancellationToken, withTests: true), cancellationToken);
+        var last = activity.Last();
+        var openAction = (OpensAction(last.Text) || OpensBackward(last.Text)) && !EndsAction(statements[^1].Text) ? last : null;
+        var asActivity = new Reading(activity.Where(s => !AcceptsActivity(s.Text) || s == openAction), () => Detected("activity", activity));
+        if (asActivity.Mistake is null && activity.Any(s => Classify(s.Text) == StatementFamily.Activity))
+        {
+            return asActivity.Kind();
+        }
+
+        readings.Add(asActivity);
 
         // The legacy activity diagram: no type above accepts its links, but an action may hold one as text
         if ((LegacyBar(outer) ?? outer.FirstOrDefault(s => IsLegacyLink(s.Text))) is { } legacy)
@@ -348,37 +372,71 @@ internal static partial class DiagramDetector
             return new DetectedDiagram("activity-legacy", FirstWord(legacy.Text), legacy.Location);
         }
 
-        // The first statement that only another type uses names that type; but in an activity diagram, 'process the order'
-        // is an action without its colon, and 'allowmixing' the statement that does not fit
-        var activityScore = outer.Count(s => Classify(s.Text) == StatementFamily.Activity);
-        bool IsInActivity(string text) => activityScore > 0
-            && ((FirstWord(text).ToLowerInvariant() is "action" or "process" && text.IndexOfAny(['[', '"']) < 0) || MixedElements.AllowsMixing(text));
+        // Before a statement of an activity diagram, 'allowmixing' or 'process the order' (an action without its colon) is
+        // the mistake, so a kind that has read nothing else is out
+        static bool IsSlip(string text) => MixedElements.AllowsMixing(text)
+            || (FirstWord(text).ToLowerInvariant() is "action" or "process" && text.IndexOfAny(['[', '"']) < 0);
+        readings.RemoveAll(r => r.Mistake is null || (asActivity.Line < r.Line && Classify(r.Mistake.Text) == StatementFamily.Activity && !OpensAction(r.Mistake.Text)
+            && outer.TakeWhile(s => s.Location.Line < r.Line).All(s => Classify(s.Text) == StatementFamily.Common || IsSlip(s.Text))));
+
+        // As in PlantUML, the kind that reads the most lines names the mistake; of several, the one that then reads on the
+        // furthest, or the only one that can read it: an action without its end (no color before a name)
+        var line = readings.Max(r => r.Line);
+        var isAction = asActivity.Mistake == openAction && openAction is not null && CommonStatements.ColorBeforeName(openAction, 0) is null;
+        var best = readings.Where(r => r.Line == line).MaxBy(r => (r.NextLine(), isAction && r == asActivity))!;
+        var kind = best.Kind();
+
+        // The first keyword of its family gives it its name, unless the mistake, or any line of a text that no kind reads,
+        // is a statement of a kind that is not drawn (json J { is a table of a graph diagram)
+        var isUnread = outer.TakeWhile(s => s.Location.Line < line).All(s => Classify(s.Text) == StatementFamily.Common);
         foreach (var statement in outer)
         {
-            if (!IsInActivity(statement.Text) && OtherType(statement.Text) is { } other)
+            if (OtherType(statement.Text) is { } type
+                && (FamilyOf(type) == FamilyOf(kind.DiagramType)
+                    || (!SupportedTypes.Contains(type) && !DeclaresTable(statement.Text) && (isUnread || statement.Location.Line == line))))
             {
-                return new DetectedDiagram(other, FirstWord(statement.Text), statement.Location);
+                return new DetectedDiagram(type, FirstWord(statement.Text), statement.Location);
             }
         }
 
-        if (openActivity is not null)
+        var isSequence = kind.DiagramType == "sequence";
+        if (!isSequence && (best != asActivity || best.Mistake == openAction))
         {
-            return openActivity;
+            return kind;
         }
 
-        // Otherwise the error is at the first statement the more likely drawn type refuses, but a wrong setting comes
-        // before a link of a use case diagram
-        var sequenceScore = outer.Count(s => Classify(s.Text) == StatementFamily.Sequence);
-        var (reject, family) = activityScore > sequenceScore && activityReject is not null
-            ? (activityReject, "an activity")
-            : (outer.FirstOrDefault(s => SequenceRefuses(s) && !AcceptsDescription(s) && SettingKeywords.Contains(FirstWord(s.Text))) ?? sequenceReject ?? outer.First(), "a sequence");
-        throw CommonStatements.Mistake(reject) ?? (family == "a sequence" ? CommonStatements.ColorBeforeName(reject, 0) : null) ?? new PlantUmlException(
+        var mistake = best.Mistake!;
+        throw CommonStatements.Mistake(mistake) ?? (isSequence ? CommonStatements.ColorBeforeName(mistake, 0) : null) ?? new PlantUmlException(
             PlantUmlDiagnosticCodes.SyntaxError,
-            $"'{Shorten(reject.Text)}' is not a statement of {family} diagram",
-            reject.Location,
-            family == "a sequence"
+            $"'{Shorten(mistake.Text)}' is not a statement of {(!isSequence ? "an activity" : IsCall(mistake.Text) ? "any kind of" : "a sequence")} diagram",
+            mistake.Location,
+            isSequence
                 ? "write a message as 'A -> B : text' and declare participants with 'participant', 'actor', ..."
                 : "write an action as ':text;' and use start, stop, if, while, repeat, fork and partition");
+    }
+
+    /// <summary>
+    ///     Gets one type for all those that the same family of diagrams draws.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The first type of its family.</returns>
+    private static string FamilyOf(string type) => type switch
+    {
+        "object" => "class",
+        "component" or "deployment" => "usecase",
+        _ => type,
+    };
+
+    /// <summary>
+    ///     Names a kind of diagram by its first statement that is not common to all kinds.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="statements">The statements as that kind reads them.</param>
+    /// <returns>The kind.</returns>
+    private static DetectedDiagram Detected(string type, IEnumerable<SourceStatement> statements)
+    {
+        var first = statements.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? statements.First();
+        return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
     }
 
     /// <summary>
@@ -1461,7 +1519,7 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Gets the type that only another (not drawn) diagram type uses a statement for, or null.
+    ///     Gets the type of diagram, drawn or not, that a statement declares something of, or null.
     /// </summary>
     /// <remarks>
     ///     A keyword that is the left end of an arrow (<c>Agent -&gt; : x</c>) names a participant, not a type
@@ -1494,7 +1552,8 @@ internal static partial class DiagramDetector
             return "usecase";
         }
 
-        // A keyword names a type only when it declares something: a word that an arrow starts from is a name
+        // A keyword names a type only when it declares something: a word that an arrow starts from is a name, and one with
+        // values in parentheses a macro
         var word = DeclarationWord(text);
         foreach (var (keyword, type) in OtherTypeKeywords)
         {

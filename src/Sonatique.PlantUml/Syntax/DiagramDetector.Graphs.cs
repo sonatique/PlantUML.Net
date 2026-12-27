@@ -78,20 +78,20 @@ internal static partial class DiagramDetector
     public static IEnumerable<DetectedDiagram> DetectNext(PreprocessedSource source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return DetectGraphs([.. source.Block.Statements.Where(s => s.Text.Length > 0)], cancellationToken).Skip(1);
+        return DetectGraphs([.. source.Block.Statements.Where(s => s.Text.Length > 0)], cancellationToken)
+            .Where(r => r.Mistake is null).Skip(1).Select(r => r.Kind());
     }
 
     /// <summary>
-    ///     Detects the graph diagram families in PlantUML's order: the class family, the description family, and the
-    ///     state diagram.
+    ///     Reads the statements as each graph diagram family in PlantUML's order: the class family, the description family,
+    ///     and the state diagram.
     /// </summary>
     /// <param name="statements">The non-empty statements.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
-    /// <returns>The types of the families that accept every statement, each found when it is asked for.</returns>
-    private static IEnumerable<DetectedDiagram> DetectGraphs(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
+    /// <returns>How far each family reads them, found when it is asked for.</returns>
+    private static IEnumerable<Reading> DetectGraphs(IReadOnlyList<SourceStatement> statements, CancellationToken cancellationToken)
     {
         var outer = Each(OuterStatements(statements, withActions: false, cancellationToken), cancellationToken);
-        var isAlone = true;
         var elements = Each(OuterStatements(statements, withActions: false, cancellationToken, withElementTexts: true), cancellationToken);
 
         // The class family: every statement outside the bodies is a class statement, or declares an element of another kind
@@ -104,47 +104,44 @@ internal static partial class DiagramDetector
             return allows || MixedElements.Declares(text, mixes) || MixedElements.TextCloser(text) is not null;
         }
 
-        var isClass = classOuter.All(s => AcceptsMixed(s.Text) || AcceptsClass(s));
+        var asClass = new Reading(classOuter.Where(s => !AcceptsMixed(s.Text) && !AcceptsClass(s)), Class);
         elements = Each(ClassOuterStatements(elements, tablesOnly: true), cancellationToken);
-        var isDescription = new Lazy<bool>(() => elements.All(AcceptsDescription));
+        var asDescription = new Lazy<Reading>(() => new Reading(elements.Where(s => !AcceptsDescription(s)), Description));
 
         // (a text that PlantUML's class diagram refuses is a class diagram here when no description diagram draws it)
         var beforeBrace = statements.Zip(statements.Skip(1)).Where(p => p.Second.Text == "{").Select(p => p.First).ToHashSet();
-        var descriptionFirst = isClass && !mixes
-            && classOuter.Any(s => MixedElements.TextCloser(s.Text) is null && IsOtherwiseInClass(s, beforeBrace.Contains(s))) && isDescription.Value;
+        var descriptionFirst = asClass.Mistake is null && !mixes
+            && classOuter.Any(s => MixedElements.TextCloser(s.Text) is null && IsOtherwiseInClass(s, beforeBrace.Contains(s))) && asDescription.Value.Mistake is null;
         if (descriptionFirst)
         {
-            yield return Description() with { NextKindMayDraw = true };
+            yield return asDescription.Value with { Kind = () => Description() with { NextKindMayDraw = true } };
         }
 
-        if (isClass)
+        yield return asClass;
+        if (!descriptionFirst)
         {
-            isAlone = false;
-            var first = classOuter.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? classOuter.First();
-            var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together") && DeclaresClass(s));
-            var type = declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class";
-            yield return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
-        }
-
-        if (!descriptionFirst && isDescription.Value)
-        {
-            yield return Description();
+            yield return asDescription.Value;
         }
 
         // The state diagram. A name in quotes at a transition, which PlantUML refuses, is only read where no other family
         // accepts the text
         outer = Each(ClassOuterStatements(outer, tablesOnly: true), cancellationToken);
-        if (outer.All(s => AcceptsState(s, isAlone)) && outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null)
+        var isAlone = asClass.Mistake is not null && asDescription.Value.Mistake is not null;
+        var asState = new Reading(outer.Where(s => !AcceptsState(s, isAlone)), () => Detected("state", outer));
+        if (asState.Mistake is not null || (outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null))
         {
-            var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
-            yield return new DetectedDiagram("state", FirstWord(first.Text), first.Location);
+            yield return asState;
+        }
+
+        DetectedDiagram Class()
+        {
+            var declaration = classOuter.FirstOrDefault(s => FirstWord(s.Text) is not ("package" or "namespace" or "together") && DeclaresClass(s));
+            return Detected(declaration is not null && FirstWord(declaration.Text).ToLowerInvariant() is "object" or "map" ? "object" : "class", classOuter);
         }
 
         // The description family: use case, then component, then deployment by the constructs it uses
         DetectedDiagram Description()
         {
-            isAlone = false;
-            var first = elements.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common) ?? elements.First();
             var type = "deployment";
             if (elements.Any(IsUseCaseConstruct))
             {
@@ -155,7 +152,7 @@ internal static partial class DiagramDetector
                 type = "component";
             }
 
-            return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
+            return Detected(type, elements);
         }
     }
 
@@ -650,7 +647,15 @@ internal static partial class DiagramDetector
     /// <param name="text">The statement text.</param>
     /// <returns>The first word, or empty.</returns>
     private static string DeclarationWord(string text) =>
-        StartsWithArrowFromFirstWord(text) ? string.Empty : FirstWord(text);
+        StartsWithArrowFromFirstWord(text) || IsCall(text) ? string.Empty : FirstWord(text);
+
+    /// <summary>
+    ///     Decides whether a statement calls a macro with several values, such as <c>Person(a, "A")</c> of C4, whose name
+    ///     can be a keyword of a deployment diagram.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool IsCall(string text) => text.AsSpan(FirstWord(text).Length) is ['(', .. var values] && values.Contains(',');
 
     /// <summary>
     ///     Gets the word of a statement that may be a declaration keyword of the class family: the one after a
@@ -686,6 +691,12 @@ internal static partial class DiagramDetector
     {
         var text = statement.Text;
         var word = DeclarationWord(text);
+        if (text.Equals("json", StringComparison.OrdinalIgnoreCase))
+        {
+            // (a json table has a name)
+            return false;
+        }
+
         if (Classify(text) == StatementFamily.Common || text == "}" || ClassFamilyKeywords.Contains(ClassWord(text)) || SvekSyntax.TryReadDirection(text, out _)
             || SvekSyntax.TryReadStereotypesOfName(text, out _, out _) || SvekSyntax.IsDottedCircle(text) || text.Equals("layout_new_line", StringComparison.OrdinalIgnoreCase))
         {
