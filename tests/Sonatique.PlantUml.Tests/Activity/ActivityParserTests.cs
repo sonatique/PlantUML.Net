@@ -143,7 +143,7 @@ public class ActivityParserTests
         // Assert
         var fork = Assert.IsType<ActivityFork>(model.Root.Items[0]);
         Assert.Equal(3, fork.Branches.Count);
-        Assert.Equal(("all", ActivityForkStyle.Fork), (fork.Label, fork.Style));
+        Assert.Equal(("{all}", ActivityForkStyle.Fork), (fork.Label, fork.Style));
         Assert.Equal(ActivityForkStyle.Merge, Assert.IsType<ActivityFork>(model.Root.Items[1]).Style);
         Assert.Equal(2, Assert.IsType<ActivitySplit>(model.Root.Items[2]).Branches.Count);
     }

@@ -87,6 +87,9 @@ public class PlantUmlReferenceLayoutTests
         var golden = PlantUmlReferenceMarkTests.LoadGolden("activity", name);
         var document = PlantUmlDocument.Parse(text);
 
+        // (the line of a split with hidden arrows takes its place, but nobody sees it)
+        golden.Descendants(Svg + "line").Where(l => l.Attribute("style")!.Value == "stroke:none;").Remove();
+
         // Act
         var scene = document.LayoutScene();
 

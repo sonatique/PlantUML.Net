@@ -1244,7 +1244,7 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads <c>end fork</c> or <c>end merge</c> with an optional <c>{label}</c>.
+    ///     Reads <c>end fork</c> or <c>end merge</c> with an optional <c>{label}</c>; the braces are part of the label.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="style">How the fork ends.</param>
@@ -1255,7 +1255,7 @@ internal sealed partial class ActivityParser
         string? label = null;
         if (trimmed.StartsWith('{') && trimmed.EndsWith('}') && trimmed.Length > 2)
         {
-            label = trimmed[1..^1];
+            label = trimmed;
         }
         else if (trimmed.Length > 0)
         {

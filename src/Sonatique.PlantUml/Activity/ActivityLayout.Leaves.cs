@@ -567,10 +567,8 @@ internal sealed class ThinSplitTile(ActivityLayout layout, Rgba32? color, Activi
     /// <inheritdoc/>
     public override void Draw(TileCanvas canvas, double x, double y)
     {
-        if (color is { } line)
-        {
-            canvas.Line("split", x + First, y, x + Last, y, new SceneStroke(line, 1.5));
-        }
+        // (a line without a color still takes its place)
+        canvas.Line("split", x + First, y, x + Last, y, color is { } line ? new SceneStroke(line, 1.5) : null);
     }
 
     /// <inheritdoc/>

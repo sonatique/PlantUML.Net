@@ -1,0 +1,15 @@
+@startuml
+split
+  -[hidden]->
+  :By mail;
+split again
+  -[hidden]->
+  :By phone;
+end split
+fork
+  :Check;
+fork again
+  :Record;
+end fork {and}
+stop
+@enduml
