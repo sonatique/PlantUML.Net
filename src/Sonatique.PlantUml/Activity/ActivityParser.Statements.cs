@@ -1172,7 +1172,6 @@ internal sealed partial class ActivityParser
         }
 
         split.Last.OutLink = TakeNext();
-        split.LaneOut = _lane;
         Close();
     }
 
@@ -1463,7 +1462,8 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads a swimlane: <c>|Name|</c>, <c>|#color|Name|</c>, or <c>|Name| label</c>.
+    ///     Reads a swimlane: <c>|Name|</c>, <c>|#color|Name|</c>, or <c>|Name| label</c>. Blanks belong to the name
+    ///     and to the label, as in PlantUML: <c>| A |</c> is not <c>|A|</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     private void ReadSwimlane(SourceStatement statement)
@@ -1482,13 +1482,13 @@ internal sealed partial class ActivityParser
             at = 1;
         }
 
-        if (parts.Length < at + 2 || parts[at].Trim().Length == 0)
+        if (parts.Length < at + 2 || parts[at].Length == 0)
         {
             throw Error($"'{Shorten(statement.Text)}' is not a valid swimlane", statement.Location, "write a swimlane as '|Name|' or '|#color|Name|'");
         }
 
-        var label = string.Join('|', parts[(at + 1)..]).Trim();
-        SwitchLane(statement, parts[at].Trim(), color, label.Length == 0 ? null : label);
+        var label = string.Join('|', parts[(at + 1)..]);
+        SwitchLane(statement, parts[at], color, label.Length == 0 ? null : label);
     }
 
     /// <summary>

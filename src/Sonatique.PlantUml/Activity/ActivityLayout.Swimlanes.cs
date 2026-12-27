@@ -23,7 +23,8 @@ internal sealed partial class ActivityLayout
         var lanes = Lanes;
         var count = lanes.Count;
 
-        // The extent of what each lane draws, its title, and its width (the last, unnamed lane is empty)
+        // The extent of what each lane draws, its title, and its width. PlantUML adds a lane without a name at the end:
+        // its title is a blank, and it counts as empty
         var extents = new SceneRect[count + 1];
         var titles = new TextBlock[count + 1];
         var widths = new double[count + 1];
@@ -37,15 +38,15 @@ internal sealed partial class ActivityLayout
         }
 
         extents[count] = new SceneRect(0, 0, 0, 0);
-        titles[count] = TextBlock.Empty;
-        var titlesHeight = titles.Max(t => t.Height);
+        titles[count] = Text(" ", SkinElement.Swimlane, _model.KeywordLocation);
+        var titlesHeight = titles.Take(count).Max(t => t.Height);
         var titleDy = titlesHeight > 0 ? titlesHeight + 5 : 0;
         var height = root.Geometry.Height + titleDy;
 
         // The dividers and the translation of each lane
         double HalfMissing(int i)
         {
-            if (i == 0 || i > count)
+            if (i == 0 || i > count + 1)
             {
                 return DividerHalf;
             }
@@ -71,9 +72,7 @@ internal sealed partial class ActivityLayout
         var dividerStroke = style.Stroke ?? new SceneStroke(SkinTheme.Black, 1.5);
 
         // The unpainted background of the titles, which spans every lane and sets the width of the page
-        var firstDivider = translates[0] + extents[0].X - dividers[0].X2;
-        var lastDivider = translates[count] + extents[count].X - dividers[count].X2;
-        var titlesBack = output.Rect("lane-titles", firstDivider, 0, lastDivider - firstDivider + 1.5, titlesHeight, 0, null, null);
+        var titlesBack = output.Rect("lane-titles", DividerHalf, 0, translates[count] - (2 * DividerHalf) - 1, titlesHeight, 0, null, null);
         titlesBack.IgnoreX = true;
         titlesBack.IgnoreY = true;
 
@@ -88,11 +87,9 @@ internal sealed partial class ActivityLayout
                 back.IgnoreY = true;
             }
 
-            if (i < count)
-            {
-                var column = (x - dividers[i].X2, x + widths[i] + dividers[i + 1].X1);
-                root.Draw(output.ForLane(lanes[i], column), translates[i], titleDy);
-            }
+            // The tile of the whole diagram draws its own shapes in every lane, also in the last one without a name
+            var column = i < count ? (x - dividers[i].X2, x + widths[i] + dividers[i + 1].X1) : (x, x);
+            root.Draw(output.ForLane(i < count ? lanes[i] : new ActivityLane(string.Empty, count, default), column), translates[i], titleDy);
 
             var dividerX = x - (dividers[i].X1 + dividers[i].X2);
             output.Empty(dividerX, 0, dividers[i].X1 + dividers[i].X2, 1);
@@ -113,13 +110,17 @@ internal sealed partial class ActivityLayout
         {
             var left = translates[i] + extents[i].X;
             var title = titles[i];
+            var titleX = left + ((widths[i] - title.Width) / 2);
             var before = output.Shapes.Count;
-            output.Text(title, left + ((widths[i] - title.Width) / 2), 0, TextAlign.Left, "lane-title");
+            output.Text(title, titleX, 0, TextAlign.Left, "lane-title");
+
+            // The blanks at the start of a title count for the size of the page
+            output.Add(new ActivityShape(ActivityShapeKind.Empty, "empty") { X = titleX, Width = title.Width, CountsForSlots = false });
             for (var j = before; j < output.Shapes.Count; j++)
             {
                 var shape = output.Shapes[j];
                 shape.IgnoreX = true;
-                shape.Center = (left, widths[i], title.Width, shape.X - (left + ((widths[i] - title.Width) / 2)));
+                shape.Center = (left, widths[i], title.Width, shape.X - titleX);
             }
         }
 

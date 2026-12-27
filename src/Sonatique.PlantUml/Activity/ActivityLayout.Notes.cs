@@ -131,7 +131,9 @@ internal sealed class NoteTile(Tile inner, ActivityNote note, bool withLink) : D
         var (width, height) = Total;
         var noteY = y + ((height - _shape.Height) / 2);
         var link = withLink && !note.Floating;
-        if (canvas.Mode != CanvasMode.Lane || note.Lane is null || canvas.Lane == note.Lane)
+
+        // While the lanes are measured (no column yet), every lane of the tile counts the note
+        if (canvas.LaneColumn is null || note.Lane is null || canvas.Lane == note.Lane)
         {
             if (note.Position == ActivityNotePosition.Left)
             {
@@ -216,7 +218,10 @@ internal sealed class NotesTile(Tile inner, IReadOnlyList<ActivityNote> notes) :
     {
         foreach (var note in stack)
         {
-            note.Draw(canvas, x + ((width - note.Width - (2 * Margin)) / 2) + Margin, y + Margin, null);
+            // The margins belong to the drawing, also at its edge
+            var left = x + ((width - note.Width) / 2) - Margin;
+            canvas.Empty(left, y, note.Width + (2 * Margin), note.Height + (2 * Margin));
+            note.Draw(canvas, left + Margin, y + Margin, null);
             y += note.Height + (2 * Margin);
         }
     }

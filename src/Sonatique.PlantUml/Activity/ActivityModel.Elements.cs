@@ -962,7 +962,6 @@ internal sealed class ActivitySplit : ActivityInstruction
     public ActivitySplit(ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location)
         : base(lane, inLink, location)
     {
-        LaneOut = lane;
         _branches.Add(new ActivityList(lane));
     }
 
@@ -970,11 +969,6 @@ internal sealed class ActivitySplit : ActivityInstruction
     ///     Gets the branches.
     /// </summary>
     public IReadOnlyList<ActivityList> Branches => _branches;
-
-    /// <summary>
-    ///     Gets or sets the swimlane the split ends in.
-    /// </summary>
-    public ActivityLane? LaneOut { get; set; }
 
     /// <summary>
     ///     Gets the branch being read.

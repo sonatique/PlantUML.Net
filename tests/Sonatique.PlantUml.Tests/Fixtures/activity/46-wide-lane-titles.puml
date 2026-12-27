@@ -1,0 +1,24 @@
+@startuml
+|A lane with a long title|
+start
+:Ask;
+|B|
+:Answer in many words;
+note right: soon
+note left: or later
+|#LightYellow|C is\na wide title of two lines|
+:Go;
+|A lane with a long title|
+partition "A frame that is wider than all" {
+  :Check;
+  |D and its rather long title|
+  :Fix;
+  package Parts {
+    :Glue;
+  }
+}
+|E never used but wide|
+|B|
+:End;
+stop
+@enduml

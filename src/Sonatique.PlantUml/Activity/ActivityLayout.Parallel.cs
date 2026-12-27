@@ -90,7 +90,7 @@ internal sealed partial class ActivityLayout
         }
 
         var width = step1.Geometry.Width;
-        var outLine = new ThinSplitTile(this, Rainbow(step1.InLink).Color, split.LaneOut);
+        var outLine = new ThinSplitTile(this, Rainbow(step1.InLink).Color, branches[^1].LaneOut);
         var assembly = new AssemblyTile(this, step1, outLine);
         connections = [];
         (x, first, last) = (0, 0, 0);

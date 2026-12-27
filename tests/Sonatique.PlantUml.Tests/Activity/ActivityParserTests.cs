@@ -441,6 +441,19 @@ public class ActivityParserTests
         Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\ngroup one {\n:a;\n}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\ngroup one\n:a;\n{end}\n@enduml"));
 
     /// <summary>
+    ///     Validates that blanks belong to the name and to the title of a swimlane, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityParser_BlanksInASwimlane_BelongToIt()
+    {
+        // Act
+        var model = ActivityTestHelpers.Parse("|A| Sales\n:a;\n| A |\n:b;\n| |\n:c;");
+
+        // Assert
+        Assert.Equal([("A", " Sales"), (" A ", " A "), (" ", " ")], model.Lanes.Select(l => (l.Name, l.Display)));
+    }
+
+    /// <summary>
     ///     Validates the settings: the page texts, the skin parameters, and the scale.
     /// </summary>
     [Fact]

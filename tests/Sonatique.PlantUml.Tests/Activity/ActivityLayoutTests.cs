@@ -205,6 +205,60 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
+    ///     Validates the lane without a name that PlantUML adds at the end: a blank of the size of a title stands right
+    ///     of the last divider, and a frame around the whole diagram is drawn there again.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityLayout_Swimlanes_EndWithALaneWithoutAName()
+    {
+        // Act
+        var (_, plain) = ActivityTestHelpers.Layout("|A|\n:a;\n|B|\n:b;");
+        var (_, framed) = ActivityTestHelpers.Layout("|A|\npartition One {\n:a;\n|B|\n:b;\n}");
+
+        // Assert
+        Assert.Equal(2, ActivityTestHelpers.Shapes(plain, "lane-title").Count);
+        Assert.Equal(3, ActivityTestHelpers.Shapes(plain, "lane-divider").Count);
+        var frames = ActivityTestHelpers.Shapes(framed, "partition").Where(s => s.Kind == ActivityShapeKind.Rect).ToList();
+        Assert.Equal(3, frames.Count);
+        Assert.True(frames[2].X > ActivityTestHelpers.Shapes(framed, "lane-divider").Max(d => d.X));
+    }
+
+    /// <summary>
+    ///     Validates that the way back of a repeat between two swimlanes lies in the frame around the loop, also when a
+    ///     note makes the body wider than the test, and that it runs beside the body.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityLayout_Swimlanes_RepeatInAFrame_KeepsItsWayBackInTheFrame()
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout(
+            "|A|\npartition One {\nrepeat\n:Read the whole file;\nnote left: a note\n|B|\nrepeat while (Check it) is (yes) not (no)\n}");
+
+        // Assert
+        var frame = ActivityTestHelpers.Shapes(geometry, "partition").Where(s => s.Kind == ActivityShapeKind.Rect).ElementAt(1);
+        var up = ActivityTestHelpers.Shapes(geometry, "arrow").Where(a => Math.Abs(a.X - a.X2) < 1e-6).MaxBy(a => Math.Abs(a.Y - a.Y2))!;
+        Assert.InRange(up.X, frame.X, frame.X + frame.Width);
+        Assert.Equal(133.853, frame.Width, 0.5);
+    }
+
+    /// <summary>
+    ///     Validates that the lower line of a split lies in the swimlane where the last branch ends, not in one that is
+    ///     only named after it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityLayout_Swimlanes_SplitEndsWhereItsLastBranchEnds()
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout("|A|\nsplit\n:a;\n|B|\nend split");
+
+        // Assert
+        var middle = ActivityTestHelpers.Shapes(geometry, "lane-divider").Select(d => d.X).Order().ElementAt(1);
+        var lines = ActivityTestHelpers.Shapes(geometry, "split");
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, l => Assert.True(Math.Max(l.X, l.X2) < middle));
+    }
+
+    /// <summary>
     ///     Validates that a layout over the work limit fails with plantuml-limit-exceeded, and a canceled layout stops.
     /// </summary>
     [Fact]

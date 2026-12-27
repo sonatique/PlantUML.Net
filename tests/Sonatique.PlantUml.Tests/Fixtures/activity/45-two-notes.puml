@@ -1,0 +1,30 @@
+@startuml
+start
+note right: first
+note left: second
+:Heat the oven;
+note right: At 180 degrees
+note left
+  Ten minutes
+  are enough
+end note
+:Mix;
+note right: Flour
+note right #LightBlue: Sugar and butter
+note right: Two eggs
+fork
+  :Bake;
+  note left: Watch it
+  note left: Do not open
+fork again
+  :Clean;
+end fork
+partition Serve {
+  :Cut;
+  note left: Warm
+  note right: With a long knife
+}
+stop
+note right: Done
+note left: Eat
+@enduml

@@ -563,7 +563,7 @@ internal sealed class RepeatTile : Tile
         }
         else
         {
-            connections.Add(tile.BackSimple(incoming1, null, false));
+            connections.Add(tile.BackBetweenLanes(incoming1));
         }
 
         connections.Add(tile.ConnectionOut(layout.Rainbow(repeat.OutLink), layout.Label(repeat.OutLink)));
@@ -696,21 +696,40 @@ internal sealed class RepeatTile : Tile
                 }
 
                 canvas.Add(snake);
-            },
-            (canvas, x, y, dx1, dx2) =>
-            {
-                var (d1, d2) = (_diamond1.Geometry, _diamond2.Geometry);
-                var x1 = x + Diamond2Offset.X + d2.Width + dx1;
-                var y1 = y + Diamond2Offset.Y + (d2.Height / 2);
-                var x2a = x + Diamond1Offset.X + dx2;
-                var x2b = x2a + d1.Width;
-                var y2 = y + Diamond1Offset.Y + (d1.Height / 2);
-                var onA = x1 < (x2a + x2b) / 2;
-                var x2 = onA ? x2a : x2b;
-                var middle = (x1 + x2) / 2;
-                canvas.Add(new Snake(link, onA ? ArrowDirection.Right : ArrowDirection.Left) { Emphasize = ArrowDirection.Up, Label = label }
-                    .Add(x1, y1).Add(middle, y1).Add(middle, y2).Add(x2, y2));
             });
+
+    /// <summary>
+    ///     Creates the arrow from the test back to the start in another swimlane (PlantUML's
+    ///     <c>ConnectionBackComplex1</c>).
+    /// </summary>
+    /// <param name="link">The color.</param>
+    /// <returns>The connection.</returns>
+    private DelegateConnection BackBetweenLanes(ActivityLink link)
+    {
+        void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
+        {
+            var (d1, d2) = (_diamond1.Geometry, _diamond2.Geometry);
+            var x1 = x + Diamond2Offset.X + d2.Width + dx1;
+            var y1 = y + Diamond2Offset.Y + (d2.Height / 2);
+            var x2 = x + Diamond1Offset.X + dx2;
+            var y2 = y + Diamond1Offset.Y + (d1.Height / 2);
+            var side = (x1 / 4) + (x2 * 3 / 4);
+            var toLeft = x2 + d1.Width < x1;
+            if (toLeft)
+            {
+                // On the right of the body, which may be wider than the test
+                x2 += d1.Width;
+                side = x1 + ((_repeat.Geometry.Width - d2.Width) / 2) + ActivityLayout.HexagonHalfSize;
+                side = side > x1 ? side : x1 + 10;
+            }
+
+            canvas.Add(new Snake(link, toLeft ? ArrowDirection.Left : ArrowDirection.Right) { Emphasize = ArrowDirection.Up }
+                .Add(x1, y1).Add(side, y1).Add(side, y2).Add(x2, y2));
+        }
+
+        // A frame around the loop is measured without the lanes, with the same way of the arrow
+        return new DelegateConnection(_diamond2, _diamond1, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw);
+    }
 
     /// <summary>
     ///     Creates the arrow from the test to the backward action.
