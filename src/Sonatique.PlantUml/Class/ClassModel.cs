@@ -63,7 +63,6 @@ internal sealed class ClassModel : IPlantUmlDiagram
         SubgraphCount = packages.Count(p => p.HasMembers);
         NodeCount = entities.Count + packages.Count - SubgraphCount;
         _showsLabel = SvekPortionStatement.ShownLabels(rules.Where(r => r.Portion == SvekPortion.Stereotype).Select(r => (r.Show, r.Package is null && !r.EmptyOnly ? r.Gender : null)));
-        EdgeCount = links.Count(l => !l.TouchesNote);
         foreach (var package in packages)
         {
             package.ShownStereotypes = package.Stereotypes.Where(_showsLabel).Select(Stereotype.Shown).ToList();
@@ -81,6 +80,9 @@ internal sealed class ClassModel : IPlantUmlDiagram
 
     /// <summary>Gets the links in order.</summary>
     public IReadOnlyList<ClassLink> Links { get; }
+
+    /// <summary>Gets the points in the middle of links, in order. A link with one is two links here, and one in the count.</summary>
+    public IReadOnlyList<ClassPoint> Points { get; init; } = [];
 
     /// <summary>Gets the hide and show rules in order.</summary>
     public IReadOnlyList<ClassHideRule> Rules { get; }
@@ -119,7 +121,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
     public int NodeCount { get; }
 
     /// <inheritdoc/>
-    public int EdgeCount { get; }
+    public int EdgeCount => Links.Count(l => !l.TouchesNote && l is not { From: ClassPoint, To: ClassPoint, Style: LinkStyle.Hidden }) - Points.Count;
 
     /// <inheritdoc/>
     public int SubgraphCount { get; }
@@ -195,7 +197,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var meter = new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, KeywordLocation, context.CancellationToken);
         var clusters = new List<SvekCluster>();
         var together = new SvekTogetherClusters();
-        foreach (var node in Packages.Concat<ClassNode>(Entities).Concat(Notes))
+        foreach (var node in Packages.Concat<ClassNode>(Entities).Concat(Points).Concat(Notes))
         {
             together.Count(node.Together, node.Package);
         }
@@ -243,6 +245,13 @@ internal sealed class ClassModel : IPlantUmlDiagram
                 Handle = HandleOf(entity, entity.Stereotypes),
             };
             nodes[entity] = svek;
+            entities.Add(svek);
+        }
+
+        foreach (var point in Points)
+        {
+            var svek = new SvekPointNode(point.Id, Theme) { Parent = ParentOf(point), Handle = HandleOf(point, []) };
+            nodes[point] = svek;
             entities.Add(svek);
         }
 

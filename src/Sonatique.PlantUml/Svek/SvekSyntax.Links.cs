@@ -314,6 +314,45 @@ internal static partial class SvekSyntax
     private const string ArrowMiddle = "(?:" + LineStyle + ")?(?:left|right|up|down|le?|ri?|up?|do?)?(?:" + LineStyle + ")?";
 
     /// <summary>
+    ///     Gets the two names of an end that is the link between two elements: <c>(A, B)</c>, each an identifier, in quotes
+    ///     or not (<c>CommandLinkClass.COUPLE</c>). Another text in parentheses is a use case, also one with a comma.
+    /// </summary>
+    /// <param name="name">The end.</param>
+    /// <returns>The names, or null.</returns>
+    public static (string First, string Second)? CoupleOf(SvekName name)
+    {
+        if (name.Kind != SvekNameKind.Parenthesized || name.Business)
+        {
+            return null;
+        }
+
+        var text = name.Text;
+        int Skip(int i)
+        {
+            SkipSpaces(text, ref i);
+            return i;
+        }
+
+        IEnumerable<(string Name, int End)> NamesAt(int start)
+        {
+            var quote = start < text.Length && IsQuote(text[start]) ? 1 : 0;
+            return IdentifierEndsLongestFirst(text, start + quote, MaxLinkEndParts)
+                .Where(end => !text.AsSpan(start, end - start).Contains('$') && (quote == 0 || (end < text.Length && IsQuote(text[end]))))
+                .Select(end => (text[(start + quote)..end], Skip(end + quote)));
+        }
+
+        foreach (var (first, end) in NamesAt(Skip(0)).Where(n => n.End < text.Length && text[n.End] == ','))
+        {
+            foreach (var (second, _) in NamesAt(Skip(end + 1)).Where(n => n.End == text.Length))
+            {
+                return (first, second);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     ///     Decides whether a statement that starts with the word of a page text and a blank is a link of a class diagram:
     ///     <c>title --&gt; B</c> is one, and <c>title --&gt; (B)</c> and <c>title -[x]-&gt; B</c> are titles.
     /// </summary>
@@ -325,8 +364,7 @@ internal static partial class SvekSyntax
         ArgumentNullException.ThrowIfNull(statement);
         return !OtherLineStyle().IsMatch(statement.Text) && TryReadLink(statement, out var link)
             && !(link.Label is null && statement.Text.EndsWith(':'))
-            && (link.To.Kind is SvekNameKind.Plain or SvekNameKind.Quoted
-                || (link.To.Kind == SvekNameKind.Parenthesized && link.To.Text.Contains(',', StringComparison.Ordinal)));
+            && (link.To.Kind is SvekNameKind.Plain or SvekNameKind.Quoted || CoupleOf(link.To) is not null);
     }
 
     /// <summary>

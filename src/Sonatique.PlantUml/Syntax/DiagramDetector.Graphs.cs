@@ -527,8 +527,7 @@ internal static partial class DiagramDetector
             var first = FirstWord(text).ToLowerInvariant();
             return !link.Arrow.HasSeveralStyles
                 && !((first is "state" || (first is not "archimate" && DescriptionKeywords.Contains(first))) && DeclaresElement(text, isParticipant: false, out _))
-                && ((IsClassName(link.From) && IsClassName(link.To))
-                || (link.From.Kind == SvekNameKind.Parenthesized && link.From.Text.Contains(',', StringComparison.Ordinal)));
+                && new[] { link.From, link.To }.All(n => IsClassName(n) || SvekSyntax.CoupleOf(n) is not null);
         }
 
         // (PlantUML's circle has white space after its parentheses here, not in a description diagram)

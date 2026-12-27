@@ -849,9 +849,11 @@ internal sealed partial class ClassParser
     /// <param name="read">The link statement.</param>
     private void ReadLink(SourceStatement statement, SvekLinkStatement read)
     {
-        if (read.From.Kind == SvekNameKind.Parenthesized && read.From.Text.Contains(',', StringComparison.Ordinal))
+        var (couple1, couple2) = (SvekSyntax.CoupleOf(read.From), SvekSyntax.CoupleOf(read.To));
+        if ((couple1 ?? couple2) is not null)
         {
-            throw Unsupported("association classes ('(A, B) .. C') are not drawn", read.Location);
+            ReadAssociation(statement, read, couple1, couple2);
+            return;
         }
 
         var (from, fromMember) = ResolveLinkEnd(read.From, statement);

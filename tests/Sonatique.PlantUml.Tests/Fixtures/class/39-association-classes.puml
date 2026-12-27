@@ -1,0 +1,27 @@
+@startuml
+class Student
+class Course {
+  title
+}
+class Enrolment {
+  mark
+}
+class Room
+Student "0..*" o-- "1..*" Course : takes >
+(Student, Course) .. Enrolment
+Course -[dashed]-> Room
+Room .. (Course, Room)
+(Student, Room) . Seat
+package p {
+  class A
+  class B
+  A - B
+  (A, B) --> C : of
+}
+class D
+class E
+C -- D
+(C, E) -- (D, E) : both
+(Student, Course) -- Second
+note right : on the link
+@enduml

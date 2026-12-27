@@ -696,6 +696,13 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
 }
 
 /// <summary>
+///     The point in the middle of a link that an association class hangs on (<c>(A, B) .. C</c>).
+/// </summary>
+/// <param name="id">The id.</param>
+/// <param name="location">The location of the statement.</param>
+internal sealed class ClassPoint(string id, PlantUmlLocation location) : ClassNode(id, location);
+
+/// <summary>
 ///     A <c>hide</c> or <c>show</c> rule of a class diagram, applied in text order.
 /// </summary>
 /// <param name="Show">True for <c>show</c>.</param>

@@ -135,7 +135,7 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Validates that the circles and diamonds of a class fixture are PlantUML's: the circle with its colors, its
+    ///     Validates that the circles, diamonds and points of a class fixture are PlantUML's: the circle with its colors, its
     ///     name below it, and its stereotypes above it, and the diamonds (PlantUML writes a group for <c>diamond A</c>
     ///     but not for <c>&lt;&gt; A</c>) with their size and colors.
     /// </summary>
@@ -164,6 +164,18 @@ public partial class PlantUmlReferenceShapeTests
         {
             AssertCircle(group, scene, QualifiedName(group));
         }
+
+        // The points of the association classes, without a group in PlantUML's picture
+        var points = golden.Descendants(Svg + "ellipse").Where(e => e.Parent!.Attribute("class") is null && Number(e, "rx") == 2).ToList();
+        var drawnPoints = scene.Items.OfType<ScenePath>().Where(p => p.Role == "link-point").ToList();
+        Assert.Equal((points.Count, points.Count), (model.Points.Count, drawnPoints.Count));
+        Assert.All(points.Zip(drawnPoints), pair =>
+        {
+            var bounds = Scene.BoundsOf([pair.Second])!.Value;
+            AssertClose(4, bounds.Width, $"{pair.Second.Id} width");
+            AssertClose(4, bounds.Height, $"{pair.Second.Id} height");
+            Assert.Equal((Color((string)pair.First.Attribute("fill")!), Color(StyleOf(pair.First, "stroke")!)), (pair.Second.Fill, pair.Second.Stroke!.Color));
+        });
 
         Assert.Equal(model.Entities.Count(e => e.Kind == ClassKind.Diamond), drawnDiamonds.Count);
         Assert.Equal(diamonds.Count, drawnDiamonds.Count);
@@ -203,8 +215,13 @@ public partial class PlantUmlReferenceShapeTests
         var links = Groups(golden, "link").Except(Ties(golden)).ToList();
 
         // (PlantUML writes no group for a diamond '<> A' and for the folder of a package without members, so a link names
-        // an end that no group has; a linked one is the first of its fixture)
+        // an end that no group has; a linked one is the first of its fixture. The points of the association classes have no
+        // group either: they are in the order of the statements)
+        var points = links.SelectMany(l => new[] { (string)l.Attribute("data-entity-1")!, (string)l.Attribute("data-entity-2")! })
+            .Where(id => model.Points.Count > 0 && !names.ContainsKey(id)).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(model.Points.Count, points.Count);
         string NameOf(XElement link, string end) => names.GetValueOrDefault((string)link.Attribute(end)!)
+            ?? model.Points.ElementAtOrDefault(points.IndexOf((string)link.Attribute(end)!))?.Id
             ?? (model.Entities.Where(e => e.Kind == ClassKind.Diamond).Concat<ClassNode>(model.Packages.Where(p => !p.HasMembers)).First(n => !names.ContainsValue(n.Id)).Id);
 
         // Act

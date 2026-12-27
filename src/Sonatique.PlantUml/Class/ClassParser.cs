@@ -19,15 +19,15 @@ namespace Sonatique.PlantUml.Class;
 ///         <c>exception</c>, <c>struct</c>, <c>protocol</c>, <c>metaclass</c>, <c>stereotype</c>, <c>record</c>,
 ///         <c>dataclass</c>) with display names, generic parameters, stereotypes, colors, <c>extends</c> and
 ///         <c>implements</c>, and bodies; objects and maps; members added with <c>Name : text</c> and stereotypes added
-///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships; packages and namespaces (nested, the names with parts
+///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships, also to members, and association classes; packages and namespaces (nested, the names with parts
 ///         making implicit packages, <c>set separator</c> choosing what separates the parts, stereotypes choosing their
 ///         outline), frames in the shape of an element (<c>node N {</c>), and <c>together</c>; JSON tables; notes;
 ///         <c>hide</c>, <c>show</c>, <c>remove</c> and <c>restore</c>, and the tags they find elements by; page texts;
 ///         pages; the direction; <c>scale</c>; and <c>skinparam</c>.
 ///     </para>
 ///     <para>
-///         A statement PlantUML accepts but this version does not draw (a role or a qualifier, a crow's foot, an
-///         association class, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
+///         A statement PlantUML accepts but this version does not draw (a constraint on links, a stereotype of a
+///         circle, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
 ///         of a description diagram (an actor, a use case, a component, ...) is a located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses to mix them without <c>allowmixing</c>.
 ///         The entities and notes, the links, the label lengths, and the package nesting are bounded by
@@ -213,7 +213,7 @@ internal sealed partial class ClassParser
         _entities.RemoveAll(e => e.OpenedAs is not null);
 
         // Only here it is known which packages are drawn as elements
-        var room = _limits.MaxNodes - _entities.Count - _notes.Count;
+        var room = _limits.MaxNodes - _entities.Count - _notes.Count - _points.Count;
         if (_packages.Where(p => !p.HasMembers).Skip(room).FirstOrDefault() is { } tooMany)
         {
             throw NodesError(tooMany.Location);
@@ -229,6 +229,7 @@ internal sealed partial class ClassParser
             Scale = _common.Scale,
             HiddenMembers = _hiddenMembers.Count == 0 ? null : _hiddenMembers,
             Visibility = _visibility,
+            Points = _points,
         };
     }
 
@@ -309,11 +310,6 @@ internal sealed partial class ClassParser
         if (TryReadMemberStatement(statement))
         {
             return index;
-        }
-
-        if (text.StartsWith('(') && text.Contains(',', StringComparison.Ordinal))
-        {
-            throw Unsupported("association classes ('(A, B) .. C') are not drawn", statement.Location);
         }
 
         var word = SvekSyntax.FirstWord(text);
@@ -479,7 +475,7 @@ internal sealed partial class ClassParser
     /// <exception cref="PlantUmlException">Thrown when the diagram has too many.</exception>
     private void CountNode(PlantUmlLocation location)
     {
-        if (_entities.Count + _notes.Count >= _limits.MaxNodes)
+        if (_entities.Count + _notes.Count + _points.Count >= _limits.MaxNodes)
         {
             throw NodesError(location);
         }

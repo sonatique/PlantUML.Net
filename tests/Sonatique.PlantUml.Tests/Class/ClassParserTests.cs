@@ -549,14 +549,12 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a link with a part that is not drawn is refused at the statement: an association class, and a
-    ///     circle at its end.
+    ///     Validates that a link with a part that is not drawn is refused at the statement: a circle at its end.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("(A, B) .. C", 2, "association classes ('(A, B) .. C') are not drawn")]
     [InlineData("A \"1\" *-() B", 2, "the circle '() B' at the end of a link is not drawn")]
     public void PlantUmlClassParser_Links_RefuseWhatIsNotDrawn(string statement, int line, string reason)
     {

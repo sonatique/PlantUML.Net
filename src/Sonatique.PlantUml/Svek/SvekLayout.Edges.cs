@@ -177,6 +177,18 @@ internal sealed partial class SvekLayout
                 row.Members.Add(unit);
             }
 
+            if (ordered.Where(u => u.Node is SvekPointNode).ToList() is { Count: > 0 } points)
+            {
+                // A point is in the middle of the row, so that the two halves of its link are one straight line
+                var middle = points.Average(p => leftToRight ? p.RowY + (p.Height / 2) : p.RowX + (p.Width / 2));
+                var before = Math.Max(0, offset - (2 * middle));
+                offset = 2 * Math.Max(middle, offset - middle);
+                foreach (var unit in ordered)
+                {
+                    (unit.RowX, unit.RowY) = leftToRight ? (unit.RowX, unit.RowY + before) : (unit.RowX + before, unit.RowY);
+                }
+            }
+
             (row.Width, row.Height) = leftToRight ? (ordered.Max(u => u.OuterWidth), offset) : (offset, ordered.Max(u => u.OuterHeight));
             foreach (var unit in ordered)
             {
@@ -313,7 +325,8 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Orders the units of a row: every one-rank link's first end before its second, the earliest unit of the
     ///     diagram first among those that are free, and the earliest remaining one when the links form a cycle (Kahn's
-    ///     topological order, linear in the units and links).
+    ///     topological order, linear in the units and links). In a row with a point, what follows a unit stands right after
+    ///     it, so that the point is between the two elements of its link.
     /// </summary>
     /// <param name="members">The units of the row, in the order of the diagram.</param>
     /// <param name="flat">The one-rank links of the scope.</param>
@@ -338,12 +351,13 @@ internal sealed partial class SvekLayout
             }
         }
 
-        var free = new PriorityQueue<int, int>();
+        var hasPoint = members.Exists(u => u.Node is SvekPointNode);
+        var free = new PriorityQueue<int, (int, int)>();
         for (var k = 0; k < members.Count; k++)
         {
             if (incoming[k] == 0)
             {
-                free.Enqueue(k, index[members[k]]);
+                free.Enqueue(k, (0, index[members[k]]));
             }
         }
 
@@ -379,7 +393,7 @@ internal sealed partial class SvekLayout
                 incoming[successor]--;
                 if (incoming[successor] == 0 && !placed[successor])
                 {
-                    free.Enqueue(successor, index[members[successor]]);
+                    free.Enqueue(successor, (hasPoint ? -ordered.Count : 0, index[members[successor]]));
                 }
             }
         }
