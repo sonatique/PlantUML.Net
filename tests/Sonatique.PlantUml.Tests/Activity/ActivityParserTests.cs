@@ -56,8 +56,10 @@ public class ActivityParserTests
     [InlineData(":a; <<x>> <<save>><<load>> [[http://a.b]]", "Save")]
     [InlineData(":a\nb; <<input>>", "Input")]
     [InlineData("#red:a\nb; <<input>>", "Input")]
-    [InlineData("<<input>> :a;", "Input")]
-    [InlineData("#red <<x>> <<input>>:a;", "Input")]
+    [InlineData("<<input>> :a;", "Box")]
+    [InlineData("#red <<x>> <<input>>:a;", "Box")]
+    [InlineData("<<input>> :a; <<save>>", "Save")]
+    [InlineData("<<x>> :a; <<icon>>", "Icon")]
     public void PlantUmlActivityParser_Stereotype_ChoosesTheOutline(string statement, string shape)
     {
         // Act
@@ -69,8 +71,8 @@ public class ActivityParserTests
     }
 
     /// <summary>
-    ///     Validates the colors in the stereotypes of an action: they win over those before the colon, and a later one
-    ///     over an earlier one.
+    ///     Validates the colors in the stereotypes of an action: they win over the colors before the colon, and a later
+    ///     one over an earlier one. A stereotype before the colon has no effect.
     /// </summary>
     /// <param name="statement">The action.</param>
     /// <param name="back">The fill.</param>
@@ -80,7 +82,7 @@ public class ActivityParserTests
     [InlineData("#blue:a; <<#red>>", "#red", null, null)]
     [InlineData("#blue;line:green:a; <<input>> <<#red>>", "#red", "#green", null)]
     [InlineData("#blue:a; <<##red>> <<###green>>", "#blue", "#red", "#green")]
-    [InlineData("<<#red>> :a; <<#blue;line:green>>", "#blue", "#green", null)]
+    [InlineData("#blue <<#red;line:green>> :a;", "#blue", null, null)]
     public void PlantUmlActivityParser_ColorsInStereotypes_Win(string statement, string back, string? line, string? text)
     {
         // Act

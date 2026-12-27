@@ -414,6 +414,7 @@ public class PlantUmlDiagramTests
     [InlineData(":a; <<abc>>\n<<abc>> :b;\n:c\nd; <<abc>><<(C,red) $e>>", ":a;\n:b;\n:c\nd;")]
     [InlineData("#red <<abc>> <<def>>:b;\nstop", "#red:b;\nstop")]
     [InlineData("(A)\n<<abc>> :b;", "(A)\n:b;")]
+    [InlineData("<<input>> :a;\n<<#red>> <<#nocolor>> :b;\n<<LineColor:red;>> :c;", ":a;\n:b;\n:c;")]
     public void ToSvg_WhatPlantUmlDoesNotShow_ChangesNothing(string body, string without) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{without}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
 

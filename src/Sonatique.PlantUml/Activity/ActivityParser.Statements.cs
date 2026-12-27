@@ -60,7 +60,7 @@ internal sealed partial class ActivityParser
         switch (text[0])
         {
             case ':':
-                return ReadAction(index, 0, null, []);
+                return ReadAction(index, 0, null, oneLine: false);
             case '#' or '<':
                 return ReadDecorated(index);
             case '|':
@@ -95,10 +95,10 @@ internal sealed partial class ActivityParser
         var text = statement.Text;
         var i = 0;
         var colors = ElementColors.Read(text, ref i, statement.Location);
-        var stereotypes = Stereotype.ReadNames(text, ref i);
+        var ignored = Stereotype.ReadNames(text, ref i);
         if (i < text.Length && text[i] == ':')
         {
-            return ReadAction(index, i, colors, stereotypes);
+            return ReadAction(index, i, colors, oneLine: ignored.Count > 0);
         }
 
         // Only an action takes several parts, or a stereotype
@@ -231,9 +231,12 @@ internal sealed partial class ActivityParser
     /// <param name="index">The index of the statement.</param>
     /// <param name="colon">The index of the colon in the statement.</param>
     /// <param name="colors">The colors written before it, or null.</param>
-    /// <param name="before">The stereotypes written before it. As in PlantUML, such an action is on one line.</param>
+    /// <param name="oneLine">
+    ///     Whether the action must end on its line. As in PlantUML, one with a stereotype before its colon must, and that
+    ///     stereotype changes nothing in the drawing.
+    /// </param>
     /// <returns>The index of the last statement read.</returns>
-    private int ReadAction(int index, int colon, ElementColors? colors, IReadOnlyList<string> before)
+    private int ReadAction(int index, int colon, ElementColors? colors, bool oneLine)
     {
         var statement = _statements[index];
         var first = statement.Text[(colon + 1)..];
@@ -248,7 +251,7 @@ internal sealed partial class ActivityParser
             string last;
             while (true)
             {
-                if (i >= _statements.Count || before.Count > 0)
+                if (i >= _statements.Count || oneLine)
                 {
                     throw Error("the action is not closed", statement.Location, "end the action with ';'");
                 }
@@ -271,9 +274,8 @@ internal sealed partial class ActivityParser
         CheckLabel(label, statement.Location);
         Started();
 
-        // (PlantUML draws no line style at an action. It ignores what is before the action, with a warning; here that is
-        // drawn)
-        stereotypes = [.. before, .. stereotypes];
+        // (PlantUML draws no line style at an action. It ignores the color before the action, with a warning; here that
+        // is drawn)
         colors = Stereotype.ReadColors(stereotypes, colors, _statements[index].Location);
         Add(new ActivityAction(label, colors is null ? null : colors with { Pattern = null }, _lane, TakeNext(), statement.Location) { Shape = ShapeOf(stereotypes) });
         return index;
