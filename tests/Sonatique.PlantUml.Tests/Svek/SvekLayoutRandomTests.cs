@@ -106,6 +106,63 @@ public class SvekLayoutRandomTests
     }
 
     /// <summary>
+    ///     Validates the space between two linked containers side by side, each with others nested in it: from three deep on
+    ///     it stays <see cref="SvekLayout.EdgeSep"/> at least, and with less nesting it is what dagre leaves.
+    /// </summary>
+    /// <param name="kind">The kind of the containers.</param>
+    /// <param name="left">How deep the first one is nested.</param>
+    /// <param name="right">How deep the second one is nested.</param>
+    /// <param name="space">The expected space.</param>
+    [Theory]
+    [InlineData("package", 1, 1, 23)]
+    [InlineData("package", 2, 2, 11)]
+    [InlineData("package", 3, 3, 10)]
+    [InlineData("package", 1, 5, 20)]
+    [InlineData("package", 6, 6, 10)]
+    [InlineData("node", 1, 1, 15)]
+    [InlineData("node", 3, 3, 10)]
+    public void PlantUmlSvekLayout_Run_NestedClusters_StayApart(string kind, int left, int right, double space)
+    {
+        // Arrange
+        string Nested(string name, int depth) =>
+            string.Concat(Enumerable.Range(0, depth).Select(i => $"{kind} {name}{i} {{\n")) + $"class {name}\n" + string.Concat(Enumerable.Repeat("}\n", depth));
+        var text = Nested("A", left) + Nested("B", right) + "A -> B\n@enduml\n";
+
+        // Act
+        var down = PlaceText("@startuml\n" + text).Clusters.Where(c => c.Cluster.Parent is null).Select(c => c.Box).OrderBy(b => b.X).ToList();
+        var across = PlaceText("@startuml\nleft to right direction\n" + text).Clusters.Where(c => c.Cluster.Parent is null).Select(c => c.Box).OrderBy(b => b.Y).ToList();
+
+        // Assert
+        Assert.Equal(space, down[1].X - down[0].Right, 6);
+        Assert.Equal(space, across[1].Y - across[0].Bottom, 6);
+    }
+
+    /// <summary>
+    ///     Validates that no package lies on another one or on a class that it does not hold, however deep they are nested.
+    /// </summary>
+    /// <param name="direction">The direction line, or none.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("left to right direction\n")]
+    public void PlantUmlSvekLayout_Run_RandomNestedPackages_StayApart(string direction)
+    {
+        static bool Holds(SvekCluster cluster, SvekNode node) => node.Parent is { } parent && (parent == cluster || Holds(cluster, parent));
+        for (var seed = 0; seed < 60; seed++)
+        {
+            // Act
+            var placement = PlaceText(NestedPackages(seed, direction));
+
+            // Assert
+            var boxes = placement.Clusters.Select(c => (Node: (SvekNode)c.Cluster, c.Box)).Concat(placement.Entities.Select(e => (Node: (SvekNode)e.Entity, e.Box))).ToList();
+            foreach (var (cluster, box) in placement.Clusters.Select(c => (c.Cluster, c.Box)))
+            {
+                var on = boxes.FirstOrDefault(b => b.Node != cluster && !Holds(cluster, b.Node) && !(b.Node is SvekCluster outer && Holds(outer, cluster)) && Overlap(b.Box, box)).Node;
+                Assert.True(on is null, $"{seed}: {cluster.Id} lies on {on?.Id}");
+            }
+        }
+    }
+
+    /// <summary>
     ///     Counts the labels that are on a border or a title of a package, the labels that are on a package that holds no
     ///     end of their link, and the lines that go through such a package.
     /// </summary>
@@ -268,6 +325,40 @@ public class SvekLayoutRandomTests
         string End(int k) => classes[k].Frame > 0 && random.Next(5) == 0 ? $"F{classes[k].Frame}" : $"C{k}";
         var links = Enumerable.Range(0, random.Next(1, 5)).Select(_ => (From: random.Next(count), Step: random.Next(1, count))).Select((l, k) => $"{End(l.From)} {arrow} {End((l.From + l.Step) % count)} : label {k}\n").ToList();
         return "@startuml\n" + direction + string.Concat(frames.Concat(tree).Concat(links)) + "@enduml\n";
+    }
+
+    /// <summary>
+    ///     Writes packages side by side, each with up to four others nested in it and a class in the innermost, with links
+    ///     between any two classes.
+    /// </summary>
+    /// <param name="seed">The number of the diagram.</param>
+    /// <param name="direction">The direction line, or none.</param>
+    /// <returns>The text.</returns>
+    private static string NestedPackages(int seed, string direction)
+    {
+        var random = new Random(seed);
+        var (text, count) = (new StringBuilder("@startuml\n" + direction), 0);
+        for (var i = random.Next(2, 7); i > 0; i--)
+        {
+            var depth = random.Next(1, 6);
+            for (var level = 0; level < depth; level++)
+            {
+                text.Append($"package P{i}{level} {{\n");
+                if (level == depth - 1 || random.Next(3) == 0)
+                {
+                    text.Append($"class C{count++}\n");
+                }
+            }
+
+            text.Append(string.Concat(Enumerable.Repeat("}\n", depth)));
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            text.Append($"C{random.Next(count)} {(random.Next(2) == 0 ? "->" : "-->")} C{random.Next(count)}\n");
+        }
+
+        return text.Append("@enduml\n").ToString();
     }
 
     /// <summary>

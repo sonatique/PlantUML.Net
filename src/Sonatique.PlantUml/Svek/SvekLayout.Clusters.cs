@@ -141,7 +141,7 @@ internal sealed partial class SvekLayout
             RankDir = _diagram.RankDir == SvekRankDir.LeftToRight ? "LR" : "TB",
             NodeSep = NodeSep,
             RankSep = RankSep,
-            EdgeSep = EdgeSep,
+            EdgeSep = EdgeSepFor(work),
             MarginX = 0,
             MarginY = 0,
         });
@@ -160,6 +160,32 @@ internal sealed partial class SvekLayout
         DagreLayout.Run(work.Graph, _meter);
         ReadBack(work);
         SortSides(work);
+    }
+
+    /// <summary>
+    ///     Gets the space dagre keeps between links and between the sides of clusters: <see cref="EdgeSep"/>, or as much
+    ///     more as clusters nested three deep or more need for their paddings.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <returns>The space.</returns>
+    private double EdgeSepFor(ScopeWork work)
+    {
+        // dagre keeps this space for each level, and half a NodeSep around the innermost member. The paddings must fit in,
+        // with an EdgeSep left between two neighbors
+        var space = EdgeSep;
+        foreach (var compound in work.Compounds)
+        {
+            var padding = 0.0;
+            var cluster = compound.Cluster;
+            for (var levels = 1; levels <= compound.Depth + 1; levels++)
+            {
+                padding += cluster.Image?.Padding ?? 0;
+                space = levels < 3 ? space : Math.Max(space, (padding - ((NodeSep - EdgeSep) / 2)) / levels);
+                cluster = cluster.Parent!;
+            }
+        }
+
+        return space;
     }
 
     /// <summary>
