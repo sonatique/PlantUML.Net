@@ -1,0 +1,15 @@
+@startuml
+package (Shop) {
+  :Open;
+}
+partition :Day: {
+  :Work;
+}
+card [Night] #pink {
+  :Close;
+}
+rectangle "[Week] end" {
+  :Rest;
+}
+stop
+@enduml

@@ -1,0 +1,34 @@
+@startuml
+mainframe **Bakery** <&star>
+|= Shop|
+start
+:|= what |= how many |
+| bread | 3 |
+' a comment in an action
+| rolls | 12 |;
+if (//which//
+/' and one in a test '/
+|= oven |
+| two |) then (<&check> yes)
+  switch (__when__)
+  case (* left\n* right)
+    := Bake\nslowly;
+  case (<&clock> later)
+    |<&home> **Cellar**|
+    :one
+    ----
+    two;
+  endswitch
+endif
+-> # first
+# second;
+package "= Boxes" {
+  :Pack;
+  note right
+    |= size |= price |
+    | small | 1 |
+    * and a list
+  end note
+}
+stop
+@enduml

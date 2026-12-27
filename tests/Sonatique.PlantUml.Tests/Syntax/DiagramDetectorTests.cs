@@ -1003,6 +1003,8 @@ public class DiagramDetectorTests
     [Theory]
     [InlineData("a;", true)]
     [InlineData("a; <<x>> <<y>> [[http://a.b]] ", true)]
+    [InlineData("a; <<b>> [[http://a.b]]", true)]
+    [InlineData("a <<b>> c;", true)]
     [InlineData("a; <<b <c>> ;", true)]
     [InlineData("a; [[http://a.b]] <<x>>", false)]
     [InlineData("a; <<x>> c", false)]
@@ -1013,6 +1015,45 @@ public class DiagramDetectorTests
     [InlineData("", false)]
     public void PlantUmlDiagramDetector_EndsAction_OnlyWithASemicolon(string text, bool expected) =>
         Assert.Equal(expected, DiagramDetector.EndsAction(text));
+
+    /// <summary>
+    ///     Validates the end of the text of a statement without a semicolon: stereotypes, which hold no angle bracket,
+    ///     and one address after them are no text.
+    /// </summary>
+    /// <param name="text">The line.</param>
+    /// <param name="end">The text.</param>
+    /// <param name="stereotypes">The stereotypes, with a comma between.</param>
+    [Theory]
+    [InlineData("a <<b>> [[http://x.y]]", "a", "b")]
+    [InlineData("a <<b>> << c >>", "a", "b,c")]
+    [InlineData("a [[http://x.y]] <<b>>", "a [[http://x.y]]", "b")]
+    [InlineData("a [[http://x.y]] [[http://x.y]]", "a [[http://x.y]]", "")]
+    [InlineData("<<b>>", "", "b")]
+    [InlineData("cout << vector<vector<int>>", "cout << vector<vector<int>>", "")]
+    [InlineData("Map<<K, List<V>>", "Map<<K, List<V>>", "")]
+    [InlineData("a <<>>", "a <<>>", "")]
+    [InlineData("a <<b>> c ", "a <<b>> c", "")]
+    public void PlantUmlDiagramDetector_EndOfAction_WithoutASemicolon_IsBeforeTheDecorations(string text, string end, string stereotypes)
+    {
+        Assert.Equal(end.Length, DiagramDetector.EndOfAction(text, out var names, withSemicolon: false));
+        Assert.Equal(stereotypes, string.Join(',', names));
+    }
+
+    /// <summary>
+    ///     Validates which lines are an element without a keyword: an address may follow its name, and only a color the
+    ///     address; a line that gives an element an address is none.
+    /// </summary>
+    /// <param name="text">The line.</param>
+    /// <param name="expected">Whether it is.</param>
+    [Theory]
+    [InlineData(":User:", true)]
+    [InlineData(":User: <<a>> [[http://a.b x]]", true)]
+    [InlineData(":User: [[http://a.b]] #red", true)]
+    [InlineData(":User: [[http://a.b]] is here", false)]
+    [InlineData(":User: [[http://a.b", false)]
+    [InlineData("url as [[http://a.b]]", false)]
+    public void PlantUmlDiagramDetector_IsActor_ReadsItsAddress(string text, bool expected) =>
+        Assert.Equal(expected, DiagramDetector.IsActor(text));
 
     /// <summary>Statements whose time is up once the first one is handed out.</summary>
     private sealed class CancelingStatements(IReadOnlyList<SourceStatement> statements, CancellationTokenSource time) : IReadOnlyList<SourceStatement>

@@ -580,7 +580,7 @@ internal static partial class DiagramDetector
     /// <returns>True when it can.</returns>
     private static bool EndsTest(string line)
     {
-        var end = line.AsSpan(0, StartOfDecorations(line));
+        var end = line.AsSpan(0, EndOfAction(line, out _, withAddress: false, withSemicolon: false));
         end = end.EndsWith(";") ? end[..^1].TrimEnd() : end;
         end = end.EndsWith("then", StringComparison.OrdinalIgnoreCase) ? end[..^4].TrimEnd() : end;
         return end.EndsWith(")");
@@ -699,8 +699,9 @@ internal static partial class DiagramDetector
 
         if (SkipWord(ref rest, "repeat"))
         {
-            var label = rest.ToString();
-            return StartOfDecorations(label) == 0 || (label[0] == ':' && EndsAction(label)) ? start : -1;
+            var hasAction = rest.StartsWith(":");
+            var end = EndOfAction(rest.ToString(), out _, withAddress: false, withSemicolon: hasAction);
+            return (hasAction ? end >= 0 : end == 0) ? start : -1;
         }
 
         if (rest.Length == 3 && rest[0] == '(' && !char.IsWhiteSpace(rest[1]) && rest[2] == ')')
@@ -1176,7 +1177,7 @@ internal static partial class DiagramDetector
     private static bool OpensBackward(string text)
     {
         var rest = text.AsSpan();
-        return SkipWord(ref rest, "backward") && rest.StartsWith(":") && EndOfBackward(text, 0).End < 0;
+        return SkipWord(ref rest, "backward") && rest.StartsWith(":") && EndOfBackward(text, 0, out _).End < 0;
     }
 
     /// <summary>
@@ -1185,38 +1186,24 @@ internal static partial class DiagramDetector
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <param name="start">The index of the colon.</param>
+    /// <param name="stereotypes">Receives the stereotypes after the semicolon.</param>
     /// <returns>
     ///     The index of the semicolon, or -1 when the text continues on the next line, and the index of the opening
     ///     parenthesis, or -1 when the arrow has no text.
     /// </returns>
-    internal static (int End, int Open) EndOfBackward(string text, int start)
+    internal static (int End, int Open) EndOfBackward(string text, int start, out IReadOnlyList<string> stereotypes)
     {
-        // The parenthesis after the last stereotype, if there is one
-        var close = text.EndsWith(')') ? text.LastIndexOf(">>", StringComparison.Ordinal) : -1;
-        while (close >= 0 && !text.AsSpan(close + 2).TrimStart().StartsWith("("))
-        {
-            close = text.LastIndexOf(">>", close, StringComparison.Ordinal);
-        }
-
         for (var i = text.IndexOf(';', start); i >= 0; i = text.IndexOf(';', i + 1))
         {
-            var rest = text.AsSpan(i + 1).TrimStart();
-            if (rest.Length == 0 || (rest.StartsWith("<<") && rest.EndsWith(">>")))
+            var end = i + 1;
+            stereotypes = ReadStereotypes(text, ref end);
+            if (end == text.Length || (text[end] == '(' && text.EndsWith(')')))
             {
-                return (i, -1);
-            }
-
-            if (rest.StartsWith("(") && rest.EndsWith(")"))
-            {
-                return (i, text.Length - rest.Length);
-            }
-
-            if (rest.StartsWith("<<") && close > i)
-            {
-                return (i, text.IndexOf('(', close));
+                return (i, end == text.Length ? -1 : end);
             }
         }
 
+        stereotypes = [];
         return (-1, -1);
     }
 
@@ -1228,28 +1215,66 @@ internal static partial class DiagramDetector
     internal static bool EndsAction(string text) => EndOfAction(text, out _) >= 0;
 
     /// <summary>
-    ///     Finds the semicolon that ends an action: the first one after which only stereotypes and one address follow.
+    ///     Finds the end of the text of an action or of another statement: the first place after which only stereotypes
+    ///     and one address follow.
     /// </summary>
     /// <param name="text">The line.</param>
-    /// <param name="stereotypes">Receives the stereotypes after the semicolon.</param>
-    /// <returns>The index of the semicolon, or -1 when the action goes on after the line.</returns>
-    internal static int EndOfAction(string text, out IReadOnlyList<string> stereotypes)
+    /// <param name="stereotypes">Receives the stereotypes after the text.</param>
+    /// <param name="withAddress">Whether an address may follow; PlantUML reads none after a test and in a loop.</param>
+    /// <param name="withSemicolon">Whether a semicolon ends the text, as in an action, or the statement has none.</param>
+    /// <returns>
+    ///     The index of the semicolon, or -1 when the action goes on after the line. Without a semicolon, the index after
+    ///     the text and before the white space that follows it.
+    /// </returns>
+    internal static int EndOfAction(string text, out IReadOnlyList<string> stereotypes, bool withAddress = true, bool withSemicolon = true)
     {
-        for (var i = text.IndexOf(';', StringComparison.Ordinal); i >= 0; i = text.IndexOf(';', i + 1))
+        var end = 0;
+        while (text.AsSpan(end).IndexOfAny(withSemicolon ? ";" : "<[") is var next and >= 0)
         {
-            var end = i + 1;
-            stereotypes = Stereotype.ReadNames(text, ref end);
-            SvekSyntax.SkipAddress(text, ref end);
-
-            // (An action's stereotype holds no angle bracket, so that <<b; <<c>> is a text and a stereotype)
-            if (text.AsSpan(end).IsWhiteSpace() && !stereotypes.Any(s => s.AsSpan().ContainsAny('<', '>')))
+            var start = end + next;
+            end = withSemicolon ? start + 1 : start;
+            stereotypes = ReadStereotypes(text, ref end);
+            if (withAddress)
             {
-                return i;
+                SvekSyntax.SkipAddress(text, ref end);
             }
+
+            if (end == text.Length)
+            {
+                return withSemicolon ? start : text.AsSpan(0, start).TrimEnd().Length;
+            }
+
+            // (No text can end inside what was read, so that a long line is read once)
+            end = Math.Max(end, start + 1);
         }
 
         stereotypes = [];
-        return -1;
+        return withSemicolon ? -1 : text.AsSpan().TrimEnd().Length;
+    }
+
+    /// <summary>
+    ///     Reads the stereotypes after the text of a statement, with the white space around them. As in PlantUML, they hold
+    ///     no angle bracket, so that <c>&lt;&lt;b; &lt;&lt;c&gt;&gt;</c> is a text and a stereotype.
+    /// </summary>
+    /// <param name="text">The line.</param>
+    /// <param name="index">The index after the text; advanced past what is read.</param>
+    /// <returns>The texts between the brackets.</returns>
+    internal static IReadOnlyList<string> ReadStereotypes(ReadOnlySpan<char> text, ref int index)
+    {
+        var names = new List<string>();
+        while (true)
+        {
+            index = text.Length - text[index..].TrimStart().Length;
+            var rest = text[index..];
+            var length = rest.StartsWith("<<") ? rest[2..].IndexOfAny('<', '>') : -1;
+            if (length <= 0 || !rest[(length + 2)..].StartsWith(">>"))
+            {
+                return names;
+            }
+
+            names.Add(rest.Slice(2, length).Trim().ToString());
+            index += length + 4;
+        }
     }
 
     /// <summary>
@@ -1278,22 +1303,6 @@ internal static partial class DiagramDetector
         }
 
         return -1;
-    }
-
-    /// <summary>
-    ///     Finds the start of the stereotypes and links at the end of a line.
-    /// </summary>
-    /// <param name="text">The line.</param>
-    /// <returns>The index after the text before them, without the white space between.</returns>
-    internal static int StartOfDecorations(string text)
-    {
-        var end = text.AsSpan().TrimEnd();
-        while ((end.EndsWith(">>") ? end.LastIndexOf("<<") : end.EndsWith("]]") ? end.LastIndexOf("[[") : -1) is var open and >= 0)
-        {
-            end = end[..open].TrimEnd();
-        }
-
-        return end.Length;
     }
 
     /// <summary>

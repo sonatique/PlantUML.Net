@@ -1,0 +1,22 @@
+@startuml
+start
+- cut <<#pink>> [[http://example.com]]
+- sort <<input>>
+- Map<<K, List<V>>
+* fold <<>>
+:Wash; <<output>> [[http://example.com]]
+:Dry <<b>> on; a line;
+repeat :Iron; <<procedure>>
+  :Look;
+  backward :Spray; <<input>> (again)
+repeat while (Flat?) is (no) not (yes)
+while (More?) is (yes)
+  :Take one;
+  backward :Put it
+  back; <<save>>
+endwhile (no)
+if (Done?) then (yes) <<#>>
+  :Rest;
+endif <<#lightblue;#pink>>
+stop
+@enduml

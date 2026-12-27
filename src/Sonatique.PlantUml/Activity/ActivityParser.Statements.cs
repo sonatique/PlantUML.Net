@@ -239,8 +239,7 @@ internal sealed partial class ActivityParser
     /// <exception cref="PlantUmlException">Thrown when something else follows.</exception>
     private static void RequireEnd(SourceStatement statement, string rest, string keyword)
     {
-        var trimmed = rest.Trim();
-        if (IsEnd(trimmed) || (trimmed.StartsWith("<<", StringComparison.Ordinal) && trimmed.EndsWith(">>", StringComparison.Ordinal)))
+        if (IsStereotypeEnd(rest))
         {
             return;
         }
@@ -324,9 +323,8 @@ internal sealed partial class ActivityParser
     {
         var text = statement.Text;
         var start = text.Length > 1 && char.IsWhiteSpace(text[1]) ? 2 : 1;
-        var end = Math.Max(start, DiagramDetector.StartOfDecorations(text));
-        var at = end;
-        var colors = Stereotype.ReadColors(Stereotype.ReadNames(text, ref at), null, statement, end);
+        var end = Math.Max(start, DiagramDetector.EndOfAction(text, out var stereotypes, withSemicolon: false));
+        var colors = Stereotype.ReadColors(stereotypes, null, statement, end);
         var label = text[start..end];
         CheckLabel(label, statement.Location);
         Started();
@@ -513,8 +511,10 @@ internal sealed partial class ActivityParser
     /// <returns>True when nothing else follows.</returns>
     private static bool IsStereotypeEnd(ReadOnlySpan<char> rest)
     {
-        var trimmed = rest.Trim().TrimStart(';').Trim();
-        return trimmed.Length == 0 || (trimmed.StartsWith("<<") && trimmed.EndsWith(">>"));
+        var trimmed = rest.Trim().TrimStart(';');
+        var i = 0;
+        DiagramDetector.ReadStereotypes(trimmed, ref i);
+        return i == trimmed.Length;
     }
 
     /// <summary>
@@ -525,17 +525,8 @@ internal sealed partial class ActivityParser
     /// <returns>The color, or null.</returns>
     private static Rgba32? StereotypeColor(SourceStatement statement)
     {
-        Rgba32? color = null;
-        foreach (var part in statement.Text[DiagramDetector.StartOfDecorations(statement.Text)..].Split("<<").Select(p => p.Trim()))
-        {
-            var i = 0;
-            if (part.StartsWith('#') && !part.StartsWith("##", StringComparison.Ordinal))
-            {
-                color = ElementColors.Read(part, ref i, statement.Location)?.Back ?? color;
-            }
-        }
-
-        return color;
+        var end = DiagramDetector.EndOfAction(statement.Text, out var stereotypes, withAddress: false, withSemicolon: false);
+        return Stereotype.ReadColors(stereotypes, null, statement, end)?.Back;
     }
 
     /// <summary>
@@ -934,25 +925,24 @@ internal sealed partial class ActivityParser
             return;
         }
 
-        string? label = null;
-        if (i < text.Length && text[i] == ':')
-        {
-            var semicolon = text.LastIndexOf(';');
-            if (semicolon <= i || !IsStereotypeEnd(text.AsSpan(semicolon + 1)))
-            {
-                throw Error($"'{Shorten(text)}' is not a valid repeat", statement.Location, "write 'repeat' or 'repeat :label;'");
-            }
-
-            label = text[(i + 1)..semicolon];
-        }
-        else if (!IsStereotypeEnd(text.AsSpan(i)))
+        var hasAction = i < text.Length && text[i] == ':';
+        var rest = text[(hasAction ? i + 1 : i)..];
+        var end = DiagramDetector.EndOfAction(rest, out var stereotypes, withAddress: false);
+        if (hasAction ? end < 0 : !IsStereotypeEnd(rest))
         {
             throw Error($"'{Shorten(text)}' is not a valid repeat", statement.Location, "write 'repeat' or 'repeat :label;'");
         }
 
-        CheckLabel(label, statement.Location);
         Started();
-        Open(new ActivityRepeat(_lane, label, TakeNext(), StereotypeColor(statement) ?? color, statement.Location));
+        color = StereotypeColor(statement) ?? color;
+        ActivityAction? action = null;
+        if (hasAction)
+        {
+            CheckLabel(rest[..end], statement.Location);
+            action = new ActivityAction(rest[..end], color is null ? null : new ElementColors(color, null, null, null, null), _lane, ActivityLink.None, statement.Location) { Shape = ShapeOf(stereotypes) };
+        }
+
+        Open(new ActivityRepeat(_lane, action, TakeNext(), color, statement.Location));
     }
 
     /// <summary>
@@ -1155,7 +1145,7 @@ internal sealed partial class ActivityParser
         var text = statement.Text;
         var i = start;
         SkipSpace(text, ref i);
-        var (semicolon, open) = DiagramDetector.EndOfBackward(text, i);
+        var (semicolon, open) = DiagramDetector.EndOfBackward(text, i, out var stereotypes);
         if (i >= text.Length || text[i] != ':' || (semicolon < 0 && text.StartsWith('(')))
         {
             throw Error($"'{Shorten(text)}' is not a valid backward", statement.Location, "write for example 'backward :retry;'");
@@ -1175,7 +1165,7 @@ internal sealed partial class ActivityParser
         {
             var last = index + 1;
             var end = -1;
-            while (last < _statements.Count && (end = DiagramDetector.EndOfAction(_statements[last].Text, out _)) < 0)
+            while (last < _statements.Count && (end = DiagramDetector.EndOfAction(_statements[last].Text, out stereotypes, withAddress: false)) < 0)
             {
                 last++;
             }
@@ -1195,11 +1185,10 @@ internal sealed partial class ActivityParser
         switch (Current)
         {
             case ActivityRepeat { Backward: null } repeat:
-                repeat.SetBackward(label, incoming, outgoing);
-                repeat.BackwardLane = _lane;
+                repeat.SetBackward(Action(_lane), incoming, outgoing);
                 break;
             case ActivityWhile { Backward: null } loop:
-                loop.SetBackward(label, incoming, outgoing);
+                loop.SetBackward(Action(loop.Lane), incoming, outgoing);
                 break;
             case ActivityRepeat or ActivityWhile:
                 throw Error("the loop already has a 'backward'", statement.Location, "write one 'backward' per loop");
@@ -1208,6 +1197,9 @@ internal sealed partial class ActivityParser
         }
 
         return index;
+
+        // (PlantUML reads its colors and draws none of them)
+        ActivityAction Action(ActivityLane? lane) => new(label, null, lane, ActivityLink.None, statement.Location) { Shape = ShapeOf(stereotypes) };
     }
 
     /// <summary>
@@ -1366,7 +1358,8 @@ internal sealed partial class ActivityParser
             name = name[..last].TrimEnd();
         }
 
-        if (name.Length >= 2 && name[0] == '"' && name[^1] == '"')
+        // (PlantUML takes the marks of an element away as well: (C), [K], :R:)
+        if (name.Length >= 2 && (name[0], name[^1]) is ('"', '"') or ('(', ')') or ('[', ']') or (':', ':'))
         {
             name = name[1..^1];
         }

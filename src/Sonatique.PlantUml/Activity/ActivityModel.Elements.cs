@@ -765,9 +765,9 @@ internal sealed class ActivityWhile(ActivityLane? lane, string test, string? yes
     public ActivityLink Incoming2 { get; private set; } = ActivityLink.None;
 
     /// <summary>
-    ///     Gets the text of the backward action, or null.
+    ///     Gets the backward action, or null.
     /// </summary>
-    public string? Backward { get; private set; }
+    public ActivityAction? Backward { get; private set; }
 
     /// <summary>
     ///     Gets or sets the stop or end drawn on the exit arrow (a <c>stop</c> right after <c>endwhile</c>), or null.
@@ -815,12 +815,12 @@ internal sealed class ActivityWhile(ActivityLane? lane, string test, string? yes
     /// <summary>
     ///     Records the backward action.
     /// </summary>
-    /// <param name="text">Its text.</param>
+    /// <param name="action">The action.</param>
     /// <param name="incoming1">The arrow into it.</param>
     /// <param name="incoming2">The arrow out of it.</param>
-    public void SetBackward(string text, ActivityLink incoming1, ActivityLink incoming2)
+    public void SetBackward(ActivityAction action, ActivityLink incoming1, ActivityLink incoming2)
     {
-        Backward = text;
+        Backward = action;
         Incoming1 = incoming1;
         Incoming2 = incoming2;
         BackwardCalled = true;
@@ -847,11 +847,11 @@ internal sealed class ActivityWhile(ActivityLane? lane, string test, string? yes
 ///     <c>InstructionRepeat</c>).
 /// </summary>
 /// <param name="lane">The swimlane.</param>
-/// <param name="startLabel">The text of the action drawn at the top of the loop, or null for a diamond.</param>
+/// <param name="start">The action drawn at the top of the loop, or null for a diamond.</param>
 /// <param name="inLink">The arrow that leads into it.</param>
-/// <param name="color">The fill of the start action or diamond, or null.</param>
+/// <param name="color">The fill of the start diamond and of the test, or null.</param>
 /// <param name="location">The location.</param>
-internal sealed class ActivityRepeat(ActivityLane? lane, string? startLabel, ActivityLink inLink, Rgba32? color, PlantUmlLocation location)
+internal sealed class ActivityRepeat(ActivityLane? lane, ActivityAction? start, ActivityLink inLink, Rgba32? color, PlantUmlLocation location)
     : ActivityInstruction(lane, inLink, location)
 {
     /// <summary>
@@ -860,12 +860,12 @@ internal sealed class ActivityRepeat(ActivityLane? lane, string? startLabel, Act
     public ActivityList Body { get; } = new(lane);
 
     /// <summary>
-    ///     Gets the text of the start action, or null.
+    ///     Gets the start action, or null.
     /// </summary>
-    public string? StartLabel { get; } = startLabel;
+    public ActivityAction? Start { get; } = start;
 
     /// <summary>
-    ///     Gets the fill of the start action or diamond, or null.
+    ///     Gets the fill of the start diamond, or null.
     /// </summary>
     public Rgba32? Color { get; } = color;
 
@@ -905,14 +905,9 @@ internal sealed class ActivityRepeat(ActivityLane? lane, string? startLabel, Act
     public ActivityLink Incoming2 { get; private set; } = ActivityLink.None;
 
     /// <summary>
-    ///     Gets the text of the backward action, or null.
+    ///     Gets the backward action, or null.
     /// </summary>
-    public string? Backward { get; private set; }
-
-    /// <summary>
-    ///     Gets the notes of the backward action.
-    /// </summary>
-    public List<ActivityNote> BackwardNotes { get; } = [];
+    public ActivityAction? Backward { get; private set; }
 
     /// <summary>
     ///     Gets a value indicating whether <c>repeat while</c> was read.
@@ -928,11 +923,6 @@ internal sealed class ActivityRepeat(ActivityLane? lane, string? startLabel, Act
     ///     Gets or sets the swimlane of <c>repeat while</c>, where the loop is left.
     /// </summary>
     public ActivityLane? LaneOut { get; set; } = lane;
-
-    /// <summary>
-    ///     Gets or sets the swimlane of the backward action.
-    /// </summary>
-    public ActivityLane? BackwardLane { get; set; } = lane;
 
     /// <inheritdoc/>
     public override IEnumerable<ActivityLane> Lanes => Body.Lanes.Concat(base.Lanes).Distinct();
@@ -962,27 +952,18 @@ internal sealed class ActivityRepeat(ActivityLane? lane, string? startLabel, Act
     /// <summary>
     ///     Records the backward action.
     /// </summary>
-    /// <param name="text">Its text.</param>
+    /// <param name="action">The action.</param>
     /// <param name="incoming1">The arrow into it.</param>
     /// <param name="incoming2">The arrow out of it.</param>
-    public void SetBackward(string text, ActivityLink incoming1, ActivityLink incoming2)
+    public void SetBackward(ActivityAction action, ActivityLink incoming1, ActivityLink incoming2)
     {
-        Backward = text;
+        Backward = action;
         Incoming1 = incoming1;
         Incoming2 = incoming2;
     }
 
     /// <inheritdoc/>
-    public override bool AddNote(ActivityNote note)
-    {
-        if (Backward is null)
-        {
-            return Body.AddNote(note);
-        }
-
-        BackwardNotes.Add(note);
-        return true;
-    }
+    public override bool AddNote(ActivityNote note) => Backward?.AddNote(note) ?? Body.AddNote(note);
 
     /// <inheritdoc/>
     public override bool Kill()

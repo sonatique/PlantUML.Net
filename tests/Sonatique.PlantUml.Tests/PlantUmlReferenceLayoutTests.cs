@@ -417,9 +417,9 @@ public class PlantUmlReferenceLayoutTests
             expected.Add(new SceneRect(cx - rx, cy - ry, 2 * rx, 2 * ry));
         }
 
-        // (a path of straight lines is a note, its fold, or the tab of a frame; one of curves is the letter of a connector)
+        // (a path of straight lines is a note, its fold, or the tab of a frame; one of curves is an icon or the letter of a connector)
         var outlines = golden.Descendants(Svg + "polygon").Select(p => p.Attribute("points")!.Value)
-            .Concat(golden.Descendants(Svg + "path").Select(p => p.Attribute("d")!.Value).Where(d => !d.Contains('Q')).Select(d => d.Replace("A0,0 0 0 0 ", string.Empty, StringComparison.Ordinal)));
+            .Concat(golden.Descendants(Svg + "path").Select(p => p.Attribute("d")!.Value).Where(d => d.AsSpan().IndexOfAny('Q', 'C') < 0).Select(d => d.Replace("A0,0 0 0 0 ", string.Empty, StringComparison.Ordinal)));
         foreach (var outline in outlines)
         {
             var numbers = outline.Split([',', ' ', 'M', 'L', 'Z'], StringSplitOptions.RemoveEmptyEntries).Select(Number).ToList();

@@ -584,7 +584,7 @@ internal static partial class DiagramDetector
     internal static bool IsActor(string text)
     {
         var i = 0;
-        if (!SvekSyntax.TryReadName(text, ref i, out var name) || name.Kind is not (SvekNameKind.Colon or SvekNameKind.Plain or SvekNameKind.Quoted))
+        if (SvekSyntax.IsUrl(text, out _) || !SvekSyntax.TryReadName(text, ref i, out var name) || name.Kind is not (SvekNameKind.Colon or SvekNameKind.Plain or SvekNameKind.Quoted))
         {
             return false;
         }
@@ -596,7 +596,8 @@ internal static partial class DiagramDetector
 
         Stereotype.ReadNames(text, ref i);
         SvekSyntax.SkipSpaces(text, ref i);
-        return i == text.Length || text[i] == '$' || text.AsSpan(i).StartsWith("[[") || (text[i] == '#' && EndOfColor(text, i) == text.Length)
+        SvekSyntax.SkipAddress(text, ref i);
+        return i == text.Length || text[i] == '$' || (text[i] == '#' && EndOfColor(text, i) == text.Length)
             || SvekSyntax.TryKeyword(text, ref i, "as");
     }
 

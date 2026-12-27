@@ -1,0 +1,29 @@
+@startuml
+title Title
+header Header
+' title in a comment
+|legend|
+start
+:title; <<input>>
+partition header {
+  :footer x;
+  |caption|
+  /' legend
+  scale 2 '/
+  :scale 2
+  hide x
+  legend;
+}
+switch (mainframe x) <<#pink>>
+case (hide)
+  - skinparam x y <<x>>
+case (show)
+  :page 2; <<task>>
+endswitch
+-> title y;
+:end legend;
+stop
+legend
+Legend
+end legend
+@enduml

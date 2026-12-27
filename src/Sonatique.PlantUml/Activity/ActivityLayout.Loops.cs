@@ -24,7 +24,7 @@ internal sealed partial class ActivityLayout
             West = Label(loop.OutLink, TextMode.Full),
         };
         var special = loop.SpecialOut is { } stop ? Build(stop, false) : null;
-        var backward = loop.Backward is { } text ? new BoxTile(this, text, null, loop.Lane, ActivityLink.None, loop.Location) : null;
+        var backward = loop.Backward is { } action ? Build(action, false) : null;
         Tile result = new ConnectedTile(
             WhileTile.Create(this, loop, body, diamond, special, backward),
             [.. breaks.Select(exit => new DelegateConnection(exit, null, (canvas, x, _) => canvas.Add(BreakLine(exit, x + HexagonHalfSize))))]);
@@ -46,20 +46,8 @@ internal sealed partial class ActivityLayout
     {
         var (list, breaks) = WithBreaks(() => BuildList(repeat.Body));
         var body = new DecoratedTile(list, outLink: repeat.EndRepeatLink);
-        Tile? backward = null;
-        if (repeat.Backward is { } text)
-        {
-            backward = new BoxTile(this, text, null, repeat.BackwardLane, ActivityLink.None, repeat.Location);
-            if (repeat.BackwardNotes.Count > 0)
-            {
-                backward = NotesOf(backward, repeat.BackwardNotes, true);
-            }
-        }
-
-        var fill = repeat.Color ?? DiamondFill;
-        Tile entry = repeat.StartLabel is { } label
-            ? new BoxTile(this, label, new ElementColors(repeat.Color, null, null, null, null), repeat.Lane, ActivityLink.None, repeat.Location)
-            : new DiamondTile(this, fill, repeat.Lane);
+        var backward = repeat.Backward is { } action ? Build(action, false) : null;
+        var entry = repeat.Start is { } start ? Build(start, false) : new DiamondTile(this, repeat.Color ?? DiamondFill, repeat.Lane);
         var test = repeat.Test is not { } value || value.Trim().Length == 0 ? TextBlock.Empty : Text(value, SkinElement.ActivityDiamond, repeat.Location);
         Tile exit;
         if (isLastOfRoot && repeat.Test is null)

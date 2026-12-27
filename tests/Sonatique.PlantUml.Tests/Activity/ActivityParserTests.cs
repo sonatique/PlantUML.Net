@@ -125,10 +125,10 @@ public class ActivityParserTests
 
         // Assert
         var loop = Assert.IsType<ActivityWhile>(model.Root.Items[0]);
-        Assert.Equal(("more?", "yes", "rest"), (loop.Test, loop.Yes, loop.Backward));
+        Assert.Equal(("more?", "yes", "rest"), (loop.Test, loop.Yes, loop.Backward?.Text));
         Assert.Equal("no", loop.OutLink.Label);
         var repeat = Assert.IsType<ActivityRepeat>(model.Root.Items[1]);
-        Assert.Equal(("first", "fail?", "yes", "no", "retry"), (repeat.StartLabel, repeat.Test, repeat.Yes, repeat.Out, repeat.Backward));
+        Assert.Equal(("first", "fail?", "yes", "no", "retry"), (repeat.Start?.Text, repeat.Test, repeat.Yes, repeat.Out, repeat.Backward?.Text));
     }
 
     /// <summary>
@@ -351,7 +351,7 @@ public class ActivityParserTests
 
         // Assert
         var repeat = Assert.IsType<ActivityRepeat>(Assert.Single(model.Root.Items));
-        Assert.Equal((label, outgoing), (repeat.Backward, repeat.Incoming2.Label));
+        Assert.Equal((label, outgoing), (repeat.Backward?.Text, repeat.Incoming2.Label));
     }
 
     /// <summary>
@@ -424,7 +424,7 @@ public class ActivityParserTests
             Assert.Equal(("g\nh", "i"), (((ActivityRepeat)items[3]).Test, ((ActivityRepeat)items[3]).Yes));
             Assert.Equal(new Rgba32(0x4B, 0, 0x82, 255), ((ActivityIf)items[4]).Thens[0].Color);
             Assert.Equal((((ActivityLabel)items[5]).Name, new Rgba32(0x4B, 0, 0x82, 255)), (((ActivityGoto)items[7]).Name, ((ActivitySwitch)items[6]).Color));
-            Assert.Equal((true, "n\no"), (((ActivityWhile)((ActivitySwitch)items[6]).Cases[0].List.Items[0]).HasBreak, ((ActivityWhile)((ActivitySwitch)items[6]).Cases[0].List.Items[0]).Backward));
+            Assert.Equal((true, "n\no"), (((ActivityWhile)((ActivitySwitch)items[6]).Cases[0].List.Items[0]).HasBreak, ((ActivityWhile)((ActivitySwitch)items[6]).Cases[0].List.Items[0]).Backward?.Text));
         }
         finally
         {
@@ -508,6 +508,12 @@ public class ActivityParserTests
     [InlineData("partition #red ##blue x {", "Partition", "##blue x", "#FF0000")]
     [InlineData("rectangle #red {", "Rectangle", "", "#FF0000")]
     [InlineData("partition {", "Partition", "", null)]
+    [InlineData("package (Work) {", "Package", "Work", null)]
+    [InlineData("partition :Work: {", "Partition", "Work", null)]
+    [InlineData("card [Work] #red {", "Card", "Work", "#FF0000")]
+    [InlineData("card ((Work)) {", "Card", "(Work)", null)]
+    [InlineData("card (Work] {", "Card", "(Work]", null)]
+    [InlineData("rectangle \"[Work]\" {", "Rectangle", "[Work]", null)]
     public void PlantUmlActivityParser_Group_ReadsFrameTitleAndColor(string head, string frame, string title, string? fill)
     {
         // Act
