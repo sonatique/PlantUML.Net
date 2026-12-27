@@ -321,6 +321,92 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates that the transitions are read after all declarations: a state is where a statement declares it, also
+    ///     when a transition before it has its name. The elements stay in the order in which the text names them.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="ids">The expected ids, in order.</param>
+    [Theory]
+    [InlineData("Browser --> Cache\nstate Server {\nstate Cache\n}", "Browser|Server|Server.Cache")]
+    [InlineData("state Active {\nRunning --> Paused\n}\nstate Paused", "Active|Active.Running|Paused")]
+    [InlineData("[*] --> Idle\nstate Active {\nIdle : waits\nIdle --> Busy\n}", ".start.|Active|Active.Idle|Active.Busy")]
+    [InlineData("A.B --> C\nstate A {\nstate B\n}", "A|A.B|C")]
+    [InlineData("A --> B\nC --> A\nstate C\nstate B\nstate A", "A|B|C")]
+    [InlineData("state A {\nB --> F\n}\nstate F {\nstate D\n}", "A|A.B|F|F.D")]
+    [InlineData("F --> G\nstate A {\nstate F {\nstate D\n}\n}", "A|A.F|G|A.F.D")]
+    [InlineData("A --> P\nstate P {\nX --> Y\nstate Y\n--\nU --> V\nstate V\n}", "A|P|P.X|P.Y|P.CONC1.U|P.CONC1.V")]
+    public void PlantUmlStateParser_Parse_TransitionBeforeADeclaration_FindsTheState(string body, string ids)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(ids, string.Join('|', model.Elements.Select(e => e.Id)));
+    }
+
+    /// <summary>
+    ///     Validates that the notes are read last: a note finds a state and a floating note finds its links whatever their
+    ///     order is, and a note without a target goes to the state that a statement declared last.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_NotesBeforeADeclaration_FindTheirStates()
+    {
+        // Act
+        var model = Parse("note right of B : early\nA --> N : go\nnote on link : first\nstate D\nA --> B\nB : text\nnote left : last\nnote \"floating\" as N\nstate P {\nstate B\n}");
+
+        // Assert
+        Assert.Equal(["B", "A", "D"], model.Elements.Where(e => e.Id != "P").Select(e => e.Id));
+        Assert.Equal(["early", "first", "last", "floating"], model.Notes.Select(n => n.Text));
+        Assert.Equal(["B", null, "D", null], model.Notes.Select(n => n.Target?.Id));
+        Assert.Same(model.Transitions[0], model.Notes[1].OnLink);
+        Assert.Same(model.Notes[3], model.Transitions[0].To);
+    }
+
+    /// <summary>
+    ///     Validates the shown name of a second declaration: a state takes the one it gives, or its name; a composite
+    ///     state keeps its title.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="display">The expected shown name of the first state.</param>
+    [Theory]
+    [InlineData("state \"Long\" as A\nstate A", "A")]
+    [InlineData("state A\nstate \"Long\" as A", "Long")]
+    [InlineData("state \"Long\" as A\nA : text\nA --> B", "Long")]
+    [InlineData("state \"Long\" as A {\nstate X\n}\nstate A", "Long")]
+    [InlineData("state \"Long\" as A\nstate A {\nstate X\n}", "Long")]
+    [InlineData("A --> B : go\nstate \"Long\" as A {\nstate X\n}", "Long")]
+    public void PlantUmlStateParser_Parse_SecondDeclaration_GivesTheShownName(string body, string display)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(display, model.Elements[0].Display);
+    }
+
+    /// <summary>
+    ///     Validates that a reason names a state and a note as they are written, also in a concurrent region, whose name
+    ///     is not in the text.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="line">The line of the error.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData("state P {\nstate A\n--\nnote \"x\" as N\nnote \"y\" as N\n}", 6, "the name 'N' is already used")]
+    [InlineData("state P {\nstate A\n--\nstate B\nstate B.C\n}", 6, "the state 'B' is declared without states, so it cannot hold one")]
+    [InlineData("state P {\nstate A\n--\nstate B\nB --> C.D\n}", 6, "'C' is not declared as a composite state, so it cannot hold 'D'")]
+    [InlineData("C --> X\nC.D --> X", 3, "the state 'C' is declared without states, so it cannot hold one")]
+    public void PlantUmlStateParser_Parse_StateInAReason_IsNamedAsWritten(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(body));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+        Assert.DoesNotContain('\n', ex.Hint!);
+    }
+
+    /// <summary>
     ///     Validates the common statements: <c>hide empty description</c>, page texts, the direction, <c>scale</c>, the
     ///     layout skin parameters, and the state skin parameters.
     /// </summary>

@@ -27,10 +27,11 @@ namespace Sonatique.PlantUml.State;
 ///         state has is that state, wherever it is; another one is a state in the current composite state, whose id is
 ///         the composite's id and the name joined with a dot (<c>Active.Online</c>). A name of several parts
 ///         (<c>Active.Online</c>, or with another separator after <c>set separator</c>) also makes the composite states
-///         around it. A transition between two concurrent regions is a located
-///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses it. A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a
-///         cross or a circle at an end of a transition, a stereotype of a transition, other <c>hide</c> forms, ...)
-///         is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
+///         around it. As in PlantUML, which reads the text three times, the names of the transitions are looked up
+///         after all declarations, and the names of the states with a note after that. A transition between two
+///         concurrent regions is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses it.
+///         A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a cross or a circle
+///         at an end of a transition, a stereotype of a transition, other <c>hide</c> forms, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
 ///         transitions, the label lengths, and the nesting of composite states are bounded by
 ///         <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
@@ -58,11 +59,17 @@ internal sealed partial class StateParser
     /// <summary>The regions after a concurrent separator, by their places.</summary>
     private readonly Dictionary<NamePlace<StateNode>, StateRegion> _concurrentRegions = [];
 
-    /// <summary>The states that a declaration or a description names.</summary>
-    private readonly HashSet<StateElement> _declared = [];
+    /// <summary>
+    ///     What is left to do for the transitions and the notes on them once all declarations are read, each with its
+    ///     <see cref="_position"/>.
+    /// </summary>
+    private readonly List<(int Position, Action Read)> _readAfterDeclarations = [];
 
-    /// <summary>The composite states that a declaration, a description, or a note makes, not only a transition.</summary>
-    private readonly HashSet<StateElement> _declaredComposites = [];
+    /// <summary>What is left to do for the notes on states once all transitions are read.</summary>
+    private readonly List<(int Position, Action Read)> _readAfterTransitions = [];
+
+    /// <summary>Where the text names each node first (see <see cref="_position"/>).</summary>
+    private readonly Dictionary<StateNode, int> _firstUses = [];
 
     /// <summary>The notes in order.</summary>
     private readonly List<StateNote> _notes = [];
@@ -72,6 +79,12 @@ internal sealed partial class StateParser
 
     /// <summary>The composite states whose blocks are open, innermost last, each with the place of its current region.</summary>
     private readonly List<(StateElement Composite, NamePlace<StateNode> Place, PlantUmlLocation Location)> _open = [];
+
+    /// <summary>
+    ///     The position of what is being read: twice the index of its statement, and one more for the second end of a
+    ///     transition.
+    /// </summary>
+    private int _position;
 
     /// <summary>The page texts read so far.</summary>
     private PageTexts _page = PageTexts.None;
@@ -85,7 +98,7 @@ internal sealed partial class StateParser
     /// <summary>Whether states without descriptions are drawn without their line.</summary>
     private bool _hideEmptyDescription;
 
-    /// <summary>The element declared or used last (the target of a note without <c>of</c>), or null.</summary>
+    /// <summary>The state that a statement without a block declared last (the target of a note without <c>of</c>), or null.</summary>
     private StateElement? _lastElement;
 
     /// <summary>The transition read last (the target of <c>note on link</c>), or null.</summary>
@@ -140,7 +153,8 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Reads every statement and checks that every composite state is closed.
+    ///     Reads every statement, checks that every composite state is closed, and then finds the ends of the transitions
+    ///     and the states with a note.
     /// </summary>
     /// <param name="cancellationToken">A token that stops the reading.</param>
     private void ReadAll(CancellationToken cancellationToken)
@@ -151,6 +165,7 @@ internal sealed partial class StateParser
             cancellationToken.ThrowIfCancellationRequested();
             if (_statements[i].Text.Length > 0)
             {
+                _position = 2 * i;
                 i = ReadStatement(i);
             }
 
@@ -162,27 +177,26 @@ internal sealed partial class StateParser
             var (composite, _, location) = _open[^1];
             throw Error($"the {Called(composite)} is not closed", location, "close it with '}'");
         }
+
+        foreach (var (position, read) in _readAfterDeclarations.Concat(_readAfterTransitions))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _position = position;
+            read();
+        }
     }
 
     /// <summary>
-    ///     Builds the model: checks the transitions between concurrent regions, the composite states that only a
-    ///     transition names, and the notes of composite states, and applies the skin parameters.
+    ///     Builds the model, in the order of the text: checks the transitions between concurrent regions and the notes of
+    ///     composite states, and applies the skin parameters.
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
     /// <exception cref="PlantUmlException">
-    ///     Thrown when a transition leaves a concurrent region or names a state in one that is not declared, or a note is
-    ///     on a composite state.
+    ///     Thrown when a transition leaves a concurrent region, or a note is on a composite state.
     /// </exception>
     private StateModel Build(PlantUmlLocation keywordLocation)
     {
-        // PlantUML reads the transitions after the declarations
-        if (_elements.Find(e => e.Region is { } region && !_declaredComposites.Contains(region.Owner)) is { } inner)
-        {
-            var outer = Shorten(inner.Region!.Owner.Id);
-            throw Error($"the state '{Shorten(inner.Id)}' cannot be used here: '{outer}' is not declared as a composite state", inner.Location, $"declare it with 'state {Shorten(inner.Id)}'");
-        }
-
         CheckConcurrentTransitions();
 
         // The engine attaches notes to simple elements; a state can become a composite state after its note
@@ -193,7 +207,9 @@ internal sealed partial class StateParser
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
         var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
-        return new StateModel(_elements, _notes, _transitions, _page, theme, keywordLocation)
+        var elements = _elements.OrderBy(e => _firstUses[e]).ToList();
+        var notes = _notes.OrderBy(n => _firstUses[n]).ToList();
+        return new StateModel(elements, notes, _transitions, _page, theme, keywordLocation)
         {
             RankDir = _rankDir,
             NodeSep = nodeSep,
@@ -342,25 +358,39 @@ internal sealed partial class StateParser
     ///     Finds the place of a name (see <see cref="NameTree{T}.Find"/>). Quotes, guillemets, and brackets around the
     ///     name are not a part of it.
     /// </summary>
+    /// <param name="current">The place of the region that the statement is in.</param>
     /// <param name="name">The name.</param>
-    /// <param name="reuse">Whether the name may be one of a state that is not in the current composite state.</param>
+    /// <param name="reuse">Whether the name may be one of a state that is not in that region.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The place.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is too long or cannot be split.</exception>
-    private NamePlace<StateNode> PlaceOf(string name, bool reuse, PlantUmlLocation location)
+    private NamePlace<StateNode> PlaceOf(NamePlace<StateNode> current, string name, bool reuse, PlantUmlLocation location)
     {
         CheckLabel(name, location);
-        return _names.Find(CurrentPlace, SvekSyntax.CleanName(name), reuse, location);
+        return _names.Find(current, SvekSyntax.CleanName(name), reuse, location);
     }
 
     /// <summary>
     ///     Finds the place of a name in a description or a transition, where the current composite state has its name too.
     /// </summary>
+    /// <param name="current">The place of the region that the statement is in.</param>
     /// <param name="name">The name.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The place.</returns>
-    private NamePlace<StateNode> PlaceOfUse(string name, PlantUmlLocation location) =>
-        CurrentPlace.Name == name ? CurrentPlace : PlaceOf(name, reuse: true, location);
+    private NamePlace<StateNode> PlaceOfUse(NamePlace<StateNode> current, string name, PlantUmlLocation location) =>
+        current.Name == name ? current : PlaceOf(current, name, reuse: true, location);
+
+    /// <summary>
+    ///     Notes that the statement being read names a node, and so the composite states around it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    private void Use(StateNode node)
+    {
+        for (var at = node; at is not null; at = at.Region?.Owner)
+        {
+            _firstUses[at] = Math.Min(_firstUses.GetValueOrDefault(at, int.MaxValue), _position);
+        }
+    }
 
     /// <summary>
     ///     Gets the state at a place, creating it when it does not exist.
@@ -370,12 +400,17 @@ internal sealed partial class StateParser
     /// <param name="declares">Whether the statement may make the composite states around it.</param>
     /// <returns>The state.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is a note, or a limit is exceeded.</exception>
-    private StateElement StateAt(NamePlace<StateNode> place, PlantUmlLocation location, bool declares) => place.Data switch
+    private StateElement StateAt(NamePlace<StateNode> place, PlantUmlLocation location, bool declares)
     {
-        StateElement existing => existing,
-        null => Create(place, place.Name, StateKind.State, location, declares),
-        _ => throw Error($"'{Shorten(place.Name)}' is a note, not a state", location, "give the state or the note another name"),
-    };
+        var element = place.Data switch
+        {
+            StateElement existing => existing,
+            null => Create(place, place.Name, StateKind.State, location, declares),
+            _ => throw Error($"'{Shorten(place.Name)}' is a note, not a state", location, "give the state or the note another name"),
+        };
+        Use(element);
+        return element;
+    }
 
     /// <summary>
     ///     Creates an element at a place, and the composite states around it.
@@ -386,12 +421,22 @@ internal sealed partial class StateParser
     /// <param name="location">The location of the statement.</param>
     /// <param name="declares">Whether the statement may make the composite states around it.</param>
     /// <returns>The element.</returns>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when there is no composite state around it and the statement may not make one, or a limit is exceeded.
+    /// </exception>
     private StateElement Create(NamePlace<StateNode> place, string display, StateKind kind, PlantUmlLocation location, bool declares)
     {
-        var region = RegionAt(place.Parent!, location, declares);
+        var around = place.Parent!;
+        if (!declares && around.Data is null && around.Parent is not null && !_concurrentRegions.ContainsKey(around))
+        {
+            throw Error($"'{Shorten(around.Name)}' is not declared as a composite state, so it cannot hold '{Shorten(place.Name)}'", location, $"declare it with 'state {Shorten(around.Name)} {{' and '}}'");
+        }
+
+        var region = RegionAt(around, location);
         CountNode(location);
         var element = new StateElement(place.Id, display, kind, location) { Region = region };
         _elements.Add(element);
+        Use(element);
         place.Data = element;
         return element;
     }
@@ -401,10 +446,9 @@ internal sealed partial class StateParser
     /// </summary>
     /// <param name="place">The place.</param>
     /// <param name="location">The location of the statement.</param>
-    /// <param name="declares">Whether the statement may make a composite state; a transition may not.</param>
     /// <returns>The region, or null at the top of the diagram.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is a note or a state declared without states, or a limit is exceeded.</exception>
-    private StateRegion? RegionAt(NamePlace<StateNode> place, PlantUmlLocation location, bool declares)
+    private StateRegion? RegionAt(NamePlace<StateNode> place, PlantUmlLocation location)
     {
         if (_concurrentRegions.TryGetValue(place, out var region) || place.Parent is null)
         {
@@ -412,19 +456,14 @@ internal sealed partial class StateParser
         }
 
         var isNew = place.Data is null;
-        var element = StateAt(place, location, declares);
+        var element = StateAt(place, location, declares: true);
         element.IsImplied |= isNew;
-        if (!element.IsComposite && _declared.Contains(element))
+        if (!isNew && !element.IsComposite)
         {
-            throw Error($"the state '{Shorten(place.Id)}' is declared without states, so it cannot hold one", location, "declare the composite state with '{' and '}'");
+            throw Error($"the state '{Shorten(place.Name)}' is declared without states, so it cannot hold one", location, "declare the composite state with '{' and '}'");
         }
 
         EnsureComposite(element, location);
-        if (declares)
-        {
-            _declaredComposites.Add(element);
-        }
-
         return element.Regions[0];
     }
 

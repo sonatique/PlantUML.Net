@@ -213,14 +213,8 @@ internal sealed partial class StateParser
         SvekSyntax.SkipSpaces(text, ref i);
         var (name, display) = ReadStateName(statement, ref i);
         CheckLabel(display, statement.Location);
-        var place = PlaceOf(name, reuse: true, statement.Location);
+        var place = PlaceOf(CurrentPlace, name, reuse: true, statement.Location);
         var element = StateAt(place, statement.Location, declares: true);
-        if (display is not null)
-        {
-            element.Display = display;
-        }
-
-        _lastElement = element;
 
         // Stereotypes: a pseudo-state kind, a border symbol (not drawn), or a label (not drawn by PlantUML either)
         var stereotypes = SvekSyntax.ReadStereotypes(text, ref i);
@@ -246,17 +240,20 @@ internal sealed partial class StateParser
             element.Colors = colors;
         }
 
-        if (IsOpener(rest))
+        // (as in PlantUML, a later declaration takes the shown name away, but not the title of a composite state)
+        var opens = IsOpener(rest);
+        element.Display = display ?? (opens || element.IsComposite ? element.Display : place.Name);
+        if (opens)
         {
             element.IsImplied = false;
             element.IsFrame = false;
             EnsureComposite(element, statement.Location);
-            _declaredComposites.Add(element);
             _open.Add((element, place, statement.Location));
             return;
         }
 
         DeclareWithParents(place, element, statement);
+        _lastElement = element;
         if (rest.Length == 0)
         {
             return;
@@ -286,12 +283,10 @@ internal sealed partial class StateParser
             throw Error($"the state '{Shorten(place.Name)}' is not in this concurrent region; it cannot be declared here", statement.Location, "give the state another name, or declare it in its own region");
         }
 
-        _declared.Add(element);
         element.IsImplied = false;
         for (var at = place.Parent; at?.Data is StateElement { IsImplied: true } parent; at = at.Parent)
         {
             parent.IsImplied = false;
-            _declaredComposites.Add(parent);
         }
     }
 
@@ -337,7 +332,7 @@ internal sealed partial class StateParser
         SvekSyntax.SkipSpaces(text, ref i);
         var (name, display) = ReadStateName(statement, ref i);
         CheckLabel(display, statement.Location);
-        var place = PlaceOf(name, reuse: true, statement.Location);
+        var place = PlaceOf(CurrentPlace, name, reuse: true, statement.Location);
         var takesTitle = place.Data is null or StateElement { IsImplied: true };
         var frame = StateAt(place, statement.Location, declares: true);
         frame.Display = takesTitle ? display ?? place.Name : frame.Display;
@@ -357,7 +352,6 @@ internal sealed partial class StateParser
         }
 
         EnsureComposite(frame, statement.Location);
-        _declaredComposites.Add(frame);
         frame.IsFrame = true;
         frame.Stereotypes = stereotypes.Count > 0 ? stereotypes : frame.Stereotypes;
         if (frame.Descriptions.Count > 0)
@@ -477,21 +471,19 @@ internal sealed partial class StateParser
             return false;
         }
 
-        var element = StateAt(PlaceOfUse(name.Text, statement.Location), statement.Location, declares: true);
-        _declared.Add(element);
-        _lastElement = element;
+        var element = StateAt(PlaceOfUse(CurrentPlace, name.Text, statement.Location), statement.Location, declares: true);
         AddDescription(element, text[(i + 1)..].Trim(), statement.Location);
         return true;
     }
 
     /// <summary>
-    ///     Reads a transition: checks its arrow (a body of dashes with an arrow head at one end), resolves its ends
-    ///     (<c>[*]</c> as the start or the end of the current region, the history pseudo-states, a floating note, or a
-    ///     state), and adds it, refusing the parts that are not drawn.
+    ///     Reads a transition: checks its arrow (a body of dashes with an arrow head at one end) and refuses the parts that
+    ///     are not drawn. Its ends (<c>[*]</c> as the start or the end of the current region, the history pseudo-states, a
+    ///     floating note, or a state) are found after all declarations.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="read">The link statement.</param>
-    /// <exception cref="PlantUmlException">Thrown when the arrow is not a transition arrow or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the arrow is not a transition arrow or a part is not drawn.</exception>
     private void ReadTransition(SourceStatement statement, SvekLinkStatement read)
     {
         var arrow = read.Arrow;
@@ -526,8 +518,25 @@ internal sealed partial class StateParser
 
         var label = RawLabel(statement.Text, read);
         CheckLabel(label, location);
-        var from = ResolveEnd(read.From, source: true, statement);
-        var to = ResolveEnd(read.To, source: false, statement);
+        var current = CurrentPlace;
+        _readAfterDeclarations.Add((_position, () => AddTransition(statement, read, label, current)));
+    }
+
+    /// <summary>
+    ///     Finds the ends of a transition and adds it.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="read">The link statement.</param>
+    /// <param name="label">The label, or null.</param>
+    /// <param name="current">The place of the region that the statement is in.</param>
+    /// <exception cref="PlantUmlException">Thrown when an end is not one of a state diagram, or a limit is exceeded.</exception>
+    private void AddTransition(SourceStatement statement, SvekLinkStatement read, string? label, NamePlace<StateNode> current)
+    {
+        var arrow = read.Arrow;
+        var location = read.Location;
+        var from = ResolveEnd(read.From, source: true, statement, current);
+        _position++;
+        var to = ResolveEnd(read.To, source: false, statement, current);
         if (_transitions.Count >= _limits.MaxEdges)
         {
             throw new PlantUmlException(
@@ -539,8 +548,8 @@ internal sealed partial class StateParser
 
         var transition = new StateTransition("link#" + (_transitions.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), from, to, location)
         {
-            TailDecor = tail,
-            HeadDecor = head,
+            TailDecor = arrow.TailDecor,
+            HeadDecor = arrow.HeadDecor,
             Style = arrow.ResolveStyle(doubledIsBold: false),
             Thickness = arrow.Thickness,
             Color = arrow.Color ?? read.Color,
@@ -552,10 +561,6 @@ internal sealed partial class StateParser
         };
         _transitions.Add(transition);
         _lastTransition = transition;
-        if (to is StateElement target)
-        {
-            _lastElement = target;
-        }
     }
 
     /// <summary>
@@ -591,41 +596,42 @@ internal sealed partial class StateParser
     /// <param name="name">The name as written.</param>
     /// <param name="source">Whether the end is the source (<c>[*]</c> is then the start, else the end).</param>
     /// <param name="statement">The statement.</param>
+    /// <param name="current">The place of the region that the statement is in.</param>
     /// <returns>The node.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is an element of another diagram type.</exception>
-    private StateNode ResolveEnd(SvekName name, bool source, SourceStatement statement)
+    private StateNode ResolveEnd(SvekName name, bool source, SourceStatement statement, NamePlace<StateNode> current)
     {
         var location = statement.Location;
         switch (name.Kind)
         {
             case SvekNameKind.Star:
-                return Pseudo(source ? StateKind.Start : StateKind.End, CurrentPlace, location);
+                return Pseudo(source ? StateKind.Start : StateKind.End, current, location);
             case SvekNameKind.History or SvekNameKind.DeepHistory:
                 {
                     var kind = name.Kind == SvekNameKind.History ? StateKind.History : StateKind.DeepHistory;
                     if (name.Text.Length == 0)
                     {
-                        return Pseudo(kind, CurrentPlace, location);
+                        return Pseudo(kind, current, location);
                     }
 
                     // X[H]: the history of the composite state X (made composite when it is not)
-                    var place = PlaceOf(name.Text, reuse: true, location);
+                    var place = PlaceOf(current, name.Text, reuse: true, location);
                     var owner = StateAt(place, location, declares: false);
                     EnsureComposite(owner, location);
-                    _declaredComposites.Add(owner);
                     return Pseudo(kind, place, location);
                 }
 
             case SvekNameKind.Plain or SvekNameKind.Quoted:
-                var end = PlaceOfUse(name.Text, location);
-                return end.Data ?? StateAt(end, location, declares: false);
+                var end = PlaceOfUse(current, name.Text, location);
+                return end.Data as StateNote ?? (StateNode)StateAt(end, location, declares: false);
             default:
                 throw Error($"'{Shorten(name.Text)}' is not a state", location, "write a state name, [*], [H], or [H*]");
         }
     }
 
     /// <summary>
-    ///     Reads a note statement and attaches the note to its state, to the last transition, or keeps it floating.
+    ///     Reads a note statement: keeps the note floating, or attaches it to the last transition or to its state once
+    ///     those are read.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
@@ -638,18 +644,18 @@ internal sealed partial class StateParser
         }
 
         CheckLabel(read.Text, statement.Location);
-        CountNode(statement.Location);
+        var current = CurrentPlace;
         if (read.IsFloating)
         {
-            var place = read.Alias is { } alias ? PlaceOf(alias, reuse: false, statement.Location) : null;
+            var place = read.Alias is { } alias ? PlaceOf(current, alias, reuse: false, statement.Location) : null;
             if (place is { Data: not null })
             {
-                throw Error($"the name '{Shorten(place.Id)}' is already used", statement.Location, "give the note another name");
+                throw Error($"the name '{Shorten(read.Alias!)}' is already used", statement.Location, "give the note another name");
             }
 
-            var region = place is null ? CurrentRegion : RegionAt(place.Parent!, statement.Location, declares: true);
+            var region = place is null ? CurrentRegion : RegionAt(place.Parent!, statement.Location);
             var floating = new StateNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Region = region };
-            _notes.Add(floating);
+            AddNote(floating);
             if (place is not null)
             {
                 place.Data = floating;
@@ -667,24 +673,52 @@ internal sealed partial class StateParser
         };
         if (read.OnLink)
         {
-            note.OnLink = _lastTransition ?? throw Error("'note on link' needs a transition before it", statement.Location, "write the note after the transition it describes");
-        }
-        else if (read.Target is { } target)
-        {
-            var place = target.Kind is SvekNameKind.Plain or SvekNameKind.Quoted ? PlaceOf(target.Text, reuse: true, statement.Location) : null;
-            if (place is null or { Data: StateNote })
+            _readAfterDeclarations.Add((_position, () =>
             {
-                throw Error($"'{Shorten(target.Text)}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state");
-            }
-
-            note.Target = StateAt(place, statement.Location, declares: false);
+                note.OnLink = _lastTransition ?? throw Error("'note on link' needs a transition before it", statement.Location, "write the note after the transition it describes");
+                AddNote(note);
+            }));
+            return index;
         }
-        else
+
+        if (read.Target is null)
         {
             note.Target = _lastElement ?? throw Error("the note needs a state before it", statement.Location, "write 'note left of A : text'");
         }
 
-        _notes.Add(note);
+        _readAfterTransitions.Add((_position, () =>
+        {
+            note.Target ??= TargetOfNote(read.Target!.Value, statement, current);
+            AddNote(note);
+        }));
         return index;
+    }
+
+    /// <summary>
+    ///     Finds the state that a note names, and makes it when it is new.
+    /// </summary>
+    /// <param name="target">The name.</param>
+    /// <param name="statement">The statement.</param>
+    /// <param name="current">The place of the region that the statement is in.</param>
+    /// <returns>The state.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is not one of a state.</exception>
+    private StateElement TargetOfNote(SvekName target, SourceStatement statement, NamePlace<StateNode> current)
+    {
+        var place = target.Kind is SvekNameKind.Plain or SvekNameKind.Quoted ? PlaceOf(current, target.Text, reuse: true, statement.Location) : null;
+        return place is null or { Data: StateNote }
+            ? throw Error($"'{Shorten(target.Text)}' is not a state; a note is attached to a state", statement.Location, "attach the note to a state")
+            : StateAt(place, statement.Location, declares: false);
+    }
+
+    /// <summary>
+    ///     Adds a note.
+    /// </summary>
+    /// <param name="note">The note.</param>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many states and notes.</exception>
+    private void AddNote(StateNote note)
+    {
+        CountNode(note.Location);
+        _notes.Add(note);
+        Use(note);
     }
 }
