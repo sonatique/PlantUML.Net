@@ -275,6 +275,37 @@ public class PlantUmlClassIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that an object diagram takes the statements of a class diagram: a diamond, a class on a link, hidden
+    ///     elements, links and notes at fields, JSON tables, and addresses, which draw nothing.
+    /// </summary>
+    /// <param name="body">The statements after two objects, <c>A</c> with the field <c>x</c>, and <c>B</c>.</param>
+    /// <param name="role">The role of an item that is drawn.</param>
+    /// <param name="count">The number of items with this role.</param>
+    [Theory]
+    [InlineData("diamond d\nA --> d\nd --> B", "link", 2)]
+    [InlineData("<> d\nA --> d", "link-head", 1)]
+    [InlineData("A -- B\n(A, B) .. C", "link-point", 1)]
+    [InlineData("A -- B\n(A, B) .. C\nhide A\njson J {\n\"a\": 1\n}", "link", 2)]
+    [InlineData("A::x --> B", "link", 1)]
+    [InlineData("note right of A::x\non x\nend note", "note-text", 1)]
+    [InlineData("json J {\n\"a\": 1\n}\nA --> J", "link", 1)]
+    [InlineData("url of A is [[http://x.y]]\nA --> B", "link", 1)]
+    [InlineData("A -() p", "class-lollipop", 1)]
+    [InlineData("A --> B\nB --> A\nconstraint on links : xor", "link-constraint", 1)]
+    [InlineData("remove B", "class", 1)]
+    public void PlantUml_Object_StatementsOfClassDiagrams_AreDrawn(string body, string role, int count)
+    {
+        // Arrange
+        var document = PlantUmlDocument.Parse($"@startuml\nobject A {{\nx = 1\n}}\nobject B\n{body}\n@enduml");
+
+        // Act
+        var scene = document.LayoutScene();
+
+        // Assert
+        Assert.Equal(count, scene.Items.Count(i => i.Role == role));
+    }
+
+    /// <summary>
     ///     Validates that an object diagram draws its objects without spots and its map as a table of its entries.
     /// </summary>
     [Fact]

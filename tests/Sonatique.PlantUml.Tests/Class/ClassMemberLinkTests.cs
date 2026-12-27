@@ -63,6 +63,8 @@ public class ClassMemberLinkTests
     [InlineData("map M {\n a *-> Z\n}", 3, 2, "there is no element 'Z'")]
     [InlineData("class A\nmap M {\na => 1\n}\nM : b *-> A", 6, 5, "a link from a map entry is only drawn when the entry is inside the braces of the map")]
     [InlineData("map M {\nb -> A\n}", 3, 1, "'b -> A' is not a map entry")]
+    [InlineData("class A {\nx\n}\n\"A\"::x --> B", 5, 1, "'\"A\"::x --> B' is not a class diagram statement")]
+    [InlineData("object A {\nx = 1\n}\nobject B\nA::y --> B", 6, 1, "no member 'y' is drawn in 'A'")]
     public void PlantUmlClass_LinkToMember_NotDrawn_IsRefusedAtItsPlace(string body, int line, int column, string reason)
     {
         // Act

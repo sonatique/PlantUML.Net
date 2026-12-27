@@ -426,6 +426,12 @@ internal sealed partial class ClassParser
             return false;
         }
 
+        if (name.Kind == SvekNameKind.Quoted && text[i..].StartsWith("::", StringComparison.Ordinal))
+        {
+            // (it looks like a member of the name, but only the quotes around both, "A::x", make one)
+            throw SvekSyntax.Error($"'{Shorten(text)}' is not a class diagram statement", statement.Location, "write the member inside the quotes, \"Name::member\"", nextKindMayDraw: true);
+        }
+
         var member = text[(i + 1)..].TrimStart();
         CheckLabel(member, statement.Location);
         if (name.Kind == SvekNameKind.Plain && SplitMember(name.Text).Member is not null)

@@ -1,0 +1,27 @@
+@startuml
+object London
+object Paris {
+  river = "Seine"
+}
+map Capitals {
+  UK *-> London
+  France *--> Paris
+  Germany => Berlin
+  a longer key => x
+}
+map Rivers {
+  Seine => 777 km
+}
+London : river = Thames
+Capitals::Germany --> Berlin
+Paris::river ..> Rivers::Seine : is
+Capitals -- Rivers
+(Capitals, Rivers) .. Atlas
+diamond fork
+Atlas --> fork
+json J {
+  "a": 1
+}
+J --> fork
+London -() Port
+@enduml
