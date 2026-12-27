@@ -57,9 +57,10 @@ internal sealed partial class SvekLayout
         var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
         if (_diagram.LineType != LineType.Curve)
         {
+            // (half of the space between neighbors is free on each side)
             return leftToRight
-                ? (Math.Max(width + (2 * DecorRoom), name.Width), height + (2 * ((2 * BorderRadius) + name.Height)))
-                : (width + (2 * (NameGap + name.Width)), height + (2 * Math.Max(DecorRoom, name.Height)));
+                ? (Math.Max(width + (2 * DecorRoom), name.Width), Math.Max(height, height + (2 * ((2 * BorderRadius) + name.Height)) - NodeSep))
+                : (Math.Max(width, width + (2 * (NameGap + name.Width)) - NodeSep), height + (2 * Math.Max(DecorRoom, name.Height)));
         }
 
         var across = name.Width + width - (2 * BorderRadius) - (leftToRight ? RankSep : 0);
@@ -459,7 +460,8 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Gives a polyline a corner in front of each port it ends at, past the names there, and goes straight on from it.
+    ///     Gives a polyline a corner in front of each port it ends at, past the names of that side, and goes straight on
+    ///     from it.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
@@ -474,7 +476,8 @@ internal sealed partial class SvekLayout
             }
 
             var unit = work.UnitsByNode[atEnd ? edge.RepTo : edge.RepFrom];
-            var (center, box) = (Turn(Shifted(CenterOf(unit.MainBox), atEnd ? edge.ToShift : edge.FromShift)), Turn(unit.Box));
+            var side = work.Units.Where(u => u.Parent == unit.Parent && u.Port?.Border == unit.Port!.Border).Select(u => u.Box);
+            var (center, box) = (Turn(Shifted(CenterOf(unit.MainBox), atEnd ? edge.ToShift : edge.FromShift)), Turn(side.Aggregate((a, b) => a.Union(b))));
             var corner = center with { Y = isBelow ? box.Bottom : box.Y };
             while (points.Count > 1 && Turn(points[atEnd ? ^1 : 0]).Y is var y && (isBelow ? y <= corner.Y : y >= corner.Y))
             {
@@ -516,8 +519,9 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
     /// <param name="plan">The plan with the routes of the other links; two ends are added.</param>
+    /// <param name="round">The edges that go round a cluster.</param>
     /// <returns>The route, without its bends.</returns>
-    private CornerRoute AroundCluster(ScopeWork work, EdgeWork edge, CornerPlan plan)
+    private CornerRoute AroundCluster(ScopeWork work, EdgeWork edge, CornerPlan plan, HashSet<EdgeWork> round)
     {
         var (from, to) = (LevelOf(work, plan, edge.RepFrom), LevelOf(work, plan, edge.RepTo));
         var isFlipped = from > to || (from == to && LeavesBelow(edge, atEnd: false) == true);
@@ -540,20 +544,27 @@ internal sealed partial class SvekLayout
         _meter.Charge(plan.Routes.Count + work.Units.Count + work.Compounds.Count + work.Edges.Sum(e => e.Points.Count));
         var (top, bottom) = (isOver ? plan.Levels[first].Top : plan.Levels[first].Bottom, isUnder ? plan.Levels[last].Bottom : plan.Levels[last].Top);
         bool IsBetween(double low, double high) => low < bottom && high > top;
+        var walls = new List<(double Low, double High)>();
         var taken = TakenBy(work, plan).Where(b => IsBetween(b.Y, b.Bottom)).Select(b => (b.X, b.Right)).ToList();
         foreach (var compound in work.Compounds.Where(c => c.Cluster.Image is { Padding: > 0 }))
         {
             var box = Turn(compound.Box);
+            foreach (var (at, level) in new[] { (start.At, top), (end.At, bottom) })
+            {
+                // (the way across to a column behind the frame would go through it)
+                walls.AddRange(box.Y >= level || box.Bottom <= level ? [] : box.Right <= at ? [(double.NegativeInfinity, box.Right)] : box.X >= at ? [(box.X, double.PositiveInfinity)] : []);
+            }
+
             if (IsBetween(box.Y, box.Bottom))
             {
-                var (hasUpper, hasLower) = (Holds(compound.Cluster, isFlipped), Holds(compound.Cluster, !isFlipped));
+                var (hasUpper, hasLower) = (Holds(compound.Cluster, edge, isFlipped), Holds(compound.Cluster, edge, !isFlipped));
                 var isOpen = hasUpper ? hasLower || !isOver : hasLower && !isUnder;
                 taken.AddRange(isOpen ? [(box.X, box.X), (box.Right, box.Right)] : [(box.X, box.Right)]);
             }
         }
 
         // (a line that goes round itself is not where dagre has put it)
-        foreach (var other in work.Edges.Where(e => !GoesRound(work, plan, e)))
+        foreach (var other in work.Edges.Where(e => !round.Contains(e)))
         {
             if (other is { LabelCenter: { } center, Slot: not null } && Turn(center) is var middle && TurnedSlot(other) is var size && IsBetween(middle.Y - (size.Height / 2), middle.Y + (size.Height / 2)))
             {
@@ -567,17 +578,25 @@ internal sealed partial class SvekLayout
 
         // The shortest way, and of two such ways the one with the fewest corners
         double[] wishes = isUnder ? [start.At, end.At] : [end.At, start.At];
-        var place = wishes.Append((start.At + end.At) / 2).Select(w => Nearest(taken, w)).MinBy(x => Math.Abs(x - start.At) + Math.Abs(x - end.At));
+        double Best(IEnumerable<(double Low, double High)> bars) => wishes.Append((start.At + end.At) / 2).Select(w => Nearest(bars, w)).MinBy(x => Math.Abs(x - start.At) + Math.Abs(x - end.At));
+        var place = Best(taken.Concat(walls)) is var open && double.IsFinite(open) ? open : Best(taken);
         var column = new Column(place);
         (start.Toward, end.Toward) = (place, place);
         route.Columns.AddRange(Enumerable.Range(first, last - first + 1).Select(k => k == first && !isOver ? start : k == last && !isUnder ? end : column));
         return route;
+    }
 
-        // (a link that leaves a cluster at a port has no end in it)
-        bool Holds(SvekCluster cluster, bool atEnd) => (atEnd ? edge.RepTo : edge.RepFrom) is var node && (node is SvekEntity { Border: { } side } && ReferenceEquals(node.Parent, cluster)
+    /// <summary>
+    ///     Decides whether an end of a link is inside a cluster. A link that leaves the cluster at a port has no end in it.
+    /// </summary>
+    /// <param name="cluster">The cluster.</param>
+    /// <param name="edge">The edge of the link.</param>
+    /// <param name="atEnd">True for the second end, false for the first.</param>
+    /// <returns>True when it is.</returns>
+    private static bool Holds(SvekCluster cluster, EdgeWork edge, bool atEnd) =>
+        (atEnd ? edge.RepTo : edge.RepFrom) is var node && (node is SvekEntity { Border: { } side } && ReferenceEquals(node.Parent, cluster)
             ? LeavesBelow(edge, atEnd) != (side == BorderSide.Out)
             : ReferenceEquals(cluster, node) || IsInside(node, cluster));
-    }
 
     /// <summary>
     ///     Draws the border of a cluster through the entities on it: the sides where the ranks begin and end go through

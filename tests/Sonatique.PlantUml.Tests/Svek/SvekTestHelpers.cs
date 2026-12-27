@@ -152,7 +152,7 @@ internal static class SvekTestHelpers
 
     /// <summary>
     ///     Finds what is wrong with the lines with corners at the entities on a border: such a line goes straight out of the
-    ///     cluster, or into it to what is inside, and over no name.
+    ///     cluster, or into it to what is inside and not out of it again, and over no name.
     /// </summary>
     /// <param name="placement">The placement.</param>
     /// <param name="direction">The rank direction.</param>
@@ -185,9 +185,10 @@ internal static class SvekTestHelpers
                     yield return $"{name} does not go straight out of {node.Id}";
                 }
 
-                if (!isInside && placement.Clusters.Single(c => c.Cluster == cluster).Box is var box && Samples(link).Any(p => IsInside(box, p)))
+                var box = placement.Clusters.Single(c => c.Cluster == cluster).Box;
+                if (Samples(link).Any(p => isInside ? !IsInside(new SceneRect(box.X - 2, box.Y - 2, box.Width + 4, box.Height + 4), p) : IsInside(box, p)))
                 {
-                    yield return $"{name} runs through {cluster.Id}";
+                    yield return $"{name} runs {(isInside ? "out of" : "through")} {cluster.Id}";
                 }
             }
         }

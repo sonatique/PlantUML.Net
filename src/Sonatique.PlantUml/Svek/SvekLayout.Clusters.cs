@@ -433,13 +433,24 @@ internal sealed partial class SvekLayout
                 Include(new SceneRect(anchor.X, anchor.Y, 0, 0));
             }
 
+            // (a line with corners keeps the way that dagre has found between the members)
+            var ports = work.Units.Where(u => u.Parent == compound.Id && u.Port is not null).ToList();
+            if (ports.Count > 0 && _diagram.LineType != LineType.Curve)
+            {
+                _meter.Charge(work.Edges.Count);
+                foreach (var edge in work.Edges.Where(e => Holds(compound.Cluster, e, atEnd: false) && Holds(compound.Cluster, e, atEnd: true)))
+                {
+                    _meter.Charge(edge.Points.Count);
+                    edge.Points.ForEach(p => Include(new SceneRect(p.X, p.Y, 0, 0)));
+                }
+            }
+
             if (bounds is { } tight)
             {
                 var padding = compound.Cluster.Image?.Padding ?? 0;
                 compound.Box = new SceneRect(tight.X - padding, tight.Y - padding, tight.Width + (2 * padding), tight.Height + (2 * padding));
             }
 
-            var ports = work.Units.Where(u => u.Parent == compound.Id && u.Port is not null).ToList();
             compound.Box = ports.Count == 0 ? compound.Box : ThroughBorders(bounds is null ? null : compound.Box, ports);
             compound.Around = ports.SelectMany(p => new[] { p.MainBox, p.NameBox ?? p.MainBox }).Aggregate(compound.Box, (a, b) => a.Union(b));
         }

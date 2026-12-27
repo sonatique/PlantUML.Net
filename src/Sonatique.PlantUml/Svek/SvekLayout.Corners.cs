@@ -106,7 +106,7 @@ internal sealed partial class SvekLayout
             }
 
             var isInRank = (edge.Straight || IsAtBorder(edge)) && LevelOf(work, plan, edge.RepFrom) == LevelOf(work, plan, edge.RepTo);
-            plan.Routes.Add(round.Contains(edge) ? AroundCluster(work, edge, plan) : isInRank ? AroundRow(work, edge, plan, count) : DownRanks(work, edge, plan));
+            plan.Routes.Add(round.Contains(edge) ? AroundCluster(work, edge, plan, round) : isInRank ? AroundRow(work, edge, plan, count) : DownRanks(work, edge, plan));
         }
 
         AddOtherRowEnds(work, plan);

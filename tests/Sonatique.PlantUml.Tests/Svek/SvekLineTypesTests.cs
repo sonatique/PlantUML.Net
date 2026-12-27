@@ -164,6 +164,9 @@ public class SvekLineTypesTests
     [InlineData("component C {\ncomponent I {\nportin \"inner in\" as i\n[X]\nportout o\n}\nportin p\nportout q\n}\np --> i\ni --> X\nX --> o\no --> q\n[A] --> p\nq --> [B]\nB --> i")]
     [InlineData("allowmixing\nclass K {\nx\ny\n}\nnode N {\nport p\nportout q\nclass L {\nz\n}\n}\nK::x --> p\np --> L::z\nK::y --> q\nL::z --> q\nq --> K::x")]
     [InlineData("allowmixing\nclass K {\nx\n}\nnode N {\nport p\nclass M\n}\nnote right of K::x\nn\nend note\nK \"1\" --> \"0..*\" p : uses\nK [key] --> p\nK - M\n(K, M) .. p")]
+    [InlineData("component C {\nportin p\nportout q\n}\np --> q : go\nq --> p : a longer label\np --> q")]
+    [InlineData("component C {\nportout p\nportin \"very long port name\" as q\nportin r\n[X]\n[Y]\n[Z]\n}\np --> X\nq --> X\nr --> Z\nq --> [B]\nr --> [B]")]
+    [InlineData("component C {\nport request as p\nport \"a long name\" as q\nportout r\n}\ncomponent D {\nport s\nportout data as t\nportout in as u\nportout \"a long name\" as v\nnode N\n}\np --> s\ns -- N\nN --> t\nt -- p\nu -> \"0..*\" p\nv -> r")]
     [InlineData("state S {\nstate \"enter\" as e <<entryPoint>>\nstate x <<exitPoint>>\nstate i <<inputPin>>\nstate a\ne --> a\ni --> a\na --> x : done\n}\n[*] --> e\nx --> T\nT --> i\nT --> e : again")]
     public void PlantUmlSvekLineTypes_EntitiesOnBorders_LinesGoStraightOut(string body)
     {
@@ -179,6 +182,30 @@ public class SvekLineTypesTests
 
             // Assert
             Assert.Empty(FaultsAtBorders(placement, direction).Concat(type == "ortho" ? Crossings(placement) : []).Select(f => $"{type} {direction}: {f}"));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a side with many ports is not too wide for a picture because of the room for their names.
+    /// </summary>
+    /// <param name="links">What is written for each port.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("A --> p{0}")]
+    public void PlantUmlSvekLineTypes_ManyEntitiesOnOneBorder_AreDrawn(string links)
+    {
+        foreach (var (type, direction) in new[] { "ortho", "polyline" }.SelectMany(t => new[] { SvekRankDir.TopToBottom, SvekRankDir.LeftToRight }, (t, d) => (t, d)))
+        {
+            // Arrange
+            string Each(string line) => string.Join('\n', Enumerable.Range(0, 100).Select(i => line.Replace("{0}", $"{i}", StringComparison.Ordinal)));
+            var text = $"skinparam linetype {type}\n{(direction == SvekRankDir.LeftToRight ? "left to right direction\n" : string.Empty)}component C {{\n{Each("port p{0}")}\n}}\n{Each(links)}";
+
+            // Act
+            var placement = Place(DescriptionTestHelpers.Parse(text).Lower(Context()));
+
+            // Assert
+            Assert.InRange(Math.Max(placement.Width, placement.Height), 0, 8192);
+            Assert.Empty(FaultsAtBorders(placement, direction));
         }
     }
 
