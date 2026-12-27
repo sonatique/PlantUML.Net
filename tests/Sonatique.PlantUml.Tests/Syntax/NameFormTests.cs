@@ -43,6 +43,22 @@ public class NameFormTests
     [InlineData("package x=y\n{\nclass A\n}", "A|x=y")]
     [InlineData("package x.y {\nclass A\n}", "A|x|y")]
     [InlineData("package x.y {}\nclass A", "A|x|x.y")]
+    [InlineData("package [H] {\nclass A\n}\nH --> B", "A|B|H")]
+    [InlineData("package (H) as x {\nclass A\n}", "A|H")]
+    [InlineData("package :a.b: #red {\nclass A\n}", "A|a|b")]
+    [InlineData("package a:b {\nclass A\n}", "A|a:b")]
+    [InlineData("package a--b {\nclass A\n}", "A|a--b")]
+    [InlineData("package a* {\nclass A\n}", "A|a*")]
+    [InlineData("card c {\nclass A\n}\nhide \"c.A\"", "A|c")]
+    [InlineData("A -> B\nhide \"a-b\"", "A|B")]
+    [InlineData("class A\nhide \"a\" --> \"b.c\"", "A|a|b|c|hide")]
+    [InlineData("class A $x: #red\nnote left of A $x:$y : b", "A|b")]
+    [InlineData("class A\nnote left of A $x: #red : b", "A|b")]
+    [InlineData("class A\nnote left of A $x: <<s>> : b", "A|b")]
+    [InlineData("class A\nnote left of A $x:$y b", "$y b|A")]
+    [InlineData("class A\nnote left of A $x: $y: b", "A|b")]
+    [InlineData("class A\nnote left of A $x:y <<s>> b", "A|y «s» b")]
+    [InlineData("class A\nnote left of A $x:b c : d", "A|b c : d")]
     [InlineData("namespace x=y", "namespace|y")]
     [InlineData("namespace x.y", "namespace|y")]
     [InlineData("namespace x.y #red\nclass A", "A|namespace|y")]
@@ -111,6 +127,13 @@ public class NameFormTests
     [InlineData("package p {\ninterface x.y as Z\n}", "p|x.y", "component")]
     [InlineData("circle Foo as F\nF --> B", "B|Foo", "deployment")]
     [InlineData("entity x.y as Z\nA --> B\nhide Z", "A|B", "deployment")]
+    [InlineData("() D$x", "D", "component")]
+    [InlineData("() D$x$y #red\n() E", "D|E", "component")]
+    [InlineData("() D$x\nD --> B\nhide $x", "B", "component")]
+    [InlineData("interface E\ncomponent D\nhide \"f.D\"", "D|E", "component")]
+    [InlineData("actor A\nhide \"a.b\"", "A", "usecase")]
+    [InlineData("actor A\nhide [a-b]", "A", "usecase")]
+    [InlineData("[A]\nnote left of [A] $x:$y : b", "A|b", "component")]
     [InlineData("node x.y", "node|y", "deployment")]
     [InlineData("node x=y\n[A]", "A|node|y", "component")]
     [InlineData("actor x.y\n[A]", "A|actor|y", "usecase")]
@@ -150,6 +173,23 @@ public class NameFormTests
     public void PlantUml_NamesOfParticipants_AreReadAsInPlantUml(string text, string words, string type = "sequence") => Check(text, words, type);
 
     /// <summary>
+    ///     Validates the names of a state diagram, where a colon can belong to a tag or start a text.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="words">The words of the drawing, in alphabetical order.</param>
+    [Theory]
+    [InlineData("state A $x: #red", "A")]
+    [InlineData("state A $x: ##[dashed]red : f", "A|f")]
+    [InlineData("state A $x:$y", "A")]
+    [InlineData("state A $x: $y: f", "A|f")]
+    [InlineData("state A $x: [[http://a.example]]", "A")]
+    [InlineData("state A $x:y", "A")]
+    [InlineData("state A $x:y #red f", "A|y #red f")]
+    [InlineData("state A $x: <<s>> f", "A|«s» f")]
+    [InlineData("state A $x:$y f", "$y f|A")]
+    public void PlantUml_NamesOfStates_AreReadAsInPlantUml(string text, string words) => Check(text, words, "state");
+
+    /// <summary>
     ///     Validates that a class diagram draws these names where a description diagram refuses what stands beside them.
     /// </summary>
     /// <param name="text">The statements, which PlantUML refuses in every kind.</param>
@@ -159,8 +199,44 @@ public class NameFormTests
     [InlineData("package x.y\nclass A", "A|x|y")]
     [InlineData("interface Foo as F\nclass A", "A|Foo")]
     [InlineData("interface Foo as F\nF : f()", "Foo|f()")]
+    [InlineData("() D$x\nclass A", "A|D$x")]
     [InlineData("namespace P", "P")]
     public void PlantUml_NamesBesideClasses_StayInAClassDiagram(string text, string words) => Check(text, words, "class");
+
+    /// <summary>
+    ///     Validates that a color before the name of an element is refused, because PlantUML draws the element without it.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="column">The column of the color.</param>
+    [Theory]
+    [InlineData("#red q", 1)]
+    [InlineData("#red [q r]\n[A]", 1)]
+    [InlineData("#red;line:blue (q) as z\nA -> B", 1)]
+    [InlineData("node #red n", 6)]
+    [InlineData("actor #red A", 7)]
+    [InlineData("[A]\ncomponent #red \"C\" as c", 11)]
+    public void PlantUml_ColorBeforeTheName_IsRefused(string text, int column)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{text}\n@enduml\n"));
+
+        Assert.Equal("the color before the name of an element would be lost", ex.Message);
+        Assert.Equal((text.StartsWith("[A]", StringComparison.Ordinal) ? 3 : 2, column), (ex.Line, ex.Column));
+    }
+
+    /// <summary>
+    ///     Validates that the refusal of an element of another diagram names the statement that decided the kind.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="message">The message.</param>
+    [Theory]
+    [InlineData("node x.y\nclass A", "'class' is not an element of a deployment diagram, which line 2 makes this")]
+    [InlineData("A -> B\n[C]\nobject O", "'object' is not an element of a component diagram, which line 3 makes this")]
+    public void PlantUml_ElementOfAnotherDiagram_NamesWhatDecidedTheKind(string text, string message)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{text}\n@enduml\n"));
+
+        Assert.Equal((message, text.Count(c => c == '\n') + 2), (ex.Message, ex.Line));
+    }
 
     /// <summary>
     ///     Reads and draws a diagram, and compares its kind and its words (without the letters of the class spots).

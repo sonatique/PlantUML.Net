@@ -77,6 +77,18 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
+    ///     Decides whether a name stands at an index, with nothing after it that a declaration does not have.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of the name, or of white space before it.</param>
+    /// <returns>True when it does.</returns>
+    public static bool IsNameToTheEnd(string text, int index)
+    {
+        SkipSpaces(text, ref index);
+        return TryReadName(text, ref index, out _) && MayFollowName(text, index);
+    }
+
+    /// <summary>
     ///     Reads the shown name before <c>as</c>. It may hold quotes: it ends at the first one that <c>as</c> follows
     ///     (<c>"a ""b"" c" as A</c>).
     /// </summary>

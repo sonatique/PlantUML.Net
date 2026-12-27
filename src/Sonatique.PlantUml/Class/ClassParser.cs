@@ -449,6 +449,9 @@ internal sealed partial class ClassParser
                 return ReadObject(index);
             case "map" when IsDeclaration(text, word):
                 return ReadMap(index);
+            case "package" when HasNameOfFrame(text):
+                ReadFrame(statement, word, null);
+                return index;
             case "package" or "namespace" when IsDeclaration(text, word):
                 return ReadPackage(index, word);
             case "note":

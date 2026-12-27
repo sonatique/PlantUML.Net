@@ -683,15 +683,34 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
+    ///     Decides whether a package opens with a name that only a frame can have: one in brackets (<c>package [P] {</c>),
+    ///     or one with other signs than those of a package (<c>package a:b {</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool HasNameOfFrame(string text)
+    {
+        var i = "package".Length;
+        if (!text.EndsWith('{') || !char.IsWhiteSpace(text[i]))
+        {
+            return false;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        return text[i] is '[' or '(' or ':'
+            || (SvekSyntax.TryReadName(text, ref i, out var name) && name.Kind == SvekNameKind.Plain && !char.IsWhiteSpace(text[i]) && text[i] is not ('#' or '<' or '[' or '{' or '$'));
+    }
+
+    /// <summary>
     ///     Reads the opener of a frame in the shape of an element (PlantUML's <c>CommandPackageWithUSymbol</c>):
     ///     <c>node [Name] [$tag] [&lt;&lt;S&gt;&gt;] [$tag] [[[address]]] [#color] {</c>, with <c>"Title" as Name</c>,
     ///     <c>Name as "Title"</c>, or <c>Title as Name</c> for the name. The address is not drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="keyword">The keyword of the symbol.</param>
-    /// <param name="symbol">The symbol.</param>
+    /// <param name="symbol">The symbol, or null for the one of a package.</param>
     /// <exception cref="PlantUmlException">Thrown when the statement cannot be read or a limit is exceeded.</exception>
-    private void ReadFrame(SourceStatement statement, string keyword, DescriptionSymbol symbol)
+    private void ReadFrame(SourceStatement statement, string keyword, DescriptionSymbol? symbol)
     {
         var text = statement.Text;
         var i = keyword.Length;

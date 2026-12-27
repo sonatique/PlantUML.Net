@@ -123,7 +123,7 @@ internal sealed partial class SequenceParser
     private void ReadDeclaration(SourceStatement statement, ParticipantKind kind, int keywordEnd, bool create = false)
     {
         var reader = new StatementReader(statement, keywordEnd);
-        var first = reader.ReadName() ?? throw Error("a participant declaration needs a name", statement.Location, "write for example 'participant Alice'");
+        var first = reader.ReadName() ?? throw CommonStatements.ColorBeforeName(statement, keywordEnd) ?? Error("a participant declaration needs a name", statement.Location, "write for example 'participant Alice'");
         var (code, display, text) = (first.Text, first.Text, (Name?)null);
         if (reader.TryReadWord("as"))
         {

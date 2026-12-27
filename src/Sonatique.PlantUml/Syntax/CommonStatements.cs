@@ -215,6 +215,29 @@ internal sealed class CommonStatements(PlantUmlLimits limits)
     }
 
     /// <summary>
+    ///     Explains a color before the name of an element (<c>#red [C]</c>, <c>node #red N</c>), which PlantUML reads and
+    ///     does not draw.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="index">The index where the color may stand.</param>
+    /// <returns>The exception, or null when no color and name stand there.</returns>
+    public static PlantUmlException? ColorBeforeName(SourceStatement statement, int index)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        var text = statement.Text;
+        SvekSyntax.SkipSpaces(text, ref index);
+        if (index >= text.Length || text[index] != '#')
+        {
+            return null;
+        }
+
+        var name = DiagramDetector.EndOfColor(text, index);
+        return name > index + 1 && name < text.Length && char.IsWhiteSpace(text[name]) && !text.EndsWith('{') && SvekSyntax.IsNameToTheEnd(text, name)
+            ? new PlantUmlException(PlantUmlDiagnosticCodes.StatementUnsupported, "the color before the name of an element would be lost", statement.Locate(index), "write it after the name: 'component C #red'")
+            : null;
+    }
+
+    /// <summary>
     ///     Reads a page text: on one line after its word (with an optional colon, and without the quotes around it), or
     ///     as a block up to <c>end title</c>, ...
     /// </summary>

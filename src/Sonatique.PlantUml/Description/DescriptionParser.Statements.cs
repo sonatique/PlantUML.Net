@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Globalization;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -133,10 +134,13 @@ internal sealed partial class DescriptionParser
 
         if (MixingKeywords.Contains(word))
         {
-            throw Error($"'{word}' is not an element of a {_type} diagram", statement.Location, MixingHint);
+            throw Error(
+                string.Create(CultureInfo.InvariantCulture, $"'{word}' is not an element of a {_type} diagram, which line {_typeLine} makes this"),
+                statement.Location,
+                MixingHint);
         }
 
-        throw CommonStatements.Mistake(statement) ?? Error(
+        throw CommonStatements.Mistake(statement) ?? CommonStatements.ColorBeforeName(statement, 0) ?? Error(
             $"'{Shorten(text)}' is not a {_type} diagram statement",
             statement.Location,
             "declare an element with 'component Name' or '[Name]', and a link with 'A --> B : label'");
@@ -390,7 +394,7 @@ internal sealed partial class DescriptionParser
         }
         else if (!TryReadElementName(text, ref i, out first))
         {
-            throw Error("the element needs a name", statement.Locate(i), "write for example 'component Web', '[Web]', or 'node \"Long name\" as N'");
+            throw CommonStatements.ColorBeforeName(statement, i) ?? Error("the element needs a name", statement.Locate(i), "write for example 'component Web', '[Web]', or 'node \"Long name\" as N'");
         }
 
         // (the sign of a tag belongs to the name of a container)

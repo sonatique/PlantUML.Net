@@ -371,7 +371,7 @@ internal static partial class DiagramDetector
         var (reject, family) = activityScore > sequenceScore && activityReject is not null
             ? (activityReject, "an activity")
             : (outer.FirstOrDefault(s => SequenceRefuses(s) && !AcceptsDescription(s) && SettingKeywords.Contains(FirstWord(s.Text))) ?? sequenceReject ?? outer.First(), "a sequence");
-        throw CommonStatements.Mistake(reject) ?? new PlantUmlException(
+        throw CommonStatements.Mistake(reject) ?? (family == "a sequence" ? CommonStatements.ColorBeforeName(reject, 0) : null) ?? new PlantUmlException(
             PlantUmlDiagnosticCodes.SyntaxError,
             $"'{Shorten(reject.Text)}' is not a statement of {family} diagram",
             reject.Location,
@@ -1187,10 +1187,12 @@ internal static partial class DiagramDetector
         var rest = text.AsSpan(word.Length);
         var next = rest.TrimStart();
 
-        // (hide *-- A and hide "1"-->A are links)
+        // (hide *-- A and hide "1"-->A are links, and hide "a.b" is none)
+        var closer = next.Length == 0 ? '\0' : next[0] switch { '"' => '"', '[' => ']', '(' => ')', _ => '\0' };
+        var afterName = closer == '\0' ? next : next[(next[1..].IndexOf(closer) + 1)..];
         return next.Length > 0 && next.Length < rest.Length && !StartsWithArrowFromFirstWord(text)
             && (char.IsLetterOrDigit(next[0]) || next[0] is '@' or '$'
-                || (next[0] is '*' or '_' or '#' or '"' or '[' or '(' && !next.ContainsAny("-.=~") && SvekVisibility.IsStatement(text)));
+                || (next[0] is '*' or '_' or '#' or '"' or '[' or '(' && !afterName.ContainsAny("-.=~") && SvekVisibility.IsStatement(text)));
     }
 
     /// <summary>

@@ -571,45 +571,92 @@ internal static partial class SvekSyntax
     /// <param name="tags">The list that gets the tags, without their <c>$</c>.</param>
     /// <param name="needsText">
     ///     Whether a text after a colon must follow, may follow (false), or cannot follow (null). A tag may hold a colon,
-    ///     and as in PlantUML it ends before its last one when nothing else starts the text (<c>$x: text</c>).
+    ///     and as in PlantUML the last one starts the text when nothing after the tags does (<c>$x: text</c>).
     /// </param>
     /// <returns>True when there is one.</returns>
     public static bool ReadTags(string text, ref int index, ICollection<string> tags, bool? needsText = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(tags);
-        var start = index;
-        while (index < text.Length && text[index] == '$')
+        var read = new List<(int Start, int End)>();
+        while (EndOfTag(text, index) is var end && end > index)
         {
-            var end = index + 1;
-            while (end < text.Length && !char.IsWhiteSpace(text[end]) && !IsQuote(text[end]) && text[end] is not ('{' or '}' or '<' or '>' or '$'))
-            {
-                end++;
-            }
+            read.Add((index + 1, end));
+            index = end;
+            SkipSpaces(text, ref index);
+        }
 
-            if (end == index + 1)
+        if (needsText is { } needed && !EndsOrHasText(text, index, needed))
+        {
+            for (var i = read.Count - 1; i >= 0; i--)
             {
-                break;
-            }
-
-            var next = end;
-            SkipSpaces(text, ref next);
-            var colon = needsText is null ? -1 : text.AsSpan(index + 2, end - index - 2).LastIndexOf(':');
-            if (colon >= 0 && (next == text.Length ? needsText == true : text[next] is not (':' or '{') && (text[end - 1] == ':' || text[next] is not ('$' or '<' or '#' or '['))))
-            {
-                end = index + 2 + colon;
-                next = end;
-            }
-
-            tags.Add(text[(index + 1)..end]);
-            index = next;
-            if (index == end)
-            {
-                break;
+                var (start, end) = read[i];
+                if (text.AsSpan(start + 1, end - start - 1).LastIndexOf(':') is >= 0 and var colon)
+                {
+                    index = start + 1 + colon;
+                    read.RemoveRange(i, read.Count - i);
+                    read.Add((start, index));
+                    break;
+                }
             }
         }
 
-        return index > start;
+        foreach (var (start, end) in read)
+        {
+            tags.Add(text[start..end]);
+        }
+
+        return read.Count > 0;
+    }
+
+    /// <summary>
+    ///     Finds the end of a tag.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index where the tag may start.</param>
+    /// <returns>The index after the tag, or the given one when there is none.</returns>
+    private static int EndOfTag(string text, int index)
+    {
+        if (index >= text.Length || text[index] != '$')
+        {
+            return index;
+        }
+
+        var end = index + 1;
+        while (end < text.Length && !char.IsWhiteSpace(text[end]) && !IsQuote(text[end]) && text[end] is not ('{' or '}' or '<' or '>' or '$'))
+        {
+            end++;
+        }
+
+        return end == index + 1 ? index : end;
+    }
+
+    /// <summary>
+    ///     Decides whether what follows the tags of a state or a note is complete: an address and a color, for a note also
+    ///     stereotypes with tags after them, and then a colon, a brace, or, for a state, nothing.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index after the tags.</param>
+    /// <param name="ofNote">Whether the tags are those of a note.</param>
+    /// <returns>True when it is.</returns>
+    private static bool EndsOrHasText(string text, int index, bool ofNote)
+    {
+        if (ofNote && Stereotype.ReadNames(text, ref index).Count > 0)
+        {
+            ReadTags(text, ref index, []);
+        }
+
+        SkipAddress(text, ref index);
+        SkipSpaces(text, ref index);
+        if (index < text.Length && text[index] == '#')
+        {
+            // (##[dashed]red goes up to the next white space)
+            var older = text.AsSpan(index).StartsWith("##", StringComparison.Ordinal);
+            index = !older ? DiagramDetector.EndOfColor(text, index) : text.IndexOfAny([' ', '\t'], index) is >= 0 and var space ? space : text.Length;
+            SkipSpaces(text, ref index);
+        }
+
+        return index == text.Length ? !ofNote : text[index] is ':' or '{';
     }
 
     /// <summary>

@@ -162,8 +162,8 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a statement that <see cref="AcceptsClass"/> accepts is one that PlantUML has in a description
-    ///     diagram only: a package without a body (but <c>package x=y</c> is a link), and an interface, a circle or an
-    ///     entity with two names without quotes (<c>interface Foo as F</c>).
+    ///     diagram only: a package without a body (but <c>package x=y</c> is a link), an interface, a circle or an entity
+    ///     with two names without quotes (<c>interface Foo as F</c>), and a circle with a tag at its name (<c>() D$x</c>).
     /// </summary>
     /// <param name="outer">The statements outside multi-line text blocks.</param>
     /// <returns>True when there is such a statement.</returns>
@@ -182,7 +182,8 @@ internal static partial class DiagramDetector
             var word = DeclarationWord(text).ToLowerInvariant();
             package = word == "package" && DeclaresClass(statement) && text[^1] is not ('{' or '}') && !IsLinkOfPackage(statement);
             var i = word.Length;
-            if (word is "interface" or "circle" or "entity" && NextIsPlainName() && SvekSyntax.TryKeyword(text, ref i, "as") && NextIsPlainName())
+            if ((word is "interface" or "circle" or "entity" && NextIsPlainName() && SvekSyntax.TryKeyword(text, ref i, "as") && NextIsPlainName())
+                || (text.StartsWith("()", StringComparison.Ordinal) && SvekSyntax.TryReadName(text, ref i, out var circle) && circle.Text.IndexOf('$', StringComparison.Ordinal) > 0))
             {
                 return true;
             }

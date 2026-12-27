@@ -57,6 +57,9 @@ internal sealed partial class DescriptionParser
     /// <summary>The detected type (<c>usecase</c>, <c>component</c>, or <c>deployment</c>), for the messages.</summary>
     private readonly string _type;
 
+    /// <summary>The line that decided the type.</summary>
+    private readonly int _typeLine;
+
     /// <summary>The skin parameters in order.</summary>
     private readonly List<SkinParamEntry> _skin = [];
 
@@ -116,6 +119,7 @@ internal sealed partial class DescriptionParser
         _statements = statements;
         _limits = limits;
         _type = detected.DiagramType;
+        _typeLine = detected.Location.Line;
         _names = new NameTree<DescriptionNode>(detected.NamesHavePackages ? NameSeparator.Dot : NameSeparator.None, limits);
         _common = new CommonStatements(limits);
     }
