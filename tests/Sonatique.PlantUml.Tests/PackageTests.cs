@@ -43,6 +43,15 @@ public class PackageTests
     }
 
     [Fact]
+    public void Release_AsksForEachLicence()
+    {
+        var asked = Regex.Match(File.ReadAllText(Path.Join(Documents, "release.yml")), @"licenses/LICENSE-\{([a-z,]+)\}\.txt").Groups[1].Value.Split(',');
+        Assert.Equal(
+            Directory.GetFiles(Documents, "LICENSE-*.txt").Select(file => Path.GetFileNameWithoutExtension(file)["LICENSE-".Length..]).Order(StringComparer.Ordinal),
+            asked.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Readme_Limits_AreThoseOfTheLibrary()
     {
         var limits = PlantUmlLimits.Default;

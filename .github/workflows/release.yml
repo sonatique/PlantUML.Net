@@ -48,7 +48,7 @@ jobs:
       - name: Check the notices in the package
         run: |
           files=$(unzip -Z1 artifacts/*.nupkg)
-          for file in NOTICES.md licenses/LICENSE-{canvasnet,dagre,liberation,lodash,plantuml}.txt; do
+          for file in NOTICES.md licenses/LICENSE-{canvasnet,dagre,liberation,lodash,openiconic,plantuml}.txt; do
             grep -qxF "$file" <<<"$files" || { echo "::error::$file is not in the package"; exit 1; }
           done
 
