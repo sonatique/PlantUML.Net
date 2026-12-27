@@ -91,18 +91,24 @@ public class DagreRankerTests
     }
 
     /// <summary>
-    ///     Validates that weights that are no binary fractions give ranks as good as ten times these weights, which are
-    ///     whole: the total of weight times length is the least one for both.
+    ///     Validates that weights that are no binary fractions, and whole weights beside a huge one, give ranks as good as
+    ///     whole weights of usual size: the total of weight times length is the least one for both.
     /// </summary>
-    [Fact]
-    public void DagreRanker_NetworkSimplex_TenthsAsWeights_SameTotalAsWholeWeights()
+    /// <param name="divisor">What the weights are divided by.</param>
+    /// <param name="huge">The weight of one more edge, which is above all others together.</param>
+    [Theory]
+    [InlineData(10, 1e4)]
+    [InlineData(1000, 1e4)]
+    [InlineData(1, 1e15)]
+    public void DagreRanker_NetworkSimplex_FractionsOrHugeWeights_SameTotalAsWholeWeights(double divisor, double huge)
     {
         for (var seed = 0; seed < 300; seed++)
         {
             // Arrange: a connected graph whose edges go from a node to a later one; some have no weight, as nesting edges
             var random = new Random(seed);
             var edges = new List<(int From, int To, int MinLen, int Weight)>();
-            for (var to = 1; to < random.Next(4, 20); to++)
+            var count = random.Next(4, 20);
+            for (var to = 1; to < count; to++)
             {
                 for (var i = random.Next(1, 4); i > 0; i--)
                 {
@@ -111,19 +117,21 @@ public class DagreRankerTests
             }
 
             // Act
-            var whole = Total(1);
-            var tenths = Total(10);
+            var expected = Total(1, 1e4);
+            var total = Total(divisor, huge);
 
             // Assert
-            Assert.True(whole.Equals(tenths), $"seed {seed}: {whole} and {tenths}");
+            Assert.True(expected.Equals(total), $"seed {seed}: {expected} and {total}");
 
-            double Total(double divisor)
+            double Total(double divisor, double huge)
             {
                 var g = NewLayoutGraph();
                 for (var i = 0; i < edges.Count; i++)
                 {
                     g.SetEdge($"n{edges[i].From}", $"n{edges[i].To}", new LayoutEdge { MinLen = edges[i].MinLen, Weight = edges[i].Weight / divisor }, $"e{i}");
                 }
+
+                g.SetEdge("n0", $"n{count - 1}", new LayoutEdge { Weight = huge }, "huge");
 
                 DagreRanker.NetworkSimplex(g, new TestLayoutWorkMeter(1_000_000, CancellationToken.None));
                 return edges.Sum(e => e.Weight * (g.Node($"n{e.To}")!.Rank!.Value - g.Node($"n{e.From}")!.Rank!.Value));

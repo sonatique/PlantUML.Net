@@ -53,9 +53,10 @@ internal static partial class DagreRanker
     /// <param name="g">The simplified graph, whose edge labels are its own.</param>
     private static void RoundWeights(LayoutGraph g)
     {
-        // The sum for one node: weights, and one cut value per neighbor, each no more than the total weight
+        // The sum for one node: its weights, and the cut values of its child edges. An edge crosses at most two of these
+        // cuts, so no part of the sum is above three times the total weight
         var labels = g.Edges().Select(e => g.Edge(e)!).ToList();
-        var most = (labels.Sum(label => label.Weight) + 1) * (g.NodeCount + 1);
+        var most = 4 * (labels.Sum(label => label.Weight) + 1);
         var unit = Math.ScaleB(1, Math.ILogB(most) - 51);
         foreach (var label in labels)
         {

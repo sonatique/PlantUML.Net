@@ -26,11 +26,10 @@ namespace Sonatique.PlantUml.Dagre;
 ///         wrong: sibling clusters keep their order in every rank (<see cref="DagreOrdering.ResolveConflicts"/>),
 ///         the sides of a cluster are straight (<see cref="DagrePositioning.FindType2Conflicts"/>), and the ranking
 ///         adds the weights without rounding errors (<see cref="DagreRanker.NetworkSimplex"/>). Every iterative stage
-///         charges the
-///         <see cref="LayoutWorkMeter"/>, which also observes cancellation. A layout that dagre would fail (for example
-///         an edge whose route ends at its node's center) fails with an <see cref="InvalidOperationException"/>, which is
-///         a defect; a stack that runs short in a large or deeply nested graph fails as the
-///         consumer's <see cref="LayoutWorkMeter.StackTooShort"/>.
+///         charges the <see cref="LayoutWorkMeter"/>, which also observes cancellation. A layout that dagre would fail
+///         (for example an edge whose route ends at its node's center) fails with an
+///         <see cref="InvalidOperationException"/>, which is a defect; a stack that runs short in a large or deeply
+///         nested graph fails as the consumer's <see cref="LayoutWorkMeter.StackTooShort"/>.
 ///     </para>
 /// </remarks>
 internal static partial class DagreLayout

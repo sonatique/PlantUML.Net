@@ -164,19 +164,22 @@ public class DagreOrderingTests
     ///     Validates that every constraint still holds after merges that change the barycenters, and across a cluster
     ///     that has no part in the rank.
     /// </summary>
-    /// <param name="entries">The entries as <c>v=barycenter</c>, each of weight 1.</param>
+    /// <param name="entries">The entries as <c>v=barycenter</c>, of weight 1, or as <c>v=barycenter*weight</c>.</param>
     /// <param name="constraints">The constraints as <c>before-after</c>.</param>
     /// <param name="expected">The expected order.</param>
+    /// <param name="biasRight">Whether ties go to the right.</param>
     [Theory]
     [InlineData("a=2 b=3 c=0", "a-b b-c", "a b c")]
     [InlineData("a=3 b=1 c=1.5", "a-b a-c", "a c b")]
     [InlineData("a=5 b=5.5 c=4 d=8", "a-b a-c d-c", "a b d c")]
     [InlineData("a=2 c=1", "a-b b-c", "a c")]
-    public void DagreOrdering_ResolveConflicts_SeveralConstraints_AllHold(string entries, string constraints, string expected)
+    [InlineData("c=0.2*2 e=0.2*3 b=0.2 a=0.2 d=0.2*2", "b-c b-e a-d a-e", "a d b e c", true)]
+    public void DagreOrdering_ResolveConflicts_SeveralConstraints_AllHold(string entries, string constraints, string expected, bool biasRight = false)
     {
         // Arrange
-        var input = entries.Split(' ')
-            .Select(e => new DagreOrdering.BarycenterEntry(e[..1]) { Barycenter = double.Parse(e[2..], System.Globalization.CultureInfo.InvariantCulture), Weight = 1 })
+        static double Number(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var input = entries.Split(' ').Select(e => (V: e[..1], Numbers: e[2..].Split('*')))
+            .Select(e => new DagreOrdering.BarycenterEntry(e.V) { Barycenter = Number(e.Numbers[0]), Weight = Number(e.Numbers.ElementAtOrDefault(1) ?? "1") })
             .ToList();
         var cg = new Graph<object, object, object>();
         foreach (var constraint in constraints.Split(' '))
@@ -185,7 +188,7 @@ public class DagreOrderingTests
         }
 
         // Act
-        var sorted = DagreOrdering.Sort(DagreOrdering.ResolveConflicts(input, cg), biasRight: false);
+        var sorted = DagreOrdering.Sort(DagreOrdering.ResolveConflicts(input, cg), biasRight);
 
         // Assert
         Assert.Equal(expected, string.Join(' ', sorted.Vs));

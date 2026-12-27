@@ -331,8 +331,10 @@ internal static partial class DagreOrdering
             weight += source.Weight.Value;
         }
 
+        // Rounding must not put the average outside of the two, where it can pass an entry that comes after one of them
+        var (a, b) = (Lodash.Num(target.Barycenter), Lodash.Num(source.Barycenter));
         target.Vs = [.. source.Vs, .. target.Vs];
-        target.Barycenter = sum / weight;
+        target.Barycenter = Math.Clamp(sum / weight, Math.Min(a, b), Math.Max(a, b));
         target.Weight = weight;
         target.I = Math.Min(source.I, target.I);
         target.In.AddRange(source.In);
