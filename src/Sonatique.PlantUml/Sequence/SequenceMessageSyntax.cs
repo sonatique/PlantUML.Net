@@ -166,7 +166,7 @@ internal sealed class SequenceMessageSyntax
     {
         // The mark of the border, or the sender, each with its circle or cross
         var mark = Current is '[' or ']' or '?' ? _text[End++] : '\0';
-        var leftEnd = mark != '\0' && Current is 'o' or 'x' ? _text[End++] : '\0';
+        var leftEnd = mark != '\0' && IsCircleOrCross(Current) ? _text[End++] : '\0';
         if (mark == '\0' && Current is not ('-' or '<' or '/' or '\\'))
         {
             Left = ReadName();
@@ -178,7 +178,7 @@ internal sealed class SequenceMessageSyntax
             // (a circle or cross right after a name in quotes is one of a class diagram)
             var nameEnd = End;
             SkipSpace();
-            if (End > nameEnd && Current is 'o' or 'x' && Peek(1) is '-' or '<' or '/' or '\\')
+            if (End > nameEnd && IsCircleOrCross(Current) && Peek(1) is '-' or '<' or '/' or '\\' or '[')
             {
                 leftEnd = _text[End++];
             }
@@ -210,15 +210,15 @@ internal sealed class SequenceMessageSyntax
 
         // The mark of the border, or the receiver, each with its circle or cross
         var rightEnd = '\0';
-        if (Left is not null && (Current is '?' or ']' || (Current == '[' && Peek(1) != '[') || (Current is 'o' or 'x' && Peek(1) is '?' or ']' or '[')))
+        if (Left is not null && (Current is '?' or ']' || (Current == '[' && Peek(1) != '[') || (IsCircleOrCross(Current) && Peek(1) is '?' or ']' or '[')))
         {
-            rightEnd = Current is 'o' or 'x' ? _text[End++] : '\0';
+            rightEnd = IsCircleOrCross(Current) ? _text[End++] : '\0';
             mark = _text[End++];
         }
         else
         {
             // (in 'A ->x : lost' the x is the receiver, as nothing else is one)
-            if (!slantedAtEnd && Current is 'o' or 'x' && char.IsWhiteSpace(Peek(1)))
+            if (!slantedAtEnd && IsCircleOrCross(Current) && char.IsWhiteSpace(Peek(1)))
             {
                 rightEnd = _text[End++];
             }
@@ -237,7 +237,11 @@ internal sealed class SequenceMessageSyntax
             }
         }
 
+        // (as in PlantUML, a capital O or X is read at the border and draws nothing there)
         var bordered = Left is null || Right is null;
+        (leftEnd, rightEnd) = bordered
+            ? (char.IsUpper(leftEnd) ? '\0' : leftEnd, char.IsUpper(rightEnd) ? '\0' : rightEnd)
+            : (char.ToLowerInvariant(leftEnd), char.ToLowerInvariant(rightEnd));
         var headed = leftHead.Length > 0 || rightHead.Length > 0;
 
         // (at the border, a style needs a dash on the side where the head is not)
@@ -273,8 +277,48 @@ internal sealed class SequenceMessageSyntax
         }
 
         ReadShorthands(bordered);
-        return null;
+        return bordered ? CheckBorderColor() : null;
     }
+
+    /// <summary>
+    ///     Checks the color after a message from or to the border, which is one word: in <c>A &lt;-[#red/blue]-B</c> the
+    ///     bracket opens a style that cannot be read, and is not the border.
+    /// </summary>
+    /// <returns>The problem, or null.</returns>
+    private (string Reason, string Hint)? CheckBorderColor()
+    {
+        var color = End;
+        while (char.IsWhiteSpace(Peek(color - End)))
+        {
+            color++;
+        }
+
+        if (color == _text.Length || _text[color] != '#')
+        {
+            return null;
+        }
+
+        var end = color + 1;
+        while (end < _text.Length && (char.IsLetterOrDigit(_text[end]) || _text[end] == '_'))
+        {
+            end++;
+        }
+
+        if (end == _text.Length || _text[end] == ':' || char.IsWhiteSpace(_text[end]))
+        {
+            return null;
+        }
+
+        End = color;
+        return ($"'{DiagramDetector.Shorten(_text[color..].Trim())}' does not start with one color", "write one color such as #red, both here and in the brackets of an arrow: 'A <-[#red]- B'");
+    }
+
+    /// <summary>
+    ///     Decides whether a character is the circle or the cross at an end of an arrow.
+    /// </summary>
+    /// <param name="c">The character.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsCircleOrCross(char c) => c is 'o' or 'x' or 'O' or 'X';
 
     /// <summary>
     ///     Sets the arrow between two participants from the marks at its two ends.
@@ -289,9 +333,13 @@ internal sealed class SequenceMessageSyntax
         var part = right.Head.StartsWith('/') || left.Head.StartsWith('\\') ? '/' : right.Head.StartsWith('\\') || left.Head.StartsWith('/') ? '\\' : '\0';
         var (from, to) = Reversed ? (right, left) : (left, right);
         var both = left.Head.Length > 0 && right.Head.Length > 0;
+
+        // (as in PlantUML, half a head halves the one at the start of a loop too, and an open one there on its other side)
+        var open = from.Head.Length == 2;
+        var fromPart = Left!.Code != Right!.Code ? '\0' : !open || part == '\0' ? part : part == '/' ? '\\' : '/';
         Arrow = Arrow with
         {
-            FromHead = from.End == 'x' ? ArrowHead.Cross : both ? HeadOf(from.Head.Length == 2, '\0') : ArrowHead.None,
+            FromHead = from.End == 'x' ? ArrowHead.Cross : both ? HeadOf(open, fromPart) : ArrowHead.None,
             ToHead = to.End == 'x' ? ArrowHead.Cross : HeadOf(to.Head.Length == 2, part),
             FromCircle = from.End == 'o',
             ToCircle = to.End == 'o',

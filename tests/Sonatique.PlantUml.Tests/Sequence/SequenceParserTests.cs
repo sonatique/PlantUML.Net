@@ -80,6 +80,9 @@ public class SequenceParserTests
     [InlineData("x<-", false, "None", "Cross", true)]
     [InlineData("--_>", true, "None", "Filled", false)]
     [InlineData("<_--", true, "None", "Filled", true)]
+    [InlineData("X-> ", false, "Cross", "Filled", false)]
+    [InlineData("->X ", false, "None", "Cross", false)]
+    [InlineData("x[#red]->", false, "Cross", "Filled", false)]
     public void PlantUmlSequenceParser_Arrows_ReadBodyHeadsAndDirection(string arrow, bool dotted, string fromHead, string toHead, bool reversed)
     {
         // Act
@@ -467,6 +470,8 @@ public class SequenceParserTests
     [InlineData("-> A", true, true, false, "None", "Filled")]
     [InlineData("<- A", false, true, false, "None", "Filled")]
     [InlineData("A ->", false, false, false, "None", "Filled")]
+    [InlineData("[O-> A", true, true, false, "None", "Filled")]
+    [InlineData("A X->] ", false, false, false, "None", "Filled")]
     [InlineData("A <-", true, false, false, "None", "Filled")]
     public void PlantUmlSequenceParser_BorderMessages_ReadBorderDirectionAndHeads(string text, bool fromBorder, bool left, bool isShort, string fromHead, string toHead)
     {
@@ -649,6 +654,10 @@ public class SequenceParserTests
     [InlineData("A -> B\nA ->(10001) B", 3)]
     [InlineData("A -> B\nA ->(20)] : x", 3)]
     [InlineData("A -> B\nA -> B extra : x", 3)]
+    [InlineData("A -> B\nA <-[#red/blue]-B : hello", 3)]
+    [InlineData("A -> B\nZoe //-[#red;bold]--B : q", 3)]
+    [InlineData("A -> B\nA <-[#red-blue]-B : hello", 3)]
+    [InlineData("A -> B\nA ->] #red;line:blue : x", 3)]
     [InlineData("A -> B\nparticipant", 3)]
     [InlineData("A -> B\nparticipant X order", 3)]
     [InlineData("A -> B\nparticipant X #bogus", 3)]

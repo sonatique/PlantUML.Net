@@ -242,16 +242,7 @@ internal static partial class SequenceRenderer
             end += 12;
         }
 
-        // (as in PlantUML, half a head at the end halves the head at the start too, and an open one on its other side)
-        var fromHead = (arrow.FromHead, arrow.ToHead) switch
-        {
-            (ArrowHead.Filled, ArrowHead.HalfTop or ArrowHead.OpenHalfTop) => ArrowHead.HalfTop,
-            (ArrowHead.Filled, ArrowHead.HalfBottom or ArrowHead.OpenHalfBottom) => ArrowHead.HalfBottom,
-            (ArrowHead.Open, ArrowHead.HalfTop or ArrowHead.OpenHalfTop) => ArrowHead.OpenHalfBottom,
-            (ArrowHead.Open, ArrowHead.HalfBottom or ArrowHead.OpenHalfBottom) => ArrowHead.OpenHalfTop,
-            var (head, _) => head,
-        };
-        DrawHead((start - (IsHalf(fromHead) ? 1 : 0), self.TopY), 1, fromHead, 0, stroke, items);
+        DrawHead((start - (IsHalf(arrow.FromHead) ? 1 : 0), self.TopY), 1, arrow.FromHead, 0, stroke, items);
         DrawHead((end - (IsHalf(arrow.ToHead) ? 1 : 0), self.BottomY), 1, arrow.ToHead, 0, stroke, items);
         return (start, end - (IsOpen(arrow.ToHead) ? 1 : 0));
     }

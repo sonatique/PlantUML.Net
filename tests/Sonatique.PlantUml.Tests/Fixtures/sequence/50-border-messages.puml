@@ -28,4 +28,6 @@ end
 Shop -> : also without
 [-> Shop : a much longer text than all the others
 note right : arrived
+[O-> Shop : a capital circle is not drawn
+Shop X->] : nor is a capital cross
 @enduml

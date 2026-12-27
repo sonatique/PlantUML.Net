@@ -24,4 +24,11 @@ B <- B : inside
 B -[hidden]> B : no loop
 S o-> B : from a circle
 S x->o B : cross and circle
+S X->O B : capital marks
+S o[#red]-> B : circle before the style
+S x[dashed]-> B : cross before the style
+B \\--\x B : half heads and a cross
+B o\\-->x B : half of an open head
+B /-->x B : half of a head
+S <_--\x S : with an underscore
 @enduml

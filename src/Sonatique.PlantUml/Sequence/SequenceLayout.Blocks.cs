@@ -243,6 +243,7 @@ internal sealed partial class SequenceLayout
         parent?.Min.AddRange(group.Min.Select(a => (a.P, a.O - Clear, a.Stable)));
         parent?.Max.AddRange(group.Max.Select(a => (a.P, a.O + Clear, a.Stable)).Append((title.P, title.O + FrameOuterRight, true)));
     }
+
     /// <summary>
     ///     Places a group start: opens its frame.
     /// </summary>
