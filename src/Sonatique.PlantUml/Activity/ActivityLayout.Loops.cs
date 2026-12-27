@@ -27,7 +27,7 @@ internal sealed partial class ActivityLayout
         var backward = loop.Backward is { } action ? Build(action, false) : null;
         Tile result = new ConnectedTile(
             WhileTile.Create(this, loop, body, diamond, special, backward),
-            [.. breaks.Select(exit => new DelegateConnection(exit, null, (canvas, x, _) => canvas.Add(BreakLine(exit, x + HexagonHalfSize))))]);
+            [.. breaks.Select(exit => BreakLine(exit, diamond, HexagonHalfSize))]);
         if (loop.Notes.Count > 0)
         {
             result = NotesOf(result, loop.Notes, false);
@@ -85,36 +85,57 @@ internal sealed partial class ActivityLayout
     private ConnectedTile WithBreakDiamond(Tile loop, List<PointTile> breaks, DiamondTile diamond)
     {
         var result = Assembly(MarginTile.Of(loop, 10, 0), diamond);
-        var connections = new List<TileConnection>();
-        foreach (var exit in breaks)
+        var first = breaks[0];
+        var middle = result.Geometry.Height - (diamond.Geometry.Height / 2);
+        void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
-            // The first break has the line down to the diamond, and the others end at that line
-            var isFirst = connections.Count == 0;
-            connections.Add(new DelegateConnection(exit, diamond, (canvas, x, y) =>
+            var (x1, y1) = (first.Place.X + dx1, first.Place.Y);
+            var (side, bottom) = (x + dx2, y + middle);
+            var down = new Snake(Rainbow(null), ArrowDirection.Right);
+            if (x1 < side)
             {
-                if (!isFirst)
-                {
-                    canvas.Add(BreakLine(exit, x));
-                    return;
-                }
+                // From a swimlane on the left, one arrow would be given a shorter way, without the line for the other breaks
+                canvas.Add(new Snake(Rainbow(null), ArrowDirection.Right).Add(x1, y1).Add(side, y1));
+                down.Merge = SnakeMerge.None;
+            }
+            else
+            {
+                down.Add(x1, y1);
+            }
 
-                var middle = y + result.Geometry.Height - (diamond.Geometry.Height / 2);
-                canvas.Add(new Snake(Rainbow(null), ArrowDirection.Right)
-                    .Add(exit.Place.X, exit.Place.Y).Add(x, exit.Place.Y).Add(x, middle).Add(x + result.Geometry.Left - diamond.Geometry.Left, middle));
-            }));
+            canvas.Add(down.Add(side, y1).Add(side, bottom).Add(side + result.Geometry.Left - diamond.Geometry.Left, bottom));
         }
 
+        // The first break has the line down to the diamond, and the others end at that line
+        var connections = new List<TileConnection> { new DelegateConnection(first, diamond, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw) };
+        if (first.LaneIn != diamond.LaneIn)
+        {
+            // The swimlane of the diamond has room for the line down
+            connections.Add(new DelegateConnection(null, diamond, (canvas, x, y) => canvas.Empty(x, y + middle, 1, 1)));
+        }
+
+        connections.AddRange(breaks.Skip(1).Select(exit => BreakLine(exit, diamond, 0)));
         return new ConnectedTile(result, connections);
     }
 
     /// <summary>
-    ///     Creates the line from a break to the line on the left of its loop.
+    ///     Creates the line from a break to the line on the left of its loop. PlantUML loses it when the break is in
+    ///     another swimlane.
     /// </summary>
     /// <param name="exit">The break.</param>
-    /// <param name="x">The x of the line on the left.</param>
-    /// <returns>The arrow.</returns>
-    private Snake BreakLine(PointTile exit, double x) =>
-        new Snake(Rainbow(null), ArrowDirection.Left).Add(exit.Place.X, exit.Place.Y).Add(x, exit.Place.Y);
+    /// <param name="diamond">The diamond of the loop, in whose swimlane the line on the left is.</param>
+    /// <param name="left">The x of the line on the left in the tile of the loop.</param>
+    /// <returns>The connection.</returns>
+    private DelegateConnection BreakLine(PointTile exit, Tile diamond, double left)
+    {
+        void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
+        {
+            var (x1, x2) = (exit.Place.X + dx1, x + left + dx2);
+            canvas.Add(new Snake(Rainbow(null), x2 < x1 ? ArrowDirection.Left : ArrowDirection.Right).Add(x1, exit.Place.Y).Add(x2, exit.Place.Y));
+        }
+
+        return new DelegateConnection(exit, diamond, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw);
+    }
 }
 
 /// <summary>

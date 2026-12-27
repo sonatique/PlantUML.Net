@@ -675,17 +675,31 @@ internal sealed class IfLongHorizontalTile : Tile
     /// </summary>
     /// <param name="link">The color.</param>
     /// <returns>The connection.</returns>
-    private DelegateConnection LastElseIn(ActivityLink link) =>
-        new(_diamonds[^1], _tile2, (canvas, x, y) =>
+    private DelegateConnection LastElseIn(ActivityLink link)
+    {
+        void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
             var index = _diamonds.Count - 1;
             var d = DiamondOffset(index);
-            var g = _diamonds[index].Geometry;
-            var p1 = (X: d.X + (g.Left * 2), Y: d.Y + MiddleY(_diamonds[index]));
+            var (x1, y1) = (x + d.X + (_diamonds[index].Geometry.Left * 2) + dx1, y + d.Y + MiddleY(_diamonds[index]));
             var t = Tile2Offset;
-            var p2 = (X: t.X + _tile2.Geometry.Left, Y: t.Y + _tile2.Geometry.InY);
-            canvas.Add(new Snake(link, ArrowDirection.Down).Add(x + p1.X, y + p1.Y).Add(x + p2.X, y + p1.Y).Add(x + p2.X, y + p2.Y));
-        });
+            var (x2, y2) = (x + t.X + _tile2.Geometry.Left + dx2, y + t.Y + _tile2.Geometry.InY);
+            var snake = new Snake(link, ArrowDirection.Down).Add(x1, y1);
+            if (x2 < x1)
+            {
+                // To a swimlane on the left, below the hexagons and above the branches
+                x1 += ActivityLayout.HexagonHalfSize;
+                snake.Add(x1, y1);
+                y1 = Math.Min(y + d.Y + _diamonds.Max(diamond => diamond.Geometry.Height), y2) - ActivityLayout.HexagonHalfSize;
+                snake.Add(x1, y1);
+            }
+
+            canvas.Add(snake.Add(x2, y1).Add(x2, y2));
+        }
+
+        // (PlantUML loses the arrow to another swimlane)
+        return new DelegateConnection(_diamonds[^1], _tile2, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw);
+    }
 
     /// <summary>
     ///     Creates the arrow from the else branch down to the bottom of the tile.

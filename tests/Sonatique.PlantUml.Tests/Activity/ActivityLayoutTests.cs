@@ -462,6 +462,61 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
+    ///     Validates that the arrow from the last hexagon to an else branch in another swimlane, which PlantUML loses, is
+    ///     drawn, and does not run through a hexagon.
+    /// </summary>
+    /// <param name="lanes">The swimlanes, from left to right.</param>
+    /// <param name="chain">The branches between the first and the else branch.</param>
+    [Theory]
+    [InlineData("|A|\n|B|", "elseif (y) then (t2)\n:b;")]
+    [InlineData("|A|\n|B|", "elseif (y) then (t2)\n|B|\n:b;")]
+    [InlineData("|B|\n|A|", "elseif (y) then (t2)\n:b;")]
+    [InlineData("|B|\n|A|", "elseif (y)\n|B|\n:b;\nelseif (w) then (t4)\n|A|\n:d;")]
+    public void PlantUmlActivityLayout_Swimlanes_ElseInAnotherLaneAfterAnElseIf_HasItsArrow(string lanes, string chain)
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout($"{lanes}\n|A|\nif (x) then (t1)\n:a;\n{chain}\nelse (t3)\n|B|\n:c;\nendif");
+
+        // Assert
+        var box = BoxOf(geometry, "c");
+        var arrows = ActivityTestHelpers.Shapes(geometry, "arrow");
+        var hexagons = TestHexagons(geometry, box.Y);
+        var last = hexagons.MaxBy(h => h.X);
+        Assert.Contains(ActivityTestHelpers.Shapes(geometry, "arrow-head"), h => Math.Abs(h.X - (box.X + (box.Width / 2))) < 0.5 && Math.Abs(h.Y - box.Y) < 0.5);
+        Assert.Contains(arrows, a => Math.Abs(a.X - (last.X + last.Width)) < 0.5 && Math.Abs(a.Y - (last.Y + (last.Height / 2))) < 0.5 && a.X2 > a.X);
+        Assert.DoesNotContain(arrows, a => Math.Abs(a.Y - a.Y2) < 1e-6 && hexagons.Any(h =>
+            a.Y > h.Y + 0.5 && a.Y < h.Y + h.Height - 0.5 && Math.Min(a.X, a.X2) < h.X + (h.Width / 2) && Math.Max(a.X, a.X2) > h.X + (h.Width / 2)));
+    }
+
+    /// <summary>
+    ///     Validates that the line from a break in another swimlane than its loop, which PlantUML loses, goes to the line
+    ///     on the left of the loop.
+    /// </summary>
+    /// <param name="lanes">The swimlanes, from left to right.</param>
+    /// <param name="start">The start of the loop.</param>
+    /// <param name="end">The end of the loop.</param>
+    [Theory]
+    [InlineData("|A|\n|B|", "while (q)", "endwhile")]
+    [InlineData("|B|\n|A|", "while (q)", "endwhile")]
+    [InlineData("|A|\n|B|", "repeat", "repeat while (q)")]
+    [InlineData("|B|\n|A|", "repeat", "repeat while (q)")]
+    [InlineData("|A|\n|B|", "repeat\nif (v) then\nbreak\nendif", "repeat while (q)")]
+    [InlineData("|B|\n|A|", "repeat\nif (v) then\n|B|\n:d;\nbreak\nendif\n|A|", "repeat while (q)")]
+    public void PlantUmlActivityLayout_Swimlanes_BreakInAnotherLane_HasItsLine(string lanes, string start, string end)
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout($"{lanes}\n|A|\n:s;\n{start}\n:a;\nif (x) then\n|B|\n:b;\nbreak\nendif\n|A|\n:c;\n{end}\n:z;");
+
+        // Assert
+        var box = BoxOf(geometry, "b");
+        var arrows = ActivityTestHelpers.Shapes(geometry, "arrow");
+        var divider = ActivityTestHelpers.Shapes(geometry, "lane-divider").Select(d => d.X).Order().ElementAt(1);
+        var line = Assert.Single(arrows, a => Math.Abs(a.Y - a.Y2) < 1e-6 && Math.Abs(a.X - (box.X + (box.Width / 2))) < 0.5 && a.Y > box.Y + box.Height);
+        Assert.True(line.X < divider != line.X2 < divider, $"The line from {line.X} to {line.X2} ends in its own lane.");
+        Assert.Contains(arrows, a => Math.Abs(a.X - a.X2) < 1e-6 && Math.Abs(a.X - line.X2) < 0.5 && Math.Min(a.Y, a.Y2) < line.Y + 0.5 && Math.Max(a.Y, a.Y2) > line.Y + 0.5);
+    }
+
+    /// <summary>
     ///     Validates that, when the branches of an elseif chain end in another swimlane, the line that joins them is
     ///     drawn only from the lane where they end (PlantUML's <c>ConnectionHline.getMinmax</c>): no part of it lies
     ///     entirely in the first lane, and it still joins the branches.
