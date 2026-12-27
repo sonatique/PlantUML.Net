@@ -100,27 +100,6 @@ internal enum MemberVisibility
 }
 
 /// <summary>
-///     What a <c>hide</c> or <c>show</c> statement of a class diagram hides or shows.
-/// </summary>
-internal enum ClassPortion
-{
-    /// <summary>The fields and the methods (<c>members</c>).</summary>
-    Members,
-
-    /// <summary>The fields (<c>fields</c>, <c>attributes</c>).</summary>
-    Fields,
-
-    /// <summary>The methods (<c>methods</c>).</summary>
-    Methods,
-
-    /// <summary>The circled character of the header (<c>circle</c>, <c>circled</c>).</summary>
-    Circle,
-
-    /// <summary>The stereotypes of the header (<c>stereotype</c>).</summary>
-    Stereotype,
-}
-
-/// <summary>
 ///     One member of a class or an object as PlantUML reads it (<c>cucadiagram/Member</c>): its display text without
 ///     the visibility character and the modifiers, its visibility, and its modifiers.
 /// </summary>
@@ -327,8 +306,9 @@ internal static class ClassBody
     ///     between two methods belongs to the methods, leading empty lines are dropped, and trailing ones removed.
     /// </summary>
     /// <param name="lines">The body lines.</param>
+    /// <param name="hidden">The visibilities that are not shown (<see cref="ClassPortions.HiddenMembers"/>), or null.</param>
     /// <returns>The field lines and the method lines, in order.</returns>
-    public static (IReadOnlyList<string> Fields, IReadOnlyList<string> Methods) Split(IReadOnlyList<string> lines)
+    public static (IReadOnlyList<string> Fields, IReadOnlyList<string> Methods) Split(IReadOnlyList<string> lines, IReadOnlySet<(MemberVisibility Visibility, bool IsMethod)>? hidden = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var fields = new List<string>();
@@ -337,12 +317,12 @@ internal static class ClassBody
         {
             var line = lines[i];
             var betweenMethods = i > 0 && i < lines.Count - 1 && line.Length == 0 && IsMethod(lines[i - 1]) && IsMethod(lines[i + 1]);
-            if ((betweenMethods || IsMethod(line)) && !(line.Length == 0 && methods.Count == 0))
+            if ((betweenMethods || IsMethod(line)) && !(line.Length == 0 && methods.Count == 0) && !IsHidden(line, isMethod: true, hidden))
             {
                 methods.Add(line);
             }
 
-            if (!IsMethod(line) && !(line.Length == 0 && fields.Count == 0))
+            if (!IsMethod(line) && !(line.Length == 0 && fields.Count == 0) && !IsHidden(line, isMethod: false, hidden))
             {
                 fields.Add(line);
             }
@@ -352,6 +332,26 @@ internal static class ClassBody
         TrimEnd(methods);
         return (fields, methods);
     }
+
+    /// <summary>
+    ///     Takes the members that are not shown out of a body that is drawn as one block: a class with separators, or an
+    ///     object.
+    /// </summary>
+    /// <param name="lines">The body lines.</param>
+    /// <param name="hidden">The visibilities that are not shown (<see cref="ClassPortions.HiddenMembers"/>), or null.</param>
+    /// <returns>The lines that are shown.</returns>
+    public static IReadOnlyList<string> Shown(IReadOnlyList<string> lines, IReadOnlySet<(MemberVisibility Visibility, bool IsMethod)>? hidden) =>
+        hidden is null ? lines : lines.Where(l => !IsHidden(l, IsMethod(l), hidden)).ToList();
+
+    /// <summary>
+    ///     Decides whether a member is not shown because of its visibility.
+    /// </summary>
+    /// <param name="line">The member.</param>
+    /// <param name="isMethod">Whether it is a method.</param>
+    /// <param name="hidden">The visibilities that are not shown, or null.</param>
+    /// <returns>True when it is not shown.</returns>
+    private static bool IsHidden(string line, bool isMethod, IReadOnlySet<(MemberVisibility Visibility, bool IsMethod)>? hidden) =>
+        hidden is not null && hidden.Contains((ClassMember.Parse(line).Visibility, isMethod));
 
     /// <summary>
     ///     Removes the trailing empty lines.
@@ -384,7 +384,8 @@ internal abstract class ClassNode(string id, PlantUmlLocation location)
     public PlantUmlLocation Location { get; } = location;
 
     /// <summary>
-    ///     Gets or sets the package that contains the node, or null at the top of the diagram.
+    ///     Gets or sets the package that contains the node, or null at the top of the diagram; for a note at an entity or
+    ///     on a link, the package it is written in.
     /// </summary>
     public ClassPackage? Package
     {
@@ -403,6 +404,16 @@ internal abstract class ClassNode(string id, PlantUmlLocation location)
     ///     Gets the <c>together</c> block that created the node, or null.
     /// </summary>
     public SvekTogether? Together { get; init; }
+
+    /// <summary>
+    ///     Gets the name that <c>hide</c> and <c>remove</c> find the node by.
+    /// </summary>
+    public string KnownName { get; init; } = id;
+
+    /// <summary>
+    ///     Gets the tags, without their <c>$</c>.
+    /// </summary>
+    public List<string> Tags { get; } = [];
 }
 
 /// <summary>
@@ -423,6 +434,11 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     ///     Gets or sets the kind.
     /// </summary>
     public ClassKind Kind { get; set; } = kind;
+
+    /// <summary>
+    ///     Gets the last part of its name, which <c>hide A methods</c> finds it by.
+    /// </summary>
+    public string Name { get; init; } = id;
 
     /// <summary>
     ///     Gets or sets the visibility written before its last declaration (<c>-class A</c>).
@@ -501,9 +517,18 @@ internal sealed class ClassPackage(string id, string title, PlantUmlLocation loc
     public string Title { get; set; } = title ?? throw new ArgumentNullException(nameof(title));
 
     /// <summary>
-    ///     Gets or sets the stereotype labels that are drawn (a stereotype that names a symbol chooses the outline instead).
+    ///     Gets or sets the stereotype labels (a stereotype that names a symbol chooses the outline instead).
     /// </summary>
     public IReadOnlyList<string> Stereotypes { get; set; } = [];
+
+    /// <summary>
+    ///     Gets or sets the stereotype labels that are drawn: all but those that <c>hide stereotype</c> hides.
+    /// </summary>
+    public IReadOnlyList<string> ShownStereotypes
+    {
+        get => field ?? Stereotypes;
+        set;
+    }
 
     /// <summary>
     ///     Gets or sets the symbol whose shape it has, or null for a package without one.
@@ -657,7 +682,13 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
 /// <param name="Gender">What the rule applies to: null for every entity, a kind keyword (<c>class</c>, <c>interface</c>, ...), a stereotype (<c>&lt;&lt;S&gt;&gt;</c>), or an entity name.</param>
 /// <param name="EmptyOnly">Whether the rule applies only to empty compartments (<c>empty</c>).</param>
 /// <param name="Portion">What it hides or shows.</param>
-internal sealed record ClassHideRule(bool Show, string? Gender, bool EmptyOnly, ClassPortion Portion);
+internal sealed record ClassHideRule(bool Show, string? Gender, bool EmptyOnly, SvekPortion Portion)
+{
+    /// <summary>
+    ///     Gets the package the statement is written in, or null at the top: it is only about the elements right in it.
+    /// </summary>
+    public ClassPackage? Package { get; init; }
+}
 
 /// <summary>
 ///     What is shown of one entity once the <c>hide</c> and <c>show</c> rules are applied.
@@ -672,4 +703,14 @@ internal readonly record struct ClassPortions(bool Fields, bool Methods, bool Ci
     ///     Gets the portions of an entity when no rule applies: everything shown.
     /// </summary>
     public static ClassPortions All { get; } = new(true, true, true, true);
+
+    /// <summary>
+    ///     Gets the stereotype labels that are not shown while others are, or null for none.
+    /// </summary>
+    public IReadOnlySet<string>? HiddenLabels { get; init; }
+
+    /// <summary>
+    ///     Gets the visibilities whose fields (false) or methods (true) are not shown, or null for none.
+    /// </summary>
+    public IReadOnlySet<(MemberVisibility Visibility, bool IsMethod)>? HiddenMembers { get; init; }
 }

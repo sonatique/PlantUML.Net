@@ -110,6 +110,11 @@ internal sealed partial class DescriptionParser
             return index;
         }
 
+        if (ReadVisibility(statement))
+        {
+            return index;
+        }
+
         var word = SvekSyntax.FirstWord(text);
 
         if (ReadKeywordStatement(index, word) is { } last)
@@ -162,13 +167,8 @@ internal sealed partial class DescriptionParser
                 return index;
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a {_type} diagram", statement.Location);
-            case "hide" or "show" when CommonStatements.HidesPortion(text, out var ofStereotypes) && !ofStereotypes:
-                // (Only the elements of a class diagram have members and circles)
-                return index;
-            case "hide" or "show":
-                throw Unsupported($"'{Shorten(text)}' is not supported", statement.Location);
-            case "remove" or "restore":
-                throw Unsupported($"'{word}' is not supported", statement.Location);
+            case "hide" or "show" when !IsShorthand(text):
+                throw SvekSyntax.VisibilityError(statement);
             case "allowmixing" or "allow_mixing":
                 throw Unsupported($"'allowmixing' is not supported; a {_type} diagram draws only its own elements", statement.Location);
             case "set":
@@ -179,6 +179,34 @@ internal sealed partial class DescriptionParser
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Reads a statement that hides or shows portions of elements, or hides or removes elements. The only portion an
+    ///     element of this diagram has is its stereotypes.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>True when the statement is one.</returns>
+    /// <exception cref="PlantUmlException">Thrown when it names no element, or its pattern is not supported.</exception>
+    private bool ReadVisibility(SourceStatement statement)
+    {
+        if (SvekPortionStatement.Read(statement.Text) is not { } read)
+        {
+            return _visibility.TryRead(statement, _names.PrefixIn(CurrentPlace));
+        }
+
+        if (read.Gender is { } gender && !SvekPortionStatement.IsKind(gender) && !gender.StartsWith("<<", StringComparison.Ordinal)
+            && PlaceOf(gender, reuse: true, statement.Location).Data is null)
+        {
+            throw Error($"there is no element '{Shorten(gender)}'", statement.Location, "declare the element before the statement that names it");
+        }
+
+        if (read.Portion == SvekPortion.Stereotype)
+        {
+            _labels.Add((read.Show, CurrentContainer is null && !read.EmptyOnly ? read.Gender : null));
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -279,6 +307,11 @@ internal sealed partial class DescriptionParser
                 : Declare(NextAnonymousName(), anonymous, string.Empty, statement, container: true);
             i = named ? end : i;
             SvekSyntax.SkipSpaces(text, ref i);
+            if (!named)
+            {
+                group.KnownName = groupPlace.KnownName = _names.PrefixIn(groupPlace.Parent!) + "##";
+            }
+
             ReadAttributes(statement, ref i, group, []);
             ReadOpener(statement, i, group, groupPlace, anonymous);
             return index;
@@ -346,6 +379,9 @@ internal sealed partial class DescriptionParser
             throw Error("the element needs a name", statement.Locate(i), "write for example 'component Web', '[Web]', or 'node \"Long name\" as N'");
         }
 
+        // (the sign of a tag belongs to the name of a container)
+        var tagged = !text.EndsWith('{');
+        var end = i;
         SvekSyntax.SkipSpaces(text, ref i);
         var at = i;
         var early = Stereotype.ReadNames(text, ref at);
@@ -354,6 +390,12 @@ internal sealed partial class DescriptionParser
         if (!SvekSyntax.TryKeyword(text, ref at, "as"))
         {
             early = [];
+            if (tagged)
+            {
+                SvekSyntax.EndAtTag(text, ref end, ref first);
+                (code, i) = (first, end);
+                SvekSyntax.SkipSpaces(text, ref i);
+            }
         }
         else
         {
@@ -378,6 +420,11 @@ internal sealed partial class DescriptionParser
             }
             else if (TryReadElementName(text, ref at, out var second) && second.Kind != SvekNameKind.Interface)
             {
+                if (tagged)
+                {
+                    SvekSyntax.EndAtTag(text, ref at, ref second);
+                }
+
                 // "Display" as Code, Display as Code, and Code as "Display" (PlantUML's three forms)
                 (code, display) = container || second.Kind == SvekNameKind.Plain || first.Kind != SvekNameKind.Plain ? (second, first) : (first, second);
                 i = at;
@@ -567,9 +614,9 @@ internal sealed partial class DescriptionParser
     private void ReadAttributes(SourceStatement statement, ref int i, DescriptionElement element, IReadOnlyList<string> early)
     {
         var text = statement.Text;
-        SvekSyntax.SkipTags(text, ref i);
+        var tagged = SvekSyntax.ReadTags(text, ref i, element.Tags);
         var names = early.Concat(Stereotype.ReadNames(text, ref i)).ToList();
-        SvekSyntax.SkipTags(text, ref i);
+        SvekSyntax.ReadTags(text, ref i, tagged ? [] : element.Tags);
         SvekSyntax.SkipAddress(text, ref i);
         ReadColors(statement, ref i, element);
         names.AddRange(Stereotype.ReadNames(text, ref i));
@@ -745,6 +792,7 @@ internal sealed partial class DescriptionParser
             throw Unsupported("qualifiers of a link ('[key]') are not drawn", location);
         }
 
+        // (the stereotypes of a link only pick a style, and 'remove' finds the link by them)
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
         {
             CheckLabel(label, location);
@@ -777,6 +825,7 @@ internal sealed partial class DescriptionParser
             TailLabel = read.TailLabel,
             HeadLabel = read.HeadLabel,
             Weight = read.Weight ?? 1,
+            Stereotypes = read.Stereotypes,
         };
         _links.Add(link);
         _lastLink = link.TouchesNote ? _lastLink : link;
@@ -807,7 +856,8 @@ internal sealed partial class DescriptionParser
             }
 
             var container = place is null ? CurrentContainer : EnsureContainer(place.Parent!, statement.Location);
-            var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container, Together = CurrentTogether };
+            var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container, Together = CurrentTogether, KnownName = place?.KnownName ?? UnnamedNote() };
+            floating.Tags.AddRange(read.Tags);
             _notes.Add(floating);
             _lastNode = floating;
             if (place is not null)
@@ -824,7 +874,9 @@ internal sealed partial class DescriptionParser
             Colors = read.Colors,
             Position = read.Position ?? NotePosition.Right,
             Container = read.OnLink ? null : CurrentContainer,
+            KnownName = UnnamedNote(),
         };
+        note.Tags.AddRange(read.Tags);
         _notes.Add(note);
         if (read.OnLink)
         {

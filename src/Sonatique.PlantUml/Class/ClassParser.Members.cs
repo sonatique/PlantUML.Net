@@ -10,7 +10,7 @@ namespace Sonatique.PlantUml.Class;
 
 /// <content>
 ///     The readers of the declarations (classes, objects, maps, packages), their bodies and members, the notes, the
-///     relationships, and <c>hide</c> and <c>show</c>, and the resolution of names into entities and packages.
+///     relationships, and the statements that hide and remove, and the resolution of names into entities and packages.
 /// </content>
 internal sealed partial class ClassParser
 {
@@ -62,7 +62,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads a class declaration: <c>[-] [abstract] class|interface|... Name [&lt;T&gt;] [&lt;&lt;S&gt;&gt;] [#color]
+    ///     Reads a class declaration: <c>[-] [abstract] class|interface|... Name [&lt;T&gt;] [$tag] [&lt;&lt;S&gt;&gt;] [#color]
     ///     [##line] [extends A, B] [implements C] [{ ... }]</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
@@ -91,7 +91,9 @@ internal sealed partial class ClassParser
         entity.Visibility = start == 0 ? MemberVisibility.None : ClassMember.VisibilityOf(text);
         entity.Generic = generic ?? entity.Generic;
         CheckLabel(entity.Generic, statement.Location);
+        var tagged = SvekSyntax.ReadTags(text, ref i, entity.Tags);
         ReadStereotypes(statement, ref i, entity);
+        SvekSyntax.ReadTags(text, ref i, tagged ? [] : entity.Tags);
         ReadColors(statement, ref i, entity);
 
         // extends and implements: links from the parents, drawn as extensions (dashed from a class to an interface)
@@ -559,12 +561,11 @@ internal sealed partial class ClassParser
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
         var place = PlaceOf(name, reuse: false, statement);
         var package = DeclarePackage(place, display, statement.Location);
-        if (keyword == "package")
-        {
-            SvekSyntax.SkipTags(text, ref i);
-        }
 
-        if (Stereotype.ReadNames(text, ref i) is { Count: > 0 } stereotypes)
+        // (a namespace has no tags)
+        var tagged = keyword == "package" && SvekSyntax.ReadTags(text, ref i, package.Tags);
+        var stereotypes = Stereotype.ReadNames(text, ref i);
+        if (stereotypes.Count > 0)
         {
             // As in PlantUML, only a symbol that stands alone chooses the outline. Later labels do not change the outline,
             // and a later symbol leaves the labels
@@ -576,7 +577,7 @@ internal sealed partial class ClassParser
 
         if (keyword == "package")
         {
-            SvekSyntax.SkipTags(text, ref i);
+            SvekSyntax.ReadTags(text, ref i, tagged ? [] : package.Tags);
         }
 
         SvekSyntax.SkipAddress(text, ref i);
@@ -755,7 +756,8 @@ internal sealed partial class ClassParser
             }
 
             var package = place is null ? CurrentPackage : EnsurePackage(place.Parent!, statement.Location);
-            var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package, Together = CurrentTogether };
+            var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package, Together = CurrentTogether, KnownName = place?.KnownName ?? UnnamedNote() };
+            floating.Tags.AddRange(read.Tags);
             _notes.Add(floating);
             _lastNode = floating;
             if (place is not null)
@@ -772,7 +774,9 @@ internal sealed partial class ClassParser
             Colors = read.Colors,
             Position = read.Position ?? NotePosition.Right,
             Package = read.OnLink ? null : CurrentPackage,
+            KnownName = UnnamedNote(),
         };
+        note.Tags.AddRange(read.Tags);
         _notes.Add(note);
         if (read.OnLink)
         {
@@ -878,31 +882,50 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads a <c>hide</c> or <c>show</c> statement: <c>[hide|show] [kind|Name|&lt;&lt;S&gt;&gt;] [empty]
-    ///     members|fields|attributes|methods|circle|stereotype</c>; anything else (hiding an element, by visibility,
-    ///     <c>@unlinked</c>) is refused.
+    ///     Decides whether the text after a keyword is a member of a class with that name (<c>remove : text</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsTextOfKeyword(string text)
+    {
+        var rest = text.AsSpan(SvekSyntax.FirstWord(text).Length).TrimStart();
+        return rest.StartsWith(":") && (rest.Length == 1 || char.IsWhiteSpace(rest[1]));
+    }
+
+    /// <summary>
+    ///     Reads a statement that hides or shows portions of elements, or hides or removes elements.
     /// </summary>
     /// <param name="statement">The statement.</param>
-    /// <param name="command">The statement as the shared reader read it.</param>
-    private void ReadHideShow(SourceStatement statement, SvekHideShow command)
+    /// <returns>True when the statement is one.</returns>
+    /// <exception cref="PlantUmlException">Thrown when its pattern is not supported.</exception>
+    private bool ReadVisibility(SourceStatement statement)
     {
-        var words = statement.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
-        var portion = words[^1].ToLowerInvariant() switch
+        if (SvekPortionStatement.Read(statement.Text) is not { } read)
         {
-            "member" or "members" => ClassPortion.Members,
-            "field" or "fields" or "attribute" or "attributes" => ClassPortion.Fields,
-            "method" or "methods" => ClassPortion.Methods,
-            "circle" or "circles" or "circled" => ClassPortion.Circle,
-            "stereotype" or "stereotypes" => ClassPortion.Stereotype,
-            _ => (ClassPortion?)null,
-        };
-        var empty = words.Count >= 2 && words[^2].Equals("empty", StringComparison.OrdinalIgnoreCase);
-        var genders = words.Take(words.Count - (empty ? 2 : 1)).ToList();
-        if (portion is null || genders.Count > 1 || (genders.Count == 1 && genders[0].ToLowerInvariant() is "private" or "protected" or "package" or "public"))
-        {
-            throw Unsupported($"'{Shorten(statement.Text)}' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown", statement.Location);
+            return !IsTextOfKeyword(statement.Text) && _visibility.TryRead(statement, _names.PrefixIn(CurrentPlace));
         }
 
-        _rules.Add(new ClassHideRule(command.Show, genders.Count == 0 ? null : genders[0].Trim('"'), empty, portion.Value));
+        if (read.Visibilities is null)
+        {
+            _rules.Add(new ClassHideRule(read.Show, read.Gender, read.EmptyOnly, read.Portion) { Package = CurrentPackage });
+            return true;
+        }
+
+        foreach (var name in read.Visibilities)
+        {
+            var visibility = name switch
+            {
+                "private" => MemberVisibility.Private,
+                "protected" => MemberVisibility.Protected,
+                "package" => MemberVisibility.Package,
+                _ => MemberVisibility.Public,
+            };
+            foreach (var isMethod in new[] { false, true }.Where(m => read.Portion == SvekPortion.Members || m == (read.Portion == SvekPortion.Methods)))
+            {
+                _ = read.Show ? _hiddenMembers.Remove((visibility, isMethod)) : _hiddenMembers.Add((visibility, isMethod));
+            }
+        }
+
+        return true;
     }
 }

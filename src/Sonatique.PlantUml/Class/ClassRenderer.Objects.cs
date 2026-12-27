@@ -41,8 +41,9 @@ internal static partial class ClassRenderer
     private static ClassImage ObjectImage(Painter painter, ClassPortions portions)
     {
         var (name, stereotype, titleWidth, titleHeight) = MeasureObjectTitle(painter, portions);
-        var emptyFields = portions.Fields && painter.Entity.Body.Count == 0;
-        List<Compartment> fields = portions.Fields && !emptyFields ? Blocks(painter, painter.Entity.Body, methodsByLine: false) : [];
+        var body = ClassBody.Shown(painter.Entity.Body, portions.HiddenMembers);
+        var emptyFields = portions.Fields && body.Count == 0;
+        List<Compartment> fields = portions.Fields && !emptyFields ? Blocks(painter, body, methodsByLine: false) : [];
         var fieldsWidth = fields.Count == 0 ? 0 : fields.Max(c => c.Width);
         var fieldsHeight = fields.Sum(c => c.Height);
         if (emptyFields)

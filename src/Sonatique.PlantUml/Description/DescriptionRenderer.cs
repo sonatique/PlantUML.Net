@@ -203,7 +203,7 @@ internal static partial class DescriptionRenderer
             DescriptionSymbol.Card => ClusterSymbol.Card,
             _ => ClusterSymbol.Rectangle,
         };
-        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, element.Colors);
+        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.ShownStereotypes, theme, text, element.Location, element.Colors);
     }
 
     /// <summary>
@@ -360,9 +360,9 @@ internal static partial class DescriptionRenderer
             Bold = text.Layout(element.Text.Length == 0 ? string.Empty : name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
 
             // (PlantUML does not color the stereotypes)
-            Stereotypes = element.Stereotypes.Count == 0
+            Stereotypes = element.ShownStereotypes.Count == 0
                 ? null
-                : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), (skin with { Fill = _around.Fill }).FontColor, 0, element.Location);
+                : text.Layout(string.Join("\n", element.ShownStereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), (skin with { Fill = _around.Fill }).FontColor, 0, element.Location);
         }
 
         /// <summary>Gets the style.</summary>

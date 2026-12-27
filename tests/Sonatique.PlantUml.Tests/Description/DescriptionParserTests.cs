@@ -610,8 +610,8 @@ public class DescriptionParserTests
 
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a port, a qualifier and a role of a link,
-    ///     <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its brackets, which
-    ///     PlantUML leaves out, and a json block.
+    ///     a <c>hide</c> with a regular expression, an archimate element with an icon, or with a text beside its brackets,
+    ///     which PlantUML leaves out, and a json block.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -620,8 +620,7 @@ public class DescriptionParserTests
     [InlineData("node N {\nport p1\n}", 4, "ports are not drawn")]
     [InlineData("A [q] --> [B]", 3, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("[A] --> /r B", 3, "roles of a link ('/role') are not drawn")]
-    [InlineData("hide stereotype", 3, "'hide stereotype' is not supported")]
-    [InlineData("remove [A]", 3, "'remove' is not supported")]
+    [InlineData("hide [A*]", 3, "'[A*]' has other signs of a pattern beside '*', which is not supported")]
     [InlineData("archimate #Business \"Biz\" as biz <<business-role>>", 3, "the icon 'business-role' of an archimate element is not drawn")]
     [InlineData("archimate #Business \"Biz\" <<activity>> as biz {\n}", 3, "the icon 'activity' of an archimate element is not drawn")]
     [InlineData("archimate #Business biz <<node>> [\ntext\n]", 3, "the icon 'node' of an archimate element is not drawn")]

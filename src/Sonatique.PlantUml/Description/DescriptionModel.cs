@@ -18,10 +18,10 @@ namespace Sonatique.PlantUml.Description;
 ///         texts are placed around it.
 ///     </para>
 ///     <para>
-///         For the document's facts, the nodes are the leaf elements (actors, use cases, components, interfaces, and the
-///         leaf symbols; ports are not drawn and not counted), the edges are the links (the hidden ones included, the
-///         links of notes not), and the subgraphs are the containers. The model is not changed after parsing and is safe
-///         for concurrent use.
+///         For the document's facts, which also count what <c>hide</c> and <c>remove</c> take away, the nodes are the
+///         leaf elements (actors, use cases, components, interfaces, and the leaf symbols; ports are not drawn and not
+///         counted), the edges are the links (the hidden ones included, the links of notes not), and the subgraphs are
+///         the containers. The model is not changed after parsing and is safe for concurrent use.
 ///     </para>
 /// </remarks>
 internal sealed class DescriptionModel : IPlantUmlDiagram
@@ -72,6 +72,9 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
     /// <summary>Gets the location the diagram type was detected at (where layout failures are located).</summary>
     public PlantUmlLocation KeywordLocation { get; }
 
+    /// <summary>Gets the statements that hide and remove elements.</summary>
+    public SvekVisibility Visibility { get; init; } = new();
+
     /// <summary>Gets the rank direction (<c>left to right direction</c>); top to bottom by default.</summary>
     public SvekRankDir RankDir { get; init; }
 
@@ -101,8 +104,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
     {
         ArgumentNullException.ThrowIfNull(context);
         var diagram = Lower(context);
-        var placement = SvekLayout.Run(diagram, context);
-        var body = SvekRenderer.Render(diagram, placement);
+        var body = SvekRenderer.Render(diagram, context, Page);
         var scene = ScenePage.Decorate(body, Page, Theme, context.Text, PageMetrics.Svek);
         return (scene with { Background = Theme.Background }).Scaled(Scale);
     }
@@ -126,6 +128,8 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         SvekCluster? ClusterOf(DescriptionNode node) =>
             together.ParentOf(node.Together, node.Container, node.Container is null ? null : (SvekCluster)nodes[node.Container], clusters);
 
+        static SvekHandle HandleOf(DescriptionNode node) => new(node.KnownName, node.Tags, node is DescriptionElement element ? element.Stereotypes : []);
+
         // The containers, parents first
         foreach (var container in Elements.Where(e => e.HasMembers).OrderBy(e => e.Depth))
         {
@@ -133,7 +137,9 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             var cluster = new SvekCluster(container.Id)
             {
                 Parent = ClusterOf(container),
+                Handle = HandleOf(container),
                 Image = DescriptionRenderer.ContainerImage(container, Theme, context.Text),
+                EmptiedImage = () => new EmptiedContainerImage(DescriptionRenderer.Image(container, Theme, context.Text)),
             };
             nodes[container] = cluster;
             clusters.Add(cluster);
@@ -146,6 +152,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             var entity = new SvekEntity(element.Id, DescriptionRenderer.Image(element, Theme, context.Text))
             {
                 Parent = ClusterOf(element),
+                Handle = HandleOf(element),
             };
             nodes[element] = entity;
             entities.Add(entity);
@@ -155,7 +162,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         var notes = new List<SvekNote>();
         foreach (var note in Notes.Where(n => n.IsFloating))
         {
-            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ClusterOf(note), Location = note.Location };
+            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ClusterOf(note), Handle = HandleOf(note), Location = note.Location };
             nodes[note] = svek;
             notes.Add(svek);
         }
@@ -181,6 +188,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
                 TailLabel = link.TailLabel,
                 HeadLabel = link.HeadLabel,
                 Weight = link.Weight,
+                Stereotypes = link.Stereotypes,
                 Location = link.Location,
             };
         }
@@ -191,6 +199,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             {
                 Colors = note.Colors,
                 Parent = ClusterOf(note),
+                Handle = HandleOf(note),
                 Target = note.Target is null ? null : nodes[note.Target],
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,
@@ -202,7 +211,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
 
         // Keep the notes in text order, as the layout expects
         var order = Notes.Select((n, i) => (n.Id, i)).ToDictionary(p => p.Id, p => p.i, StringComparer.Ordinal);
-        return new SvekDiagram
+        return Visibility.Apply(new SvekDiagram
         {
             Entities = entities,
             Clusters = clusters,
@@ -213,6 +222,25 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
             RankSep = RankSep,
             Theme = Theme,
             Location = KeywordLocation,
-        };
+        }, context);
     }
+}
+
+/// <summary>
+///     The image of a container that <c>remove</c> left empty: PlantUML then draws it as an element without members.
+/// </summary>
+/// <param name="image">The image of the element.</param>
+internal sealed class EmptiedContainerImage(ISvekEntityImage image) : ISvekClusterImage
+{
+    /// <inheritdoc/>
+    public double HeaderHeight => image.Height;
+
+    /// <inheritdoc/>
+    public double MinWidth => image.Width;
+
+    /// <inheritdoc/>
+    public double Padding => 0;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SceneItem> Draw(SceneRect box) => image.Draw(box.X, box.Y);
 }

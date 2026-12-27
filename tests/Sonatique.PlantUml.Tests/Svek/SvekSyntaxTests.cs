@@ -484,6 +484,7 @@ public class SvekSyntaxTests
         Assert.Equal(2, link.Weight);
         Assert.Equal(("owner", "item"), (link.TailRole, link.HeadRole));
         Assert.Equal(("key", "k2"), (link.TailQualifier, link.HeadQualifier));
+        Assert.Equal(["uses"], link.Stereotypes);
         Assert.Equal(LinkMiddle.Circle, link.Arrow.Middle);
         Assert.Equal(("x", " x"), (link.Label, link.LabelText));
     }

@@ -615,8 +615,8 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a state diagram accepts a statement: a common statement, a state declaration, a frame, a closing
-    ///     brace, a concurrent region separator, a direction, an address of a state, a description (<c>Name : text</c>), or
-    ///     a transition.
+    ///     brace, a concurrent region separator, a direction, an address of a state, a description (<c>Name : text</c>), a
+    ///     transition, or <c>remove</c> and <c>restore</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it does.</returns>
@@ -625,7 +625,7 @@ internal static partial class DiagramDetector
         var text = statement.Text;
         if (Classify(text) == StatementFamily.Common || text == "}" || text is "--" or "||" || SvekSyntax.TryReadDirection(text, out _)
             || DeclarationWord(text).Equals("state", StringComparison.OrdinalIgnoreCase) || StateParser.OpensFrame(text)
-            || FirstWord(text).Equals("set", StringComparison.OrdinalIgnoreCase) || SvekSyntax.IsUrl(text, out _))
+            || FirstWord(text).Equals("set", StringComparison.OrdinalIgnoreCase) || SvekSyntax.IsUrl(text, out _) || SvekVisibility.IsStatement(text))
         {
             return true;
         }

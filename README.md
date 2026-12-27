@@ -69,6 +69,9 @@ which PlantUML leaves out.
 In an activity diagram, a `goto` to a later `label` or over swimlanes shows no arrow, as in PlantUML. A `break` in a
 `switch`, `fork`, `split` or frame ends the branch there.
 
+`hide` and `remove` take out what they name. As in PlantUML, one that names nothing in the diagram changes nothing:
+`hide [A]` does not hide the component `[A]`, but `hide A` does.
+
 In a text, a picture (`<img:...>`, `<qrcode:...>`, a sprite, an emoji such as `<:smile:>`) and a formula (`<math>`,
 `<latex>`) are refused. The icons of Open Iconic (`<&heart>`) are drawn. Some marks are read in another way than by
 PlantUML. One example: `<text fill=red>` is drawn as written.

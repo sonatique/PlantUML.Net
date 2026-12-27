@@ -284,7 +284,7 @@ internal static partial class DiagramDetector
         // (class "a--b" as B holds an arrow, but it is no message; 'else (x)' in a group has a text)
         bool SequenceRefuses(SourceStatement s) => !SequenceMessageSyntax.IsMessage(s.Text)
             && ((!AcceptsSequence(s.Text) && !withText.Contains(s)) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
-                || ElementTextCloser(s.Text) is not null
+                || HidesElements(s.Text) || ElementTextCloser(s.Text) is not null
                 || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
@@ -398,6 +398,16 @@ internal static partial class DiagramDetector
         SvekSyntax.SkipSpaces(text, ref i);
         return i < text.Length && text[i] == '$';
     }
+
+    /// <summary>
+    ///     Decides whether a statement hides or shows elements, which a sequence diagram cannot: it only has
+    ///     <c>hide footbox</c>, <c>hide unlinked</c>, and the portions of a graph, which change nothing there.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when it does.</returns>
+    private static bool HidesElements(string text) =>
+        Classify(text) == StatementFamily.Common && SvekVisibility.IsStatement(text) && !StartsWithArrowFromFirstWord(text) && SvekPortionStatement.Read(text) is null
+        && text[FirstWord(text).Length..].Trim().ToLowerInvariant() is not ("footbox" or "unlinked" or "@unlinked");
 
     /// <summary>
     ///     Gives statements one by one and stops when the time is up. Every scan of the statements reads them through

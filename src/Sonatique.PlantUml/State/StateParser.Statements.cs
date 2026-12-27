@@ -88,9 +88,14 @@ internal sealed partial class StateParser
             return index;
         }
 
-        if (TryReadDescription(statement))
+        if (TryReadDescription(statement) || _visibility.TryRead(statement, _names.PrefixIn(CurrentPlace)))
         {
             return index;
+        }
+
+        if (word is "hide" or "show")
+        {
+            throw SvekSyntax.VisibilityError(statement);
         }
 
         throw CommonStatements.Mistake(statement) ?? Error(
@@ -126,19 +131,19 @@ internal sealed partial class StateParser
                 return index;
             case "note":
                 return ReadNote(index);
-            case "hide" or "show" when CommonStatements.HidesPortion(text, out _):
-                // (Only the elements of a class diagram have members and circles)
+            case "hide" or "show" when SvekPortionStatement.Read(text) is not null:
+                // (a state has no portions, and PlantUML never draws its stereotypes)
+                return index;
+            case "remove" or "restore" when _visibility.TryRead(statement, _names.PrefixIn(CurrentPlace)):
                 return index;
             case "set" when !text.AsSpan(word.Length).TrimStart().StartsWith(":"):
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
-            case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out _):
-                throw Unsupported($"'{Shorten(text)}' is not supported; only 'hide empty description' is", statement.Location);
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a state diagram", statement.Location);
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOfUse(CurrentPlace, name.Text, statement.Location).Data is not null):
                 return index;
-            case "remove" or "restore" or "newpage" or "allowmixing" or "allow_mixing":
+            case "newpage" or "allowmixing" or "allow_mixing":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
@@ -201,12 +206,11 @@ internal sealed partial class StateParser
         }
 
         _concurrentCount++;
-        var region = new StateRegion(composite, composite.Regions.Count);
-        composite.Regions.Add(region);
-
         // (no name has a line feed)
         var name = "CONC" + _concurrentCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         place = _names.Child(_concurrentRegions.ContainsKey(place) ? place.Parent! : place, name + "\n", name);
+        var region = new StateRegion(composite, composite.Regions.Count) { KnownName = place.KnownName };
+        composite.Regions.Add(region);
         _concurrentRegions.Add(place, region);
         _open[^1] = (composite, place, location);
 
@@ -216,8 +220,8 @@ internal sealed partial class StateParser
 
     /// <summary>
     ///     Reads a state declaration: <c>state Name</c>, <c>state "Display" as Name</c>, <c>state Name as "Display"</c>,
-    ///     or <c>state "Display"</c>, followed by stereotypes, colors (<c>#back</c>, <c>##line</c>), and a block opener
-    ///     (<c>{</c> or <c>begin</c>) or a description after a colon.
+    ///     or <c>state "Display"</c>, followed by tags (<c>$x</c>), stereotypes, colors (<c>#back</c>,
+    ///     <c>##line</c>), and a block opener (<c>{</c> or <c>begin</c>) or a description after a colon.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <exception cref="PlantUmlException">Thrown when the declaration cannot be read.</exception>
@@ -233,8 +237,10 @@ internal sealed partial class StateParser
         var element = StateAt(place, statement.Location, declares: true);
 
         // Stereotypes: a pseudo-state kind, a border symbol (not drawn), colors, or a label (not drawn by PlantUML either)
+        var tagged = SvekSyntax.ReadTags(text, ref i, element.Tags);
         var start = i;
         var stereotypes = Stereotype.ReadNames(text, ref i);
+        SvekSyntax.ReadTags(text, ref i, tagged ? [] : element.Tags);
         foreach (var stereotype in stereotypes)
         {
             CheckLabel(stereotype, statement.Location);
@@ -401,7 +407,7 @@ internal sealed partial class StateParser
         var at = i;
         SvekSyntax.SkipSpaces(text, ref at);
         string? display = null;
-        var name = first.Text;
+        string name;
         if (SvekSyntax.TryKeyword(text, ref at, "as"))
         {
             SvekSyntax.SkipSpaces(text, ref at);
@@ -410,11 +416,18 @@ internal sealed partial class StateParser
                 throw Error("'as' needs a name", statement.Locate(at), "write for example 'state \"Long name\" as L'");
             }
 
+            SvekSyntax.EndAtTag(text, ref at, ref second);
+
             // "Display" as Name, or Name as "Display"
             (name, display) = first.Kind == SvekNameKind.Quoted && second.Kind == SvekNameKind.Plain
                 ? (second.Text, first.Text)
                 : (first.Text, second.Text);
             i = at;
+        }
+        else
+        {
+            SvekSyntax.EndAtTag(text, ref i, ref first);
+            name = first.Text;
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
@@ -654,7 +667,8 @@ internal sealed partial class StateParser
             }
 
             var region = place is null ? CurrentRegion : RegionAt(place.Parent!, statement.Location);
-            var floating = new StateNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Region = region };
+            var floating = new StateNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Region = region, KnownName = place?.KnownName ?? UnnamedNote() };
+            floating.Tags.AddRange(read.Tags);
             AddNote(floating);
             if (place is not null)
             {
@@ -669,6 +683,7 @@ internal sealed partial class StateParser
             Colors = read.Colors,
             Position = read.Position ?? NotePosition.Right,
         };
+        note.Tags.AddRange(read.Tags);
         if (read.OnLink)
         {
             // (it lies beside the link, not in the block)

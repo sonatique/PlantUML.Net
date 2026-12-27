@@ -57,11 +57,17 @@ public class PlantUmlDiagramTests
     [InlineData("class", "31-separators")]
     [InlineData("state", "30-dotted-names")]
     [InlineData("component", "30-separator")]
+    [InlineData("class", "35-hide")]
+    [InlineData("class", "36-remove")]
+    [InlineData("component", "31-hide-and-remove")]
+    [InlineData("state", "33-hide")]
     public void ToSvg_NamesInTurkishWithWindowsLineEnds_SameDrawing(string type, string name)
     {
         var source = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"))
             .Replace("set separator", "SET SEPARATOR", StringComparison.Ordinal)
-            .Replace("interface", "INTERFACE", StringComparison.Ordinal);
+            .Replace("interface", "INTERFACE", StringComparison.Ordinal)
+            .Replace("hide", "HIDE", StringComparison.Ordinal)
+            .Replace("@unlinked", "@UNLINKED", StringComparison.Ordinal);
         var before = CultureInfo.CurrentCulture;
         var expected = PlantUmlDiagram.ToSvg(source);
         CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
@@ -77,7 +83,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(226, sources.Length);
+        Assert.Equal(230, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -237,7 +243,7 @@ public class PlantUmlDiagramTests
     [InlineData("start\n:a;\nfootbox off", 4, "'footbox off' is not an activity diagram statement")]
     [InlineData("A -> B\nminwidth wide", 3, "'minwidth wide' is not a width")]
     [InlineData("class A\npage 2", 3, "'page 2' is not a number of pages")]
-    [InlineData("class A\nhide\"x\"", 3, "'hide\"x\"' is not drawn")]
+    [InlineData("class A\nhide\"x\"", 3, "'hide\"x\"' hides or shows nothing PlantUML knows")]
     [InlineData("A -> B\n/' block\nend '/ B -> A", 3, "the comment that starts here with /' has no end")]
     [InlineData("A -> B\nset namespaceSeparator", 3, "'set namespaceSeparator' is not a sequence diagram statement")]
     [InlineData("A -> B\n!assume transparent", 3, "the preprocessor directive '!assume' is not supported")]

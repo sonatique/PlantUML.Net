@@ -27,6 +27,9 @@ namespace Sonatique.PlantUml.Class;
 /// </remarks>
 internal sealed class ClassModel : IPlantUmlDiagram
 {
+    /// <summary>Says which labels of stereotypes the rules show.</summary>
+    private readonly Func<string, bool> _showsLabel;
+
     /// <summary>
     ///     Initializes a model.
     /// </summary>
@@ -59,7 +62,12 @@ internal sealed class ClassModel : IPlantUmlDiagram
         (Page, Theme, KeywordLocation) = (page, theme, keywordLocation);
         SubgraphCount = packages.Count(p => p.HasMembers);
         NodeCount = entities.Count + packages.Count - SubgraphCount;
+        _showsLabel = SvekPortionStatement.ShownLabels(rules.Where(r => r.Portion == SvekPortion.Stereotype).Select(r => (r.Show, r.Package is null && !r.EmptyOnly ? r.Gender : null)));
         EdgeCount = links.Count(l => !l.TouchesNote);
+        foreach (var package in packages)
+        {
+            package.ShownStereotypes = package.Stereotypes.Where(_showsLabel).ToList();
+        }
     }
 
     /// <summary>Gets the entities in order of declaration.</summary>
@@ -76,6 +84,12 @@ internal sealed class ClassModel : IPlantUmlDiagram
 
     /// <summary>Gets the hide and show rules in order.</summary>
     public IReadOnlyList<ClassHideRule> Rules { get; }
+
+    /// <summary>Gets the visibilities whose fields (false) or methods (true) are not shown, or null for none.</summary>
+    public IReadOnlySet<(MemberVisibility Visibility, bool IsMethod)>? HiddenMembers { get; init; }
+
+    /// <summary>Gets the statements that hide and remove elements.</summary>
+    public SvekVisibility Visibility { get; init; } = new();
 
     /// <summary>Gets the page texts.</summary>
     public PageTexts Page { get; }
@@ -114,19 +128,8 @@ internal sealed class ClassModel : IPlantUmlDiagram
     public Scene Layout(DiagramRenderContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        Scene body;
-        if (Entities.Count == 0 && Packages.Count == 0 && Notes.Count == 0)
-        {
-            // Page texts alone: PlantUML draws them around a small empty square
-            var side = Page == PageTexts.None ? 10 : 6;
-            body = new Scene(new SceneRect(0, 0, side, side), []);
-        }
-        else
-        {
-            var diagram = Lower(context);
-            body = SvekRenderer.Render(diagram, SvekLayout.Run(diagram, context));
-        }
-
+        var diagram = Lower(context);
+        var body = SvekRenderer.Render(diagram, context, Page);
         var scene = ScenePage.Decorate(body, Page, Theme, context.Text, PageMetrics.Svek);
         return (scene with { Background = Theme.Background }).Scaled(Scale);
     }
@@ -140,23 +143,22 @@ internal sealed class ClassModel : IPlantUmlDiagram
     {
         ArgumentNullException.ThrowIfNull(entity);
         var (fields, methods) = entity.IsObjectLike
-            ? (entity.Body, (IReadOnlyList<string>)[])
-            : ClassBody.Split(entity.Body);
-        var enhanced = entity.Body.Any(ClassBody.StartsBlock);
-        var result = ClassPortions.All;
-        foreach (var rule in Rules.Where(r => Matches(r.Gender, entity)))
+            ? (ClassBody.Shown(entity.Body, HiddenMembers), (IReadOnlyList<string>)[])
+            : ClassBody.Split(entity.Body, HiddenMembers);
+        var result = ClassPortions.All with { HiddenMembers = HiddenMembers };
+        foreach (var rule in Rules.Where(r => Matches(r, entity)))
         {
             switch (rule.Portion)
             {
-                case ClassPortion.Circle:
+                case SvekPortion.Circle:
                     result = result with { Circle = rule.Show };
                     break;
-                case ClassPortion.Stereotype:
+                case SvekPortion.Stereotype:
                     result = result with { Stereotype = rule.Show };
                     break;
                 default:
-                    var applyFields = rule.Portion is ClassPortion.Members or ClassPortion.Fields && (!rule.EmptyOnly || (fields.Count == 0 && !enhanced));
-                    var applyMethods = rule.Portion is ClassPortion.Members or ClassPortion.Methods && (!rule.EmptyOnly || (methods.Count == 0 && !enhanced));
+                    var applyFields = rule.Portion is SvekPortion.Members or SvekPortion.Fields && (!rule.EmptyOnly || fields.Count == 0);
+                    var applyMethods = rule.Portion is SvekPortion.Members or SvekPortion.Methods && (!rule.EmptyOnly || methods.Count == 0);
                     result = result with
                     {
                         Fields = applyFields ? rule.Show : result.Fields,
@@ -166,7 +168,19 @@ internal sealed class ClassModel : IPlantUmlDiagram
             }
         }
 
-        return result;
+        if (entity.IsObjectLike)
+        {
+            return result;
+        }
+
+        // An object shows all its stereotypes or none; those of other elements are hidden one by one, in the whole diagram
+        var labels = entity.Stereotypes.Where(s => s.Length > 0).ToHashSet(StringComparer.Ordinal);
+        var hidden = labels.Where(l => !_showsLabel(l)).ToHashSet(StringComparer.Ordinal);
+        return result with
+        {
+            Stereotype = hidden.Count == 0 || hidden.Count < labels.Count,
+            HiddenLabels = hidden.Count == 0 || hidden.Count == labels.Count ? null : hidden,
+        };
     }
 
     /// <summary>
@@ -178,6 +192,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
     {
         ArgumentNullException.ThrowIfNull(context);
         var nodes = new Dictionary<ClassNode, SvekNode>(ReferenceEqualityComparer.Instance);
+        var meter = new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, KeywordLocation, context.CancellationToken);
         var clusters = new List<SvekCluster>();
         var together = new SvekTogetherClusters();
         foreach (var node in Packages.Concat<ClassNode>(Entities).Concat(Notes))
@@ -188,13 +203,19 @@ internal sealed class ClassModel : IPlantUmlDiagram
         SvekCluster? ParentOf(ClassNode node) =>
             together.ParentOf(node.Together, node.Package, node.Package is null ? null : (SvekCluster)nodes[node.Package], clusters);
 
+        static SvekHandle HandleOf(ClassNode node, IReadOnlyList<string> stereotypes) => new(node.KnownName, node.Tags, stereotypes);
+
         var entities = new List<SvekEntity>();
         foreach (var package in Packages)
         {
-            context.CancellationToken.ThrowIfCancellationRequested();
+            meter.Charge(Rules.Count + 1);
             if (!package.HasMembers)
             {
-                var box = new SvekEntity(package.Id, ClassRenderer.EmptyPackageImage(package, Theme, context.Text)) { Parent = ParentOf(package) };
+                var box = new SvekEntity(package.Id, ClassRenderer.EmptyPackageImage(package, Theme, context.Text))
+                {
+                    Parent = ParentOf(package),
+                    Handle = HandleOf(package, package.Stereotypes),
+                };
                 nodes[package] = box;
                 entities.Add(box);
                 continue;
@@ -203,6 +224,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             var cluster = new SvekCluster(package.Id)
             {
                 Parent = ParentOf(package),
+                Handle = HandleOf(package, package.Stereotypes),
                 Image = ClassRenderer.PackageImage(package, Theme, context.Text),
             };
             nodes[package] = cluster;
@@ -212,10 +234,11 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var qualifiers = QualifierWidths(context.Text);
         foreach (var entity in Entities)
         {
-            context.CancellationToken.ThrowIfCancellationRequested();
+            meter.Charge(Rules.Count + 1);
             var svek = new SvekEntity(entity.Id, ClassRenderer.Image(entity, PortionsOf(entity), Theme, context.Text, 1.3 * qualifiers.GetValueOrDefault(entity)))
             {
                 Parent = ParentOf(entity),
+                Handle = HandleOf(entity, entity.Stereotypes),
             };
             nodes[entity] = svek;
             entities.Add(svek);
@@ -225,7 +248,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var notes = new List<SvekNote>();
         foreach (var note in Notes.Where(n => n.IsFloating))
         {
-            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ParentOf(note), Location = note.Location };
+            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ParentOf(note), Handle = HandleOf(note, []), Location = note.Location };
             nodes[note] = svek;
             notes.Add(svek);
         }
@@ -267,6 +290,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             {
                 Colors = note.Colors,
                 Parent = ParentOf(note),
+                Handle = HandleOf(note, []),
                 Target = target,
                 Row = row,
                 Link = note.OnLink is null ? null : links[note.OnLink],
@@ -279,7 +303,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
 
         // Keep the notes in text order, as the layout expects
         var order = Notes.Select((n, i) => (n.Id, i)).ToDictionary(p => p.Id, p => p.i, StringComparer.Ordinal);
-        return new SvekDiagram
+        return Visibility.Apply(new SvekDiagram
         {
             Entities = entities,
             Clusters = clusters,
@@ -290,7 +314,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             RankSep = RankSep,
             Theme = Theme,
             Location = KeywordLocation,
-        };
+        }, context);
     }
 
     /// <summary>
@@ -339,20 +363,24 @@ internal sealed class ClassModel : IPlantUmlDiagram
     /// <summary>
     ///     Decides whether a rule applies to an entity.
     /// </summary>
-    /// <param name="gender">The gender of the rule.</param>
+    /// <param name="rule">The rule.</param>
     /// <param name="entity">The entity.</param>
     /// <returns>True when it does.</returns>
-    private static bool Matches(string? gender, ClassEntity entity)
+    private static bool Matches(ClassHideRule rule, ClassEntity entity)
     {
-        if (gender is null)
+        if (rule.Package is not null && rule.Package != entity.Package)
+        {
+            return false;
+        }
+
+        if (rule.Gender is not { } gender)
         {
             return true;
         }
 
-        if (gender.StartsWith("<<", StringComparison.Ordinal) && gender.EndsWith(">>", StringComparison.Ordinal))
+        if (gender.StartsWith("<<", StringComparison.Ordinal))
         {
-            var label = gender[2..^2].Trim();
-            return entity.Stereotypes.Any(s => s.Equals(label, StringComparison.OrdinalIgnoreCase));
+            return entity.Stereotypes.Any(s => SvekPortionStatement.Bracketed(s) == gender);
         }
 
         return gender.ToLowerInvariant() switch
@@ -371,7 +399,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             "record" => entity.Kind == ClassKind.Record,
             "dataclass" => entity.Kind == ClassKind.DataClass,
             "object" => entity.Kind == ClassKind.Object,
-            _ => gender == entity.Id || gender == entity.Display,
+            _ => gender == entity.Name || (rule.Portion != SvekPortion.Methods && (gender == entity.Id || gender == entity.Display)),
         };
     }
 }

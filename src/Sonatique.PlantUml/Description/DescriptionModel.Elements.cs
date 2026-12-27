@@ -125,7 +125,8 @@ internal abstract class DescriptionNode(string id, PlantUmlLocation location)
     public PlantUmlLocation Location { get; } = location;
 
     /// <summary>
-    ///     Gets or sets the container the node is in, or null at the top of the diagram.
+    ///     Gets or sets the container the node is in, or null at the top of the diagram; for a note at an element or on a
+    ///     link, the container it is written in.
     /// </summary>
     public DescriptionElement? Container
     {
@@ -144,6 +145,16 @@ internal abstract class DescriptionNode(string id, PlantUmlLocation location)
     ///     Gets the <c>together</c> block that created the node, or null.
     /// </summary>
     public SvekTogether? Together { get; init; }
+
+    /// <summary>
+    ///     Gets or sets the name that <c>hide</c> and <c>remove</c> find the node by.
+    /// </summary>
+    public string KnownName { get; set; } = id;
+
+    /// <summary>
+    ///     Gets the tags, without their <c>$</c>.
+    /// </summary>
+    public List<string> Tags { get; } = [];
 }
 
 /// <summary>
@@ -176,6 +187,15 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     ///     Gets or sets the stereotypes, in order.
     /// </summary>
     public IReadOnlyList<string> Stereotypes { get; set; } = [];
+
+    /// <summary>
+    ///     Gets or sets the stereotypes that are drawn: all but those that <c>hide stereotype</c> hides.
+    /// </summary>
+    public IReadOnlyList<string> ShownStereotypes
+    {
+        get => field ?? Stereotypes;
+        set;
+    }
 
     /// <summary>
     ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
@@ -319,6 +339,9 @@ internal sealed class DescriptionLink(string id, DescriptionNode from, Descripti
 
     /// <summary>Gets the label near the second end, or null.</summary>
     public string? HeadLabel { get; init; }
+
+    /// <summary>Gets the labels of the stereotypes, which <c>remove</c> finds the link by.</summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
 
     /// <summary>Gets the weight (<c>@weight</c>); 1 by default.</summary>
     public double Weight { get; init; } = 1;

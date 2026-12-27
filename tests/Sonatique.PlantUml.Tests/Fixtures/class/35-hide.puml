@@ -1,0 +1,74 @@
+@startuml
+hide draft*
+show draftKept
+
+' Elements with tags and stereotypes
+class Car $vehicle $fast {
+  - wheels : int
+  # owner : Person
+  + color : Color
+  - brake() : void
+  + drive() : void
+}
+class Truck $vehicle <<heavy>> {
+  ~ load : int
+  + unload()
+}
+interface Engine <<part>> {
+  + power : int
+  + run()
+}
+abstract class Machine <<heavy>> <<old>> {
+  + {static} count : int
+  * id : int
+  - stop()
+}
+enum Fuel $todo {
+  petrol
+  diesel
+}
+object spare <<part>> {
+  - size = 3
+  + place = "shelf"
+}
+class draftOne
+class draftKept
+class Alone
+
+' Links and notes of hidden elements are hidden too
+Machine <|-- Car
+Machine <|-- Truck
+Car *-- Engine : has
+Car "1" --> "0..*" Fuel : burns
+draftOne --> draftKept : was
+draftKept --> Truck
+spare .. Engine
+note right of Fuel : not drawn
+note bottom of Engine : drawn
+note "also drawn" as N
+Truck .. N
+
+package shop $todo {
+  class Shelf
+  interface Box
+  Shelf --> Box
+}
+package attic {
+  class Lamp
+  class Chair $todo
+  Lamp -- Chair
+  hide Lamp
+}
+
+hide $todo
+hide @unlinked
+show $vehicle
+
+' Members by visibility and by kind, and stereotypes
+hide private members
+hide package, protected fields
+show private methods
+hide interface fields
+hide <<heavy>> circle
+hide <<old>> stereotype
+@enduml

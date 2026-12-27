@@ -34,9 +34,8 @@ namespace Sonatique.PlantUml.Description;
 ///         it is, makes this element the container. Declaring an element again with another symbol, a port outside a
 ///         container, and a statement of another diagram type are located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A statement PlantUML accepts but this version does not
-///         draw (ports, the middle decoration of a link, roles, most <c>hide</c> forms, <c>remove</c>, an
-///         <c>archimate</c> element with an icon, ...) is refused as
-///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
+///         draw (ports, roles, a <c>hide</c> with a regular expression, an <c>archimate</c> element with an icon, ...) is
+///         refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
 ///         The elements and notes, the links, the label lengths, and the container nesting are bounded
 ///         by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
@@ -81,6 +80,12 @@ internal sealed partial class DescriptionParser
 
     /// <summary>How many blocks of the pages before this one may still be closed.</summary>
     private int _closers;
+
+    /// <summary>The statements about stereotypes, each with the stereotype it names, or null for all.</summary>
+    private readonly List<(bool Show, string? Gender)> _labels = [];
+
+    /// <summary>The statements that hide and remove elements.</summary>
+    private readonly SvekVisibility _visibility = new();
 
     /// <summary>The page texts and the size read so far.</summary>
     private readonly CommonStatements _common;
@@ -203,6 +208,12 @@ internal sealed partial class DescriptionParser
             element.Symbol = usecase ? DescriptionSymbol.Actor : DescriptionSymbol.Interface;
         }
 
+        var shows = SvekPortionStatement.ShownLabels(_labels);
+        foreach (var element in _elements.Where(e => !e.Stereotypes.All(shows)))
+        {
+            element.ShownStereotypes = element.Stereotypes.Where(shows).ToList();
+        }
+
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
         var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true, description: true);
         return new DescriptionModel(_elements, _notes, _links, _common.Page, theme, keywordLocation)
@@ -211,6 +222,7 @@ internal sealed partial class DescriptionParser
             NodeSep = nodeSep,
             RankSep = rankSep,
             Scale = _common.Scale,
+            Visibility = _visibility,
         };
     }
 
@@ -303,7 +315,7 @@ internal sealed partial class DescriptionParser
     {
         var container = EnsureContainer(place.Parent!, location);
         CountNode(location);
-        var element = new DescriptionElement(place.Id, place.Name, symbol, location) { Container = container, Together = implied ? null : CurrentTogether };
+        var element = new DescriptionElement(place.Id, place.Name, symbol, location) { Container = container, KnownName = place.KnownName, Together = implied ? null : CurrentTogether };
         _elements.Add(element);
         place.Data = element;
         element.IsContainer = isContainer;
@@ -399,6 +411,13 @@ internal sealed partial class DescriptionParser
     /// </summary>
     /// <returns>The id.</returns>
     private string NextNoteId() => "note\n" + (++_noteCount).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    ///     Gets the whole name of a note without one: PlantUML's, but without the number after it, which counts all that
+    ///     the program has made so far.
+    /// </summary>
+    /// <returns>The whole name.</returns>
+    private string UnnamedNote() => _names.PrefixIn(CurrentPlace) + "GMN";
 
     /// <summary>
     ///     Gets the name of the next container without a name: <c>group</c>, a line feed, and a number, which no name can

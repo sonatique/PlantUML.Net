@@ -1,0 +1,51 @@
+@startuml
+remove *
+restore Order
+restore $kept
+restore shop
+restore shop.*
+remove shop.Bin
+
+class Order $core {
+  number : int
+  pay()
+}
+class Item $kept <<row>> {
+  count : int
+}
+abstract class Base $kept {
+  id : int
+  save()
+}
+interface Printable $kept {
+  print()
+}
+class Gone {
+  lost : int
+}
+Base <|-- Order
+Order *-- "1..*" Item : holds
+Order --> Gone : lost
+Printable <|.. Order
+note left of Order : kept
+note left of Gone : lost
+note "on a link" as N $kept
+N .. Item
+
+package shop {
+  class Shelf $kept
+  class Box
+  class Bin
+  Shelf --> Box
+  Box --> Bin
+}
+package lost {
+  class Coin $kept
+}
+class Alone $kept
+class Self $kept
+Self --> Self : keeps
+remove @unlinked
+hide abstract class members
+hide empty members
+@enduml

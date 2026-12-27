@@ -1,0 +1,46 @@
+@startuml
+component Web $front <<ui>>
+[Shop] $front <<ui>> #LightBlue
+component "Data store" as Store <<db>> <<old>>
+interface User <<ui>>
+[Buy] $todo
+interface API <<public>>
+[Old] <<gone>>
+[Spare]
+rectangle Cluster $kept {
+  node Server <<old>> {
+    [Job]
+    [Task] $todo
+  }
+  database Table <<db>>
+}
+cloud Net $todo {
+  [Router]
+}
+folder Papers {
+  [Letter] <<gone>>
+}
+User --> Buy
+User --> Web : opens
+Web --> Shop
+Shop --> API : calls
+Shop --> Store
+Store --> Table
+Old --> Store : lost
+Job --> Router : hidden
+Job --> Task : hidden too
+note right of Buy : not drawn
+note left of Old : gone
+note bottom of Store : drawn
+Shop ..> Store <<gone>> : lost link
+
+hide $todo
+remove <<gone>>
+remove @unlinked
+hide [Web]
+hide circle
+hide empty members
+hide <<db>> stereotype
+hide <<ui>> stereotype
+show <<ui>> stereotype
+@enduml

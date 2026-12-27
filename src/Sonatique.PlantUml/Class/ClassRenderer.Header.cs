@@ -69,7 +69,7 @@ internal static partial class ClassRenderer
         var entity = painter.Entity;
         var italic = entity.Kind is ClassKind.AbstractClass or ClassKind.Interface;
         var name = painter.Layout(entity.Display, painter.NameStyle, italic, TextMode.NoUnderscores);
-        var labels = entity.Stereotypes;
+        var labels = entity.Stereotypes.Where(s => portions.HiddenLabels?.Contains(s) != true).ToList();
         var stereotype = portions.Stereotype && labels.Count > 0
             ? painter.Layout(string.Join("\n", labels.Select(s => "\u00AB" + s + "\u00BB")), painter.StereotypeStyle)
             : null;

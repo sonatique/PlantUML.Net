@@ -66,7 +66,11 @@ public partial class PlantUmlReferenceShapeTests
         var hexagons = model.Elements.Where(e => e.Symbol == DescriptionSymbol.Hexagon && !e.HasMembers).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         var shaped = elements.Where(g => FirstShape(g) is not null || g.Element(Svg + "ellipse") is not null).Select(QualifiedName);
         Assert.Equal(shaped.Concat(hexagons).Order(StringComparer.Ordinal), outlines.Select(o => o.Id!).Order(StringComparer.Ordinal));
-        Assert.Equal(model.Elements.Count(e => !e.HasMembers && e.Symbol != DescriptionSymbol.Label), outlines.Count);
+        if (!HidesOrRemoves(model.Visibility))
+        {
+            Assert.Equal(model.Elements.Count(e => !e.HasMembers && e.Symbol != DescriptionSymbol.Label), outlines.Count);
+        }
+
         Assert.All(groups.Except(elements), g => Assert.True(IsNote(g), $"{QualifiedName(g)} is no element"));
         foreach (var group in elements)
         {

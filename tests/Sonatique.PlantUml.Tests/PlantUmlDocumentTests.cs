@@ -49,6 +49,7 @@ public class PlantUmlDocumentTests
     /// <param name="nodes">The expected number of nodes, without the packages and the notes.</param>
     [Theory]
     [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nhide empty members", 2)]
+    [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nremove Store", 2)]
     [InlineData("interface Store\nStore.Order --> Bill", 3)]
     [InlineData("interface \"Wait...\"\ninterface Go", 2)]
     [InlineData("package \"Wait...\" {\ninterface Go\n}", 1)]
@@ -74,7 +75,7 @@ public class PlantUmlDocumentTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("interface Store\npackage shop {\nclass Store.Order\n}", 4, "the name 'Store' is already used by an element; a package cannot have it")]
-    [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nremove Store", 4, "the name 'Store' is already used by an element; a package cannot have it")]
+    [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nremove Store*+", 4, "the name 'Store' is already used by an element; a package cannot have it")]
     [InlineData("interface Store\nStore::x --> Order", 3, "a link to the member 'Store::x' is not supported")]
     public void PlantUmlDocument_Parse_NoKindDrawsIt_GivesTheFirstReason(string body, int line, string reason)
     {

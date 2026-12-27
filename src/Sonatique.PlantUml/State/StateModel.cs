@@ -74,6 +74,9 @@ internal sealed class StateModel : IPlantUmlDiagram
     /// <summary>Gets the location the diagram type was detected at (where layout failures are located).</summary>
     public PlantUmlLocation KeywordLocation { get; }
 
+    /// <summary>Gets the statements that hide and remove states.</summary>
+    public SvekVisibility Visibility { get; init; } = new();
+
     /// <summary>Gets the rank direction (<c>left to right direction</c>); top to bottom by default.</summary>
     public SvekRankDir RankDir { get; init; }
 
@@ -106,8 +109,7 @@ internal sealed class StateModel : IPlantUmlDiagram
     {
         ArgumentNullException.ThrowIfNull(context);
         var diagram = Lower(context);
-        var placement = SvekLayout.Run(diagram, context);
-        var body = SvekRenderer.Render(diagram, placement);
+        var body = SvekRenderer.Render(diagram, context, Page);
         var scene = ScenePage.Decorate(body, Page, Theme, context.Text, PageMetrics.Svek);
         return (scene with { Background = Theme.Background }).Scaled(Scale);
     }
@@ -134,6 +136,7 @@ internal sealed class StateModel : IPlantUmlDiagram
         var nodes = new Dictionary<StateNode, SvekNode>(ReferenceEqualityComparer.Instance);
         var regions = new Dictionary<StateRegion, SvekCluster>(ReferenceEqualityComparer.Instance);
         SvekCluster? ClusterOf(StateNode node) => node.Region is { } region ? regions[region] : null;
+        static SvekHandle HandleOf(StateNode node) => new(node.KnownName, node.Tags, node is StateElement element ? element.Stereotypes : []);
 
         // As in PlantUML, a composite state that a transition enters or leaves is one box with all its regions, also when
         // it is the line of a note outside to something in it
@@ -162,10 +165,13 @@ internal sealed class StateModel : IPlantUmlDiagram
             var cluster = new SvekCluster(composite.Id)
             {
                 Parent = ClusterOf(composite),
+                Handle = HandleOf(composite),
+                IsState = true,
                 TakesPointers = !composite.IsFrame,
                 Image = composite.IsFrame
                     ? StateRenderer.FrameImage(composite, Theme, context.Text)
                     : StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text),
+                EmptiedImage = () => StateRenderer.CompositeImage(composite, !IsAlone(composite), Theme, context.Text, emptied: true),
                 Concurrency = concurrent && !composite.IsFrame && !crossed.Contains(composite) ? composite.Concurrency : ClusterConcurrency.None,
             };
             nodes[composite] = cluster;
@@ -178,7 +184,13 @@ internal sealed class StateModel : IPlantUmlDiagram
                     continue;
                 }
 
-                var regionCluster = new SvekCluster(RegionClusterId(region)) { Parent = cluster };
+                var regionCluster = new SvekCluster(RegionClusterId(region))
+                {
+                    Parent = cluster,
+                    Handle = region.KnownName is { } name ? new SvekHandle(name, [], []) : null,
+                    IsState = true,
+                    EmptiedImage = () => EmptiedRegionImage.Instance,
+                };
                 regions[region] = regionCluster;
                 clusters.Add(regionCluster);
             }
@@ -196,6 +208,7 @@ internal sealed class StateModel : IPlantUmlDiagram
             var entity = new SvekEntity(element.Id, image)
             {
                 Parent = ClusterOf(element),
+                Handle = HandleOf(element),
             };
             nodes[element] = entity;
             entities.Add(entity);
@@ -205,7 +218,7 @@ internal sealed class StateModel : IPlantUmlDiagram
         var notes = new List<SvekNote>();
         foreach (var note in Notes.Where(n => n.IsFloating))
         {
-            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ClusterOf(note), Location = note.Location };
+            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ClusterOf(note), Handle = HandleOf(note), Location = note.Location };
             nodes[note] = svek;
             notes.Add(svek);
         }
@@ -235,6 +248,7 @@ internal sealed class StateModel : IPlantUmlDiagram
             {
                 Colors = note.Colors,
                 Parent = ClusterOf(note),
+                Handle = HandleOf(note),
                 Target = note.Target is null ? null : nodes[note.Target],
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,
@@ -246,7 +260,7 @@ internal sealed class StateModel : IPlantUmlDiagram
 
         // Keep the notes in text order, as the layout expects
         var order = Notes.Select((n, i) => (n.Id, i)).ToDictionary(p => p.Id, p => p.i, StringComparer.Ordinal);
-        return new SvekDiagram
+        return Visibility.Apply(new SvekDiagram
         {
             Entities = entities,
             Clusters = clusters,
@@ -257,6 +271,6 @@ internal sealed class StateModel : IPlantUmlDiagram
             RankSep = RankSep,
             Theme = Theme,
             Location = KeywordLocation,
-        };
+        }, context);
     }
 }

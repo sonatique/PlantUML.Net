@@ -20,7 +20,8 @@ namespace Sonatique.PlantUml.State;
 ///         pseudo-states <c>[H]</c>, <c>[H*]</c>, <c>X[H]</c>, and <c>X[H*]</c>, the stereotypes that make a state a
 ///         choice, a fork, a join, a junction, an end, or a history, composite states (<c>state X {</c> ...
 ///         <c>}</c>) with concurrent regions (<c>--</c> and <c>||</c>), frames (<c>frame F {</c>), notes, <c>hide empty
-///         description</c>, page texts, the direction, <c>scale</c>, and <c>skinparam</c>.
+///         description</c>, <c>hide</c>, <c>show</c>, <c>remove</c> and <c>restore</c>, and the tags they find states
+///         by, page texts, the direction, <c>scale</c>, and <c>skinparam</c>.
 ///     </para>
 ///     <para>
 ///         Names are resolved as PlantUML resolves them (see <see cref="NameTree{T}.Find"/>): a name that only one
@@ -31,7 +32,7 @@ namespace Sonatique.PlantUml.State;
 ///         after all declarations, and the names of the states with a note after that. A transition between two
 ///         concurrent regions is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses it.
 ///         A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a cross or a circle
-///         at an end of a transition, other <c>hide</c> forms, ...) is refused as
+///         at an end of a transition, ...) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
 ///         transitions, the label lengths, and the nesting of composite states are bounded by
 ///         <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
@@ -80,6 +81,9 @@ internal sealed partial class StateParser
 
     /// <summary>The composite states whose blocks are open, innermost last, each with the place of its current region.</summary>
     private readonly List<(StateElement Composite, NamePlace<StateNode> Place, PlantUmlLocation Location)> _open = [];
+
+    /// <summary>The statements that hide and remove states.</summary>
+    private readonly SvekVisibility _visibility = new();
 
     /// <summary>
     ///     The position of what is being read: twice the index of its statement, and one more for the second end of a
@@ -238,6 +242,7 @@ internal sealed partial class StateParser
             RankSep = rankSep,
             Scale = _common.Scale,
             HideEmptyDescription = _hideEmptyDescription,
+            Visibility = _visibility,
         };
     }
 
@@ -432,7 +437,7 @@ internal sealed partial class StateParser
 
         var region = RegionAt(around, location);
         CountNode(location);
-        var element = new StateElement(place.Id, display, kind, location) { Region = region };
+        var element = new StateElement(place.Id, display, kind, location) { Region = region, KnownName = place.KnownName };
         _elements.Add(element);
         Use(element);
         place.Data = element;
@@ -478,12 +483,13 @@ internal sealed partial class StateParser
     {
         var mark = kind switch
         {
-            StateKind.Start => ".start.",
-            StateKind.End => ".end.",
-            StateKind.History => ".historical.",
-            _ => ".deephistory.",
+            StateKind.Start => "start",
+            StateKind.End => "end",
+            StateKind.History => "historical",
+            _ => "deephistory",
         };
-        var place = _names.Child(group, mark + "\n", mark + group.Name.TrimEnd('\n'));
+        var of = group.Name.TrimEnd('\n');
+        var place = _names.Child(group, $".{mark}.\n", $".{mark}.{of}", $"*{mark}*{of}");
         return place.Data ?? Create(place, string.Empty, kind, location, declares: false);
     }
 
@@ -524,4 +530,11 @@ internal sealed partial class StateParser
     /// </summary>
     /// <returns>The id.</returns>
     private string NextNoteId() => "note\"" + (++_noteCount).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    ///     Gets the whole name of a note without one: PlantUML's, but without the number after it, which counts all that
+    ///     the program has made so far.
+    /// </summary>
+    /// <returns>The whole name.</returns>
+    private string UnnamedNote() => _names.PrefixIn(CurrentPlace) + "GMN";
 }

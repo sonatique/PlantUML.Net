@@ -67,9 +67,9 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
         _title = title is null
             ? null
             : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, element.Location);
-        _stereotype = element.Stereotypes.Count == 0
+        _stereotype = element.ShownStereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), (skin with { Fill = style.Fill }).FontColor, 0, element.Location);
+            : text.Layout(string.Join("\n", element.ShownStereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), (skin with { Fill = style.Fill }).FontColor, 0, element.Location);
         _fill = style.Fill;
         _stroke = style.Stroke;
         _radius = style.RoundCorner / 2;

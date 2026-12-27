@@ -651,9 +651,8 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a cross at the start of a transition, a
-    ///     concurrent separator outside a composite state, a <c>json</c> block, <c>remove</c>, a <c>hide</c> of another
-    ///     thing, a description of a pseudo-state and of a frame (which PlantUML leaves out), and the symbols without a
-    ///     drawing.
+    ///     concurrent separator outside a composite state, a <c>json</c> block, a <c>remove</c> with a regular expression,
+    ///     a description of a pseudo-state and of a frame (which PlantUML leaves out), and the symbols without a drawing.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -662,8 +661,7 @@ public class StateParserTests
     [InlineData("A x--> B", 3, "the cross at the start of a transition is not drawn")]
     [InlineData("--", 3, "a concurrent separator outside a composite state is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a state diagram")]
-    [InlineData("remove B", 3, "'remove' is not drawn")]
-    [InlineData("hide A", 3, "'hide A' is not supported; only 'hide empty description' is")]
+    [InlineData("remove <<a|b*>>", 3, "'<<a|b*>>' has other signs of a pattern beside '*', which is not supported")]
     [InlineData("state J <<join>>\nJ : text", 4, "the description of the pseudo-state 'J' is not drawn")]
     [InlineData("frame F {\nstate X\n}\nF : text", 6, "the description of the frame 'F' is not drawn")]
     [InlineData("F : text\nframe F {\nstate X\n}", 4, "the description of the frame 'F' is not drawn")]

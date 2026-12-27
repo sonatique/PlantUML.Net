@@ -22,14 +22,14 @@ namespace Sonatique.PlantUml.Class;
 ///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships; packages and namespaces (nested, the names with parts
 ///         making implicit packages, <c>set separator</c> choosing what separates the parts, stereotypes choosing their
 ///         outline), frames in the shape of an element (<c>node N {</c>), and <c>together</c>; JSON tables; notes;
-///         <c>hide</c> and <c>show</c>; page texts; pages; the direction; <c>scale</c>; and <c>skinparam</c>.
+///         <c>hide</c>, <c>show</c>, <c>remove</c> and <c>restore</c>, and the tags they find elements by; page texts;
+///         pages; the direction; <c>scale</c>; and <c>skinparam</c>.
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (a role or a qualifier, a crow's foot, an
-///         association class, <c>remove</c>, hiding single elements, ...) is refused as
-///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element of a description diagram (an actor, a
-///         use case, a component, ...) is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML
-///         refuses to mix them without <c>allowmixing</c>.
+///         association class, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
+///         of a description diagram (an actor, a use case, a component, ...) is a located
+///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses to mix them without <c>allowmixing</c>.
 ///         The entities and notes, the links, the label lengths, and the package nesting are bounded by
 ///         <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
@@ -79,6 +79,12 @@ internal sealed partial class ClassParser
 
     /// <summary>The hide and show rules in order.</summary>
     private readonly List<ClassHideRule> _rules = [];
+
+    /// <summary>The visibilities whose fields (false) or methods (true) are hidden.</summary>
+    private readonly HashSet<(MemberVisibility Visibility, bool IsMethod)> _hiddenMembers = [];
+
+    /// <summary>The statements that hide and remove elements.</summary>
+    private readonly SvekVisibility _visibility = new();
 
     /// <summary>The open blocks (packages, namespaces, frames, and <c>together</c>), innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
@@ -221,6 +227,8 @@ internal sealed partial class ClassParser
             NodeSep = nodeSep,
             RankSep = rankSep,
             Scale = _common.Scale,
+            HiddenMembers = _hiddenMembers.Count == 0 ? null : _hiddenMembers,
+            Visibility = _visibility,
         };
     }
 
@@ -254,6 +262,12 @@ internal sealed partial class ClassParser
         if (SvekSyntax.TryReadDirection(text, out var direction))
         {
             _rankDir = direction;
+            return index;
+        }
+
+        // (before the links, as in PlantUML: 'remove --> B' removes nothing)
+        if (ReadVisibility(statement))
+        {
             return index;
         }
 
@@ -351,9 +365,8 @@ internal sealed partial class ClassParser
                 return ReadPackage(index, word);
             case "note":
                 return ReadNote(index);
-            case "hide" or "show" when SvekSyntax.TryReadHideShow(statement, out var hideShow):
-                ReadHideShow(statement, hideShow);
-                return index;
+            case "hide" or "show" when !IsTextOfKeyword(text):
+                throw SvekSyntax.VisibilityError(statement);
             case "together" when SvekSyntax.OpensTogether(text):
                 Open(new OpenBlock(CurrentPackage, CurrentPlace, new SvekTogether(CurrentTogether), statement.Location, "together group"));
                 return index;
@@ -366,8 +379,6 @@ internal sealed partial class ClassParser
                 throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name, reuse: true, statement).Data is not null):
                 return index;
-            case "remove" or "restore":
-                throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
         if (text.EndsWith('{') && word != "package" && DescriptionParser.ContainerSymbol(word) is { } symbol && IsFrame(text, word))
@@ -660,7 +671,7 @@ internal sealed partial class ClassParser
     {
         var package = EnsurePackage(place.Parent!, location, declaresClass: declaresClass);
         CountNode(location);
-        var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package, Together = CurrentTogether };
+        var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package, Together = CurrentTogether, KnownName = place.KnownName, Name = place.Name };
         _entities.Add(entity);
         place.Data = entity;
         _lastNode = entity;
@@ -736,6 +747,7 @@ internal sealed partial class ClassParser
             Package = parent,
             Together = together,
             Stereotypes = leaf?.Stereotypes ?? [],
+            KnownName = place.KnownName,
         };
         _packages.Add(package);
         place.Data = package;
@@ -793,6 +805,13 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <returns>The id.</returns>
     private string NextNoteId() => "note\"" + (++_noteCount).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    ///     Gets the whole name of a note without one: PlantUML's, but without the number after it, which counts all that
+    ///     the program has made so far.
+    /// </summary>
+    /// <returns>The whole name.</returns>
+    private string UnnamedNote() => _names.PrefixIn(CurrentPlace) + "GMN";
 
     /// <summary>
     ///     An open block: a package, a namespace, a frame, or a <c>together</c> group.

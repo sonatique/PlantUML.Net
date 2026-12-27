@@ -50,6 +50,11 @@ internal sealed record SvekNoteStatement(string Text, PlantUmlLocation Location)
     public ElementColors? Colors { get; init; }
 
     /// <summary>
+    ///     Gets the tags of the note, without their <c>$</c>.
+    /// </summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>
     ///     Gets a value indicating whether the note is floating (neither attached to an entity nor on a link).
     /// </summary>
     public bool IsFloating => !OnLink && Position is null;
@@ -84,6 +89,7 @@ internal static partial class SvekSyntax
         var text = statement.Text;
         var i = 0;
         note = null!;
+        var tags = new List<string>();
         if (!TryKeyword(text, ref i, "note"))
         {
             return false;
@@ -105,8 +111,10 @@ internal static partial class SvekSyntax
                 throw Error("a note needs a name after 'as'", statement.Location, "write for example 'note as N1'");
             }
 
+            EndAtTag(text, ref i, ref alias);
             SkipSpaces(text, ref i);
-            SkipTagsAndStereotypes(text, ref i);
+            ReadTags(text, ref i, tags);
+            Stereotype.ReadNames(text, ref i);
             var single = ReadColor(text, ref i, statement.Locate(i));
             if (i < text.Length)
             {
@@ -114,7 +122,7 @@ internal static partial class SvekSyntax
             }
 
             var (block, last) = ReadBlock(statements, index, "end note", "the note");
-            note = new SvekNoteStatement(block, statement.Location) { Alias = alias.Text, Colors = Background(single) };
+            note = new SvekNoteStatement(block, statement.Location) { Alias = alias.Text, Colors = Background(single), Tags = tags };
             index = last;
             return true;
         }
@@ -165,7 +173,9 @@ internal static partial class SvekSyntax
         // Optional colors, then the text after a colon or a block
         if (!onLink)
         {
-            SkipTagsAndStereotypes(text, ref i);
+            var tagged = ReadTags(text, ref i, tags);
+            Stereotype.ReadNames(text, ref i);
+            ReadTags(text, ref i, tagged ? [] : tags);
         }
 
         var colorsAt = i;
@@ -204,6 +214,7 @@ internal static partial class SvekSyntax
             Target = target,
             Member = member,
             OnLink = onLink,
+            Tags = tags,
             Colors = onLink ? colors is null ? null : colors with { Text = null, Pattern = null } : Background(colors?.Back),
         };
         index = end;
@@ -301,23 +312,6 @@ internal static partial class SvekSyntax
         Error($"the note is on '{Shorten(target.Text)}', but nothing has this name", location, "check the name, and write the note below the element that it is on", nextKindMayDraw: true);
 
     /// <summary>
-    ///     Passes over the tags and the stereotypes of a note, which change nothing in the drawing.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="index">The index; advanced past them and the white space after them.</param>
-    private static void SkipTagsAndStereotypes(string text, ref int index)
-    {
-        int start;
-        do
-        {
-            start = index;
-            SkipTags(text, ref index);
-            Stereotype.ReadNames(text, ref index);
-        }
-        while (index > start);
-    }
-
-    /// <summary>
     ///     Reads a floating note on one line: <c>note "text" as N [$tag] [&lt;&lt;S&gt;&gt;] [#color]</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
@@ -336,19 +330,21 @@ internal static partial class SvekSyntax
 
         var value = text[(index + 1)..close];
         var i = close + 1;
-        if (!TryReadAlias(text, ref i, out var alias))
+        if (!TryReadAlias(text, ref i, out var alias, tagged: true))
         {
             throw Error("a floating note needs a name", statement.Locate(close + 1), "write for example 'note \"text\" as N1'");
         }
 
-        SkipTagsAndStereotypes(text, ref i);
+        var tags = new List<string>();
+        ReadTags(text, ref i, tags);
+        Stereotype.ReadNames(text, ref i);
         var color = ReadColor(text, ref i, statement.Locate(i));
         if (i < text.Length)
         {
             throw Error($"'{Shorten(text)}' is not a note", statement.Locate(i), "write for example 'note \"text\" as N1'");
         }
 
-        note = new SvekNoteStatement(value, statement.Location) { Alias = alias, Colors = Background(color) };
+        note = new SvekNoteStatement(value, statement.Location) { Alias = alias, Colors = Background(color), Tags = tags };
         return true;
     }
 

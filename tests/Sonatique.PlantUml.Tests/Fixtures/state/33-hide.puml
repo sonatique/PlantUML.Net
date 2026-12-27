@@ -1,0 +1,46 @@
+@startuml
+hide stereotype
+[*] --> Idle
+state Idle <<calm>>
+state "Hard at work" as Busy $loud
+state Draft $todo : later
+state Gone <<old>>
+state Alone
+Idle --> Busy : start
+Busy --> Idle : stop
+Busy --> Draft : note it
+Draft --> [*]
+Busy --> Gone : lost
+note right of Draft : not drawn
+note right of Busy : drawn
+note left of Gone : lost
+
+state Active $kept {
+  [*] --> Reading
+  Reading --> Writing : save
+  Writing --> Lost
+  state Lost $gone
+  state Writing $todo
+}
+Idle --> Active : open
+state Split {
+  state One
+  --
+  state Two $gone
+  --
+  state Three
+  Three --> Four
+}
+Active --> Split
+state Closed $todo {
+  state Inner
+}
+Split --> Closed
+
+hide $todo
+remove <<old>>
+remove $gone
+hide Split.One
+remove @unlinked
+restore Split.One
+@enduml

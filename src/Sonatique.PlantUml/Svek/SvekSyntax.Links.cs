@@ -157,6 +157,9 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
     /// <summary>Gets everything after the colon as written, or null when there is no colon.</summary>
     public string? LabelText { get; init; }
 
+    /// <summary>Gets the stereotypes written after the second end, which are not drawn: <c>remove</c> finds the link by them.</summary>
+    public IReadOnlyList<string> Stereotypes { get; init; } = [];
+
     /// <summary>Gets the weight written before the first end (<c>@2</c>), or null.</summary>
     public double? Weight { get; init; }
 }
@@ -566,6 +569,7 @@ internal static partial class SvekSyntax
                         TextColor = colors?.Text,
                         HasColorParts = colors is not null && text.AsSpan(tail.ColorStart, colorStart - tail.ColorStart).IndexOfAny(':', ';', '.') >= 0,
                         LabelText = tail.Label,
+                        Stereotypes = tail.Stereotypes,
                     };
                     return true;
                 }
@@ -608,8 +612,9 @@ internal static partial class SvekSyntax
     ///     The part of a link statement after its second end.
     /// </summary>
     /// <param name="ColorStart">The index of the color's hash, or -1.</param>
+    /// <param name="Stereotypes">The stereotypes.</param>
     /// <param name="Label">The text after the colon, or null.</param>
-    private readonly record struct LinkTail(int ColorStart, string? Label);
+    private readonly record struct LinkTail(int ColorStart, IReadOnlyList<string> Stereotypes, string? Label);
 
     /// <summary>
     ///     Reads what may follow the second end: a color, an address, stereotypes, and a label after a colon, up to the end of
@@ -635,7 +640,7 @@ internal static partial class SvekSyntax
 
         // Neither changes the drawing
         SkipAddress(text, ref i);
-        Stereotype.ReadNames(text, ref i);
+        var stereotypes = Stereotype.ReadNames(text, ref i);
         string? label = null;
         if (i < text.Length && text[i] == ':')
         {
@@ -643,7 +648,7 @@ internal static partial class SvekSyntax
             i = text.Length;
         }
 
-        tail = new LinkTail(colorStart, label);
+        tail = new LinkTail(colorStart, stereotypes, label);
         return i == text.Length;
     }
 

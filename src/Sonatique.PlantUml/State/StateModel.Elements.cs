@@ -52,7 +52,8 @@ internal abstract class StateNode(string id, PlantUmlLocation location)
     public PlantUmlLocation Location { get; } = location;
 
     /// <summary>
-    ///     Gets or sets the region of a composite state the node is in, or null at the top of the diagram.
+    ///     Gets or sets the region of a composite state the node is in, or null at the top of the diagram; for a note at a
+    ///     state or on a transition, the region it is written in.
     /// </summary>
     public StateRegion? Region
     {
@@ -66,6 +67,16 @@ internal abstract class StateNode(string id, PlantUmlLocation location)
             }
         }
     }
+
+    /// <summary>
+    ///     Gets the name that <c>hide</c> and <c>remove</c> find the node by.
+    /// </summary>
+    public string KnownName { get; init; } = id;
+
+    /// <summary>
+    ///     Gets the tags, without their <c>$</c>.
+    /// </summary>
+    public List<string> Tags { get; } = [];
 }
 
 /// <summary>
@@ -175,6 +186,11 @@ internal sealed class StateRegion(StateElement owner, int index)
     ///     Gets the index of the region in its composite.
     /// </summary>
     public int Index { get; } = index;
+
+    /// <summary>
+    ///     Gets the name that <c>hide</c> and <c>remove</c> find a region after the first by (<c>Active.CONC1</c>).
+    /// </summary>
+    public string? KnownName { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the region is one of the concurrent regions after the first (PlantUML's

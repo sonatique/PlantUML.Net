@@ -5,6 +5,7 @@ using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.State;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -246,7 +247,7 @@ public partial class PlantUmlReferenceShapeTests
         Assert.All(
             model.Elements.Where(e => !grouped.Contains(e.Id)),
             e => Assert.True(
-                e.Kind is StateKind.History or StateKind.DeepHistory or StateKind.ForkJoin || (model.HideEmptyDescription && e.Kind == StateKind.State && e.Descriptions.Count == 0 && !e.IsComposite),
+                (HidesOrRemoves(model.Visibility) && !scene.Items.Any(i => i.Id == e.Id)) || e.Kind is StateKind.History or StateKind.DeepHistory or StateKind.ForkJoin || (model.HideEmptyDescription && e.Kind == StateKind.State && e.Descriptions.Count == 0 && !e.IsComposite),
                 $"{e.Id} has no group in PlantUML's picture"));
         foreach (var group in groups.Where(g => !IsNote(g)))
         {
@@ -326,6 +327,13 @@ public partial class PlantUmlReferenceShapeTests
             AssertLink(link, scene, match.Id);
         }
     }
+
+    /// <summary>
+    ///     Decides whether a diagram hides or removes elements, so that PlantUML's picture need not have all of them.
+    /// </summary>
+    /// <param name="visibility">The statements of the diagram.</param>
+    /// <returns>True when it does.</returns>
+    private static bool HidesOrRemoves(SvekVisibility visibility) => visibility.Hides.Count + visibility.Removes.Count > 0;
 
     /// <summary>
     ///     Gets the state fixtures.

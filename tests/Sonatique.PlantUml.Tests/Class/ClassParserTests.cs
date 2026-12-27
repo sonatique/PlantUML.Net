@@ -883,9 +883,9 @@ public class ClassParserTests
         // Assert
         Assert.Equal(
             [
-                new ClassHideRule(false, null, true, ClassPortion.Members), new ClassHideRule(true, null, false, ClassPortion.Fields),
-                new ClassHideRule(false, "interface", false, ClassPortion.Methods), new ClassHideRule(false, "<<tag>>", false, ClassPortion.Circle),
-                new ClassHideRule(false, "Foo", false, ClassPortion.Stereotype),
+                new ClassHideRule(false, null, true, SvekPortion.Members), new ClassHideRule(true, null, false, SvekPortion.Fields),
+                new ClassHideRule(false, "interface", false, SvekPortion.Methods), new ClassHideRule(false, "<<tag>>", false, SvekPortion.Circle),
+                new ClassHideRule(false, "Foo", false, SvekPortion.Stereotype),
             ],
             model.Rules);
     }
@@ -913,14 +913,12 @@ public class ClassParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("remove A", 3, "'remove' is not drawn")]
+    [InlineData("remove A*+", 3, "'A*+' has other signs of a pattern beside '*', which is not supported")]
     [InlineData("allowmixing", 3, "'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps")]
     [InlineData("skin Rose", 3, "'skin Rose' is not drawn")]
     [InlineData("A -() B", 3, "the circle '() B' at the end of a link is not drawn")]
     [InlineData("-package V {\n}", 3, "the visibility of a package is not drawn")]
-    [InlineData("hide @unlinked", 3, "'hide @unlinked' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
-    [InlineData("hide private members", 3, "'hide private members' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
-    [InlineData("hide A", 3, "'hide A' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
+    [InlineData("hide $a*(b)", 3, "'$a*(b)' has other signs of a pattern beside '*', which is not supported")]
     public void PlantUmlClassParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act

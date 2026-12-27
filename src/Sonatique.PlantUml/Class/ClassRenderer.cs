@@ -173,7 +173,7 @@ internal static partial class ClassRenderer
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
     private static SvekClusterImage FolderImage(ClassPackage package, SkinTheme theme, TextLayout text) =>
-        SvekRenderer.ClusterImage(ClusterSymbol.Folder, package.Id, package.Title, package.Stereotypes, theme, text, package.Location, package.Colors);
+        SvekRenderer.ClusterImage(ClusterSymbol.Folder, package.Id, package.Title, package.ShownStereotypes, theme, text, package.Location, package.Colors);
 
     /// <summary>
     ///     Gets the element of a description diagram that a frame looks like.
@@ -182,7 +182,7 @@ internal static partial class ClassRenderer
     /// <param name="symbol">Its symbol.</param>
     /// <returns>The element.</returns>
     private static DescriptionElement FrameOf(ClassPackage package, DescriptionSymbol symbol) =>
-        new(package.Id, package.Title, symbol, package.Location) { Colors = package.Colors, Stereotypes = package.Stereotypes };
+        new(package.Id, package.Title, symbol, package.Location) { Colors = package.Colors, Stereotypes = package.ShownStereotypes };
 
     /// <summary>
     ///     Builds the image of a circle, which PlantUML draws as an interface of a description diagram.
@@ -200,7 +200,7 @@ internal static partial class ClassRenderer
         };
         if (portions.Stereotype)
         {
-            element.Stereotypes = entity.Stereotypes;
+            element.Stereotypes = entity.Stereotypes.Where(s => portions.HiddenLabels?.Contains(s) != true).ToList();
         }
 
         return DescriptionRenderer.Image(element, theme, text);

@@ -24,10 +24,10 @@ internal static partial class ClassRenderer
         var body = painter.Entity.Body;
         if (body.Any(ClassBody.StartsBlock))
         {
-            return portions.Fields || portions.Methods ? Blocks(painter, body, methodsByLine: true) : [];
+            return portions.Fields || portions.Methods ? Blocks(painter, ClassBody.Shown(body, portions.HiddenMembers), methodsByLine: true) : [];
         }
 
-        var (fields, methods) = ClassBody.Split(body);
+        var (fields, methods) = ClassBody.Split(body, portions.HiddenMembers);
         var result = new List<Compartment>();
         if (portions.Fields)
         {

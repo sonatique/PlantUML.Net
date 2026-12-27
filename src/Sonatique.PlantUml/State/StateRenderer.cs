@@ -38,8 +38,8 @@ internal sealed class StateImage(double width, double height, ClipShape shape, F
 ///     composite state below the line.
 /// </summary>
 /// <remarks>
-///     The members are <see cref="StateRenderer.CompositePadding"/> from the outline; an image is immutable and safe for
-///     concurrent use.
+///     The members are <see cref="StateRenderer.CompositePadding"/> from the outline (half of it is left on each side
+///     when there are none any more); an image is immutable and safe for concurrent use.
 /// </remarks>
 internal sealed class StateCompositeImage : ISvekClusterImage
 {
@@ -65,12 +65,14 @@ internal sealed class StateCompositeImage : ISvekClusterImage
     /// <param name="name">The laid-out name.</param>
     /// <param name="description">The laid-out descriptions.</param>
     /// <param name="style">The style of the state.</param>
-    public StateCompositeImage(StateElement element, TextBlock name, TextBlock description, ElementStyle style)
+    /// <param name="emptied">Whether <c>remove</c> took all its states.</param>
+    public StateCompositeImage(StateElement element, TextBlock name, TextBlock description, ElementStyle style, bool emptied = false)
     {
         (_element, _name, _description, _style) = (element, name, description, style);
         _nameHeight = name.Height + (2 * StateRenderer.Margin);
         HeaderHeight = _nameHeight + (description.Height > 0 ? description.Height + StateRenderer.Margin : 0);
         MinWidth = Math.Max(name.Width, description.Width) + (4 * StateRenderer.Margin);
+        Padding = emptied ? StateRenderer.CompositePadding / 2 : StateRenderer.CompositePadding;
     }
 
     /// <inheritdoc/>
@@ -80,7 +82,7 @@ internal sealed class StateCompositeImage : ISvekClusterImage
     public double MinWidth { get; }
 
     /// <inheritdoc/>
-    public double Padding => StateRenderer.CompositePadding;
+    public double Padding { get; }
 
     /// <inheritdoc/>
     public IReadOnlyList<SceneItem> Draw(SceneRect box)
@@ -107,6 +109,32 @@ internal sealed class StateCompositeImage : ISvekClusterImage
         items.AddRange(StateRenderer.DrawDescription(_description, x + StateRenderer.Margin, y + _nameHeight + (StateRenderer.Margin / 2), _element.Id, TextRule.Hidden));
         return items;
     }
+}
+
+/// <summary>
+///     The image of a concurrent region that <c>remove</c> left empty: only a space.
+/// </summary>
+internal sealed class EmptiedRegionImage : ISvekClusterImage
+{
+    /// <summary>Initializes the image.</summary>
+    private EmptiedRegionImage()
+    {
+    }
+
+    /// <summary>Gets the image.</summary>
+    public static EmptiedRegionImage Instance { get; } = new();
+
+    /// <inheritdoc/>
+    public double HeaderHeight => 0;
+
+    /// <inheritdoc/>
+    public double MinWidth => 0;
+
+    /// <inheritdoc/>
+    public double Padding => 6;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<SceneItem> Draw(SceneRect box) => [];
 }
 
 /// <summary>
@@ -217,8 +245,9 @@ internal static class StateRenderer
     /// <param name="showsTextColor">Whether its own text color is drawn (only when a transition or a note's line enters or leaves it).</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
+    /// <param name="emptied">Whether <c>remove</c> took all its states.</param>
     /// <returns>The image.</returns>
-    public static StateCompositeImage CompositeImage(StateElement element, bool showsTextColor, SkinTheme theme, TextLayout text)
+    public static StateCompositeImage CompositeImage(StateElement element, bool showsTextColor, SkinTheme theme, TextLayout text, bool emptied = false)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
@@ -229,7 +258,7 @@ internal static class StateRenderer
         var color = showsTextColor && element.Colors?.Text is { } written && written != ElementStyle.AutomaticText ? written : (theme[SkinElement.State] with { Fill = null }).FontColor;
         var name = Layout(text, element.Display, style with { FontColor = color, Bold = style.Bold || element.IsImplied }, element.Location);
         var description = Describe(element, theme, text, null);
-        return new StateCompositeImage(element, name, description, style);
+        return new StateCompositeImage(element, name, description, style, emptied);
     }
 
     /// <summary>

@@ -118,7 +118,7 @@ public class PlantUmlDescriptionIntegrationTests
     /// <param name="line">The line of the refusal.</param>
     [Theory]
     [InlineData("actor A\nA --> /role (U)", 3)]
-    [InlineData("actor A\nA --> (U)\nhide A", 4)]
+    [InlineData("actor A\nA --> (U)\nhide A*?", 4)]
     public void PlantUml_UseCase_UnsupportedStatement_IsRefused(string body, int line)
     {
         // Act
