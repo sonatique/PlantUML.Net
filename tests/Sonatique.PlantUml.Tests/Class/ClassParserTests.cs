@@ -89,13 +89,16 @@ public class ClassParserTests
     {
         // Act
         const string Body = "{\n  a\n    |_ b\n\n --\n\t\t\t|_ c\n}";
-        var model = Parse($"class A {Body}\nobject o {Body}\nclass B {{\n\n  --\n}}\nclass C {{\n  \n  --\n}}");
+        var model = Parse($"class A {Body}\nobject o {Body}\nclass B {{\n\n  --\n}}\nclass C {{\n  \n  --\n}}\nclass D {{\n  /' x '/ a\n  --\n}}");
 
         // Assert
         Assert.Equal(["a", "  |_ b", "", "--", "\t|_ c"], model.Entities[0].Body);
         Assert.Equal(["a", "|_ b", "--", "|_ c"], model.Entities[1].Body);
         Assert.Equal(["", "  --"], model.Entities[2].Body);
         Assert.Equal(["", "--"], model.Entities[3].Body);
+
+        // The blanks before a comment do not count
+        Assert.Equal(["a", " --"], model.Entities[4].Body);
     }
 
     /// <summary>

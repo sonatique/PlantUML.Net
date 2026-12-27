@@ -207,7 +207,8 @@ internal static class Preprocessor
             return true;
         }
 
-        var i = 0;
+        // As in PlantUML, the blanks before a comment at the start of a line do not count as its indent
+        var i = !inComment && line.AsSpan(indent).StartsWith("/'") ? indent : 0;
         while (i < line.Length)
         {
             var opensOrCloses = i + 1 < line.Length &&

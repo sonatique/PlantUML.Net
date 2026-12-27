@@ -285,7 +285,7 @@ internal sealed partial class ClassParser
         }
 
         var i = index + 1;
-        var blanks = i < _statements.Count ? BlanksOf(_statements[i]) : 0;
+        var blanks = i < _statements.Count ? _statements[i].Blanks : 0;
         for (; i < _statements.Count && _statements[i].Text != "}"; i++)
         {
             var line = _statements[i];
@@ -311,10 +311,6 @@ internal sealed partial class ClassParser
         }
 
         return i;
-
-        // A line of blanks alone has them only in the source
-        static int BlanksOf(SourceStatement line) =>
-            line.Text.Length > 0 ? line.Indent.Length : line.Lines.LineText(line.Location.Line - 1).Length;
     }
 
     /// <summary>

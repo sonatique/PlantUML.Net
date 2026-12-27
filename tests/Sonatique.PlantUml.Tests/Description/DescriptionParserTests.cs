@@ -87,14 +87,26 @@ public class DescriptionParserTests
     public void PlantUmlDescriptionParser_Parse_MultilineDescriptions_ReplaceTheName()
     {
         // Act
-        var model = Parse("component C [\nfirst\nsecond\n]\ncomponent D [ start\nmore\nend ]\ncomponent E as \"top\nbottom\"");
+        var model = Parse("component C [\nfirst\nsecond\n]\ncomponent D [ start\nmore\nend ]\ncomponent E as \"top\nbottom\"\nusecase U as \" first\nlast \"");
 
         // Assert
         Assert.Equal("first\nsecond", ElementOf(model, "C").Text);
         Assert.Equal(" start\nmore\nend ", ElementOf(model, "D").Text);
         Assert.Equal("top\nbottom", ElementOf(model, "E").Text);
-        Assert.Equal(3, model.NodeCount);
+        Assert.Equal(" first\nlast ", ElementOf(model, "U").Text);
+        Assert.Equal(4, model.NodeCount);
     }
+
+    /// <summary>
+    ///     Validates that the lines of a description lose as many blanks as its first line has, also when that line has only
+    ///     blanks.
+    /// </summary>
+    [Theory]
+    [InlineData("component C [\n    \n      two\n    three\n  four\n]", "\n  two\nthree\nfour")]
+    [InlineData("component C as \"\n   \n     two\n    three\n x\"", "\n  two\n three\nx")]
+    [InlineData("component C [\n\n  two\n    three\n]", "\n  two\n    three")]
+    public void PlantUmlDescriptionParser_Parse_FirstLineOfBlanks_GivesTheIndent(string source, string expected) =>
+        Assert.Equal(expected, ElementOf(Parse(source), "C").Text);
 
     /// <summary>
     ///     Validates the stereotypes and colors of declarations: several stereotypes, a fill, a fill with line and text

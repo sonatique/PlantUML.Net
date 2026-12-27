@@ -143,6 +143,11 @@ internal sealed class SourceStatement
     public string Indent { get; }
 
     /// <summary>
+    ///     Gets the number of blanks at the start of the line. A line of blanks alone has them only in the source.
+    /// </summary>
+    public int Blanks => Text.Length > 0 ? Indent.Length : Lines.LineText(Location.Line - 1).Length;
+
+    /// <summary>
     ///     Gets the line table of the original text.
     /// </summary>
     public SourceLines Lines { get; }
@@ -181,7 +186,7 @@ internal sealed class SourceStatement
 
     /// <summary>
     ///     Gets the lines of a text block (a note, a legend, an action). As in PlantUML, the columns that are blank in
-    ///     every line are left out.
+    ///     every line are left out, except in a text in brackets.
     /// </summary>
     /// <param name="statements">The statements of the diagram.</param>
     /// <param name="start">The index of the first line.</param>
@@ -201,10 +206,14 @@ internal sealed class SourceStatement
 
         if (closer is "endlegend" or "]" && lines.Count > 0)
         {
-            RemoveColumns(lines, BlanksOf(lines[0]));
+            RemoveColumns(lines, statements[start].Blanks);
         }
 
-        RemoveColumns(lines, lines.Where(line => line.Length > 0).Select(BlanksOf).DefaultIfEmpty().Min());
+        if (closer != "]")
+        {
+            RemoveColumns(lines, lines.Where(line => line.Length > 0).Select(BlanksOf).DefaultIfEmpty().Min());
+        }
+
         return lines;
 
         static int BlanksOf(string line) => line.Length - line.AsSpan().TrimStart(" \t").Length;
