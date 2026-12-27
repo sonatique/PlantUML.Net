@@ -106,7 +106,7 @@ internal static partial class DagreOrdering
     {
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var simpleNodes = Array.FindAll(g.Nodes(), v => g.Children(v)!.Length == 0);
-        meter.Charge(simpleNodes.Length + g.EdgeCount);
+        meter.Charge(12L * (simpleNodes.Length + g.EdgeCount));
         var maxRank = Lodash.Max(simpleNodes.Select(v => g.Node(v)!.Rank));
         var count = maxRank is { } max && !double.IsNaN(max) ? (int)Math.Max(Math.Ceiling(max + 1), 0) : 0;
         var layers = new List<List<string>>(count);
@@ -183,7 +183,7 @@ internal static partial class DagreOrdering
         var result = new LayerGraph(compound: true)
             .SetGraph(new LayerGraphLabel(root))
             .SetDefaultNodeLabel(v => new LayerNode(g.Node(v)));
-        meter.Charge(nodes.Count);
+        meter.Charge(300L * (nodes.Count + 1));
         foreach (var v in nodes)
         {
             var node = g.Node(v)!;
@@ -236,7 +236,7 @@ internal static partial class DagreOrdering
         var cg = new Graph<object, object, object>();
         foreach (var lg in layerGraphs)
         {
-            meter.Charge(lg.NodeCount + lg.EdgeCount + 1);
+            meter.Charge(15L * (lg.NodeCount + lg.EdgeCount + 1));
             var root = lg.GraphLabel!.Root;
             var sorted = SortSubgraph(lg, root, cg, biasRight);
             for (var i = 0; i < sorted.Vs.Count; i++)

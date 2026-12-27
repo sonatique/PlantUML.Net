@@ -55,7 +55,7 @@ internal static partial class DagreOrdering
             southEntries.AddRange(Lodash.SortBy(entries, entry => entry.Pos));
         }
 
-        meter.Charge(northLayer.Count + southLayer.Count + southEntries.Count);
+        meter.Charge(15L * (northLayer.Count + southLayer.Count + southEntries.Count));
 
         // Build the accumulator tree
         var firstIndex = 1;

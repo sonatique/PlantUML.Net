@@ -123,12 +123,20 @@ internal sealed class PlantUmlLimits
     }
 
     /// <summary>
-    ///     Gets the maximum number of metered steps of the layout of one diagram; 50,000,000 by default.
+    ///     Gets the maximum number of units of work of the layout of one diagram; 50,000,000 by default.
     /// </summary>
     /// <remarks>
-    ///     The layout charges its iterative work (the constraint passes that place the participants, the rows of the
-    ///     messages, notes and blocks, and the lines of their texts) to this budget, so a pathological diagram fails with
-    ///     <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> instead of running for minutes.
+    ///     <para>
+    ///         The layout charges its iterative work (the ranks, orders and places of a graph and the ways of its links;
+    ///         the constraint passes that place the participants, the rows of the messages, notes and blocks, and the
+    ///         lines of their texts) to this budget, so a pathological diagram fails with
+    ///         <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> instead of running for minutes.
+    ///     </para>
+    ///     <para>
+    ///         A unit stands for about 30 ns of the layout of a graph on a desktop computer, so the default is about 1.5
+    ///         seconds; the first diagrams of a process can take twice as long. A diagram of 200 linked elements seldom
+    ///         needs more than 25,000,000 units. The same diagram always needs the same number, on every computer.
+    ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>
     public long MaxLayoutWork

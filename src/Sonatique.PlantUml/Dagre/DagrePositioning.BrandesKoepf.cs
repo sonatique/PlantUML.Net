@@ -44,7 +44,7 @@ internal static partial class DagrePositioning
                     adjustedLayering = adjustedLayering.ConvertAll(inner => Enumerable.Reverse(inner).ToList());
                 }
 
-                meter.Charge(2L * (g.NodeCount + g.EdgeCount));
+                meter.Charge(50L * (g.NodeCount + g.EdgeCount));
                 Func<string, string[]> neighborFn = vert == 'u' ? v => g.Predecessors(v)! : v => g.Successors(v)!;
                 var (root, align) = VerticalAlignment(adjustedLayering, conflicts, neighborFn);
                 var xs = HorizontalCompaction(g, adjustedLayering, root, align, horiz == 'r');
@@ -95,7 +95,7 @@ internal static partial class DagrePositioning
                     {
                         foreach (var u in g.Predecessors(scanNode)!)
                         {
-                            meter.Charge(1);
+                            meter.Charge(40);
                             var uLabel = g.Node(u)!;
                             var uPos = uLabel.Order;
                             if ((uPos < k0 || k1 < uPos) && !(uLabel.Dummy is not null && g.Node(scanNode)!.Dummy is not null))
@@ -155,7 +155,7 @@ internal static partial class DagrePositioning
             {
                 for (var i = start; i < southEnd; i++)
                 {
-                    meter.Charge(1);
+                    meter.Charge(20);
                     var sv = south[i];
                     foreach (var u in g.Predecessors(sv)!)
                     {

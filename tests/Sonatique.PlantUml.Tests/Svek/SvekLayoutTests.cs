@@ -1252,7 +1252,7 @@ public class SvekLayoutTests
         var entities = Enumerable.Range(0, 1800).Select(k => k % 3 == 2 ? Entity("E" + k, parent: package) : PortOf("p" + k, (BorderSide)(k % 3), package)).ToList();
 
         // Act
-        var placement = SvekLayout.Run(new SvekDiagram { Entities = entities, Clusters = [package] }, Context(new PlantUmlLimits { MaxLayoutWork = 2_000_000 }));
+        var placement = SvekLayout.Run(new SvekDiagram { Entities = entities, Clusters = [package] }, Context(new PlantUmlLimits { MaxLayoutWork = 5_000_000 }));
 
         // Assert
         var box = placement.Clusters[0].Box;

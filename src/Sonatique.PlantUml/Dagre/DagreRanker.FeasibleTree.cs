@@ -47,7 +47,7 @@ internal static partial class DagreRanker
     /// <returns>The number of nodes in the tree.</returns>
     private static int TightTree(Graph<object, TreeNode, TreeEdge> t, LayoutGraph g, LayoutWorkMeter meter)
     {
-        meter.Charge(g.NodeCount + g.EdgeCount);
+        meter.Charge(15L * (g.NodeCount + g.EdgeCount));
         foreach (var v in t.Nodes())
         {
             Visit(v);

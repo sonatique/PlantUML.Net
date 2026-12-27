@@ -694,7 +694,7 @@ internal sealed partial class SvekLayout
         var (pair, curve) = (PairOf(edge), PointsAlong(points));
         return work.Edges.Where(e => e.Placed is { Drawn: true, Route.Count: > 1 } && PairOf(e) == pair).Select(e => PointsAlong(e.Placed!.Route)).Any(other =>
         {
-            _meter.Charge(other.Count);
+            _meter.Charge(6L * other.Count);
             return new[] { 1, 2, 3 }.Count(k => curve[curve.Count * k / 4] is var p && DistanceToCurve(other, new SceneRect(p.X, p.Y, 0, 0)) < TwinDistance) > 1;
         });
     }

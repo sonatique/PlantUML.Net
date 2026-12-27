@@ -569,7 +569,7 @@ internal sealed partial class SvekLayout
         // What is between the two ends: the nodes, the frames, the labels, and the other lines. Of a frame around an end it
         // is only the border, but not when the route goes round that end
         edge.LabelCenter = null;
-        _meter.Charge(plan.Routes.Count + work.Units.Count + work.Compounds.Count + work.Edges.Sum(e => e.Points.Count));
+        _meter.Charge(5L * (plan.Routes.Count + work.Units.Count + work.Compounds.Count + work.Edges.Sum(e => e.Points.Count)));
         var (top, bottom) = (isOver ? plan.Levels[first].Top : plan.Levels[first].Bottom, isUnder ? plan.Levels[last].Bottom : plan.Levels[last].Top);
         bool IsBetween(double low, double high) => low < bottom && high > top;
         var walls = new List<(double Low, double High)>();

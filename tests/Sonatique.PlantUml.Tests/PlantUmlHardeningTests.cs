@@ -1,4 +1,5 @@
 using System.Text;
+using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
 
 namespace Sonatique.PlantUml.Tests;
 
@@ -235,7 +236,7 @@ public class PlantUmlHardeningTests
 
     /// <summary>
     ///     Validates that a class diagram with 300 links between 60 classes, each with a label and a cardinality at both
-    ///     ends, is drawn with half of the default budget: a label is compared only with the lines that it can reach.
+    ///     ends, is drawn with four fifths of the default budget: a label is compared only with the lines that it can reach.
     /// </summary>
     [Fact]
     public void PlantUml_Hardening_ManyLabelledLinks_AreDrawn()
@@ -244,10 +245,66 @@ public class PlantUmlHardeningTests
         var links = string.Concat(Enumerable.Range(0, 300).Select(i => $"C{i % 60} \"1\" --> \"0..*\" C{((i * 7) + 3 + (i / 60)) % 60} : label {i}\n"));
 
         // Act
-        var size = PlantUmlDocument.Parse("@startuml\nscale 0.5\n" + links + "@enduml\n", new PlantUmlLimits { MaxLayoutWork = 25_000_000 }).LayoutScene().ViewBox;
+        var size = PlantUmlDocument.Parse("@startuml\nscale 0.5\n" + links + "@enduml\n", new PlantUmlLimits { MaxLayoutWork = 40_000_000 }).LayoutScene().ViewBox;
 
         // Assert
         Assert.True(size.Width >= 1 && size.Height >= 1);
+    }
+
+    /// <summary>
+    ///     Validates that the default budget stops the graphs that cost most, each in another stage of the layout, before
+    ///     they take much memory. Without the factors of the charges two of them took 7 and 16 GB, and the others were not
+    ///     refused at all.
+    /// </summary>
+    /// <param name="body">The text between the start and the end line.</param>
+    /// <param name="line">The line that the error names.</param>
+    [Theory]
+    [MemberData(nameof(HostileGraphs))]
+    public void PlantUml_Hardening_HostileGraphs_AreRefusedSoon(string body, int line)
+    {
+        // Act
+        var (error, bytes) = OnSmallStack(token => PlantUmlDocument.Parse($"@startuml\n{body}@enduml\n", cancellationToken: token).LayoutScene(token));
+
+        // Assert
+        var ex = Assert.IsType<PlantUmlException>(error);
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, line, "the layout needs more than 50000000 units of work"), (ex.Code, ex.Line, ex.Message));
+        Assert.InRange(bytes, 0, 1_200_000_000);
+    }
+
+    /// <summary>
+    ///     Gets the texts of <see cref="PlantUml_Hardening_HostileGraphs_AreRefusedSoon"/>.
+    /// </summary>
+    /// <returns>The texts with the line that the error names.</returns>
+    public static TheoryData<string, int> HostileGraphs()
+    {
+        var random = new Random(1);
+        string Links(int count, Func<string> from, Func<string> to) => string.Concat(Enumerable.Range(0, count).Select(_ => $"{from()} --> {to()}\n"));
+        static string Each(int count, Func<int, string> text) => string.Concat(Enumerable.Range(0, count).Select(text));
+        return new TheoryData<string, int>
+        {
+            // One long arrow out of nested packages, and one beside many short ways
+            { Each(30, i => $"package P{i} {{\nclass A{i}\n") + Each(30, _ => "}\n") + Each(30, i => $"A{i} --> z\n") + $"A0 {new string('-', 1_000)}> z\n", 2 },
+            { $"class a\na {new string('-', 2_000)}> b\n" + Each(245, i => $"a --> x{i}\nx{i} --> b\n"), 2 },
+
+            // Many containers: one box in each, 16 in each, and links from the containers to the boxes
+            { Each(200, i => $"frame F{i} {{\nrectangle c{i}\n}}\n") + Links(500, () => $"c{random.Next(200)}", () => $"c{random.Next(200)}"), 2 },
+            {
+                Each(60, i => $"rectangle C{i} {{\n{Each(16, k => $"rectangle c{i}x{k}\n")}}}\n")
+                + Links(499, () => $"c{random.Next(60)}x{random.Next(16)}", () => $"c{random.Next(60)}x{random.Next(16)}"),
+                2
+            },
+            { Each(200, i => $"package P{i} {{\nclass c{i}\nclass d{i}\n}}\n") + Links(500, () => $"P{random.Next(200)}", () => $"{"cd"[random.Next(2)]}{random.Next(200)}"), 2 },
+
+            // Many links between the same two classes, each compared with all others
+            { "class c0\n" + Each(490, _ => "c1 --> c2 : l\n"), 2 },
+
+            // Links with corners back to a port, each round the cluster of the port
+            {
+                "skinparam linetype polyline\n" + Each(40, i => $"rectangle C{i} {{\nportin p{i}\nrectangle i{i}\n}}\n")
+                + Links(400, () => $"i{random.Next(40)}", () => $"p{random.Next(40)}"),
+                3
+            },
+        };
     }
 
     /// <summary>

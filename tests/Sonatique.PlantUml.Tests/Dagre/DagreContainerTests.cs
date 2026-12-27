@@ -109,7 +109,7 @@ public class DagreContainerTests
         // Act / Assert
         Assert.All(graphs, g =>
         {
-            DagreLayout.Run(g, new TestLayoutWorkMeter(1_000_000, CancellationToken.None));
+            DagreLayout.Run(g, new TestLayoutWorkMeter(10_000_000, CancellationToken.None));
             Assert.Null(Fault(g));
         });
     }

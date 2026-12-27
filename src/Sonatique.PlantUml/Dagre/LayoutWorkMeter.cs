@@ -14,6 +14,8 @@ namespace Sonatique.PlantUml.Dagre;
 ///         Brandes-Koepf pass its nodes and edges. When the total would pass <see cref="MaxWork"/>, the call fails with
 ///         the exception <see cref="LimitExceeded"/> creates, so a pathological graph stops early instead of running for
 ///         minutes. The charges are deterministic, so the same graph always uses the same work.
+///         One unit stands for about 30 ns: a stage whose step costs more charges it with a factor, so that the budget
+///         means about the same time whatever the graph looks like.
 ///     </para>
 ///     <para>
 ///         The meter is abstract because its failure belongs to the caller: <c>PlantUmlLayoutWorkMeter</c> creates the

@@ -45,7 +45,7 @@ internal static class DagreNormalizer
             g.SetEdge(node.EdgeObj!, origLabel);
             while (node?.Dummy is not null)
             {
-                meter.Charge(1);
+                meter.Charge(50);
                 var w = g.Successors(v)![0];
                 g.RemoveNode(v);
                 origLabel.Points!.Add(new DagrePoint(node.X, node.Y));
@@ -87,7 +87,7 @@ internal static class DagreNormalizer
         var i = 0;
         for (++vRank; vRank < wRank; ++i, ++vRank)
         {
-            meter.Charge(1);
+            meter.Charge(150);
             edgeLabel.Points = [];
             var attrs = new LayoutNode { EdgeLabel = edgeLabel, EdgeObj = e, Rank = vRank };
             var dummy = DagreLayout.AddDummyNode(g, meter, "edge", attrs, "_d");

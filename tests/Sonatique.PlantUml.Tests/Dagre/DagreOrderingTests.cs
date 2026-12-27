@@ -353,6 +353,6 @@ public class DagreOrderingTests
         DagreOrdering.Order(g, meter);
 
         // Assert
-        Assert.InRange(meter.Used, 0, 100_000);
+        Assert.InRange(meter.Used, 0, 3_000_000);
     }
 }

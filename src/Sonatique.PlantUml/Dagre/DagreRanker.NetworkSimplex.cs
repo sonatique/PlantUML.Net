@@ -98,7 +98,7 @@ internal static partial class DagreRanker
     /// <param name="meter">The work meter.</param>
     public static void InitCutValues(TreeGraph t, LayoutGraph g, List<string> postorder, Dictionary<string, double> surpluses, LayoutWorkMeter meter)
     {
-        meter.Charge(postorder.Count);
+        meter.Charge(20L * postorder.Count);
         var sums = new double[postorder.Count + 1];
 
         // The last node is the root, which has no edge above it
@@ -135,7 +135,7 @@ internal static partial class DagreRanker
     /// <returns>The edge, or null when the ranking is optimal.</returns>
     public static GraphEdge? LeaveEdge(TreeGraph tree, LayoutWorkMeter meter)
     {
-        meter.Charge(tree.EdgeCount + 1);
+        meter.Charge(2L * (tree.EdgeCount + 1));
         return Array.Find(tree.Edges(), e => tree.Edge(e)!.CutValue < 0);
     }
 
@@ -151,7 +151,7 @@ internal static partial class DagreRanker
     /// <exception cref="InvalidOperationException">Thrown when no edge crosses the cut.</exception>
     public static GraphEdge EnterEdge(TreeGraph t, LayoutGraph g, GraphEdge edge, LayoutWorkMeter meter)
     {
-        meter.Charge(g.EdgeCount + 1);
+        meter.Charge(3L * (g.EdgeCount + 1));
         var v = edge.V;
         var w = edge.W;
 
@@ -197,7 +197,7 @@ internal static partial class DagreRanker
     {
         t.RemoveEdge(e.V, e.W);
         t.SetEdge(f.V, f.W, new TreeEdge());
-        meter.Charge(2L * t.NodeCount);
+        meter.Charge(15L * t.NodeCount);
         var postorder = InitLowLimValues(t);
         InitCutValues(t, g, postorder, surpluses, meter);
         UpdateRanks(t, g, postorder);

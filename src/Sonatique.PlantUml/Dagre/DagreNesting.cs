@@ -118,7 +118,7 @@ internal static class DagreNesting
                 }
 
                 g.SetParent(v, At(path, pathIdx));
-                meter.Charge(path.Count + 1);
+                meter.Charge(10L * (path.Count + 1));
                 v = g.Successors(v)![0];
             }
         }
@@ -156,7 +156,7 @@ internal static class DagreNesting
                 var maxRank = Lodash.Num(node.MaxRank) + 1;
                 for (var rank = minRank; rank < maxRank; ++rank)
                 {
-                    meter.Charge(2);
+                    meter.Charge(500); // two nodes that every later stage goes through, with all their memory
                     AddBorderNode(g, meter, true, v, node, (int)rank);
                     AddBorderNode(g, meter, false, v, node, (int)rank);
                 }

@@ -115,7 +115,7 @@ public class DagrePositioningTests
         DagrePositioning.FindType2Conflicts(g, DagreLayout.BuildLayerMatrix(g), meter);
 
         // Assert
-        Assert.Equal(1_000, meter.Used);
+        Assert.Equal(20_000, meter.Used);
     }
 
     /// <summary>
