@@ -28,6 +28,9 @@ public class SvekPlacesTests
     [InlineData("skinparam linetype ortho\nrectangle \"a longer name\" as D1\ninterface D2\nD1 -> D2\nD1 \"0..*\" --> D1 : 0..1 per day")]
     [InlineData("skinparam linetype polyline\ninterface D1\ncomponent D2\nD1 ---> D2\nD1 ---> D1 : go\nD1 -- D1\nnote on link : on it")]
     [InlineData("[Queue]\nnode Worker\n[Scheduler]\nQueue ..> Worker : events\nQueue -> Scheduler\nQueue --> Scheduler : reads")]
+    [InlineData("actor Customer\n(Log in)\n(Place order)\n(Pay)\n(Cancel order)\nCustomer --> (Log in) : then\nCustomer -> (Place order) : uses\n(Place order) ..> (Pay)\nCustomer -> (Cancel order)\n(Log in) --> (Pay)")]
+    [InlineData("left to right direction\n[*] --> Closed\nClosed --> Paused : belongs to\nClosed --> Loading : timeout\nLoading --> Locked : timeout\nPaused --> Closed : pause\nPaused --> Closed : reads\nLocked --> [*]\nnote on link : async")]
+    [InlineData("class Oven\nOven -- Tray : holds\nOven \"1\" -- \"0..*\" Tray : heats\nDough -> Tray : lies on\nnote right\na note in braces\nwith two lines\nend note\nDough -> Oven : goes into\nDough --> Loaf\nnote \"A note alone\" as N\nN .. Oven")]
     public void PlantUmlSvekLayout_Run_LabelsAndNotesOfLinks_AreClear(string body) => Assert.Empty(HiddenTexts(Placed(body)));
 
     /// <summary>
@@ -41,6 +44,33 @@ public class SvekPlacesTests
     [InlineData("component API\ncomponent Billing\nnode Search\nBilling --> API : sends\nAPI ..> Billing : stores\nAPI -- Search : pause\nAPI --> Billing : creates", "API to Billing")]
     public void PlantUmlSvekLayout_Run_LabelsWithoutRoom_StayWithTheirLine(string body, string link) =>
         Assert.Equal([$"the line {link} runs through a text of {link}"], HiddenTexts(Placed(body)));
+
+    /// <summary>
+    ///     Validates that a label whose first place is covered comes back between its line and the next one, when it would
+    ///     else go past that one: every label is within 5 pixels of its own line.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_LabelsBetweenNearLines_StayBesideTheirLine()
+    {
+        // Act
+        var placement = Placed("left to right direction\nqueue Queue\nnode API\ndatabase Logger\nnode Scheduler\nQueue -- API\nQueue -- Logger : HTTPS\nAPI -- Scheduler : notifies\nAPI --> Scheduler : writes\nAPI ..> Scheduler");
+
+        // Assert
+        Assert.DoesNotContain(placement.Links, l => l.Label is { } label && Gap(l, label.Box) > 5);
+    }
+
+    /// <summary>
+    ///     Validates that a label is not crossed out by its own line when it finds no free place: it rather stays away from it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_LabelWithoutRoom_IsNotCrossedOut()
+    {
+        // Act
+        var placement = Placed("left to right direction\n[*] --> Ready\nReady --> Error : reads\nReady --> Locked\nError --> Ready : on error\nError --> Ready : timeout\nError --> Ready\nLocked --> [*]\nnote bottom of Locked : check this");
+
+        // Assert
+        Assert.DoesNotContain(placement.Links, l => l.Label is { Text.Text: "timeout" } label && Samples(l).Any(p => IsInside(label.Box, p)));
+    }
 
     /// <summary>
     ///     Validates that several links between the same two elements are apart when dagre has the same line for them: when
@@ -150,22 +180,33 @@ public class SvekPlacesTests
     {
         var drawn = placement.Links.Where(l => l.Drawn).ToList();
         var onLinks = drawn.SelectMany(l => new[] { l.Label, l.TailLabel, l.HeadLabel, l.TailRole, l.HeadRole }.Where(t => t is not null).Select(t => (Link: l, t!.Box))).ToList();
-        var texts = onLinks.Select(t => (Name: $"a text of {NameOf(t.Link)}", t.Box))
-            .Concat(placement.Notes.Where(n => n.Note.Link is not null).Select(n => (Name: "a note on a link", n.Box))).ToList();
+        var notes = placement.Notes.Where(n => n.Note.Link is not null).Select(n => (Name: "a note on a link", n.Box)).ToList();
+        var texts = onLinks.Select(t => (Name: $"a text of {NameOf(t.Link)}", t.Box)).Concat(notes).ToList();
         var boxes = placement.Entities.Select(e => (Name: e.Entity.Id, e.Box)).Concat(placement.Notes.Where(n => n.Note.Link is null).Select(n => (Name: n.Note.Id, n.Box))).ToList();
         return
         [
             .. from line in drawn from text in texts where Samples(line).Any(p => IsInside(text.Box, p)) select $"the line {NameOf(line)} runs through {text.Name}",
-            .. from box in boxes.Concat(texts) from text in texts where box != text && Overlap(box.Box, Smaller(text.Box)) select $"{text.Name} is on {box.Name}",
+            .. from box in boxes.Concat(notes) from text in texts where box != text && Overlap(box.Box, Smaller(text.Box)) select $"{text.Name} is on {box.Name}",
+            .. from other in onLinks from text in onLinks where other != text && Overlap(Letters(other.Box), Letters(text.Box)) select $"a text of {NameOf(text.Link)} is on a text of {NameOf(other.Link)}",
             .. from text in onLinks
                from line in drawn where line != text.Link && !(line.Link.From == line.Link.To && NameOf(line) == NameOf(text.Link)) && Gap(line, text.Box) < Gap(text.Link, text.Box) - 1
                select $"a text of {NameOf(text.Link)} is nearer to the line {NameOf(line)}",
         ];
 
-        static double Gap(PlacedLink line, SceneRect box) =>
-            Samples(line).Min(p => Math.Sqrt(Math.Pow(Math.Max(Math.Max(box.X - p.X, p.X - box.Right), 0), 2) + Math.Pow(Math.Max(Math.Max(box.Y - p.Y, p.Y - box.Bottom), 0), 2)));
         static SceneRect Smaller(SceneRect box) => new(box.X + 1, box.Y + 1, box.Width - 2, box.Height - 2);
+
+        // (above the letters of a line of text its box is empty, 2.5 pixels at the size of 13)
+        static SceneRect Letters(SceneRect box) => new(box.X + 1, box.Y + 3.5, box.Width - 2, box.Height - 4.5);
     }
+
+    /// <summary>
+    ///     Gets the distance between the points of a line and a box.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="box">The box.</param>
+    /// <returns>The distance; 0 when the line runs through the box.</returns>
+    private static double Gap(PlacedLink line, SceneRect box) =>
+        Samples(line).Min(p => Math.Sqrt(Math.Pow(Math.Max(Math.Max(box.X - p.X, p.X - box.Right), 0), 2) + Math.Pow(Math.Max(Math.Max(box.Y - p.Y, p.Y - box.Bottom), 0), 2)));
 
     /// <summary>
     ///     Names a link in a message.

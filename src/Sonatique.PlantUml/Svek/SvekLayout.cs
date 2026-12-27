@@ -277,14 +277,20 @@ internal sealed partial class SvekLayout
     /// <summary>The farthest, in pixels, a label is moved away from the curve of its link to keep its clearance.</summary>
     private const int LabelClearSteps = 32;
 
-    /// <summary>The spaces between a label and its line, the best first. With the last one it is on the line.</summary>
-    private static readonly double[] LabelSpaces = [LabelClearance, LabelOffset, LabelMargin, 0];
+    /// <summary>The spaces between a label with its margin and its line, the best first. With the last one it is on the line.</summary>
+    private static readonly double[] LabelSpaces = [LabelClearance, LabelOffset, LabelMargin, TightSpace, 0];
+
+    /// <summary>The space for a label that finds no better place: only its margin is between the text and the line.</summary>
+    private const double TightSpace = 0.1;
 
     /// <summary>What it costs a label when a piece of another line is nearer to it than its own; one that runs through it costs 100.</summary>
     private const double NearerLine = 3;
 
-    /// <summary>What it costs a label to be on its own line: less than another line through it, more than one that is nearer.</summary>
+    /// <summary>What it costs a label when its own line crosses it: less than another line through it, more than one that is nearer.</summary>
     private const double OwnLine = 50;
+
+    /// <summary>What it costs a label when its own line runs along it, so that it reads as crossed out: less than another line through it.</summary>
+    private const double StruckLabel = 90;
 
     /// <summary>How near to each other, in pixels, two lines between the same nodes look like one.</summary>
     private const double TwinDistance = 2;

@@ -42,9 +42,9 @@ public class SvekLayoutRandomTests
 
     /// <summary>
     ///     Validates that the links without a rank (<c>norank</c>) are as easy to read as those with one, for which dagre
-    ///     keeps room: in the same diagrams no label of theirs is on an entity or far from its line, no line goes back into
-    ///     its own entity, no two of them lie on each other, not more of their lines go through an entity, and at most a
-    ///     quarter more of their labels are nearer to another line, by more than a pixel.
+    ///     keeps room: no label of theirs is on an entity or far from its line, no line goes back into its own entity, no
+    ///     two of them lie on each other, and not more of their lines go through an entity than in the same diagrams with a
+    ///     rank. At most one label of twenty is nearer to another line, by more than a pixel.
     /// </summary>
     /// <param name="direction">The direction line, or none.</param>
     [Theory]
@@ -53,12 +53,13 @@ public class SvekLayoutRandomTests
     public void PlantUmlSvekLayout_Run_RandomLinksWithoutRank_AreAsReadableAsOthers(string direction)
     {
         // Arrange
-        var (free, ranked) = (new int[2], new int[2]);
+        var (free, ranked, labels) = (new int[2], new int[2], 0);
         for (var seed = 0; seed < 300; seed++)
         {
             // Act
             var placement = PlaceText(Labeled(seed, direction, "-[norank]->"));
             Count(placement, free);
+            labels += placement.Links.Count(l => l.Label is not null);
             Count(PlaceText(Labeled(seed, direction, "-->")), ranked);
 
             // Assert
@@ -75,7 +76,7 @@ public class SvekLayoutRandomTests
             }
         }
 
-        Assert.True(4 * free[0] <= 5 * ranked[0], $"{free[0]} labels are nearer to another line, {ranked[0]} with a rank");
+        Assert.True(20 * free[0] <= labels, $"{free[0]} of {labels} labels are nearer to another line");
         Assert.True(free[1] <= ranked[1], $"{free[1]} lines go through an entity, {ranked[1]} with a rank");
     }
 
