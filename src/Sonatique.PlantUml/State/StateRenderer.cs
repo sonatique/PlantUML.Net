@@ -489,12 +489,21 @@ internal static class StateRenderer
         text.Layout(value, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
 
     /// <summary>
-    ///     Applies the colors of an element to the style of its kind.
+    ///     Applies the colors of an element to the style of its kind. As in PlantUML, a line style without a known name
+    ///     makes the line 1 wide.
     /// </summary>
     /// <param name="element">The element.</param>
     /// <param name="style">The style of its kind.</param>
     /// <param name="withPattern">Whether its line style is drawn.</param>
     /// <returns>The style of the element.</returns>
-    private static ElementStyle StyleOf(StateElement element, ElementStyle style, bool withPattern = true) =>
-        element.Colors is { } colors ? (withPattern ? colors : colors with { Pattern = null }).Over(style) : style;
+    private static ElementStyle StyleOf(StateElement element, ElementStyle style, bool withPattern = true)
+    {
+        if (element.Colors is not { } colors)
+        {
+            return style;
+        }
+
+        style = withPattern && colors.Pattern == LinePattern.Solid ? style with { LineWidth = 1 } : style;
+        return (withPattern ? colors : colors with { Pattern = null }).Over(style);
+    }
 }

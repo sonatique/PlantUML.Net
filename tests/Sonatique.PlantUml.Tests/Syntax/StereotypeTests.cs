@@ -118,6 +118,12 @@ public class StereotypeTests
     [InlineData("##nocolor|###nocolor|##[dashed|###|LineColor:blue;FontColor:red|a:b;c", null, "  ")]
     [InlineData("##nocolor|###nocolor", "#red;line:red;text:red", "red red red")]
     [InlineData("##[wat]blue", "#red", "red blue ")]
+    [InlineData("##[bold]#red", null, " red ")]
+    [InlineData("####red", null, "  red")]
+    [InlineData("#", "#blue", "blue  ")]
+    [InlineData("#red;line.wat", null, "red  ")]
+    [InlineData("#red;blue;x.y;arrow:red;Shadowing:true", null, "blue  ")]
+    [InlineData("#RED;Line.x:Blue;Text:", null, "red blue ")]
     public void ReadColors_StereotypesAndColors_AreCombined(string names, string? written, string expected)
     {
         // Arrange
@@ -138,8 +144,8 @@ public class StereotypeTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("#nocolor", "'nocolor' is not a color")]
-    [InlineData("# red", "'#' is not a color")]
-    [InlineData("#red x", "'#red x' is not a color")]
+    [InlineData("# red", "' red' is not a color")]
+    [InlineData("#red x", "'red x' is not a color")]
     public void ReadColors_NoColor_IsRefused(string name, string reason)
     {
         // Act

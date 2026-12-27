@@ -61,7 +61,7 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
             if (TryReadSpot(name, location, out var character, out var spotColor, out var rest))
             {
                 (spot, color, label) = (character, spotColor, isParticipant ? rest : rest.Trim());
-                if (label.Length == 0)
+                if (string.IsNullOrWhiteSpace(label))
                 {
                     continue;
                 }
@@ -104,18 +104,10 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
         foreach (var name in names)
         {
             start = statement.Text.IndexOf(name, start, StringComparison.Ordinal);
-            if (name.StartsWith("##", StringComparison.Ordinal))
+            if (name.StartsWith('#'))
             {
-                var read = ReadLineOrText(name);
+                var read = name.StartsWith("##", StringComparison.Ordinal) ? ReadLineOrText(name) : ReadParts(name, statement.Locate(start));
                 colors = colors?.With(read) ?? read;
-            }
-            else if (name.StartsWith('#'))
-            {
-                var (end, location) = (0, statement.Locate(start));
-                var read = ElementColors.Read(name, ref end, location);
-                colors = end < name.Length || read is null
-                    ? throw SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' is not a color", location, "write a color such as <<#LightBlue>> or <<#red;line:blue>>")
-                    : colors?.With(read) ?? read;
             }
 
             // (<<LineColor:blue;FontColor:red>> is a style, which this version passes over)
@@ -132,10 +124,9 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
     /// <returns>The colors; what is unknown is null.</returns>
     private static ElementColors ReadLineOrText(string name)
     {
-        static Rgba32? Color(string word) => SkinParams.TryParseColor("#" + word, out var color) ? color : null;
         if (name.StartsWith("###", StringComparison.Ordinal))
         {
-            return new ElementColors(null, null, Color(name[3..]), null, null);
+            return new ElementColors(null, null, TextColor(name[3..]), null, null);
         }
 
         // (Without a closing bracket the whole says nothing; an unknown line style is a plain line)
@@ -143,6 +134,60 @@ internal sealed record Stereotype(IReadOnlyList<string> Labels, char? Spot, Rgba
         LinePattern? pattern = close > 1 ? ElementColors.PatternOf(name[3..close]) ?? LinePattern.Solid : null;
         return new ElementColors(null, close < 0 ? null : Color(name[(close + 1)..]), null, null, pattern);
     }
+
+    /// <summary>
+    ///     Reads a stereotype of colors (<c>#red;line.dashed;text:blue</c>). PlantUML reads it more freely than the colors
+    ///     beside an element: every hash and an unknown line style are passed over, and the last color without a name counts.
+    /// </summary>
+    /// <param name="name">The stereotype.</param>
+    /// <param name="location">The location for the error.</param>
+    /// <returns>The colors.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a part without a name is no color, or a name is unknown.</exception>
+    private static ElementColors ReadParts(string name, PlantUmlLocation location)
+    {
+        var pattern = new[] { "dashed", "dotted", "bold" }.FirstOrDefault(p => name.Contains("line." + p, StringComparison.OrdinalIgnoreCase));
+        var colors = new ElementColors(null, null, null, null, pattern is null ? null : ElementColors.PatternOf(pattern));
+        foreach (var part in name.Replace("#", string.Empty, StringComparison.Ordinal).Split(';'))
+        {
+            var colon = part.IndexOf(':', StringComparison.Ordinal);
+            var value = part[(colon + 1)..];
+            if (colon < 0)
+            {
+                colors = part.Length == 0 || part.Contains('.', StringComparison.Ordinal) ? colors : colors with
+                {
+                    Back = Color(part) ?? throw SvekSyntax.Error($"'{DiagramDetector.Shorten(part)}' is not a color", location, "write a color such as <<#LightBlue>> or <<#red;line:blue>>"),
+                };
+                continue;
+            }
+
+            colors = part[..colon].Split('.')[0].ToLowerInvariant() switch
+            {
+                "back" => colors with { Back = Color(value) },
+                "line" => colors with { Line = Color(value) },
+                "text" => colors with { Text = TextColor(value) },
+                "header" => colors with { Header = Color(value) },
+                "arrow" or "shadowing" => colors,
+                _ => throw SvekSyntax.Unsupported($"'{DiagramDetector.Shorten(part)}' is not drawn", location),
+            };
+        }
+
+        return colors;
+    }
+
+    /// <summary>
+    ///     Reads a color in a stereotype.
+    /// </summary>
+    /// <param name="word">The color, with or without its hash.</param>
+    /// <returns>The color, or null when the word is none.</returns>
+    private static Rgba32? Color(string word) => SkinParams.TryParseColor(word.StartsWith('#') ? word : "#" + word, out var color) ? color : null;
+
+    /// <summary>
+    ///     Reads the color of a text in a stereotype: a color, or <c>automatic</c>.
+    /// </summary>
+    /// <param name="word">The color, with or without its hash.</param>
+    /// <returns>The color, or null when the word is none.</returns>
+    private static Rgba32? TextColor(string word) =>
+        word.TrimStart('#').Equals("automatic", StringComparison.OrdinalIgnoreCase) ? ElementStyle.AutomaticText : Color(word);
 
     /// <summary>
     ///     Reads the spot at the start of a stereotype, after white space: <c>(C)</c> or <c>(C,red)</c>, with an

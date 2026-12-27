@@ -180,6 +180,7 @@ public class PlantUmlSystemIntegrationTests
     [InlineData("state A #navy;text:Automatic\nstate B #yellow;text:automatic\nstate C", "A")]
     [InlineData("class A #navy;text:automatic;header:white {\nx\n}\nclass B #text:automatic;back:navy {\ny\n}", "x B y")]
     [InlineData("package P #navy;text:automatic {\nclass c\n}", "P")]
+    [InlineData("start\n:a; <<#navy;text:automatic>>\n:b; <<#navy>> <<###automatic>>\n:c;", "a b")]
     [InlineData("skinparam backgroundColor navy\nstate A #white;text:automatic {\nstate b #navy;text:automatic\n}", "b")]
     [InlineData("component A #navy;text:automatic\nrectangle R #navy;text:automatic {\n[b]\n}", "A R")]
     [InlineData("start\n:a;\nnote right #navy;text:automatic : n", "n")]

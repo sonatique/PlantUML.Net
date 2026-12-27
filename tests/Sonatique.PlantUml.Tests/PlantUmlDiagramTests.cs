@@ -479,11 +479,29 @@ public class PlantUmlDiagramTests
     [InlineData("<<input>> :a;\n<<#red>> <<#nocolor>> :b;\n<<LineColor:red;>> :c;", ":a;\n:b;\n:c;")]
     [InlineData("<<a>> <<input>> :a; <<output>>\n<<##red>> :b; <<#yellow>>", ":a; <<output>>\n:b; <<#yellow>>")]
     [InlineData(":a; <<x:y;z>>\n:b; <<###nope>>\n:c; <<LineColor:red;FontColor:blue>>", ":a;\n:b;\n:c;")]
-    [InlineData("state A <<##nope>>\nstate B <<LineColor:red;FontColor:blue>>\nstate C <<a:b;c>>\nstate D <<##[wat]blue>>", "state A\nstate B\nstate C\nstate D <<##blue>>")]
+    [InlineData("state A <<##nope>>\nstate B <<LineColor:red;FontColor:blue>>\nstate C <<a:b;c>>", "state A\nstate B\nstate C")]
+    [InlineData("participant A << (C,red) >>\nparticipant B <<(C,red), >>\nA -> B", "participant A <<(C,red)>>\nparticipant B <<(C,red)>>\nA -> B")]
     [InlineData("participant A\nparticipant A <<b>>\nA -> C : x\nparticipant C <<d>>", "participant A\nA -> C : x")]
     [InlineData("participant A <<O-O>>\nactor B <<o-o>>\nA -> B", "participant A\nactor B\nA -> B")]
     public void ToSvg_WhatPlantUmlDoesNotShow_ChangesNothing(string body, string without) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{without}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+
+    [Theory]
+    [InlineData("##[wat]blue", "1")]
+    [InlineData("##[]blue", "1")]
+    [InlineData("##[hidden]blue", "1")]
+    [InlineData("##[bold]#blue", "2")]
+    [InlineData("##blue", "0.5")]
+    public void ToSvg_LineStyleInAStereotype_GivesTheWidthOfPlantUml(string stereotype, string ofState)
+    {
+        // (An action keeps its line)
+        foreach (var (body, role, width) in new[] { ("state A <<{0}>>", "plantuml-state", ofState), ("start\n:a; <<{0}>>", "plantuml-activity", "0.5") })
+        {
+            var svg = XDocument.Parse(PlantUmlDiagram.ToSvg($"@startuml\n{body.Replace("{0}", stereotype, StringComparison.Ordinal)}\n@enduml"));
+            var box = svg.Descendants().First(e => (string?)e.Attribute("class") == role);
+            Assert.Equal(("#0000ff", width), (box.Attribute("stroke")!.Value, box.Attribute("stroke-width")!.Value));
+        }
+    }
 
     // The sizes are those of PlantUML's pictures
     [Theory]
@@ -515,6 +533,7 @@ public class PlantUmlDiagramTests
     [InlineData("start\n:a\nb; <<x>> <<#nocolor>>", 4, 12, "'nocolor' is not a color")]
     [InlineData("start\n:#nope; <<#nope>>", 3, 11, "'nope' is not a color")]
     [InlineData("state A <<#pink;x>>", 2, 11, "'x' is not a color")]
+    [InlineData("state A <<#pink;x:red>>", 2, 11, "'x:red' is not drawn")]
     [InlineData("start\n:a; [[http://a.b", 3, 5, "the address is not closed")]
     [InlineData("start\n:a\nb; <<x>> [[http://a.b", 4, 10, "the address is not closed")]
     [InlineData("start\n:a [[http://a.b", 3, 1, "the action is not closed")]
