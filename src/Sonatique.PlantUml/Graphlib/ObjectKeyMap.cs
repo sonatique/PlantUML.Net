@@ -220,10 +220,15 @@ internal sealed class ObjectKeyMap<TValue>
         }
         else
         {
-            var kept = Array.FindAll(_entries, e => e.Key is not null);
-            Array.Clear(_entries);
-            kept.CopyTo(_entries, 0);
-            _end = kept.Length;
+            _end = 0;
+            foreach (var entry in _entries)
+            {
+                if (entry.Key is not null)
+                {
+                    _entries[_end++] = entry;
+                }
+            }
+
             _places = null;
         }
 

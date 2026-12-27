@@ -136,6 +136,29 @@ public class ObjectKeyMapTests
     }
 
     /// <summary>
+    ///     Validates that the room of removed keys is used again, so that a map does not grow while keys come and go.
+    /// </summary>
+    [Fact]
+    public void ObjectKeyMap_KeysComeAndGo_TakesNoMoreMemory()
+    {
+        // Arrange
+        var map = new ObjectKeyMap<int>();
+        string[] keys = ["a", "b", "c", "d"];
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        for (var i = 0; i < 100_000; i++)
+        {
+            map[keys[i % 4]] = i;
+            map.Remove(keys[(i + 1) % 4]);
+        }
+
+        // Assert
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000);
+        Assert.Equal(3, map.Count);
+    }
+
+    /// <summary>
     ///     Validates that a missing key has no value to get.
     /// </summary>
     [Fact]

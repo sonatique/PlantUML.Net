@@ -83,6 +83,21 @@ public class SvekGeometryTests
     }
 
     /// <summary>
+    ///     Validates the control points of a zig-zag route of six points: with six, the shares at the end of the route
+    ///     differ from those before it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekGeometry_Spline_SixPoints_HasTheControlPointsOfTheBSpline()
+    {
+        // Act
+        var segments = SvekGeometry.Spline([new(0, 0), new(20, 30), new(40, 0), new(60, 30), new(80, 0), new(100, 30)]);
+
+        // Assert
+        double[] expected = [20, 30, 30, 15, 115 / 3.0, 12.5, 140 / 3.0, 10, 160 / 3.0, 20, 185 / 3.0, 17.5, 70, 15, 80, 0, 100, 30];
+        Assert.Equal(expected, segments.Skip(1).SelectMany(s => new[] { s.X1, s.Y1, s.X2, s.Y2, s.X, s.Y }), (a, b) => Math.Abs(a - b) < 1e-9);
+    }
+
+    /// <summary>
     ///     Validates that the spline of a route with thousands of points takes memory in proportion to them.
     /// </summary>
     [Fact]
