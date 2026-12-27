@@ -68,6 +68,12 @@ internal static partial class DiagramDetector
     /// <summary>The closer of the text of an element in quotes (<c>component C as "</c> up to a line that ends with one).</summary>
     internal const string QuoteCloser = "\"";
 
+    /// <summary>The closer of the text of a participant (<c>participant A [</c> up to a line that ends with the first bracket after it).</summary>
+    internal const string ParticipantCloser = "participant ]";
+
+    /// <summary>The closer of a note at the statement before it, which <c>end hnote</c> does not close.</summary>
+    internal const string NoteAtStatementCloser = "endnote";
+
     /// <summary>The <c>@start</c> tags PlantUML defines, other than <c>uml</c>, with the type each one starts.</summary>
     internal static readonly IReadOnlyDictionary<string, string> TagTypes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -110,7 +116,7 @@ internal static partial class DiagramDetector
     {
         "activate", "deactivate", "destroy", "create", "return", "autonumber", "alt", "opt", "loop", "par", "par2",
         "break", "critical", "group", "box", "ref", "newpage", "autoactivate", "hnote", "rnote",
-        "also", "ignore", "endbox",
+        "also", "ignore", "endbox", "endref",
     };
 
     /// <summary>The keywords that start a statement of an activity diagram of the new syntax only.</summary>
@@ -494,8 +500,9 @@ internal static partial class DiagramDetector
             else if (ClosesBlock(text, closer, ref depth))
             {
                 // The last line of a multi-line action is text too, and the brace that closes a skin parameter block
-                // or a note is part of its statement (every type accepts it); the closer of other blocks is a statement
-                if (closer is not (ActionCloser or SkinParamCloser or NoteBraceCloser or BracketCloser or QuoteCloser))
+                // or a note is part of its statement (every type accepts it), as is the bracket after the text of a
+                // participant; the closer of other blocks is a statement
+                if (closer is not (ActionCloser or SkinParamCloser or NoteBraceCloser or BracketCloser or QuoteCloser or ParticipantCloser))
                 {
                     outer.Add(statement);
                 }
@@ -733,13 +740,14 @@ internal static partial class DiagramDetector
         var word = FirstWord(text).ToLowerInvariant();
         switch (word)
         {
-            case "note" or "hnote" or "rnote" or "ref" when SequenceMessageSyntax.IsMessage(text):
+            case "note" or "hnote" or "rnote" or "ref" or "participant" when SequenceMessageSyntax.IsMessage(text):
                 return null;
             case "note" when OpensNoteInBraces(text):
                 return NoteBraceCloser;
             case "note" or "hnote" or "rnote" or "floating":
                 // A note with its text after a colon, or in quotes (note "text" as N), is on one line
-                return HasTextAfterColon(text) || (text[word.Length..].TrimStart() is { Length: > 0 } rest && SvekSyntax.IsQuote(rest[0])) ? null : "end note";
+                return HasTextAfterColon(text) || (text[word.Length..].TrimStart() is { Length: > 0 } rest && SvekSyntax.IsQuote(rest[0])) ? null
+                    : IsNoteAtStatement(text[word.Length..]) ? NoteAtStatementCloser : "end note";
             case "legend":
                 return CommonStatements.LegendPosition(text[word.Length..]) is null ? null : "endlegend";
             case "title" or "header" or "footer" or "caption":
@@ -751,11 +759,29 @@ internal static partial class DiagramDetector
                 return pageText.Length == FirstWord(pageText).Length ? "end" + pageText.ToLowerInvariant() : null;
             case "ref":
                 return HasTextAfterColon(text) ? null : "end ref";
+            case "participant" when text.EndsWith('['):
+                return ParticipantCloser;
             case "skinparam" when SkinParams.IsSkinParam(text):
                 return text.TrimEnd().EndsWith('{') ? SkinParamCloser : null;
             default:
                 return text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ? "</style>" : null;
         }
+    }
+
+    /// <summary>
+    ///     Decides whether a note without a text is at the statement before it: no participant follows its side.
+    /// </summary>
+    /// <param name="text">The text after the keyword.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsNoteAtStatement(string text)
+    {
+        var i = 0;
+        Stereotype.ReadNames(text, ref i);
+        SvekSyntax.SkipSpaces(text, ref i);
+        var side = FirstWord(text[i..]);
+        i += side.Length;
+        SvekSyntax.SkipSpaces(text, ref i);
+        return side.ToLowerInvariant() is "left" or "right" or "top" or "bottom" && (i == text.Length || text[i] is '#' or '<' or '[');
     }
 
     /// <summary>
@@ -925,10 +951,11 @@ internal static partial class DiagramDetector
         return closer switch
         {
             "end note" => compact is "end note" or "endnote" or "end hnote" or "endhnote" or "end rnote" or "endrnote",
-            "end ref" => compact is "end ref" or "endref",
+            "end ref" => compact is "end ref" or "endref" or "end",
             NoteBraceCloser => compact == "}",
             BracketCloser => text.EndsWith(']') && text.IndexOfAny(['[', ']']) == text.Length - 1,
             QuoteCloser => text.Length > 0 && SvekSyntax.IsQuote(text[^1]),
+            ParticipantCloser => text.EndsWith(']') && text.AsSpan(0, text.Length - 1).IndexOfAny('[', ']') < 0,
             _ => compact == closer || (closer.StartsWith("end", StringComparison.Ordinal) && compact == "end " + closer[3..]),
         };
     }

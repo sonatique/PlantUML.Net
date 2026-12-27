@@ -5,7 +5,7 @@ using Sonatique.PlantUml.Styling;
 namespace Sonatique.PlantUml.Sequence;
 
 /// <content>
-///     The group frames with their header tabs and sections, and the dividers.
+///     The group frames with their header tabs and sections, the references, and the dividers.
 /// </content>
 internal static partial class SequenceRenderer
 {
@@ -54,6 +54,29 @@ internal static partial class SequenceRenderer
                 items.AddRange(condition.Draw(x + 5, section.Y + 2, TextAlign.Left, "group-text", condition.Width + 10, rule, 5));
             }
         }
+    }
+
+    /// <summary>
+    ///     Draws a reference: its frame, its tab, and its text in the middle.
+    /// </summary>
+    /// <param name="reference">The placed reference.</param>
+    /// <param name="theme">The theme.</param>
+    /// <param name="items">The scene items.</param>
+    private static void DrawReference(PlacedReference reference, SkinTheme theme, List<SceneItem> items)
+    {
+        var header = theme[SkinElement.ReferenceHeader];
+        var frame = theme[SkinElement.Reference];
+        var (x, y, tabW, tabH) = (reference.X, reference.Y, reference.TabWidth, reference.TabHeight);
+        items.Add(new ScenePath(SceneShapes.Rect(x, y, reference.Width, reference.Height)) { Role = "reference", Fill = frame.Fill, Stroke = StrokeOf(frame) });
+        items.Add(new ScenePath(SceneShapes.Polygon((x, y), (x + tabW, y), (x + tabW, y + tabH - 10), (x + tabW - 10, y + tabH), (x, y + tabH)))
+        {
+            Role = "reference-header",
+            Fill = reference.Reference.Colors?.Back ?? header.Fill,
+            Stroke = StrokeOf(header),
+        });
+        var rule = new SceneStroke(frame.Line ?? SkinTheme.Black, 1);
+        items.AddRange(reference.Header.Draw(x + 13, y + 2, TextAlign.Left, "reference-text", line: rule));
+        items.AddRange(reference.Text.Draw(x + ((reference.Width - reference.Text.Width) / 2), y + tabH + 4, TextAlign.Center, "reference-text", line: rule));
     }
 
     /// <summary>

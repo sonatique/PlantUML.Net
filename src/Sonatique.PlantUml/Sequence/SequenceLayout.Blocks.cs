@@ -5,8 +5,7 @@ using Sonatique.PlantUml.Styling;
 namespace Sonatique.PlantUml.Sequence;
 
 /// <content>
-///     The columns (the horizontal constraints and their solution), the group frames, the dividers, the delays, and the
-///     boxes.
+///     The columns (the horizontal constraints and their solution), the group frames, the dividers, and the delays.
 /// </content>
 internal sealed partial class SequenceLayout
 {
@@ -18,22 +17,24 @@ internal sealed partial class SequenceLayout
     private double[] SolveColumns()
     {
         var n = _columns.Length;
-        var (before, after) = BoxEdges();
-        for (var i = 1; i < n; i++)
+
+        // (in the order of PlantUML, which counts when the columns are solved in passes)
+        var constraints = new List<Push>();
+        if (n > 0)
         {
-            _starts[i] = _starts[i - 1] + _columns[i - 1].Width;
+            constraints.Add(new Push(0, Edge, BesideOf(Edge)));
         }
 
-        var constraints = new List<Push>();
+        AddBoxConstraints(constraints);
+        AddReferenceConstraints(constraints);
         for (var i = 1; i < n; i++)
         {
-            var gap = ColumnGap + after[i - 1] + before[i];
-            constraints.Add(new Push(i, i - 1, (_columns[i - 1].Width / 2) + (_columns[i].Width / 2) + gap));
+            constraints.Add(new Push(i, i - 1, BesideOf(i - 1) + _titleMargins[i - 1].Right + ColumnGap + _titleMargins[i].Left));
         }
 
         AddEventConstraints(constraints);
         var pairs = FindBeside();
-        if (pairs.Count > 0 || constraints.Exists(c => c.To != c.ToOther))
+        if (pairs.Count > 0 || constraints.Exists(c => c.To != c.ToOther || (c.FromOther >= c.To && c.Reference is null)))
         {
             return SolveInPasses(constraints, pairs);
         }
@@ -45,11 +46,6 @@ internal sealed partial class SequenceLayout
         for (var j = 0; j < n; j++)
         {
             var x = double.NegativeInfinity;
-            if (j == 0)
-            {
-                x = (_columns[0].Width / 2) + before[0];
-            }
-
             foreach (var push in byTarget[j])
             {
                 Tick();
@@ -63,32 +59,12 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Gets the extra space before and after every participant that a box edge adds: 10 pixels and the box's own
-    ///     margin.
-    /// </summary>
-    /// <returns>The spaces by participant index.</returns>
-    private (double[] Before, double[] After) BoxEdges()
-    {
-        var before = new double[_columns.Length];
-        var after = new double[_columns.Length];
-        for (var b = 0; b < _model.Boxes.Count; b++)
-        {
-            var box = _model.Boxes[b];
-            before[box.First] += BoxMargin + _boxMargins[b].Left;
-            after[box.Last] += BoxMargin + _boxMargins[b].Right;
-        }
-
-        return (before, after);
-    }
-
-    /// <summary>
     ///     Adds the constraints of the events: message lengths, self message loops, border messages, and group frames.
     /// </summary>
     /// <param name="constraints">The constraints.</param>
     private void AddEventConstraints(List<Push> constraints)
     {
         var groups = new List<GroupAnchors>();
-        var reach = default(Reach);
         for (var i = 0; i < _info.Length; i++)
         {
             Tick();
@@ -101,19 +77,33 @@ internal sealed partial class SequenceLayout
                     break;
                 case SequenceArrow message:
                     AddMessageConstraint(message, info, constraints);
-                    reach = ReachOf(message, info);
+                    if (group is null)
+                    {
+                        break;
+                    }
 
-                    // (as in PlantUML, a loop with a note pushes the participants outside on the side of the note only)
-                    var loop = message is SequenceMessage { IsSelf: true };
-                    var side = _model.Events.ElementAtOrDefault(i + 1) is SequenceNote { OnMessage: true } at ? at.Position : (NotePosition?)null;
-                    group?.Min.Add((reach.First, reach.First, -reach.DrawnLeft, loop && side != NotePosition.Right));
-                    group?.Max.Add((reach.Last, reach.Last, reach.DrawnRight, loop && side != NotePosition.Left));
+                    var reach = ReachOf(message, info);
+
+                    // (as in PlantUML, the last note at a message says what pushes the participants outside: a note on one
+                    // side does it there only, and one above or below the message not at all)
+                    var row = RowOf(i, 0, 0);
+                    var loop = message is SequenceMessage { IsSelf: true } && row.Last is null;
+                    group.Min.Add((reach.First, reach.First, row.DrawnLeft, loop || row.Last == NotePosition.Left));
+                    group.Max.Add((reach.Last, reach.Last, row.DrawnRight, loop || row.Last == NotePosition.Right));
                     break;
-                case SequenceNote note:
-                    AddNoteAnchors(note, info, reach, group);
+                case SequenceNote { OnMessage: false } note:
+                    if (info.IsMerged && !note.IsMerged)
+                    {
+                        AddMergedConstraints(i, constraints);
+                    }
+
+                    AddNoteAnchors(note, info, group);
+                    break;
+                case SequenceReference reference:
+                    group?.Add(reference.First, -(_columns[reference.First].Width / 2) - info.Notes.Left, reference.Last, ReferenceRight(reference, info) + info.Notes.Right, true);
                     break;
                 case SequenceGroupStart:
-                    groups.Add(new GroupAnchors(info.TextWidth));
+                    groups.Add(new GroupAnchors(info.TextWidth, info.Notes));
                     break;
                 case SequenceDivider when group is not null:
                     group.Reach = Math.Max(group.Reach, DividerWidth(info));
@@ -173,44 +163,26 @@ internal sealed partial class SequenceLayout
     /// </summary>
     /// <param name="note">The note.</param>
     /// <param name="info">Its measures.</param>
-    /// <param name="message">The reach of the last message, for a note at it.</param>
     /// <param name="group">The innermost group, or null.</param>
-    private void AddNoteAnchors(SequenceNote note, EventInfo info, Reach message, GroupAnchors? group)
+    private void AddNoteAnchors(SequenceNote note, EventInfo info, GroupAnchors? group)
     {
         if (group is null)
         {
             return;
         }
 
-        var width = info.TextWidth;
-        switch (note.Position)
+        // (as in PlantUML, notes that share a row push nothing outside the group)
+        var (left, right) = SpanOf(note, info);
+        group.Min.Add((note.First, note.Last, left, !info.IsMerged));
+        group.Max.Add((note.First, note.Last, right, !info.IsMerged));
+        if (note.IsSeveral)
         {
-            case NotePosition.Left when note.OnMessage:
-                var left = message.NoteLeft - (message.Left - message.DrawnLeft) + width;
-                group.Min.Add((message.First, message.First, -left, true));
-                break;
-            case NotePosition.Right when note.OnMessage:
-                var right = message.NoteRight - (message.Right - message.DrawnRight) + width;
-                group.Max.Add((message.Last, message.Last, right, true));
-                break;
-            case NotePosition.Left:
-                group.Overhangs.Add((note.First, width));
-                group.Add(note.First, -width, note.First, 0, true);
-                break;
-            case NotePosition.Right:
-                group.Add(note.First, 0, note.First, (LiveDelta * info.LevelFrom) + width, true);
-                break;
-            case NotePosition.Over when note.First != note.Last:
-                // Both the note, in the middle of them, and their heads
-                var half = WidthOver(note, info) / 2;
-                group.Min.Add((note.First, note.Last, -half, true));
-                group.Max.Add((note.First, note.Last, half, true));
-                group.Add(note.First, -_columns[note.First].Width / 2, note.Last, _columns[note.Last].Width / 2, true);
-                break;
-            default:
-                group.Overhangs.Add((note.First, width / 2));
-                group.Add(note.First, -width / 2, note.First, width / 2, true);
-                break;
+            // Both the note, in the middle of them, and their heads
+            group.Add(note.First, -_columns[note.First].Width / 2, note.Last, _columns[note.Last].Width / 2, !info.IsMerged);
+        }
+        else if (note.Position != NotePosition.Right && !info.IsMerged)
+        {
+            group.Overhangs.Add((note.First, -left));
         }
     }
 
@@ -233,7 +205,7 @@ internal sealed partial class SequenceLayout
         const double Clear = FrameMargin + FrameOuterRight;
         if (parent is not null && group.Reach > 0)
         {
-            parent.Reach = Math.Max(parent.Reach, group.Reach + Clear);
+            parent.Reach = Math.Max(parent.Reach, group.Reach + Clear + group.Notes.Right);
         }
 
         if (group.Min.Count == 0)
@@ -262,8 +234,9 @@ internal sealed partial class SequenceLayout
             constraints.AddRange(group.Min.Where(a => a.Stable).Select(a => new Push(a.P, first - 1, Clear - a.O) { ToOther = a.Other }));
         }
 
-        parent?.Min.AddRange(group.Min.Select(a => (a.P, a.Other, a.O - Clear, a.Stable)));
-        parent?.Max.AddRange(group.Max.Select(a => (a.P, a.Other, a.O + Clear, a.Stable)).Append((first, first, title, true)));
+        // (the notes at the end of a group stand outside its frame)
+        parent?.Min.AddRange(group.Min.Select(a => (a.P, a.Other, a.O - Clear - group.Notes.Left, a.Stable)));
+        parent?.Max.AddRange(group.Max.Select(a => (a.P, a.Other, a.O + Clear + group.Notes.Right, a.Stable)).Append((first, first, title + group.Notes.Right, true)));
     }
 
     /// <summary>
@@ -300,14 +273,16 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Places a group end: closes the innermost frame around its content.
+    ///     Places a group end: closes the innermost frame around its content, and places the notes at it.
     /// </summary>
+    /// <param name="index">The index of the event.</param>
     /// <param name="state">The row state.</param>
-    private void CloseGroup(RowState state)
+    /// <returns>The index of the last note at it.</returns>
+    private int CloseGroup(int index, RowState state)
     {
         if (state.Groups.Count == 0)
         {
-            return;
+            return index;
         }
 
         var frame = state.Groups[^1];
@@ -341,7 +316,8 @@ internal sealed partial class SequenceLayout
             frame.Info.TabHeight,
             frame.Sections);
         state.Items.Add(placed);
-        state.Extent(x - FrameOuterLeft, right + FrameOuterRight);
+        index = PlaceNotesBeside(index, x, right, frame.Top, state);
+        state.Extent(x - FrameOuterLeft - frame.Info.Notes.Left, right + FrameOuterRight + frame.Info.Notes.Right);
         state.Y += FrameBottomMargin;
         state.AddToBody(0, state.Y - top, frame.Start.WithPrevious);
         state.Top = top;
@@ -350,6 +326,8 @@ internal sealed partial class SequenceLayout
         {
             state.Y = Math.Max(state.Y, frame.Before);
         }
+
+        return index;
     }
 
     /// <summary>
@@ -431,34 +409,16 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Places the boxes around their participants.
-    /// </summary>
-    /// <param name="participants">The placed participants.</param>
-    /// <param name="titles">The box titles.</param>
-    /// <param name="bottom">The y of the bottom of the participants.</param>
-    /// <returns>The boxes.</returns>
-    private List<PlacedBox> PlaceBoxes(List<PlacedParticipant> participants, TextBlock?[] titles, double bottom)
-    {
-        var boxes = new List<PlacedBox>();
-        for (var i = 0; i < _model.Boxes.Count; i++)
-        {
-            var box = _model.Boxes[i];
-            var left = participants[box.First].PosB - _boxMargins[i].Left - 4;
-            var right = participants[box.Last].PosB + participants[box.Last].Width + _boxMargins[i].Right;
-            var width = right + 4 - left;
-            boxes.Add(new PlacedBox(box, left, Margin + 1, width, bottom + 6 - (Margin + 1), titles[i]));
-        }
-
-        return boxes;
-    }
-
-    /// <summary>
     ///     The horizontal extents of the content of a group, as anchors on life lines: a participant index and an
     ///     offset from its life line (or from the middle between it and another one).
     /// </summary>
     /// <param name="headerWidth">The width of the group's header.</param>
-    private sealed class GroupAnchors(double headerWidth)
+    /// <param name="notes">The widths of the notes at its end.</param>
+    private sealed class GroupAnchors(double headerWidth, (double Left, double Right) notes)
     {
+        /// <summary>Gets the widths of the notes at its end.</summary>
+        public (double Left, double Right) Notes { get; } = notes;
+
         /// <summary>Gets the left extents (stable ones are self messages, notes, and nested headers).</summary>
         public List<(int P, int Other, double O, bool Stable)> Min { get; } = [];
 

@@ -74,6 +74,8 @@ internal static partial class SkinParams
         ("sequenceGroupBody", [SkinElement.GroupBody]),
         ("sequenceGroup", [SkinElement.Group, SkinElement.GroupHeader]),
         ("sequenceBox", [SkinElement.Box]),
+        ("sequenceReferenceHeader", [SkinElement.ReferenceHeader]),
+        ("sequenceReference", [SkinElement.Reference, SkinElement.ReferenceHeader]),
         ("sequenceDivider", [SkinElement.Separator]),
         ("sequenceDelay", [SkinElement.Delay]),
         ("sequenceLifeLine", [SkinElement.LifeLine]),
@@ -574,6 +576,11 @@ internal static partial class SkinParams
         if (prefix == "sequenceGroup" && property == Property.Fill)
         {
             return [SkinElement.GroupHeader];
+        }
+
+        if (prefix == "sequenceReference" && property == Property.Fill)
+        {
+            return [SkinElement.Reference];
         }
 
         if (prefix == "sequenceGroup" && property is Property.FontSize or Property.FontColor or Property.FontName or Property.FontStyle)

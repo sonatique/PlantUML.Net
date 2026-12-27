@@ -123,16 +123,7 @@ internal sealed partial class SequenceParser
         var participant = new SequenceParticipant(code, display, kind, statement.Location) { Fill = fill, Order = order, Stereotype = stereotype };
         if (_byCode.TryGetValue(code, out var existing))
         {
-            if (create)
-            {
-                MoveToLastPlace(existing);
-                return;
-            }
-
-            CheckLabel(display, statement.Location);
-
-            // (as in PlantUML, only the first declaration or use gives a participant its stereotypes)
-            _participants[existing] = participant with { Stereotype = _participants[existing].Stereotype };
+            MoveToLastPlace(existing);
             return;
         }
 
@@ -321,7 +312,7 @@ internal sealed partial class SequenceParser
             _anchors.TryAdd(anchor, _lastMessage);
         }
 
-        _onRow = true;
+        (_noteTarget, _notesAtTarget) = (_lastMessage, 0);
         _delayed = false;
     }
 
@@ -549,12 +540,13 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads a note: <c>note left|right [of X] [#color] : text</c>, <c>note over X[, Y] : text</c>,
-    ///     <c>note across : text</c>, or the same without a colon and the text on the following lines up to
-    ///     <c>end note</c>. Stereotypes before and after the position, and an address after the color, are not drawn.
+    ///     Reads a note: <c>note left|right [[of] X] [#color] : text</c>, <c>note over X[, Y] : text</c>,
+    ///     <c>note across : text</c>, <c>note top|bottom : text</c>, or the same without a colon and the text on the following
+    ///     lines up to <c>end note</c>. Stereotypes before and after the position, and an address after the color, are not
+    ///     drawn.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
-    /// <param name="statement">The statement, without an <c>&amp;</c> before it.</param>
+    /// <param name="statement">The statement, without an <c>&amp;</c> or a slash before it.</param>
     /// <returns>The index of the last statement read.</returns>
     private int ReadNote(int index, SourceStatement statement)
     {
@@ -567,19 +559,8 @@ internal sealed partial class SequenceParser
         };
         var reader = new StatementReader(statement, word.Length);
         reader.ReadStereotypes();
-        var (position, first, last, onMessage) = ReadNotePlace(reader, statement);
+        var note = ReadNotePlace(reader, statement, shape);
         reader.ReadStereotypes();
-        if (onMessage && _withPrevious)
-        {
-            throw Error("a note at a message cannot stand beside it with '&'", statement.Location, "write 'note left' alone, or '& note left of Alice : text'");
-        }
-
-        if (onMessage && _events[_previousMessage] is SequenceMessage { IsSelf: true })
-        {
-            // (as in PlantUML, a note beside a loop is always a sheet)
-            shape = NoteShape.Note;
-        }
-
         var colors = reader.ReadColors();
         reader.SkipAddress();
         string text;
@@ -590,27 +571,44 @@ internal sealed partial class SequenceParser
         }
         else if (reader.AtEnd)
         {
-            (text, index) = ReadBlock(index, "end note", "the note");
+            var first = index;
+            (text, index) = ReadBlock(index, note.OnMessage ? DiagramDetector.NoteAtStatementCloser : "end note", "the note");
+            if (!note.OnMessage && index == first + 1)
+            {
+                // (as in PlantUML, a note at participants without a line is no note, but it names its participants)
+                return index;
+            }
         }
         else
         {
             throw Error($"'{Shorten(reader.Rest)}' is not expected in a note", reader.Location, "write the text after a colon, or on the next lines up to 'end note'");
         }
 
-        text = WithNumber(text, statement.Location);
-
         // (PlantUML draws no line style at a note)
-        var note = new SequenceNote(position, first, last, text, shape) { Colors = colors is null ? null : colors with { Pattern = null }, OnMessage = onMessage, WithPrevious = _withPrevious, Location = statement.Location };
-        if (onMessage)
+        note = note with
         {
-            _events.Insert(_previousMessage + 1, note);
-            _onRow = false;
-        }
-        else
+            Text = WithNumber(text, statement.Location),
+            Colors = colors is null ? null : colors with { Pattern = null },
+            WithPrevious = _withPrevious,
+            Location = statement.Location,
+        };
+        if (note.OnMessage)
         {
-            Add(note);
+            // (this moves no message, and nothing else that has its index kept)
+            _events.Insert(_noteTarget + 1 + _notesAtTarget++, note);
+            return index;
         }
 
+        if (_isMerged && _events is [.., SequenceNote { OnMessage: false } before])
+        {
+            // (as in PlantUML, notes that share a row stand beside nothing else, and part the message before them from the
+            // life changes after them)
+            _lastMessage = -1;
+            _events[^1] = before with { WithPrevious = false };
+            note = note with { WithPrevious = false, IsMerged = true };
+        }
+
+        Add(note);
         return index;
     }
 
@@ -619,80 +617,111 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="reader">The reader after the keyword.</param>
     /// <param name="statement">The statement.</param>
-    /// <returns>The position, the participants, and whether the note is on the previous message's row.</returns>
-    private (NotePosition Position, int First, int Last, bool OnMessage) ReadNotePlace(StatementReader reader, SourceStatement statement)
+    /// <param name="shape">The outline of the keyword.</param>
+    /// <returns>The note without its text.</returns>
+    private SequenceNote ReadNotePlace(StatementReader reader, SourceStatement statement, NoteShape shape)
     {
         if (reader.TryReadWord("over"))
         {
             var a = reader.ReadName() ?? throw Error("'note over' needs a participant", reader.Location, "write for example 'note over Alice : text'");
             var first = Participant(a.Text, statement.Location);
-            var last = first;
-            if (reader.TryReadChar(','))
+            if (!reader.TryReadChar(','))
             {
-                var b = reader.ReadName() ?? throw Error("'note over A,' needs a second participant", reader.Location, "write for example 'note over Alice, Bob : text'");
-                last = Participant(b.Text, statement.Location);
+                return new SequenceNote(NotePosition.Over, first, first, string.Empty, shape);
             }
 
-            return (NotePosition.Over, first, last, false);
+            var b = reader.ReadName() ?? throw Error("'note over A,' needs a second participant", reader.Location, "write for example 'note over Alice, Bob : text'");
+            return new SequenceNote(NotePosition.Over, first, Participant(b.Text, statement.Location), string.Empty, shape) { IsSeveral = true };
         }
 
         if (reader.TryReadWord("across"))
         {
-            if (_participants.Count == 0)
+            if (_withPrevious || _isMerged)
             {
-                throw Error("'note across' needs participants", statement.Location, "declare the participants first");
+                throw Error("a note across all participants cannot stand beside the statement before it", statement.Location, $"remove the '{(_withPrevious ? '&' : '/')}' before it");
             }
 
-            if (_withPrevious)
+            // (it is over the participants that come later too)
+            _across ??= statement.Location;
+            return new SequenceNote(NotePosition.Over, -1, -1, string.Empty, shape) { IsSeveral = true, IsAcross = true };
+        }
+
+        var position = reader.TryReadWord("left") ? NotePosition.Left
+            : reader.TryReadWord("right") ? NotePosition.Right
+            : reader.TryReadWord("top") ? NotePosition.Top
+            : reader.TryReadWord("bottom") ? NotePosition.Bottom
+            : throw Error("a note needs a position: left, right, top, bottom, over, or across", reader.Location, "write for example 'note left of Alice : text'");
+        if (position is NotePosition.Left or NotePosition.Right)
+        {
+            var hasOf = reader.TryReadWord("of");
+            if (reader.ReadName() is { } name)
             {
-                throw Error("a note across all participants cannot stand beside the statement before it", statement.Location, "remove the '&' before it");
+                var participant = Participant(name.Text, statement.Location);
+                return new SequenceNote(position, participant, participant, string.Empty, shape);
             }
 
-            return (NotePosition.Over, 0, _participants.Count - 1, false);
+            if (hasOf)
+            {
+                throw Error("'of' needs a participant", reader.Location, "write for example 'note left of Alice : text'");
+            }
         }
 
-        NotePosition position;
-        if (reader.TryReadWord("left"))
+        return NoteAtStatement(position, shape, statement);
+    }
+
+    /// <summary>
+    ///     Places a note without a participant: it belongs to the last message, reference, or end of a group.
+    /// </summary>
+    /// <param name="position">The position that is written.</param>
+    /// <param name="shape">The outline of the keyword.</param>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The note without its text.</returns>
+    private SequenceNote NoteAtStatement(NotePosition position, NoteShape shape, SourceStatement statement)
+    {
+        if (_withPrevious || _isMerged)
         {
-            position = NotePosition.Left;
-        }
-        else if (reader.TryReadWord("right"))
-        {
-            position = NotePosition.Right;
-        }
-        else
-        {
-            throw Error("a note needs a position: left, right, over, or across", reader.Location, "write for example 'note left of Alice : text'");
+            throw Error(
+                $"a note without a participant cannot stand beside the statement before it with '{(_isMerged ? '/' : '&')}'",
+                statement.Location,
+                "write 'note left' alone, or '& note left of Alice : text'");
         }
 
-        if (reader.TryReadWord("of"))
-        {
-            var name = reader.ReadName() ?? throw Error("'of' needs a participant", reader.Location, "write for example 'note left of Alice : text'");
-            var participant = Participant(name.Text, statement.Location);
-            return (position, participant, participant, false);
-        }
-
-        // Without a participant the note belongs to the message right before it
-        if (_previousMessage < 0 || _events[_previousMessage] is not SequenceArrow message)
+        if (_noteTarget < 0)
         {
             throw Error("a note without a participant must follow a message", statement.Location, "write 'note left of Alice : text'");
         }
 
-        // The arrow of a border message takes one side of its participant, so the note is on the other one, as in PlantUML
-        if (message is SequenceBorderMessage border)
+        // (PlantUML draws nothing for these)
+        var isBeside = position is NotePosition.Left or NotePosition.Right;
+        var target = _events[_noteTarget];
+        if (target is SequenceGroupElse)
         {
+            throw Error("a note cannot stand at a new section of a group", statement.Location, "write it after a message, or 'note left of Alice : text'");
+        }
+
+        if (target is not SequenceArrow && !isBeside)
+        {
+            throw Error("only a message can have a note above or below it", statement.Location, "write 'note left' or 'note right'");
+        }
+
+        if (target is SequenceBorderMessage border)
+        {
+            // The arrow of a border message takes one side of its participant, so the note is on the other one, as in PlantUML
             position = border.Left ? NotePosition.Right : NotePosition.Left;
         }
-
-        var (from, to) = message.Ends;
-        if (_onRow)
+        else if (target is SequenceMessage message && (message.IsSelf || !isBeside))
         {
-            return (position, from, to, true);
+            // (as in PlantUML, a note beside a loop, or above or below a message, is always a sheet)
+            shape = NoteShape.Note;
         }
 
-        // A later note sits beside the participant on that side of the message
-        var side = position == NotePosition.Left ? Math.Min(from, to) : Math.Max(from, to);
-        return (position, side, side, false);
+        var (first, last) = target switch
+        {
+            SequenceArrow arrow => arrow.Ends,
+            SequenceReference reference => (reference.First, reference.Last),
+            _ => (-1, -1),
+        };
+        return new SequenceNote(position, first, last, string.Empty, shape) { OnMessage = true };
     }
 
     /// <summary>
@@ -712,7 +741,7 @@ internal sealed partial class SequenceParser
 
         if (i >= _statements.Count)
         {
-            throw Error($"{what} is not closed", _statements[index].Location, $"close it with '{closer}'");
+            throw Error($"{what} is not closed", _statements[index].Location, $"close it with '{(closer == DiagramDetector.ParticipantCloser ? "]" : closer)}'");
         }
 
         return (SourceStatement.JoinLines(SourceStatement.BlockLines(_statements, index + 1, i, closer)), i);
@@ -901,42 +930,47 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads <c>box ["title"] [#color]</c>.
+    ///     Reads <c>box ["title"] [#color]</c>, which may stand in another box. A stereotype after a title in quotes is not
+    ///     drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     private void ReadBox(SourceStatement statement)
     {
-        if (_openBox >= 0)
+        var depth = _openBox < 0 ? 0 : _boxes[_openBox].Depth + 1;
+        if (depth >= _limits.MaxNestingDepth)
         {
-            throw Error("boxes cannot be nested", statement.Location, "close the open box with 'end box' first");
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(CultureInfo.InvariantCulture, $"the boxes nest more than {_limits.MaxNestingDepth} deep"),
+                statement.Location,
+                "nest fewer boxes, or raise PlantUmlLimits.MaxNestingDepth when the source is trusted");
         }
 
+        // As in PlantUML, a title in quotes is all but a stereotype and a color; in any other title the quotes are drawn
         var reader = new StatementReader(statement, "box".Length);
-        string? title = null;
+        string? title = reader.Rest;
         Rgba32? fill = null;
-        while (!reader.AtEnd)
+        var quoted = reader.IsAtQuote ? reader.ReadName()?.Text : null;
+        if (quoted is not null)
         {
-            if (reader.ReadColors() is { } colors)
-            {
-                fill = colors.Back;
-            }
-            else if (reader.IsAtQuote && reader.ReadName() is { } quoted)
-            {
-                title = quoted.Text;
-            }
-            else
-            {
-                // An unquoted title runs up to a trailing color
-                title = reader.Rest;
-                if (DiagramDetector.ColorsAtEnd(title) is var hash and > 0)
-                {
-                    var at = hash;
-                    fill = ElementColors.Read(title, ref at, statement.Location)?.Back;
-                    title = title[..hash].TrimEnd();
-                }
+            reader.ReadStereotypes();
+        }
 
-                break;
+        if ((quoted is not null || title.Length == 0 || title[0] == '#') && (reader.Rest.Length == 0 || reader.Rest[0] == '#'))
+        {
+            title = quoted;
+            fill = reader.ReadColors()?.Back;
+            if (!reader.AtEnd)
+            {
+                throw Error($"'{Shorten(reader.Rest)}' is not expected after the color of a box", reader.Location, "write the title first: 'box \"title\" #LightBlue'");
             }
+        }
+        else if (DiagramDetector.ColorsAtEnd(title) is var hash and > 0)
+        {
+            // (another title runs up to a trailing color; PlantUML keeps the space between them, which moves the title)
+            var at = hash;
+            fill = ElementColors.Read(title, ref at, statement.Location)?.Back;
+            title = title[..hash];
         }
 
         if (title is not null)
@@ -953,12 +987,12 @@ internal sealed partial class SequenceParser
                 "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
         }
 
-        _boxes.Add((title, fill, [], statement.Location));
+        _boxes.Add((title, fill, _openBox, depth, statement.Location));
         _openBox = _boxes.Count - 1;
     }
 
     /// <summary>
-    ///     Closes the open box.
+    ///     Closes the innermost open box.
     /// </summary>
     /// <param name="statement">The <c>end box</c> statement.</param>
     private void CloseBox(SourceStatement statement)
@@ -968,16 +1002,18 @@ internal sealed partial class SequenceParser
             throw Error("'end box' has no box to close", statement.Location, "open a box with 'box \"title\"' first");
         }
 
-        _openBox = -1;
+        _openBox = _boxes[_openBox].Parent;
     }
 
     /// <summary>
-    ///     Reads the statements that hide or show the foot boxes or the stereotypes of all participants.
+    ///     Reads the statements that hide or show the foot boxes, the participants that nothing names, or the stereotypes of
+    ///     all participants.
     /// </summary>
-    /// <param name="text">The statement text.</param>
+    /// <param name="statement">The statement.</param>
     /// <returns>True when the statement is one.</returns>
-    private bool TryReadHideShow(string text)
+    private bool TryReadHideShow(SourceStatement statement)
     {
+        var text = statement.Text;
         switch (SvekSyntax.Compact(text))
         {
             case "hide footbox" or "footbox" or "footbox off":
@@ -985,6 +1021,12 @@ internal sealed partial class SequenceParser
                 return true;
             case "show footbox" or "footbox on":
                 _hideFootbox = false;
+                return true;
+            case "hide unlinked" or "hide @unlinked":
+                _hideUnlinked = statement.Location;
+                return true;
+            case "show unlinked" or "show @unlinked":
+                _hideUnlinked = null;
                 return true;
         }
 

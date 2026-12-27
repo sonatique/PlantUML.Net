@@ -376,5 +376,9 @@ internal static partial class SequenceRenderer
         };
         var rule = stroke is null ? TextRule.Hidden : stroke with { Width = lineWidth };
         items.AddRange(note.Text.Draw(note.TextX, note.TextTop, TextAlign.Left, "note-text", note.Text.Width + width, rule, margin, fill));
+        if (note.Line is var (x1, y1, x2, y2))
+        {
+            items.Add(new ScenePath(SceneShapes.Line(x1, y1, x2, y2)) { Role = "note-line", Stroke = new SceneStroke(SkinTheme.LineColor, 1) { Dash = [2, 2] } });
+        }
     }
 }

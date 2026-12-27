@@ -76,7 +76,7 @@ internal sealed partial class SequenceLayout
     private int EndOf(int index)
     {
         var depth = _model.Events[index] is SequenceGroupStart ? 1 : 0;
-        while (index + 1 < _info.Length && (depth > 0 || _model.Events[index + 1] is SequenceNote { OnMessage: true }))
+        while (index + 1 < _info.Length && (depth > 0 || _model.Events[index + 1] is SequenceNote { OnMessage: true } or SequenceNote { IsMerged: true }))
         {
             Tick();
             index++;
@@ -93,7 +93,7 @@ internal sealed partial class SequenceLayout
 
     /// <summary>
     ///     Gets the participant that says which of two rows side by side is the left one: the sender, that of a note, or
-    ///     the first such one in a group.
+    ///     the first such one in a group. (As in PlantUML, a reference and a note across all participants say nothing.)
     /// </summary>
     /// <param name="index">The event index.</param>
     /// <returns>The index of the participant, or -1.</returns>
@@ -107,7 +107,7 @@ internal sealed partial class SequenceLayout
             {
                 case SequenceArrow message:
                     return message.Ends.From;
-                case SequenceNote note:
+                case SequenceNote { OnMessage: false, IsAcross: false } note:
                     return note.First;
             }
         }
@@ -131,20 +131,15 @@ internal sealed partial class SequenceLayout
             x[i] = _starts[i] + (_columns[i].Width / 2);
         }
 
-        // First the edges of the boxes, then the columns and the events
-        var pushes = new List<Push> { new(0, Edge, _columns[0].Width / 2) };
-        for (var b = 0; b < _model.Boxes.Count; b++)
-        {
-            var first = _model.Boxes[b].First;
-            var before = first == 0 ? 0 : _columns[first - 1].Width / 2;
-            pushes.Add(new Push(first, first - 1, before + (_columns[first].Width / 2) + BoxMargin + _boxMargins[b].Left));
-        }
-
-        pushes.AddRange(constraints);
+        var pushes = constraints.ToList();
         foreach (var push in pushes)
         {
             Tick();
             push.Apply(x);
+            if (push.Reference is { } reference)
+            {
+                _info[reference].Offset = x[push.To];
+            }
         }
 
         foreach (var (left, right, later) in pairs)
@@ -203,32 +198,34 @@ internal sealed partial class SequenceLayout
         var info = _info[index];
         switch (_model.Events[index])
         {
-            case SequenceNote { Position: NotePosition.Left } note:
-                return new Push(0, note.First, 0);
-            case SequenceNote { Position: NotePosition.Right } note:
-                return new Push(0, note.First, (LiveDelta * info.LevelFrom) + info.TextWidth);
-            case SequenceNote note when note.First == note.Last:
-                return new Push(0, note.First, info.TextWidth / 2);
+            case SequenceNote when info.IsMerged:
+                var right = double.NegativeInfinity;
+                for (var (i, end) = (index, EndOf(index)); i <= end; i++)
+                {
+                    var merged = (SequenceNote)_model.Events[i];
+                    right = Math.Max(right, ((x[merged.First] + x[merged.Last]) / 2) + SpanOf(merged, _info[i]).Right);
+                }
+
+                return new Push(0, Fixed, right);
+            case SequenceNote { IsSeveral: false } note:
+                return new Push(0, note.First, SpanOf(note, info).Right);
             case SequenceNote note:
                 var middle = (x[note.First] + x[note.Last]) / 2;
                 return new Push(0, Fixed, Math.Max(middle + (WidthOver(note, info) / 2), x[note.Last] + (_columns[note.Last].Width / 2)));
             case SequenceArrow message:
+                // (a note on the left does not change where the row ends)
                 var reach = ReachOf(message, info);
-                if (NoteAt(index, NotePosition.Right) is { } atRight)
-                {
-                    return new Push(0, reach.Last, reach.NoteRight + atRight.TextWidth);
-                }
-
-                return reach.First == reach.Last
-                    ? new Push(0, reach.Last, reach.Right)
-                    : new Push(0, Fixed, Math.Max(x[reach.Last] + reach.Right, x[reach.First] - reach.Left + info.TextWidth + MessageMargin));
+                var last = LastNoteButLeft(index);
+                return last == NotePosition.Right || (last is null && reach.First == reach.Last)
+                    ? new Push(0, reach.Last, RowOf(index, 0, 0).Right)
+                    : new Push(0, Fixed, RowOf(index, x[reach.First], x[reach.Last]).Right);
             case SequenceGroupStart start:
                 var edge = x[^1];
                 if (!_frames.ContainsKey(start))
                 {
                     // The groups in it are read with it
                     Tick(_columns.Length);
-                    var state = new RowState(_columns.Length);
+                    var state = new RowState(_columns.Length) { EarlyEdge = edge };
                     PlaceEvents([.. x[..^1].Select(p => p - edge)], state, index, EndOf(index) + 1);
                     foreach (var group in state.Items.OfType<PlacedGroup>())
                     {
@@ -236,7 +233,7 @@ internal sealed partial class SequenceLayout
                     }
                 }
 
-                return new Push(0, Fixed, _frames[start].Right + FrameOuterRight);
+                return new Push(0, Fixed, _frames[start].Right + FrameOuterRight + info.Notes.Right);
             default:
                 throw new InvalidOperationException("only a row or a group stands beside another one");
         }
@@ -251,6 +248,7 @@ internal sealed partial class SequenceLayout
     {
         var points = new List<(int, int, double)>();
         var (end, margin, empty) = (EndOf(index), 0.0, false);
+        var starts = new Stack<double>();
         for (; index <= end; index++)
         {
             Tick();
@@ -258,7 +256,8 @@ internal sealed partial class SequenceLayout
             switch (_model.Events[index])
             {
                 case SequenceGroupStart:
-                    margin += FrameMargin + FrameOuterLeft;
+                    starts.Push(margin);
+                    margin += FrameMargin + FrameOuterLeft + info.Notes.Left;
                     empty = true;
                     break;
                 case SequenceGroupEnd:
@@ -267,33 +266,24 @@ internal sealed partial class SequenceLayout
                         points.Add((Edge, Edge, FrameMargin - margin));
                     }
 
-                    margin -= FrameMargin + FrameOuterLeft;
+                    margin = starts.Pop();
                     empty = false;
                     break;
                 case SequenceArrow message:
-                    var reach = ReachOf(message, info);
-                    var left = margin > 0 ? reach.DrawnLeft : reach.Left;
-                    if (NoteAt(index, NotePosition.Left) is { } atLeft)
-                    {
-                        left += reach.NoteLeft - reach.Left + atLeft.TextWidth;
-                    }
-
-                    Add(reach.First, reach.First, -left);
+                    var first = ReachOf(message, info).First;
+                    var row = RowOf(index, 0, 0);
+                    Add(first, first, margin > 0 ? row.DrawnLeft : row.Left);
+                    break;
+                case SequenceReference reference:
+                    Add(reference.First, reference.First, -(_columns[reference.First].Width / 2) - info.Notes.Left);
                     break;
                 case SequenceNote { OnMessage: false } note:
-                    if (note.Position == NotePosition.Over && note.First != note.Last)
+                    Add(note.First, note.Last, SpanOf(note, info).Left);
+                    if (note.IsSeveral && !info.IsMerged)
                     {
-                        Add(note.First, note.Last, -WidthOver(note, info) / 2);
                         Add(note.First, note.First, -_columns[note.First].Width / 2);
-                        break;
                     }
 
-                    Add(note.First, note.First, note.Position switch
-                    {
-                        NotePosition.Left => -info.TextWidth,
-                        NotePosition.Right => LiveDelta * info.LevelFrom,
-                        _ => -info.TextWidth / 2,
-                    });
                     break;
                 case SequenceLifeEvent { Change.Participant: var p }:
                     Add(p, p, info.LevelFrom > 0 ? -LiveDelta : 0);
@@ -317,20 +307,19 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Gets the last note at a message on one side: PlantUML reads the room of that one only.
+    ///     Gets the place of the last note at a message that is not on its left.
     /// </summary>
     /// <param name="index">The event index of the message.</param>
-    /// <param name="side">The side.</param>
-    /// <returns>Its measures, or null.</returns>
-    private EventInfo? NoteAt(int index, NotePosition side)
+    /// <returns>The place, or null without such a note.</returns>
+    private NotePosition? LastNoteButLeft(int index)
     {
-        EventInfo? found = null;
-        for (index++; index < _info.Length && _model.Events[index] is SequenceNote { OnMessage: true } note; index++)
+        var end = EndOfNotes(index);
+        while (end > index && ((SequenceNote)_model.Events[end]).Position == NotePosition.Left)
         {
-            found = note.Position == side ? _info[index] : found;
+            end--;
         }
 
-        return found;
+        return end > index ? ((SequenceNote)_model.Events[end]).Position : null;
     }
 
     /// <summary>
@@ -358,6 +347,9 @@ internal sealed partial class SequenceLayout
 
         /// <summary>Gets the event index of the later one of two rows side by side, or 0.</summary>
         public int Row { get; init; }
+
+        /// <summary>Gets the event index of a reference that only notes where its participant is by now, or null.</summary>
+        public int? Reference { get; init; }
 
         /// <summary>
         ///     Gets the least x that the constraint allows.

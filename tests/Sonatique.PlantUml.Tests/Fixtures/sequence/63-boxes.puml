@@ -1,0 +1,40 @@
+@startuml
+' Boxes side by side, in each other, and as wide as the notes and loops in them
+participant Free
+box "First" #LightBlue
+  participant A
+end box
+box "A long title for one" <<style>> #F0F0E0
+  participant B
+endbox
+box "Outer" #LightGray
+  participant C
+  box "Inner" #White
+    participant D
+    box
+      participant E
+    end box
+  end box
+  box in house #Pink
+    actor F
+  end box
+end box
+box "a" "b"
+  participant G
+end box
+box "Nobody"
+end box
+Free -> A : a
+A -> B : to the next box
+B -> B : a loop at the edge
+C <- C : on the left
+note left of D : beside D
+note right of E : beside E
+note over F : wider than the actor in its box
+E -> G : over the edge
+note over A, B : over two boxes
+opt
+  B -> C : in a group
+  note right of G : at the right edge
+end
+@enduml

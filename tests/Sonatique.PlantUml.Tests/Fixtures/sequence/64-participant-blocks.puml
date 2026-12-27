@@ -1,0 +1,22 @@
+@startuml
+' Participants with a text block, and participants that nothing names
+participant Shop [
+  =Shop
+  ----
+  ""orders"" and **bills**
+]
+participant Unused
+participant Bank order -5 [
+  Bank
+  * accounts
+  * loans
+]
+actor Buyer
+participant "Named by a note" as N
+participant "Named by a reference" as R
+hide unlinked
+Buyer -> Shop : buy
+Shop -> Bank : pay
+note over N : only here
+ref over Buyer, R : later
+@enduml

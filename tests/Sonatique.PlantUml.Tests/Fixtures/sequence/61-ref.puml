@@ -1,0 +1,29 @@
+@startuml
+' References over one, two and more participants, on one line and as blocks
+participant Order
+actor Clerk
+database Stock
+ref over Order, Clerk : open the order
+Order -> Clerk : check
+ref#Gold over Clerk
+two lines
+in **one** block
+end ref
+note right : beside the reference
+ref over Clerk, Stock, Order [[http://example.org/orders]] : a text that is wider than all of the participants together, so the last one moves
+activate Clerk
+ref over Clerk : with a bar
+hnote left : left
+rnote right #LightBlue : right
+Clerk -> Stock : read
+deactivate Clerk
+opt goods missing
+  Stock -> Clerk : none
+  ref over Stock : see Supplier
+  ref over Order, Clerk
+  back to the start
+  end
+end
+ref over "New one" : \n
+REF OVER Stock, Clerk : done
+@enduml

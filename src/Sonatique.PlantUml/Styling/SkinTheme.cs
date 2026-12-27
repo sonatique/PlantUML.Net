@@ -59,6 +59,12 @@ internal enum SkinElement
     /// <summary>The frame of a partition of a sequence diagram and its title, which the parameters of groups do not change.</summary>
     SequencePartition,
 
+    /// <summary>The frame of a reference (<c>ref over</c>) and its text.</summary>
+    Reference,
+
+    /// <summary>The tab of a reference.</summary>
+    ReferenceHeader,
+
     /// <summary>A divider (<c>== text ==</c>).</summary>
     Separator,
 
@@ -483,6 +489,8 @@ internal sealed record SkinTheme
             [SkinElement.GroupHeader] = root with { FontSize = 13, Bold = true, Fill = grayE, Line = Black, LineWidth = 1.5 },
             [SkinElement.GroupBody] = root,
             [SkinElement.SequencePartition] = root with { FontSize = 13, Bold = true, Line = Black, LineWidth = 1.5 },
+            [SkinElement.Reference] = root with { FontSize = 12, Line = Black, LineWidth = 1.5 },
+            [SkinElement.ReferenceHeader] = root with { FontSize = 13, Bold = true, Fill = grayE, Line = Black, LineWidth = 2 },
             [SkinElement.Separator] = root with { FontSize = 13, Bold = true, Fill = grayE, Line = Black, LineWidth = 2, Padding = 4 },
             [SkinElement.Delay] = root with { FontSize = 11, Dash = [1, 4], LineWidth = 0.5 },
             [SkinElement.Box] = root with { FontSize = 13, Bold = true, Fill = grayD, LineWidth = 0.5 },

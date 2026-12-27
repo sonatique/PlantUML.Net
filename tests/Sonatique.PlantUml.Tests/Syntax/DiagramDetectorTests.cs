@@ -997,15 +997,16 @@ public class DiagramDetectorTests
     }
 
     /// <summary>
-    ///     Validates which notes and references go on over the next lines: those without a text after a colon, where
-    ///     the colon of a look (<c>#red;line:blue</c>) starts no text.
+    ///     Validates which notes, references and participants go on over the next lines: those without a text after a
+    ///     colon, where the colon of a look (<c>#red;line:blue</c>) starts no text, and those with an open bracket.
     /// </summary>
     /// <param name="text">The statement.</param>
     /// <param name="closer">The closing keyword, or null for a statement of one line.</param>
     [Theory]
-    [InlineData("note left", "end note")]
-    [InlineData("note left #red;line:blue", "end note")]
-    [InlineData("note left #line:blue;red", "end note")]
+    [InlineData("note left", DiagramDetector.NoteAtStatementCloser)]
+    [InlineData("note left #red;line:blue", DiagramDetector.NoteAtStatementCloser)]
+    [InlineData("note left #line:blue;red", DiagramDetector.NoteAtStatementCloser)]
+    [InlineData("hnote left of A #red;line:blue", "end note")]
     [InlineData("ref over A #red;line:blue", "end ref")]
     [InlineData("note left : see #red;line:blue", null)]
     [InlineData("note left #red : x", null)]
@@ -1018,6 +1019,8 @@ public class DiagramDetectorTests
     [InlineData("note right of A #red;line:blue {", DiagramDetector.NoteBraceCloser)]
     [InlineData("note right : {", null)]
     [InlineData("note as N {", "end note")]
+    [InlineData("participant A [", DiagramDetector.ParticipantCloser)]
+    [InlineData("participant -> B : x [", null)]
     public void PlantUmlDiagramDetector_BlockCloser_ReadsTheLookOfANote(string text, string? closer) =>
         Assert.Equal(closer, DiagramDetector.BlockCloser(text));
 

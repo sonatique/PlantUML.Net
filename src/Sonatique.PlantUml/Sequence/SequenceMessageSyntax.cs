@@ -113,18 +113,25 @@ internal sealed class SequenceMessageSyntax
     }
 
     /// <summary>
-    ///     Reads what may stand before a statement: an <c>&amp;</c>, which puts it beside the one before it, and before a
-    ///     message its name for a measure (<c>{start} A -&gt; B</c>).
+    ///     Reads what may stand before a statement: an <c>&amp;</c>, which puts it beside the one before it, before a note
+    ///     a slash, which puts it on the row of the note before it, and before a message its name for a measure
+    ///     (<c>{start} A -&gt; B</c>).
     /// </summary>
     /// <param name="text">The text.</param>
-    /// <returns>Whether it stands beside the one before it, the name or null, and the index where the statement itself starts.</returns>
-    public static (bool WithPrevious, string? Anchor, int Start) ReadPrefix(string text)
+    /// <returns>Whether it stands beside the one before it, whether it has a slash, the name or null, and the index where the statement itself starts.</returns>
+    public static (bool WithPrevious, bool IsMerged, string? Anchor, int Start) ReadPrefix(string text)
     {
         var start = text.StartsWith('&') && text.Length > 1 ? SkipSpace(text, 1) : 0;
+        if (start < text.Length && text[start] == '/' && SkipSpace(text, start + 1) is var note
+            && DiagramDetector.FirstWord(text[note..]).ToLowerInvariant() is "note" or "hnote" or "rnote")
+        {
+            return (start > 0, true, null, note);
+        }
+
         var end = start;
         return ReadAnchor(text, ref end) is { } anchor && SkipSpace(text, end) is var message && message > end && IsMessage(text[message..])
-            ? (start > 0, anchor, message)
-            : (start > 0, null, start);
+            ? (start > 0, false, anchor, message)
+            : (start > 0, false, null, start);
     }
 
     /// <summary>

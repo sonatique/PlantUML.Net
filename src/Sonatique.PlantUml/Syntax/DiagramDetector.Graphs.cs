@@ -293,7 +293,7 @@ internal static partial class DiagramDetector
     /// </summary>
     private enum NoteForm
     {
-        /// <summary>A note at a participant or an element: <c>note left of A</c>, <c>note over A</c>.</summary>
+        /// <summary>A note at a participant or an element: <c>note left of A</c>, <c>note left A</c>, <c>note over A</c>.</summary>
         Participant,
 
         /// <summary>A note at the statement before it: <c>note left</c>.</summary>
@@ -358,7 +358,7 @@ internal static partial class DiagramDetector
             || (form == NoteForm.Previous && (SvekSyntax.TryKeyword(text, ref i, "on")
                 || (i < text.Length && text[i] == '#' && text.AsSpan(i..EndOfColor(text, i)).ContainsAny(':', ';'))))
             ? NoteForm.Graph
-            : form;
+            : form == NoteForm.Participant || (side is "left" or "right" && i < text.Length && (SvekSyntax.IsQuote(text[i]) || SequenceMessageSyntax.IsNameChar(text[i]))) ? NoteForm.Participant : NoteForm.Previous;
     }
 
     /// <summary>

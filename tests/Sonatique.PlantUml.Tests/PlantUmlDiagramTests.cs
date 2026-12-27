@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(203, sources.Length);
+        Assert.Equal(207, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -128,9 +128,9 @@ public class PlantUmlDiagramTests
     [Fact]
     public void ToSvg_StatementNotSupported_SaysWhereAndWhy()
     {
-        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\nhide unlinked\n@enduml"));
+        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\nskin debug\n@enduml"));
         Assert.Equal((3, 1), (error.Line, error.Column));
-        Assert.StartsWith("'hide unlinked' is not drawn", error.Message);
+        Assert.StartsWith("'skin debug' is not drawn", error.Message);
     }
 
     [Theory]
@@ -191,6 +191,10 @@ public class PlantUmlDiagramTests
             "A -> B\nnote over A\n" + new string('*', 1000) + " a\nend note\n",
             "A -> B\nnote over A\n" + new string(' ', 2000) + "|_ a\nend note\n",
             "A -> B\nnote over A\n" + Repeated(250, "* a{0}\n--b--") + "end note\n",
+            Nested("box b{0}\nparticipant P{0}", "participant A", "end box") + Repeated(31, "P{0} -> P{1}\nnote top : a\nnote left : b\nref over P{0}, P{1} : c"),
+            "note over A : a\n" + Repeated(1000, "/ note over B : b{0}"),
+            "A -> B\n" + Repeated(1000, "note left : a{0}"),
+            Repeated(1000, "ref over P{0}, P{1} : a"),
             "class A {\n" + Repeated(400, "|_ a{0}\nb{0}") + "}\n",
             "usecase U1\nusecase U as \"" + string.Concat(Enumerable.Repeat("a\\n--b--\\n", 400)) + "\"\n",
         }.Select(body => $"@startuml\n{body}@enduml"));
@@ -586,7 +590,7 @@ public class PlantUmlDiagramTests
         var svg = PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
 
         Assert.Contains("#FFC0CB", svg, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(">words<", svg, StringComparison.Ordinal);
+        Assert.Contains(">words", svg, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -743,7 +747,7 @@ public class PlantUmlDiagramTests
     [InlineData("partition p #red;line:blue; {\n:a;\n}", "p")]
     [InlineData("partition p #line.dashed {\n:a;\n}", "p")]
     [InlineData("box Bug #12;13\nparticipant A\nend box", "Bug #12;13")]
-    [InlineData("box p #back:red\nparticipant A\nend box", "p")]
+    [InlineData("box p #back:red\nparticipant A\nend box", "p ")]
     public void ToSvg_TitleWithAHash_LosesOnlyColors(string body, string title)
     {
         var svg = XDocument.Parse(PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));

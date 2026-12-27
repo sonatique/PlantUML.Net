@@ -60,11 +60,11 @@ internal sealed record SequenceParticipant(string Code, string Display, Particip
 }
 
 /// <summary>
-///     A box around consecutive participants (<c>box "title" #color</c> ... <c>end box</c>).
+///     A box around participants (<c>box "title" #color</c> ... <c>end box</c>), which may hold other boxes.
 /// </summary>
 /// <param name="Title">The title, or null.</param>
-/// <param name="First">The index of the first participant in the box.</param>
-/// <param name="Last">The index of the last participant in the box.</param>
+/// <param name="First">The index of the first participant in the box or in a box inside it.</param>
+/// <param name="Last">The index of the last one.</param>
 /// <param name="Location">The location of the <c>box</c> statement.</param>
 internal sealed record SequenceBox(string? Title, int First, int Last, PlantUmlLocation Location)
 {
@@ -72,6 +72,16 @@ internal sealed record SequenceBox(string? Title, int First, int Last, PlantUmlL
     ///     Gets the fill, or null for the theme's.
     /// </summary>
     public Rgba32? Fill { get; init; }
+
+    /// <summary>
+    ///     Gets the box around this one, or null.
+    /// </summary>
+    public SequenceBox? Parent { get; init; }
+
+    /// <summary>
+    ///     Gets how many boxes are around this one.
+    /// </summary>
+    public int Depth { get; init; }
 }
 
 /// <summary>
@@ -275,6 +285,12 @@ internal enum NotePosition
 
     /// <summary>Over one participant, or across several.</summary>
     Over,
+
+    /// <summary>Above the message before it.</summary>
+    Top,
+
+    /// <summary>Below the message before it.</summary>
+    Bottom,
 }
 
 /// <summary>
@@ -296,8 +312,8 @@ internal enum NoteShape
 ///     A note.
 /// </summary>
 /// <param name="Position">Where it is drawn.</param>
-/// <param name="First">The index of the participant (the first one of a note across several).</param>
-/// <param name="Last">The index of the last participant of a note across several; else <paramref name="First"/>.</param>
+/// <param name="First">The index of the participant (the first one that a note over several names).</param>
+/// <param name="Last">The index of the other participant of a note over several; else <paramref name="First"/>.</param>
 /// <param name="Text">The text (creole allowed).</param>
 /// <param name="Shape">The outline.</param>
 internal sealed record SequenceNote(NotePosition Position, int First, int Last, string Text, NoteShape Shape) : SequenceEvent
@@ -308,10 +324,41 @@ internal sealed record SequenceNote(NotePosition Position, int First, int Last, 
     public ElementColors? Colors { get; init; }
 
     /// <summary>
-    ///     Gets a value indicating whether the note is drawn on the row of the message before it (<c>note left</c> or
-    ///     <c>note right</c> without a participant, right after a message).
+    ///     Gets a value indicating whether the note belongs to the message, the reference or the group end before it and
+    ///     the notes at that (<c>note left</c>, <c>right</c>, <c>top</c> or <c>bottom</c> without a participant).
     /// </summary>
     public bool OnMessage { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the note goes from one participant to another one (which may be the same):
+    ///     <c>note over A, B</c> and <c>note across</c>.
+    /// </summary>
+    public bool IsSeveral { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the note goes over all participants (<c>note across</c>).
+    /// </summary>
+    public bool IsAcross { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the note shares the row of the notes right before it (the old <c>/ note</c>).
+    /// </summary>
+    public bool IsMerged { get; init; }
+}
+
+/// <summary>
+///     A reference to another diagram (<c>ref over A, B : text</c>): a frame over the life lines.
+/// </summary>
+/// <param name="First">The index of its first participant.</param>
+/// <param name="Last">The index of its last participant; the same when it is over one.</param>
+/// <param name="Text">The text (creole allowed), possibly empty.</param>
+/// <param name="Colors">The fill of its tab, or null for the theme's.</param>
+internal sealed record SequenceReference(int First, int Last, string Text, ElementColors? Colors) : SequenceEvent
+{
+    /// <summary>
+    ///     Gets the indexes of all participants that it names.
+    /// </summary>
+    public int[] Over { get; init; } = [];
 }
 
 /// <summary>

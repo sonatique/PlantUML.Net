@@ -38,17 +38,17 @@ public class SequenceParserTests
 
     /// <summary>
     ///     Validates that a participant used before it is declared is declared implicitly, and a later declaration
-    ///     changes it in place.
+    ///     changes only its place, as in PlantUML.
     /// </summary>
     [Fact]
-    public void PlantUmlSequenceParser_ImplicitParticipant_LaterDeclarationUpdatesIt()
+    public void PlantUmlSequenceParser_ImplicitParticipant_LaterDeclarationMovesItOnly()
     {
         // Act
-        var model = SequenceTestHelpers.Parse("A -> B : hi\nactor B");
+        var model = SequenceTestHelpers.Parse("A -> B : hi\nactor \"other\" as A #red");
 
         // Assert
-        Assert.Equal(2, model.Participants.Count);
-        Assert.Equal(ParticipantKind.Actor, model.Participants[1].Kind);
+        Assert.Equal([("B", "B"), ("A", "A")], model.Participants.Select(p => (p.Code, p.Display)));
+        Assert.Equal(ParticipantKind.Participant, model.Participants[1].Kind);
     }
 
     /// <summary>
@@ -402,7 +402,7 @@ public class SequenceParserTests
             $"A -> B ++ {color} : sent\nnote left of A {color} : x\nreturn {color} back");
 
         // Assert
-        Assert.Equal(["one", "two"], model.Boxes.Select(b => b.Title));
+        Assert.Equal(["one", "two "], model.Boxes.Select(b => b.Title));
         Assert.Equal(["sent", "back"], model.Events.OfType<SequenceMessage>().Select(m => m.Label));
         Assert.Equal("x", model.Events.OfType<SequenceNote>().Single().Text);
         var red = new Rgba32(255, 0, 0, 255);
@@ -564,8 +564,8 @@ public class SequenceParserTests
     }
 
     /// <summary>
-    ///     Validates the errors of groups and boxes: else and end outside a group, an unclosed group, a nested box, an
-    ///     unclosed box, and an end that closes nothing.
+    ///     Validates the errors of groups and boxes: else and end outside a group, an unclosed group, unclosed boxes,
+    ///     and an end that closes nothing.
     /// </summary>
     /// <param name="body">The statements.</param>
     /// <param name="line">The expected line of the error.</param>
@@ -574,7 +574,7 @@ public class SequenceParserTests
     [InlineData("A -> B\nalso x", 3)]
     [InlineData("A -> B\nend", 3)]
     [InlineData("alt x\nA -> B", 2)]
-    [InlineData("box\nparticipant A\nbox\nend box\nend box", 4)]
+    [InlineData("box\nparticipant A\nbox\nend box", 2)]
     [InlineData("box \"b\"\nparticipant A", 2)]
     [InlineData("A -> B\nend box", 3)]
     [InlineData("A -> B\nend nothing", 3)]
@@ -601,7 +601,7 @@ public class SequenceParserTests
         Assert.Equal(2, model.Boxes.Count);
         Assert.Equal(("Front", 0, 1), (model.Boxes[0].Title, model.Boxes[0].First, model.Boxes[0].Last));
         Assert.NotNull(model.Boxes[0].Fill);
-        Assert.Equal(("Back end", 2, 2), (model.Boxes[1].Title, model.Boxes[1].First, model.Boxes[1].Last));
+        Assert.Equal(("Back end ", 2, 2), (model.Boxes[1].Title, model.Boxes[1].First, model.Boxes[1].Last));
         Assert.NotNull(model.Boxes[1].Fill);
     }
 
@@ -725,13 +725,9 @@ public class SequenceParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("ref over A, B : see other", 3, "references (ref over) are not drawn")]
-    [InlineData("ref over A\nbody\nend ref", 3, "references (ref over) are not drawn")]
     [InlineData("newpage", 3, "page breaks (newpage) are not drawn")]
-    [InlineData("hide unlinked", 3, "'hide unlinked' is not drawn")]
     [InlineData("skin debug", 3, "'skin debug' is not drawn")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
-    [InlineData("ref over A, B #red;line:blue\nthe text\nend ref", 3, "references (ref over) are not drawn")]
     public void PlantUmlSequenceParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act
@@ -796,8 +792,8 @@ public class SequenceParserTests
     [InlineData("& participant C", 1, "'& participant C' cannot stand beside the statement before it")]
     [InlineData("& & B -> C : x", 1, "'& & B -> C : x' cannot stand beside the statement before it")]
     [InlineData("&  end box", 4, "'end box' does not close anything")]
-    [InlineData("&  note left : x", 4, "a note at a message cannot stand beside it with '&'")]
-    [InlineData("& note right\nx\nend note", 3, "a note at a message cannot stand beside it with '&'")]
+    [InlineData("&  note left : x", 4, "a note without a participant cannot stand beside the statement before it with '&'")]
+    [InlineData("& note right\nx\nend note", 3, "a note without a participant cannot stand beside the statement before it with '&'")]
     [InlineData("& note across : x", 3, "a note across all participants cannot stand beside the statement before it")]
     [InlineData("&", 1, "'&' is not a statement of a sequence diagram")]
     public void PlantUmlSequenceParser_AmpersandBeforeAnotherStatement_IsRefused(string statement, int column, string reason)
@@ -1070,7 +1066,7 @@ public class SequenceParserTests
     }
 
     /// <summary>
-    ///     Validates the limits on participants, messages, text length and group nesting.
+    ///     Validates the limits on participants, boxes, messages, text length and the nesting of groups and boxes.
     /// </summary>
     [Fact]
     public void PlantUmlSequenceParser_Limits_AreEnforced()
@@ -1087,11 +1083,18 @@ public class SequenceParserTests
         var note = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nnote over A : " + string.Concat(Enumerable.Repeat("%autonumber%", 400))));
         var number = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("autonumber 1.1.1.1.1.1.1\nA -> B : %autonumber%%autonumber%", new PlantUmlLimits { MaxLabelLength = 24 }));
 
+        var boxes = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("box\nend box\nbox\nend box\nA -> B", new PlantUmlLimits { MaxNodes = 1 }));
+        var boxDepth = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("box\nbox\nend box\nend box\nA -> B", new PlantUmlLimits { MaxNestingDepth = 1 }));
+        var title = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nbox " + new string('x', 20) + "\nend box", new PlantUmlLimits { MaxLabelLength = 10 }));
+        var reference = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nref over A : " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
+        var over = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nref over A, B, C : x", new PlantUmlLimits { MaxNodes = 2 }));
+
         // Assert
-        Assert.All([nodes, edges, receivers, borders, name, label, depth, start, note, number], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
+        Assert.All([nodes, edges, receivers, borders, name, label, depth, start, note, number, boxes, boxDepth, title, reference, over], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
         Assert.Equal(3, nodes.Line);
         Assert.Equal(3, edges.Line);
         Assert.Equal((3, 3), (receivers.Line, borders.Line));
+        Assert.Equal((4, 3, 3, 3, 3), (boxes.Line, boxDepth.Line, title.Line, reference.Line, over.Line));
         Assert.Equal(3, depth.Line);
 
         // (a text is checked as written, and again with its numbers)

@@ -1,0 +1,48 @@
+@startuml
+' Notes on every side of a message, and at the end of a group
+note across : over everybody, also those who come later
+Ann -> Bob : one
+note left : left
+note right : right\nof it
+Ann -> Bob : two
+note top : above a message
+Bob -> Ann : three
+note bottom #LightGreen : below it
+Ann -> Bob ++ : four
+note top : first
+note bottom
+the last one
+end note
+hnote right : beside it
+Bob -> Bob : a loop
+note left : one side
+hnote right : other side
+note bottom : under the loop
+deactivate Bob
+[-> Ann : in
+note left : on the free side
+Bob ->] : out
+note top : beside it too
+note over Ann : x
+& note over Bob : beside\nthe first
+& rnote right of Cid #Gold : and the third
+hnote right of Bob
+closed by its own word
+endhnote
+rnote over Cid
+also this one
+end rnote
+hnote over Cid, Cid : c
+Ann -> Bob : named
+note left Ann : without of
+alt a group
+  Ann -> Bob : in the group
+  note top : wide enough to stand out of the group
+else otherwise
+  Bob -> Cid : again
+  note left : inside
+end
+note left : after it
+note right : on both sides
+Cid -> Ann : last
+@enduml

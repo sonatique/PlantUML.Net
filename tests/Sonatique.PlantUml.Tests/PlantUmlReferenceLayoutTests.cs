@@ -14,8 +14,9 @@ namespace Sonatique.PlantUml.Tests;
 ///     Positions agree within 1.5 pixels and sizes within 3 % (and at least 2 pixels): the diagram size, the anchor of
 ///     every text (matched by its content, in document order), the main frame and the legend box, the boxes of the
 ///     participant heads and tails, the life lines with their dotted parts, the activation bars with their colors, the
-///     crosses, the lines and heads of the messages, and the frames, tabs and fills of the groups of a sequence diagram;
-///     the action boxes, the circles, and the diamonds and hexagons of an activity diagram.
+///     crosses, the lines and heads of the messages, the notes with the lines to their messages, the boxes around
+///     participants, and the frames, tabs and fills of the groups and references of a sequence diagram; the action boxes,
+///     the circles, and the diamonds and hexagons of an activity diagram.
 /// </remarks>
 public class PlantUmlReferenceLayoutTests
 {
@@ -184,7 +185,8 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks the box of every note with a folded corner.
+    ///     Checks the box of every note with a folded corner, and the dotted lines from the notes above and below a message
+    ///     to it. (The other slanted dotted lines are in the groups of their messages.)
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
@@ -210,6 +212,17 @@ public class PlantUmlReferenceLayoutTests
                     && Math.Abs(b.Y - points[0].Y) <= Tolerance && Math.Abs(b.Bottom - points[2].Y) <= Tolerance),
                 string.Create(CultureInfo.InvariantCulture, $"no note from ({points[0].X}, {points[0].Y}) to ({points[2].X}, {points[2].Y})"));
         }
+
+        var lines = scene.Items.OfType<ScenePath>().Where(p => p.Role == "note-line").Select(p => p.Segments.SelectMany(s => new[] { s.X, s.Y }).ToArray()).ToList();
+        foreach (var ends in golden.Root!.Elements(Svg + "g").Elements(Svg + "line").Where(l => Style(l, "stroke-dasharray") == "2,2").DistinctBy(l => l.ToString())
+            .Select(l => new[] { "x1", "y1", "x2", "y2" }.Select(n => Number(l.Attribute(n)!.Value)).ToArray()).Where(l => l[0] != l[2] && l[1] != l[3]))
+        {
+            var match = lines.FindIndex(l => l.Zip(ends).All(p => Math.Abs(p.First - p.Second) <= Tolerance));
+            Assert.True(match >= 0, $"no dotted line at {string.Join(' ', ends)}");
+            lines.RemoveAt(match);
+        }
+
+        Assert.Empty(lines.Select(l => string.Join(' ', l)));
     }
 
     /// <summary>
@@ -494,18 +507,20 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks the frames, the header tabs and the fills of the groups with their colors: every one of PlantUML's is one of
-    ///     ours, and there are no others. The fills are in the same order, because a later one covers the ones before it.
+    ///     Checks the frames and the header tabs of the groups and references, and the fills of the groups and the boxes
+    ///     around participants, with their colors: every one of PlantUML's is one of ours, and there are no others. The
+    ///     fills and the boxes are in the same order, because a later one covers the ones before it.
     /// </summary>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
     private static void AssertGroups(XDocument golden, Scene scene)
     {
-        // (PlantUML draws every frame twice, and a divider is a filled box too, 3 pixels high)
+        // (PlantUML draws every frame twice, the tab of a reference has a thicker line, the boxes come before everything
+        // else but may be missing before a first note without a folded corner, and a divider is a filled box too, 3 pixels high)
         double[] BoxOf(XElement rect) => [.. new[] { "x", "y", "width", "height" }.Select(n => Number(rect.Attribute(n)!.Value))];
         var rects = golden.Root!.Elements(Svg + "g").Elements(Svg + "rect").ToList();
         var frames = rects.Where(r => Fill(r) == "none" && Style(r, "stroke-width") == "1.5").DistinctBy(r => r.ToString()).Select(r => ("frame", BoxOf(r)));
-        var tabs = golden.Descendants(Svg + "path").Where(p => Style(p, "stroke-width") == "1.5" && Fill(p) != "none").Select(p =>
+        var tabs = golden.Descendants(Svg + "path").Where(p => Style(p, "stroke-width") is "1.5" or "2" && Fill(p) != "none").Select(p =>
         {
             var points = p.Attribute("d")!.Value.Split(' ').Select(c => c[1..].Split(',').Select(Number).ToArray()).ToList();
             return (Fill(p), new[] { points[0][0], points[0][1], points[1][0] - points[0][0], points[3][1] - points[0][1] });
@@ -516,8 +531,10 @@ public class PlantUmlReferenceLayoutTests
         var fills = rects.Where(r => Fill(r) != "none" && (Style(r, "stroke") is "none" || Style(r, "stroke") == Fill(r)) && Number(r.Attribute("height")!.Value) > 3)
             .Select(r => (Fill(r), BoxOf(r)))
             .Where(f => !cells.Exists(c => c.Zip(f.Item2).All(p => Math.Abs(p.First - p.Second) <= Tolerance)));
+        var boxes = rects.TakeWhile(r => Style(r, "stroke") == "#181818" && Style(r, "stroke-width") == "0.5" && Fill(r) != "#FEFFDD").Select(r => (Fill(r), BoxOf(r)));
 
-        AssertSame(frames.Concat(tabs).OrderBy(b => b.Item2[1]).ThenBy(b => b.Item2[0]).ThenBy(b => b.Item1), Ours("group", "group-header").OrderBy(b => b.Box[1]).ThenBy(b => b.Box[0]).ThenBy(b => b.Color));
+        AssertSame(boxes, Ours("box"));
+        AssertSame(frames.Concat(tabs).OrderBy(b => b.Item2[1]).ThenBy(b => b.Item2[0]).ThenBy(b => b.Item1), Ours("group", "group-header", "reference", "reference-header").OrderBy(b => b.Box[1]).ThenBy(b => b.Box[0]).ThenBy(b => b.Color));
         AssertSame(fills, Ours("group-fill"));
 
         IEnumerable<(string Color, double[] Box)> Ours(params string[] roles) => scene.Items.OfType<ScenePath>().Where(p => roles.Contains(p.Role))

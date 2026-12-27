@@ -175,6 +175,29 @@ internal sealed record PlacedSelf(
     double TextTop) : PlacedItem;
 
 /// <summary>
+///     A placed reference.
+/// </summary>
+/// <param name="Reference">The reference.</param>
+/// <param name="X">The left edge of the frame.</param>
+/// <param name="Y">The top of the frame.</param>
+/// <param name="Width">The width of the frame.</param>
+/// <param name="Height">The height of the frame.</param>
+/// <param name="Header">The text of the tab.</param>
+/// <param name="TabWidth">The width of the tab.</param>
+/// <param name="TabHeight">The height of the tab.</param>
+/// <param name="Text">The text.</param>
+internal sealed record PlacedReference(
+    SequenceReference Reference,
+    double X,
+    double Y,
+    double Width,
+    double Height,
+    TextBlock Header,
+    double TabWidth,
+    double TabHeight,
+    TextBlock Text) : PlacedItem;
+
+/// <summary>
 ///     A placed note.
 /// </summary>
 /// <param name="Note">The note.</param>
@@ -193,7 +216,13 @@ internal sealed record PlacedNote(
     double Height,
     TextBlock Text,
     double TextX,
-    double TextTop) : PlacedItem;
+    double TextTop) : PlacedItem
+{
+    /// <summary>
+    ///     Gets the dashed line from a message to a note above or below it, or null.
+    /// </summary>
+    public (double X1, double Y1, double X2, double Y2)? Line { get; init; }
+}
 
 /// <summary>
 ///     A section separator (<c>else</c>) of a placed group.
@@ -323,7 +352,7 @@ internal sealed record SequenceGeometry(
 /// <remarks>
 ///     <para>
 ///         <b>Columns.</b> Every participant has a column as wide as its head; neighbor columns are at least 10 pixels
-///         apart (20 at the edge of a box). A message pushes its receiver right until the arrow is as long as its text
+///         apart (20 between two boxes, and more where a box has a margin). A message pushes its receiver right until the arrow is as long as its text
 ///         plus 24 pixels (plus 5 pixels for each activation box it meets); a message to itself pushes the participants
 ///         apart on the side of its loop; a group frame pushes the participants outside it past its margins. The
 ///         constraints all point from left to right, so one pass in column order solves them, except when rows stand side
@@ -353,9 +382,6 @@ internal sealed partial class SequenceLayout
 
     /// <summary>The smallest space between neighbor columns.</summary>
     private const double ColumnGap = 10;
-
-    /// <summary>The extra space at the edges of a box.</summary>
-    private const double BoxMargin = 10;
 
     /// <summary>The length a message arrow needs beyond its text.</summary>
     private const double MessageMargin = 24;
@@ -411,9 +437,6 @@ internal sealed partial class SequenceLayout
     /// <summary>The left of every head side by side, without any space: where PlantUML starts to move them.</summary>
     private readonly double[] _starts;
 
-    /// <summary>The margins inside each box beside its participants (for a title wider than them, and for loops).</summary>
-    private readonly (double Left, double Right)[] _boxMargins;
-
     /// <summary>The work done so far.</summary>
     private long _work;
 
@@ -429,7 +452,9 @@ internal sealed partial class SequenceLayout
         _info = new EventInfo[model.Events.Count];
         _columns = new ColumnInfo[model.Participants.Count];
         _starts = new double[_columns.Length];
-        _boxMargins = new (double, double)[model.Boxes.Count];
+        _titleMargins = new (double, double)[_columns.Length];
+        _margins = new (double, double)[_columns.Length];
+        _titles = new TextBlock?[model.Boxes.Count];
     }
 
     /// <summary>
@@ -516,6 +541,7 @@ internal sealed partial class SequenceLayout
         for (var i = 0; i < _columns.Length; i++)
         {
             _columns[i] = MeasureParticipant(_model.Participants[i]);
+            _starts[i] = i == 0 ? 0 : _starts[i - 1] + _columns[i - 1].Width;
         }
 
         var levels = new int[_columns.Length];
@@ -537,45 +563,8 @@ internal sealed partial class SequenceLayout
             _columns[i] = _columns[i] with { MaxLevel = maxLevels[i] };
         }
 
+        MeasureNoteRows();
         MeasureBoxes();
-    }
-
-    /// <summary>
-    ///     Measures the margins of the boxes: a title wider than the participants of its box (measured side by side)
-    ///     widens it on both sides, and the loops of its first and its last participant on their side.
-    /// </summary>
-    private void MeasureBoxes()
-    {
-        if (_boxMargins.Length == 0)
-        {
-            return;
-        }
-
-        var loops = new (double Left, double Right)[_columns.Length];
-        for (var i = 0; i < _info.Length; i++)
-        {
-            if (_model.Events[i] is SequenceMessage { IsSelf: true, From: var p } self)
-            {
-                var reach = ReachOf(self, _info[i]);
-                loops[p] = (Math.Max(loops[p].Left, reach.Left), Math.Max(loops[p].Right, reach.Right));
-            }
-        }
-
-        for (var b = 0; b < _boxMargins.Length; b++)
-        {
-            var box = _model.Boxes[b];
-            var margin = 0.0;
-            if (box.Title is not null)
-            {
-                var title = Text(box.Title, Theme[SkinElement.Box], box.Location);
-                var participants = Enumerable.Range(box.First, box.Last - box.First + 1).Sum(p => _columns[p].Width);
-                margin = Math.Max(0, (title.Width + 16 - participants) / 2);
-            }
-
-            _boxMargins[b] = (
-                Math.Max(margin, loops[box.First].Left - (_columns[box.First].Width / 2)),
-                Math.Max(margin, loops[box.Last].Right - (_columns[box.Last].Width / 2)));
-        }
     }
 
     /// <summary>
@@ -665,7 +654,7 @@ internal sealed partial class SequenceLayout
                 break;
             case SequenceNote note:
                 MeasureNote(note, info);
-                info.LevelFrom = note.Position == NotePosition.Right ? LevelBeside(index, note.First, levels[note.First]) : 0;
+                info.LevelFrom = note is { Position: NotePosition.Right, OnMessage: false } ? LevelBeside(index, note.First, levels[note.First]) : 0;
                 break;
             case SequenceGroupStart start:
                 MeasureGroup(start, info);
@@ -683,6 +672,9 @@ internal sealed partial class SequenceLayout
                 break;
             case SequenceSpace space:
                 info.Height = space.Height;
+                break;
+            case SequenceReference reference:
+                MeasureReference(reference, info);
                 break;
             case SequenceMeasure measure:
                 info.Text = measure.Text.Length == 0 ? null : Text(measure.Text, Theme[SkinElement.Arrow], item.Location);
@@ -757,6 +749,17 @@ internal sealed partial class SequenceLayout
             info.Label = info.Label with { Natural = null };
         }
 
+        // (the lines of a label are aligned as the label itself; for 'direction' PlantUML leaves them on the left)
+        info.Label = info.Label with
+        {
+            Natural = info.Label.Natural ?? Theme.MessageAlign switch
+            {
+                "center" => TextAlign.Center,
+                "right" => TextAlign.Right,
+                _ => null,
+            },
+        };
+
         info.Number = message.Number is null ? null : Text(message.Number, style, message.Location);
         var numberWidth = info.Number is null ? 0 : info.Number.Width + 4;
 
@@ -818,7 +821,13 @@ internal sealed partial class SequenceLayout
         // A note has paddings of 6 and 15 around its text and 5 above and below; a hexagon 12 and a rectangle 4 on
         // every side; every outline is 5 pixels inside its layout box
         var style = note.Colors?.Over(Theme[SkinElement.Note]) ?? Theme[SkinElement.Note];
-        info.Text = Text(note.Text, style, note.Location, mode: note.Shape == NoteShape.Note ? TextMode.Body : TextMode.Full) with { Natural = null };
+        info.Text = Text(note.Text, style, note.Location, mode: note.Shape == NoteShape.Note ? TextMode.Body : TextMode.Full);
+        if (note.Shape == NoteShape.Note)
+        {
+            // (PlantUML does not read the alignment of a text on a sheet)
+            info.Text = info.Text with { Natural = null };
+        }
+
         var (padX, padY) = note.Shape switch
         {
             NoteShape.Hexagon => (24.0, 8.0),
@@ -952,10 +961,19 @@ internal sealed partial class SequenceLayout
         /// <summary>Gets or sets what the life changes right after a message do to its receiver.</summary>
         public Ahead AheadTo { get; set; }
 
-        /// <summary>Gets or sets the width of a group's header tab.</summary>
+        /// <summary>Gets or sets the width of the header tab of a group or a reference.</summary>
         public double TabWidth { get; set; }
 
-        /// <summary>Gets or sets the height of a group's header tab.</summary>
+        /// <summary>Gets or sets the height of the header tab of a group or a reference.</summary>
         public double TabHeight { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether a note shares its row with the notes beside it in the text.</summary>
+        public bool IsMerged { get; set; }
+
+        /// <summary>Gets or sets how far such a note is moved out by the others at its place; for a reference over one participant, the x where that was at first.</summary>
+        public double Offset { get; set; }
+
+        /// <summary>Gets or sets the widths of the notes at a reference, or at the end of a group that starts here.</summary>
+        public (double Left, double Right) Notes { get; set; }
     }
 }

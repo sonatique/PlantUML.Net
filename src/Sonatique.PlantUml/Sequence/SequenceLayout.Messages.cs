@@ -17,18 +17,23 @@ internal sealed partial class SequenceLayout
     private SequenceGeometry PlaceRows(double[] positions)
     {
         var n = _columns.Length;
-        var titles = _model.Boxes.Select(b => b.Title is null ? null : Text(b.Title, Theme[SkinElement.Box] with { Fill = b.Fill ?? Theme[SkinElement.Box].Fill }, b.Location)).ToArray();
-        var titleHeight = titles.Length == 0 ? 0 : titles.Max(t => t?.Height ?? 0);
-        var headTop = _model.Boxes.Count == 0 ? Margin : Margin + 1 + titleHeight + 4;
+        var titleHeights = TitleHeights();
+        var headTop = Margin + titleHeights.Values.DefaultIfEmpty(0).Max();
         var headHeight = n == 0 ? 0 : _columns.Max(c => c.Height);
         var headBottom = headTop + headHeight;
 
         var state = new RowState(n) { Y = headBottom + FirstRowGap, Top = headBottom + FirstRowGap };
-        var (before, after) = BoxEdges();
         for (var p = 0; p < n; p++)
         {
             var half = _columns[p].Width / 2;
-            state.Extent(positions[p] - half - before[p], positions[p] + Math.Max(half + after[p], LiveDelta * _columns[p].MaxLevel));
+            state.Extent(positions[p] - half, positions[p] + Math.Max(half, LiveDelta * _columns[p].MaxLevel));
+        }
+
+        foreach (var box in _model.Boxes)
+        {
+            state.Extent(
+                positions[box.First] - (_columns[box.First].Width / 2) - _titleMargins[box.First].Left,
+                positions[box.Last] + (_columns[box.Last].Width / 2) + _titleMargins[box.Last].Right + BoxGap);
         }
 
         // (as in PlantUML, the diagram starts at its left edge also when every participant was pushed away from it)
@@ -60,25 +65,18 @@ internal sealed partial class SequenceLayout
         }
 
         var bottom = footbox ? lifelineEnd + headHeight : lifelineEnd;
-        var boxes = PlaceBoxes(participants, titles, bottom);
-        if (boxes.Count > 0)
-        {
-            bottom += 10;
-            foreach (var box in boxes)
-            {
-                state.Extent(box.X, box.X + box.Width);
-            }
-        }
-
+        var boxes = PlaceBoxes(participants, titleHeights, bottom);
+        bottom += boxes.Count > 0 ? 10 : 0;
         FinishBorders(state);
         var lifelines = FinishLives(positions, state, headBottom, lifelineEnd);
         var minX = double.IsFinite(state.MinX) ? state.MinX : Margin;
         var maxX = double.IsFinite(state.MaxX) ? state.MaxX : minX;
         var bodyRight = maxX;
-        if (_frames.Count > 0 || (_model.Events.Count > 0 && _model.Events[^1] is SequenceMeasure))
+        if (_frames.Count > 0 || (_model.Events.Count > 0 && _model.Events[^1] is SequenceMeasure) || _model.Events.Any(e => e is SequenceNote { IsSeveral: true }))
         {
-            // The text of a measure, and what stands out of a frame that was read early, is still on the page, without a margin
-            maxX = Math.Max(maxX, state.Items.Max(RightOf) - Margin);
+            // The text of a measure, what stands out of a frame that was read early, and a note that grew with the columns
+            // are still on the page, without a margin
+            maxX = Math.Max(maxX, state.Items.Select(RightOf).Concat(boxes.Select(b => b.X + b.Width)).Max() - Margin);
         }
 
         return new SequenceGeometry(
@@ -105,6 +103,7 @@ internal sealed partial class SequenceLayout
         return item switch
         {
             PlacedGroup group => group.Y + group.Height - 1,
+            PlacedReference reference => reference.Y + reference.Height - 1,
             PlacedNote note => note.Y + note.Height - (note.Note.Shape == NoteShape.Box ? 1 : 0),
             PlacedDivider divider => divider.Top + ((divider.Height + divider.RectHeight) / 2) - 1,
             PlacedDelay delay => OfText(delay.Text, delay.Top),
@@ -160,6 +159,7 @@ internal sealed partial class SequenceLayout
         return item switch
         {
             PlacedGroup group => group.X + group.Width,
+            PlacedReference reference => reference.X + reference.Width,
             PlacedNote note => note.X + note.Width,
             PlacedSelf self => Math.Max(self.TurnX, OfText(self.TextX, self.Number, self.Label)),
             PlacedMeasure measure => measure.TextX + (measure.Text?.Width ?? 0),
@@ -196,6 +196,10 @@ internal sealed partial class SequenceLayout
                     PlaceLifeEvent(life, info, positions, state);
                     state.Notes = null;
                     break;
+                case SequenceNote when info.IsMerged:
+                    state.LastMessage = -1;
+                    i = PlaceMergedNotes(i, positions, state);
+                    break;
                 case SequenceNote note:
                     state.LastMessage = -1;
                     PlaceNote(note, info, PlaceBeside(i, info.Height, state), positions, state);
@@ -207,7 +211,10 @@ internal sealed partial class SequenceLayout
                     PlaceElse(otherwise, info, state);
                     break;
                 case SequenceGroupEnd:
-                    CloseGroup(state);
+                    i = CloseGroup(i, state);
+                    break;
+                case SequenceReference reference:
+                    i = PlaceReference(reference, i, positions, state);
                     break;
                 case SequenceDivider:
                     PlaceDivider(info, state);
@@ -290,7 +297,7 @@ internal sealed partial class SequenceLayout
             Tick();
             switch (_model.Events[i])
             {
-                case SequenceNote { OnMessage: true }:
+                case SequenceNote { OnMessage: true } or SequenceNote { IsMerged: true }:
                     continue;
                 case SequenceArrow { WithPrevious: true }:
                     notes = null;
@@ -321,7 +328,7 @@ internal sealed partial class SequenceLayout
     /// </summary>
     /// <param name="note">The note.</param>
     /// <returns>Its participant, its side, and whether it is over several participants.</returns>
-    private static (int, NotePosition, bool) PlaceOf(SequenceNote note) => (note.First, note.Position, note.First != note.Last);
+    private static (int, NotePosition, bool) PlaceOf(SequenceNote note) => (note.First, note.Position, note.IsSeveral);
 
     /// <summary>
     ///     Places a message with the notes on its row.
@@ -340,49 +347,18 @@ internal sealed partial class SequenceLayout
         state.LastMessage = silent ? state.LastMessage : index;
         var reach = ReachOf(message, info);
         var (left, right) = (positions[reach.First], positions[reach.Last]);
-        var height = info.Height;
-        for (var i = index + 1; i < _model.Events.Count && _model.Events[i] is SequenceNote { OnMessage: true }; i++)
-        {
-            height = Math.Max(height, _info[i].Height);
-        }
+        var row = RowOf(index, left, right);
+        var top = PlaceBeside(index, row.Height, state);
+        state.Extent(row.Left, row.Right, row.DrawnLeft, row.DrawnRight);
+        info.Place = (top + info.Line, row.Left, row.Right);
 
-        var top = PlaceBeside(index, height, state);
-        state.Extent(left - reach.Left, right + reach.Right, left - reach.DrawnLeft, right + reach.DrawnRight);
-        if (reach.First != reach.Last && NoteAt(index, NotePosition.Right) is null)
-        {
-            // (that long is the arrow anyway, except while the columns are still moving)
-            state.Extent(left - reach.Left, left - reach.Left + info.TextWidth + MessageMargin);
-        }
-
-        info.Place = (top + info.Line, left - reach.Left, right + reach.Right);
+        // (as in PlantUML, only what is drawn moves down for a note above the message, not its life changes)
         var changeY = message is SequenceMessage { IsSelf: true } self
-            ? PlaceSelf(self, info, reach, top, positions, state)
-            : PlaceArrow(message, info, reach, top, positions, state);
-        while (index + 1 < _model.Events.Count && _model.Events[index + 1] is SequenceNote { OnMessage: true } note)
-        {
-            index++;
-            var noteInfo = _info[index];
-
-            // (a group frame does not go around the free space between the note and its message)
-            var width = noteInfo.TextWidth;
-            if (note.Position == NotePosition.Left)
-            {
-                var x = left - reach.NoteLeft - width;
-                PlaceNoteBox(note, noteInfo, top, x, width, state);
-                state.Extent(x, double.NegativeInfinity, x + reach.Left - reach.DrawnLeft);
-                info.Place = info.Place with { Left = x };
-            }
-            else
-            {
-                var x = right + reach.NoteRight;
-                PlaceNoteBox(note, noteInfo, top, x, width, state);
-                state.Extent(double.PositiveInfinity, x + width, frameMax: x + width - (reach.Right - reach.DrawnRight));
-                info.Place = info.Place with { Right = x + width };
-            }
-        }
-
-        AddSteps(message, info, top, changeY, silent, state);
-        return index;
+            ? PlaceSelf(self, info, reach, top + row.Above, positions, state)
+            : PlaceArrow(message, info, reach, top + row.Above, positions, state);
+        RowOf(index, left, right, top, state);
+        AddSteps(message, info, top, changeY - row.Above, silent, state);
+        return EndOfNotes(index);
     }
 
     /// <summary>
@@ -589,38 +565,21 @@ internal sealed partial class SequenceLayout
     /// <param name="state">The row state.</param>
     private void PlaceNote(SequenceNote note, EventInfo info, double top, double[] positions, RowState state)
     {
-        var (first, last) = (Math.Min(note.First, note.Last), Math.Max(note.First, note.Last));
-        double x;
-        var used = info.TextWidth;
-        switch (note.Position)
+        var middle = (positions[note.First] + positions[note.Last]) / 2;
+        var (left, right) = SpanOf(note, info);
+        if (!note.IsSeveral)
         {
-            case NotePosition.Left:
-                x = positions[first] - used;
-                break;
-            case NotePosition.Right:
-                x = positions[first] + (LiveDelta * info.LevelFrom);
-                break;
-            default:
-                // (as PlantUML does, a note over 'B, A' with A before B is as wide as its text)
-                if (note.First < note.Last)
-                {
-                    var span = positions[last] + (_columns[last].Width / 2) - (positions[first] - (_columns[first].Width / 2));
-                    used = Math.Max(used, span);
-                }
-
-                x = ((positions[first] + positions[last]) / 2) - (used / 2);
-                break;
-        }
-
-        PlaceNoteBox(note, info, top, x, used, state);
-        if (note.First == note.Last)
-        {
-            state.Extent(x, x + used);
+            PlaceNoteBox(note, info, top, middle + left, info.TextWidth, state);
+            state.Extent(middle + left, middle + right);
             return;
         }
 
+        // (as PlantUML does, a note over 'B, A' with A before B is as wide as its text)
+        var used = Math.Max(info.TextWidth, positions[note.Last] + (_columns[note.Last].Width / 2) - (positions[note.First] - (_columns[note.First].Width / 2)));
+        PlaceNoteBox(note, info, top, middle - (used / 2), used, state);
+
         // (as in PlantUML, the room of a note over several participants is the one before the columns moved)
-        var (middle, half) = ((positions[first] + positions[last]) / 2, WidthOver(note, info) / 2);
+        var half = right;
         state.Extent(
             Math.Min(middle - half, positions[note.First] - (_columns[note.First].Width / 2)),
             Math.Max(middle + half, positions[note.Last] + (_columns[note.Last].Width / 2)));
@@ -636,7 +595,8 @@ internal sealed partial class SequenceLayout
     /// <param name="x">The left of the layout box.</param>
     /// <param name="used">The width of the layout box (wider than the note's own width for a note across participants).</param>
     /// <param name="state">The row state.</param>
-    private static void PlaceNoteBox(SequenceNote note, EventInfo info, double top, double x, double used, RowState state)
+    /// <param name="line">The line to its message, or null.</param>
+    private static void PlaceNoteBox(SequenceNote note, EventInfo info, double top, double x, double used, RowState state, (double X1, double Y1, double X2, double Y2)? line = null)
     {
         var text = info.Text!;
         var outlineX = x + 5;
@@ -650,7 +610,7 @@ internal sealed partial class SequenceLayout
             NoteShape.Box => (4.0, 4.0),
             _ => (6.0, 5.0),
         };
-        state.Items.Add(new PlacedNote(note, outlineX, outlineY, outlineWidth, outlineHeight, text, outlineX + textX + shift, outlineY + textY));
+        state.Items.Add(new PlacedNote(note, outlineX, outlineY, outlineWidth, outlineHeight, text, outlineX + textX + shift, outlineY + textY) { Line = line });
     }
 
     /// <summary>
@@ -673,6 +633,9 @@ internal sealed partial class SequenceLayout
 
         /// <summary>Gets or sets the places of the notes side by side right before the next event, or null.</summary>
         public HashSet<(int First, NotePosition Position, bool Several)>? Notes { get; set; }
+
+        /// <summary>Gets the x of the left edge of the diagram when a group is read while the columns are moving, else null.</summary>
+        public double? EarlyEdge { get; init; }
 
         /// <summary>Gets the placed events.</summary>
         public List<PlacedItem> Items { get; } = [];

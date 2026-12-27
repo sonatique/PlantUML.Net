@@ -92,6 +92,9 @@ internal static partial class SequenceRenderer
             case PlacedGroup group:
                 DrawGroup(group, theme, items);
                 break;
+            case PlacedReference reference:
+                DrawReference(reference, theme, items);
+                break;
             case PlacedDivider divider:
                 DrawDivider(divider, theme, items);
                 break;
