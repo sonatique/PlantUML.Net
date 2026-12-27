@@ -476,8 +476,9 @@ internal sealed partial class SvekLayout
     private TextBlock Measure(string text, SkinElement element, PlantUmlLocation location, TextMode mode, Rgba32? color = null)
     {
         var style = _diagram.Theme[element];
+        style = style with { FontColor = color ?? style.FontColor };
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        return _context.Text.Layout(text, font, color ?? style.FontColor, 0, location, mode);
+        return _context.Text.Layout(text, font, style.FontColor, 0, location, mode);
     }
 
     /// <summary>

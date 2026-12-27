@@ -223,8 +223,11 @@ internal static class StateRenderer
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
         var style = StyleOf(element, theme[SkinElement.State]);
-        var name = Layout(text, element.Display, element.IsImplied ? style with { Bold = true } : style, element.Location);
-        var description = Describe(element, theme, text);
+
+        // As in PlantUML, text:automatic is not drawn here, and an automatic color of the skin is the one seen on the page
+        var color = element.Colors?.Text is { } written && written != ElementStyle.AutomaticText ? written : (theme[SkinElement.State] with { Fill = null }).FontColor;
+        var name = Layout(text, element.Display, style with { FontColor = color, Bold = style.Bold || element.IsImplied }, element.Location);
+        var description = Describe(element, theme, text, null);
         return new StateCompositeImage(element, name, description, style);
     }
 
@@ -276,9 +279,10 @@ internal static class StateRenderer
     /// <param name="element">The element.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout.</param>
+    /// <param name="fill">The fill that decides an automatic text color, or null for the page.</param>
     /// <returns>The descriptions, one line or more for each.</returns>
-    private static TextBlock Describe(StateElement element, SkinTheme theme, TextLayout text) =>
-        Layout(text, string.Join('\n', element.Descriptions), theme[SkinElement.StateAttribute] with { Fill = StyleOf(element, theme[SkinElement.State]).Fill }, element.Location) with { Natural = null };
+    private static TextBlock Describe(StateElement element, SkinTheme theme, TextLayout text, Rgba32? fill) =>
+        Layout(text, string.Join('\n', element.Descriptions), theme[SkinElement.StateAttribute] with { Fill = fill }, element.Location) with { Natural = null };
 
     /// <summary>
     ///     Draws the descriptions of a state.
@@ -334,7 +338,7 @@ internal static class StateRenderer
     {
         var style = StyleOf(element, theme[SkinElement.State]);
         var name = Layout(text, element.Display, style, element.Location);
-        var description = Describe(element, theme, text);
+        var description = Describe(element, theme, text, style.Fill);
         var stroke = style.Stroke;
         var radius = style.RoundCorner / 2;
         ScenePath Path(IReadOnlyList<SceneSegment> segments, string role, Rgba32? pathFill) =>

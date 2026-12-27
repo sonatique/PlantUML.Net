@@ -156,6 +156,8 @@ public class PlantUmlSystemIntegrationTests
     [InlineData("start\npartition Q #navy {\n:a;\nnote right #black : n\n}\n:b; <<#black>>\nstop", "Q n b")]
     [InlineData("state A #navy : x\nstate B\nA --> B : l\nnote right of B #black : n", "A x n")]
     [InlineData("class A\nclass B\nA --> B : l\nnote on link #black : n\nnote left of A #navy : m\nnote \"o\" as N #black", "n m o")]
+    [InlineData("state A #navy : x\nstate A {\nstate b #black\n}", "b")]
+    [InlineData("skinparam backgroundColor navy\nstate A #white : x\nstate A {\nstate b #white\n}", "A x")]
     public void PlantUml_AutomaticFontColor_IsSeenOnTheFill(string body, string white)
     {
         // Act
@@ -166,5 +168,30 @@ public class PlantUmlSystemIntegrationTests
         Assert.Equal(white.Split(' ').Order(StringComparer.Ordinal), words[SkinTheme.White].Distinct().Order(StringComparer.Ordinal));
         Assert.NotEmpty(words[SkinTheme.Black]);
         Assert.Empty(words[SkinTheme.Black].Intersect(words[SkinTheme.White]));
+    }
+
+    /// <summary>
+    ///     Validates <c>text:automatic</c> at an element, a frame, a link, and a note: the text is white on a dark fill, as
+    ///     in PlantUML's pictures.
+    /// </summary>
+    /// <param name="body">The text of the diagram.</param>
+    /// <param name="white">The words that are white.</param>
+    [Theory]
+    [InlineData("state A #navy;text:Automatic\nstate B #yellow;text:automatic\nstate C", "A")]
+    [InlineData("class A #navy;text:automatic;header:white {\nx\n}\nclass B #text:automatic;back:navy {\ny\n}", "x B y")]
+    [InlineData("package P #navy;text:automatic {\nclass c\n}", "P")]
+    [InlineData("skinparam backgroundColor navy\nstate A #white;text:automatic {\nstate b #navy;text:automatic\n}", "b")]
+    [InlineData("component A #navy;text:automatic\nrectangle R #navy;text:automatic {\n[b]\n}", "A R")]
+    [InlineData("start\n:a;\nnote right #navy;text:automatic : n", "n")]
+    [InlineData("skinparam backgroundColor navy\nclass A\nclass B\nA --> B #line:red;text:automatic : t", "t")]
+    public void PlantUml_AutomaticTextColorOfAnElement_IsSeenOnTheFill(string body, string white)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("@startuml\n" + body + "\n@enduml\n").LayoutScene();
+
+        // Assert
+        var words = scene.Items.OfType<SceneText>().Where(t => t.Role != "class-spot-text").SelectMany(t => t.Runs).ToLookup(r => r.Color, r => r.Text);
+        Assert.Equal([SkinTheme.Black, SkinTheme.White], words.Select(w => w.Key).OrderBy(c => c.R));
+        Assert.Equal(white.Split(' ').Order(StringComparer.Ordinal), words[SkinTheme.White].Order(StringComparer.Ordinal));
     }
 }

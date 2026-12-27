@@ -149,7 +149,7 @@ internal static partial class ClassRenderer
     /// <returns>The name, the stereotypes (or null), and the size of the title.</returns>
     private static (TextBlock Name, TextBlock? Stereotype, double Width, double Height) MeasureObjectTitle(Painter painter, ClassPortions portions)
     {
-        var name = painter.Layout(painter.Entity.Display, painter.Style);
+        var name = painter.Layout(painter.Entity.Display, painter.NameStyle);
         var labels = painter.Entity.Stereotypes;
         var stereotype = portions.Stereotype && labels.Count > 0
             ? painter.Layout(string.Join("\n", labels.Select(s => "\u00AB" + s.Trim() + "\u00BB")), painter.StereotypeStyle)

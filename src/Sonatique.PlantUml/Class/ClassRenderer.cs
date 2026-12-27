@@ -300,8 +300,9 @@ internal static partial class ClassRenderer
             var colors = entity is { Kind: ClassKind.Map, Colors: { } ofMap } ? ofMap with { Text = null, Pattern = null } : entity.Colors;
             Style = colors?.Over(Skin) ?? Skin;
 
-            // (the fill of the box decides an automatic text color)
-            StereotypeStyle = theme[entity.IsObjectLike ? SkinElement.ObjectStereotype : SkinElement.ClassStereotype] with { Fill = Style.Fill };
+            // (the fill behind a text decides an automatic text color)
+            NameStyle = Style with { Fill = colors?.Header ?? Style.Fill };
+            StereotypeStyle = theme[entity.IsObjectLike ? SkinElement.ObjectStereotype : SkinElement.ClassStereotype] with { Fill = NameStyle.Fill };
             TreeStyle = (entity.IsObjectLike ? Skin : theme[SkinElement.ClassAttribute]) with { Fill = Style.Fill };
             MemberStyle = TreeStyle with { FontColor = colors?.Text ?? TreeStyle.FontColor };
         }
@@ -320,6 +321,9 @@ internal static partial class ClassRenderer
 
         /// <summary>Gets the style of the box without the colors of the entity.</summary>
         public ElementStyle Skin { get; }
+
+        /// <summary>Gets the style of the name.</summary>
+        public ElementStyle NameStyle { get; }
 
         /// <summary>Gets the style of the stereotypes and generic parameters.</summary>
         public ElementStyle StereotypeStyle { get; }

@@ -29,7 +29,7 @@ internal enum LinePattern
 /// </summary>
 /// <param name="Back">The background: a color without a name (<c>#red</c>), or <c>back:red</c>.</param>
 /// <param name="Line">The outline: <c>line:red</c>, <c>line.dashed:red</c>, or <c>##red</c>.</param>
-/// <param name="Text">The text: <c>text:red</c>.</param>
+/// <param name="Text">The text: <c>text:red</c>, or <see cref="ElementStyle.AutomaticText"/> for <c>text:automatic</c>.</param>
 /// <param name="Header">The background of the header of a class or a map: <c>header:red</c>.</param>
 /// <param name="Pattern">The line style: <c>line.dashed</c>, <c>##[dashed]</c>, and their kin.</param>
 internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, Rgba32? Header, LinePattern? Pattern)
@@ -183,7 +183,7 @@ internal sealed record ElementColors(Rgba32? Back, Rgba32? Line, Rgba32? Text, R
         return (colon < 0 ? unnamed : name) switch
         {
             "line" => colors with { Line = color },
-            "text" => colors with { Text = color },
+            "text" => colors with { Text = part[(colon + 1)..].Equals("automatic", StringComparison.OrdinalIgnoreCase) ? ElementStyle.AutomaticText : color },
             "header" => colors with { Header = color },
             "back" => colors with { Back = color },
             _ => colors,
