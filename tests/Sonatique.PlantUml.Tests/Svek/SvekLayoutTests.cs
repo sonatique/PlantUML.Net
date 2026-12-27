@@ -316,6 +316,127 @@ public class SvekLayoutTests
     }
 
     /// <summary>
+    ///     Validates the places of the qualifiers of a link against the offsets of PlantUML's <c>Kal</c>: the box is in
+    ///     front of the side where the link meets the entity (half a pixel into it above and left of the entity), centered
+    ///     on that point, and the line goes from box to box. The layout keeps the room for both.
+    /// </summary>
+    /// <param name="length">The length of the link.</param>
+    /// <param name="direction">The direction.</param>
+    /// <param name="leftToRight">Whether the diagram goes from left to right.</param>
+    /// <param name="side">The side of the first entity the link leaves from.</param>
+    [Theory]
+    [InlineData(2, "None", false, "Bottom")]
+    [InlineData(2, "Up", false, "Top")]
+    [InlineData(1, "Right", false, "Right")]
+    [InlineData(1, "Left", false, "Left")]
+    [InlineData(2, "None", true, "Right")]
+    [InlineData(1, "None", true, "Bottom")]
+    public void PlantUmlSvekLayout_Run_Qualifiers_BetweenTheEntityAndTheLine(int length, string direction, bool leftToRight, string side)
+    {
+        // Arrange
+        var (a, b) = (Entity("A"), Entity("B"));
+        var link = new SvekLink("l", a, b) { Length = length, Direction = Enum.Parse<LinkDirection>(direction), TailQualifier = "key", HeadQualifier = "k" };
+        var diagram = new SvekDiagram { Entities = [a, b], Links = [link], RankDir = leftToRight ? SvekRankDir.LeftToRight : SvekRankDir.TopToBottom };
+
+        // Act
+        var placement = Place(diagram);
+
+        // Assert
+        var placed = LinkOf(placement, "l");
+        var opposite = side switch { "Bottom" => "Top", "Top" => "Bottom", "Right" => "Left", _ => "Right" };
+        Check(BoxOf(placement, "A"), placed.TailQualifier!.Box, placed.Route[0], side);
+        Check(BoxOf(placement, "B"), placed.HeadQualifier!.Box, placed.Route[^1], opposite);
+        var (from, to) = (placed.Route[0], placed.Route[^1]);
+        var space = length == 1 ? SvekLayout.MinNodeSep : SvekLayout.MinRankSep;
+        Assert.True((side is "Top" or "Bottom" ? Math.Abs(to.Y - from.Y) : Math.Abs(to.X - from.X)) >= space - 1e-6);
+
+        static void Check(SceneRect entity, SceneRect box, SvekPoint end, string side)
+        {
+            var (x, y, endX, endY) = side switch
+            {
+                "Bottom" => (end.X - (box.Width / 2), entity.Bottom, end.X, entity.Bottom + box.Height),
+                "Top" => (end.X - (box.Width / 2), entity.Y - box.Height + 0.5, end.X, entity.Y - box.Height),
+                "Right" => (entity.Right, end.Y - (box.Height / 2), entity.Right + box.Width, end.Y),
+                _ => (entity.X - box.Width + 0.5, end.Y - (box.Height / 2), entity.X - box.Width, end.Y),
+            };
+            Assert.Equal((Math.Round(x, 6), Math.Round(y, 6)), (Math.Round(box.X, 6), Math.Round(box.Y, 6)));
+            Assert.Equal((Math.Round(endX, 6), Math.Round(endY, 6)), (Math.Round(end.X, 6), Math.Round(end.Y, 6)));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the qualifiers on one side of an entity are 10 apart (5 on each side in <c>Kal.getX1</c> and
+    ///     <c>getX2</c>) and in front of the side as far as they fit, that another link there keeps clear of them, and that
+    ///     the labels at the ends do too.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_Qualifiers_KeepApart()
+    {
+        // Arrange
+        var (a, b) = (Entity("A", 120), Entity("B"));
+        SvekLink[] links =
+        [
+            new("one", a, b) { TailQualifier = "one", TailLabel = "1" },
+            new("two", a, b) { TailQualifier = "two", HeadLabel = "*", HeadQualifier = "k" },
+            new("back", b, a),
+        ];
+
+        // Act
+        var placement = Place(new SvekDiagram { Entities = [a, b], Links = links });
+
+        // Assert
+        var box = BoxOf(placement, "A");
+        var row = new[] { LinkOf(placement, "one"), LinkOf(placement, "two") }.Select(l => l.TailQualifier!.Box).OrderBy(q => q.X).ToList();
+        Assert.True(row[1].X - row[0].Right >= 10 - 1e-6);
+        Assert.True(row[0].X >= box.X - 1e-6 && row[1].Right <= box.Right + 1e-6);
+        var back = LinkOf(placement, "back").Route[^1];
+        Assert.Equal(box.Bottom, back.Y, 6);
+        Assert.All(row, q => Assert.True(back.X <= q.X - 5 + 1e-6 || back.X >= q.Right + 5 - 1e-6));
+        var qualifiers = placement.Links.SelectMany(l => new[] { l.TailQualifier, l.HeadQualifier }).OfType<PlacedLabel>().ToList();
+        Assert.Equal(3, qualifiers.Count);
+        foreach (var label in new[] { LinkOf(placement, "one").TailLabel!, LinkOf(placement, "two").HeadLabel! })
+        {
+            Assert.DoesNotContain(qualifiers, q => Overlap(q.Box, label.Box));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that no qualifier is lost where the link has another way: at a link from an entity to itself, at a
+    ///     hidden link, at a floating note (which then has a line, not a pointer), at the border of a cluster, and at a
+    ///     link without a rank.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekLayout_Run_Qualifiers_AreNeverLost()
+    {
+        // Arrange
+        var package = new SvekCluster("P");
+        var (a, b, c) = (Entity("A", parent: package), Entity("B"), Entity("C"));
+        var note = new SvekNote("N", "note");
+        SvekLink Qualified(string id, SvekNode from, SvekNode to) => new(id, from, to) { TailQualifier = "t", HeadQualifier = "h" };
+        SvekLink[] links =
+        [
+            Qualified("self", b, b),
+            new("hidden", a, b) { TailQualifier = "t", HeadQualifier = "h", Style = LinkStyle.Hidden },
+            Qualified("note", note, b),
+            Qualified("cluster", c, package),
+            new("free", b, c) { TailQualifier = "t", HeadQualifier = "h", NoRank = true },
+        ];
+
+        // Act
+        var placement = Place(new SvekDiagram { Entities = [a, b, c], Clusters = [package], Notes = [note], Links = links });
+        var alone = Place(new SvekDiagram { Entities = [c], Notes = [note], Links = [Qualified("note", note, c)] });
+
+        // Assert
+        var boxes = placement.Links.SelectMany(l => new[] { l.TailQualifier!.Box, l.HeadQualifier!.Box }).ToList();
+        Assert.Equal(10, boxes.Count);
+        Assert.All(boxes, q => Assert.True(Contains(new SceneRect(0, 0, placement.Width, placement.Height), q)));
+        Assert.All(boxes, q => Assert.DoesNotContain(new[] { "A", "B", "C" }, id => Overlap(BoxOf(placement, id), q with { X = q.X + 1, Y = q.Y + 1, Width = q.Width - 2, Height = q.Height - 2 })));
+        Assert.False(LinkOf(placement, "hidden").Drawn);
+        Assert.True(LinkOf(alone, "note").Drawn);
+        Assert.Null(alone.Notes.Single().PointerSide);
+    }
+
+    /// <summary>
     ///     Validates that a hidden link is laid out (its ends get ranks) but not drawn.
     /// </summary>
     [Fact]

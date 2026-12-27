@@ -100,6 +100,12 @@ internal sealed record PlacedLink(SvekLink Link, IReadOnlyList<SvekPoint> Route)
 
     /// <summary>Gets the label near the second end, or null.</summary>
     public PlacedLabel? HeadLabel { get; init; }
+
+    /// <summary>Gets the qualifier between the first end and the route, or null; drawn with a hidden link too.</summary>
+    public PlacedLabel? TailQualifier { get; init; }
+
+    /// <summary>Gets the qualifier between the route and the second end, or null; drawn with a hidden link too.</summary>
+    public PlacedLabel? HeadQualifier { get; init; }
 }
 
 /// <summary>
@@ -224,6 +230,15 @@ internal sealed partial class SvekLayout
 
     /// <summary>The space between a note and the text inside it, above and below.</summary>
     public const double NoteMarginY = 5;
+
+    /// <summary>The space between a qualifier and the sides of its box (PlantUML's <c>Kal</c>).</summary>
+    public const double QualifierMarginX = 2;
+
+    /// <summary>The space between a qualifier and the top and the bottom of its box.</summary>
+    public const double QualifierMarginY = 1;
+
+    /// <summary>The space a qualifier keeps on each side from the next one at its entity (PlantUML's <c>Kal.getX1</c> and <c>getX2</c>).</summary>
+    private const double QualifierGap = 5;
 
     /// <summary>The space around the label of a link with a sign in its middle (PlantUML's label shield).</summary>
     private const double MiddleShield = 7;
@@ -482,6 +497,33 @@ internal sealed partial class SvekLayout
         style = style with { FontColor = color ?? style.FontColor };
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
         return _context.Text.Layout(text, font, style.FontColor, 0, location, mode);
+    }
+
+    /// <summary>
+    ///     Measures a qualifier of a link in the font of the members of a class.
+    /// </summary>
+    /// <param name="qualifier">The qualifier.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <param name="location">The location for the exception.</param>
+    /// <returns>The laid-out text.</returns>
+    public static TextBlock QualifierText(string qualifier, SkinTheme theme, TextLayout text, PlantUmlLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        ArgumentNullException.ThrowIfNull(text);
+        var style = theme[SkinElement.ClassAttribute];
+        return text.Layout(qualifier, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location, TextMode.Line);
+    }
+
+    /// <summary>
+    ///     Gets the size of the box of a qualifier.
+    /// </summary>
+    /// <param name="text">The laid-out text.</param>
+    /// <returns>The width and the height.</returns>
+    public static (double Width, double Height) QualifierSize(TextBlock text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return (text.Width + (2 * QualifierMarginX), text.Height + (2 * QualifierMarginY));
     }
 
     /// <summary>

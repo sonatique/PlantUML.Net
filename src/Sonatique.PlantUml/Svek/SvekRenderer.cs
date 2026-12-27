@@ -18,7 +18,8 @@ namespace Sonatique.PlantUml.Svek;
 ///         and labels. Every item carries the role that names what it draws (<c>cluster</c>, <c>cluster-title</c>,
 ///         <c>cluster-separator</c>, <c>note</c>, <c>note-text</c>, <c>link</c>, <c>link-head</c>, <c>link-tail</c>,
 ///         <c>link-middle</c>, <c>link-label</c>, <c>link-label-arrow</c>, <c>link-tail-label</c>,
-///         <c>link-head-label</c>) and the id of its element; the entity images give their own roles.
+///         <c>link-head-label</c>, <c>link-qualifier</c>, <c>link-qualifier-text</c>) and the id of its element; the entity
+///         images give their own roles.
 ///     </para>
 ///     <para>
 ///         A link is drawn as the curve of its route (<see cref="SvekGeometry.Spline"/>), shortened by the contact
@@ -102,13 +103,14 @@ internal static partial class SvekRenderer
     {
         ArgumentNullException.ThrowIfNull(link);
         ArgumentNullException.ThrowIfNull(theme);
+        var model = link.Link;
+        var qualifiers = new[] { link.TailQualifier, link.HeadQualifier }.OfType<PlacedLabel>().SelectMany(q => DrawQualifier(q, model, theme, dx, dy));
         if (!link.Drawn || link.Route.Count < 2)
         {
-            return [];
+            return [.. qualifiers];
         }
 
         // The stroke of the line: the link's color and width, or the theme's
-        var model = link.Link;
         var style = theme[SkinElement.SvekArrow];
         var color = model.Color ?? style.Line ?? SkinTheme.LineColor;
         var width = model.Style == LinkStyle.Bold ? 2 : model.Thickness ?? theme.ArrowThickness;
@@ -176,7 +178,29 @@ internal static partial class SvekRenderer
             items.AddRange(DrawLabel(headLabel, model, style, color, "link-head-label", dx, dy));
         }
 
+        items.AddRange(qualifiers);
         return items;
+    }
+
+    /// <summary>
+    ///     Draws the box of a qualifier in the look of a class, with an outline of 0.5 (PlantUML's <c>Kal</c>).
+    /// </summary>
+    /// <param name="qualifier">The qualifier.</param>
+    /// <param name="link">The link.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="dx">The horizontal offset of the drawing.</param>
+    /// <param name="dy">The vertical offset of the drawing.</param>
+    /// <returns>The items.</returns>
+    private static IEnumerable<SceneItem> DrawQualifier(PlacedLabel qualifier, SvekLink link, SkinTheme theme, double dx, double dy)
+    {
+        var box = Shift(qualifier.Box, dx, dy);
+        var style = theme[SkinElement.Class];
+        var stroke = new SceneStroke(style.Line ?? SkinTheme.LineColor, 0.5);
+        yield return new ScenePath(SceneShapes.Rect(box.X, box.Y, box.Width, box.Height, 0)) { Role = "link-qualifier", Id = link.Id, Fill = style.Fill, Stroke = stroke };
+        foreach (var item in qualifier.Text.Draw(box.X + SvekLayout.QualifierMarginX, box.Y + SvekLayout.QualifierMarginY, TextAlign.Left, "link-qualifier-text", line: stroke))
+        {
+            yield return item with { Id = link.Id };
+        }
     }
 
     /// <summary>

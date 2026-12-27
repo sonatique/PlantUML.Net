@@ -349,7 +349,7 @@ internal sealed partial class SvekLayout
             void Include(SceneRect r) => bounds = bounds is { } b ? b.Union(r) : r;
             foreach (var unit in work.Units.Where(u => u.Parent == compound.Id))
             {
-                Include(unit.Box);
+                Include(new SceneRect(unit.Box.X - unit.MarginX, unit.Box.Y - unit.MarginY, unit.OuterWidth, unit.OuterHeight));
             }
 
             foreach (var child in work.Compounds.Where(c => c.Parent == compound.Id))
@@ -616,6 +616,18 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the notes of a note unit with their texts and their boxes in it.</summary>
         public List<(SvekNote Note, TextBlock Text, SceneRect Box)> Notes { get; } = [];
 
+        /// <summary>Gets or sets the room for qualifiers left of the unit, and right of it.</summary>
+        public double MarginX { get; set; }
+
+        /// <summary>Gets or sets the room for qualifiers above the unit, and below it.</summary>
+        public double MarginY { get; set; }
+
+        /// <summary>Gets the width of the unit with the room beside it.</summary>
+        public double OuterWidth => Width + (2 * MarginX);
+
+        /// <summary>Gets the height of the unit with the room above and below it.</summary>
+        public double OuterHeight => Height + (2 * MarginY);
+
         /// <summary>Gets or sets the content of a cluster laid out on its own.</summary>
         public Frame? Inner { get; set; }
 
@@ -783,6 +795,12 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the label near the second end.</summary>
         public WLabel? Head { get; set; }
+
+        /// <summary>Gets or sets the qualifier at the first end.</summary>
+        public WLabel? TailQualifier { get; set; }
+
+        /// <summary>Gets or sets the qualifier at the second end.</summary>
+        public WLabel? HeadQualifier { get; set; }
     }
 
     /// <summary>
@@ -869,7 +887,7 @@ internal sealed partial class SvekLayout
             foreach (var link in Links)
             {
                 link.Route = link.Route.Select(MovePoint).ToList();
-                foreach (var label in new[] { link.Label, link.Tail, link.Head }.OfType<WLabel>())
+                foreach (var label in new[] { link.Label, link.Tail, link.Head, link.TailQualifier, link.HeadQualifier }.OfType<WLabel>())
                 {
                     label.Box = Move(label.Box, dx, dy);
                 }
@@ -897,7 +915,8 @@ internal sealed partial class SvekLayout
         {
             SceneRect? bounds = null;
             void Include(SceneRect r) => bounds = bounds is { } b ? b.Union(r) : r;
-            foreach (var r in Entities.Select(e => e.Box).Concat(Clusters.Select(c => c.Box)).Concat(Notes.Select(n => n.Box)))
+            var qualifiers = Links.SelectMany(l => new[] { l.TailQualifier, l.HeadQualifier }).OfType<WLabel>();
+            foreach (var r in Entities.Select(e => e.Box).Concat(Clusters.Select(c => c.Box)).Concat(Notes.Select(n => n.Box)).Concat(qualifiers.Select(q => q.Box)))
             {
                 Include(r);
             }
@@ -957,7 +976,15 @@ internal sealed partial class SvekLayout
                     .Select(n => new PlacedNote(n.Note, n.Text, n.Box) { PointerSide = n.Side, PointerBase = n.Base, PointerTip = n.Tip })
                     .ToList(),
                 Links.OrderBy(l => links[l.Link])
-                    .Select(l => new PlacedLink(l.Link, l.Route) { Drawn = l.Drawn, Label = Label(l.Label), TailLabel = Label(l.Tail), HeadLabel = Label(l.Head) })
+                    .Select(l => new PlacedLink(l.Link, l.Route)
+                    {
+                        Drawn = l.Drawn,
+                        Label = Label(l.Label),
+                        TailLabel = Label(l.Tail),
+                        HeadLabel = Label(l.Head),
+                        TailQualifier = Label(l.TailQualifier),
+                        HeadQualifier = Label(l.HeadQualifier),
+                    })
                     .ToList());
         }
     }

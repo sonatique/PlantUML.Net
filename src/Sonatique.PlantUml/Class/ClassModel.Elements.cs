@@ -637,6 +637,12 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
     /// <summary>Gets or sets the label near the second end, or null.</summary>
     public string? HeadLabel { get; set; }
 
+    /// <summary>Gets or sets the qualifier at the first end, or null.</summary>
+    public string? TailQualifier { get; set; }
+
+    /// <summary>Gets or sets the qualifier at the second end, or null.</summary>
+    public string? HeadQualifier { get; set; }
+
     /// <summary>Gets or sets the weight; 1 by default.</summary>
     public double Weight { get; set; } = 1;
 

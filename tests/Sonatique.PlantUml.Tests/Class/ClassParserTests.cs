@@ -533,7 +533,23 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a link with a part that is not drawn is refused at the statement: a role, a qualifier, a link
+    ///     Validates that a link keeps the qualifiers of its two ends, also those that are written as a pseudo-state of a
+    ///     state diagram.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_Links_KeepQualifiers()
+    {
+        // Act
+        var model = Parse("A [customer id] \"1\" --> \"*\" [k] B\nA [H] -- C\nA --> [*] D");
+
+        // Assert
+        Assert.Equal([("customer id", "k"), ("H", null), (null, "*")], model.Links.Select(l => (l.TailQualifier, l.HeadQualifier)));
+        Assert.Equal(("1", "*"), (model.Links[0].TailLabel, model.Links[0].HeadLabel));
+        Assert.Equal(["A", "B", "C", "D"], model.Entities.Select(e => e.Id));
+    }
+
+    /// <summary>
+    ///     Validates that a link with a part that is not drawn is refused at the statement: a role, a link
     ///     to a member, and an association class.
     /// </summary>
     /// <param name="statement">The statement.</param>
@@ -541,7 +557,6 @@ public class ClassParserTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("A /r1 --> /r2 B", 2, "roles of a link ('/role') are not drawn")]
-    [InlineData("A [k] --> B", 2, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("A::x --> B", 2, "a link to the member 'A::x' is not supported")]
     [InlineData("(A, B) .. C", 2, "association classes ('(A, B) .. C') are not drawn")]
     [InlineData("A \"1\" *-() B", 2, "the circle '() B' at the end of a link is not drawn")]
@@ -1036,6 +1051,7 @@ public class ClassParserTests
     [InlineData("MaxEdges", 1, "A --> B\nB --> C", 2)]
     [InlineData("MaxLabelLength", 5, "class A {\nlonger member\n}", 2)]
     [InlineData("MaxLabelLength", 5, "A --> B : long label", 1)]
+    [InlineData("MaxLabelLength", 5, "A [k] --> [longer] B", 1)]
     [InlineData("MaxNestingDepth", 2, "class a.b.c.D", 1)]
     [InlineData("MaxNestingDepth", 1, "package p {\npackage q {\n}\n}", 2)]
     [InlineData("MaxNestingDepth", 2, "class A\nA --> b.c.d.e.F", 2)]

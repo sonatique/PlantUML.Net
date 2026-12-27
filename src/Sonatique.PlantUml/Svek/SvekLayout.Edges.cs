@@ -51,7 +51,15 @@ internal sealed partial class SvekLayout
                 LabelOffset = slot is null ? 0 : LabelOffset,
             };
             var name = "l" + _linkIndex[link].ToString(System.Globalization.CultureInfo.InvariantCulture);
-            work.Edges.Add(new EdgeWork(link, label, reversed, repFrom, repTo) { Slot = slot, MinLen = minLen, Name = name });
+            TextBlock? Qualifier(string? text) => text is null ? null : QualifierText(text, _diagram.Theme, _context.Text, link.Location);
+            work.Edges.Add(new EdgeWork(link, label, reversed, repFrom, repTo)
+            {
+                Slot = slot,
+                MinLen = minLen,
+                Name = name,
+                TailQualifier = Qualifier(link.TailQualifier),
+                HeadQualifier = Qualifier(link.HeadQualifier),
+            });
         }
 
         // The hidden edges that keep every attached note on its side of its entity
@@ -142,6 +150,8 @@ internal sealed partial class SvekLayout
             gaps[key] = Math.Max(gaps.GetValueOrDefault(key), SlotExtent(edge.Slot, leftToRight));
         }
 
+        ReserveQualifiers(work, flat.Select(f => f.Edge).ToHashSet(), leftToRight);
+
         foreach (var component in work.Units.GroupBy(u => Find(index[u])).Where(g => g.Count() > 1))
         {
             var notes = component.Where(beside.ContainsKey).OrderBy(u => _noteIndex[u.Node]);
@@ -159,13 +169,13 @@ internal sealed partial class SvekLayout
                     offset += Math.Max(SpaceBetween(ordered[k - 1], unit), gaps.GetValueOrDefault((Math.Min(a, b), Math.Max(a, b))));
                 }
 
-                (unit.RowX, unit.RowY) = leftToRight ? (0.0, offset) : (offset, 0.0);
-                offset += leftToRight ? unit.Height : unit.Width;
+                (unit.RowX, unit.RowY) = leftToRight ? (0.0, offset + unit.MarginY) : (offset + unit.MarginX, 0.0);
+                offset += leftToRight ? unit.OuterHeight : unit.OuterWidth;
                 (unit.Row, unit.RowIndex) = (row, k);
                 row.Members.Add(unit);
             }
 
-            (row.Width, row.Height) = leftToRight ? (ordered.Max(u => u.Width), offset) : (offset, ordered.Max(u => u.Height));
+            (row.Width, row.Height) = leftToRight ? (ordered.Max(u => u.OuterWidth), offset) : (offset, ordered.Max(u => u.OuterHeight));
             foreach (var unit in ordered)
             {
                 (unit.RowX, unit.RowY) = leftToRight ? ((row.Width - unit.Width) / 2, unit.RowY) : (unit.RowX, (row.Height - unit.Height) / 2);
@@ -274,6 +284,31 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
+    ///     Keeps room at the units for the qualifiers of their links: on the two sides that face the other ranks, or the
+    ///     neighbors for a link inside a row, and all around for a link without a rank and one from a node to itself.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="inRow">The edges between two units of a row.</param>
+    /// <param name="leftToRight">Whether the ranks go from left to right.</param>
+    private static void ReserveQualifiers(ScopeWork work, HashSet<EdgeWork> inRow, bool leftToRight)
+    {
+        foreach (var edge in work.Edges)
+        {
+            var around = edge.Link.NoRank || ReferenceEquals(edge.RepFrom, edge.RepTo);
+            var beside = inRow.Contains(edge) != leftToRight;
+            foreach (var (node, text) in new[] { (edge.RepFrom, edge.TailQualifier), (edge.RepTo, edge.HeadQualifier) })
+            {
+                if (text is not null && work.UnitsByNode.TryGetValue(node, out var unit))
+                {
+                    var (width, height) = QualifierSize(text);
+                    unit.MarginX = Math.Max(unit.MarginX, beside || around ? width : 0);
+                    unit.MarginY = Math.Max(unit.MarginY, !beside || around ? height : 0);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     ///     Orders the units of a row: every one-rank link's first end before its second, the earliest unit of the
     ///     diagram first among those that are free, and the earliest remaining one when the links form a cycle (Kahn's
     ///     topological order, linear in the units and links).
@@ -360,7 +395,7 @@ internal sealed partial class SvekLayout
         var added = new HashSet<Row>(ReferenceEqualityComparer.Instance);
         foreach (var unit in work.Units)
         {
-            var (id, width, height, parent) = unit.Row is { } row ? (row.Id, row.Width, row.Height, row.Parent) : (unit.Id, unit.Width, unit.Height, unit.Parent);
+            var (id, width, height, parent) = unit.Row is { } row ? (row.Id, row.Width, row.Height, row.Parent) : (unit.Id, unit.OuterWidth, unit.OuterHeight, unit.Parent);
             if (unit.Row is null || added.Add(unit.Row))
             {
                 work.Graph.SetNode(id, new DagreNode { Width = width, Height = height });
@@ -513,10 +548,17 @@ internal sealed partial class SvekLayout
 
             points = route.ToList();
             ClipEnds(work, edge, points, self);
-            var placed = new WLink(link, points) { Drawn = link.Style != LinkStyle.Hidden };
-            placed.Tail = EndLabel(work, link.TailLabel, link.Location, points, atEnd: false);
-            placed.Head = EndLabel(work, link.HeadLabel, link.Location, points, atEnd: true);
-            edge.Placed = placed;
+            edge.Placed = new WLink(link, points) { Drawn = link.Style != LinkStyle.Hidden };
+        }
+
+        // The qualifiers go between the entities and the lines, so the labels at the ends go beside what is left
+        PlaceQualifiers(work);
+        var qualifiers = work.Edges.Where(e => e.Placed is not null).SelectMany(e => new[] { e.Placed!.TailQualifier, e.Placed.HeadQualifier }).OfType<WLabel>().ToList();
+        foreach (var edge in work.Edges.Where(e => e.Placed is not null))
+        {
+            var (link, placed) = (edge.Link, edge.Placed!);
+            placed.Tail = EndLabel(work, link.TailLabel, link.Location, placed.Route, qualifiers, atEnd: false);
+            placed.Head = EndLabel(work, link.HeadLabel, link.Location, placed.Route, qualifiers, atEnd: true);
         }
 
         // The labels are placed once every route is known, so that each keeps clear of the lines of the other drawn
@@ -525,7 +567,7 @@ internal sealed partial class SvekLayout
         var routed = work.Edges.Where(e => e.Placed is not null).ToList();
         var lines = routed.Select(e => DrawnLines(e.Link, e.Placed!.Route)).ToList();
         var labels = routed.Select(e => LabelBox(e, e.Placed!.Route)).ToList();
-        var ends = routed.SelectMany(e => new[] { e.Placed!.Tail?.Box, e.Placed.Head?.Box }).OfType<SceneRect>().ToList();
+        var ends = routed.SelectMany(e => new[] { e.Placed!.Tail?.Box, e.Placed.Head?.Box, e.Placed.TailQualifier?.Box, e.Placed.HeadQualifier?.Box }).OfType<SceneRect>().ToList();
         for (var k = 0; k < routed.Count; k++)
         {
             _meter.Charge(routed.Count);
@@ -564,7 +606,8 @@ internal sealed partial class SvekLayout
             var box = unit.MainBox;
             var (right, middle) = (box.Right, box.Y + (box.Height / 2));
             var half = Math.Min(box.Height / 4, 12);
-            var reach = 18 + (12 * loops);
+            var boxes = new[] { edge.TailQualifier, edge.HeadQualifier }.OfType<TextBlock>().Select(q => QualifierSize(q).Width).DefaultIfEmpty(0).Max();
+            var reach = 18 + (12 * loops) + boxes;
             edge.LabelCenter = edge.Slot is { } slot ? new SvekPoint(right + reach + 8 + LabelOffset + (slot.Width / 2), middle) : null;
             return
             [
@@ -848,6 +891,116 @@ internal sealed partial class SvekLayout
         {
             points[^1] = SvekGeometry.Clip(to.Shape, to.Box, towardTo);
         }
+    }
+
+    /// <summary>
+    ///     Places the qualifiers of the links as PlantUML's <c>Kal</c>: a box at the point where the route meets its end,
+    ///     on the outside of the entity, and the line begins at the other side of the box. The boxes on one side of an
+    ///     entity are pushed apart around their mean (<c>SvekNode.fixHoverlap</c>), here with their lines and with the
+    ///     ends of the other links there, and stay in front of the side as long as they fit.
+    /// </summary>
+    /// <remarks>
+    ///     PlantUML decides the side before the layout: beside the entity for a link of length 1, else below the first and
+    ///     above the second end. Here it is the side the route comes from, which is the same but in a left to right
+    ///     diagram and for a link against the ranks, where PlantUML's box is partly over the entity.
+    /// </remarks>
+    /// <param name="work">The scope's work; the ends of its routes are moved.</param>
+    private void PlaceQualifiers(ScopeWork work)
+    {
+        if (!work.Edges.Exists(e => (e.TailQualifier ?? e.HeadQualifier) is not null))
+        {
+            return;
+        }
+
+        var ends = new List<(EdgeWork Edge, bool AtEnd, TextBlock? Text, SvekNode Node, NotePosition Side)>();
+        foreach (var edge in work.Edges.Where(e => e.Placed is { Route.Count: > 1 }))
+        {
+            var route = edge.Placed!.Route;
+            ends.Add((edge, false, edge.TailQualifier, edge.RepFrom, SideOf(work, edge, edge.RepFrom, route[0], route[1])));
+            ends.Add((edge, true, edge.HeadQualifier, edge.RepTo, SideOf(work, edge, edge.RepTo, route[^1], route[^2])));
+        }
+
+        _meter.Charge(ends.Count);
+        foreach (var group in ends.GroupBy(e => (e.Node, e.Side)).Where(g => g.Any(e => e.Text is not null)))
+        {
+            var box = EndBox(work, group.Key.Node);
+            var side = group.Key.Side;
+            var across = side is NotePosition.Top or NotePosition.Bottom;
+            var (start, stop) = across ? (box.X, box.Right) : (box.Y, box.Bottom);
+
+            // Every box in front of the point where its link meets the entity, then apart from its neighbors
+            var row = group.Select(e =>
+            {
+                var size = e.Text is null ? default : QualifierSize(e.Text);
+                var half = (across ? size.Width : size.Height) / 2;
+                var route = e.Edge.Placed!.Route;
+                var point = e.AtEnd ? route[^1] : route[0];
+                return (e.Edge, e.AtEnd, e.Text, Size: size, Half: half, Reach: e.Text is null ? 0 : half + QualifierGap, At: Math.Clamp(across ? point.X : point.Y, start + half, Math.Max(start + half, stop - half)));
+            }).OrderBy(e => e.At).ToList();
+            var at = row.Select(e => e.At).ToArray();
+            for (var k = 1; k < at.Length; k++)
+            {
+                at[k] = at[k - 1] + Math.Max(row[k].At - row[k - 1].At, row[k - 1].Reach + row[k].Reach);
+            }
+
+            var shift = row.Average(e => e.At) - at.Average();
+            var (first, last) = (at[0] + shift - row[0].Half, at[^1] + shift + row[^1].Half);
+            shift += last - first > stop - start ? (start + stop - first - last) / 2 : Math.Max(0, start - first) - Math.Max(0, last - stop);
+            for (var k = 0; k < at.Length; k++)
+            {
+                var (edge, atEnd, text, (width, height), _, _, _) = row[k];
+                var middle = text is null ? Math.Clamp(at[k] + shift, start, stop) : at[k] + shift;
+
+                // (half the outline of the box covers the one of the entity above it and left of it)
+                var (outer, corner) = side switch
+                {
+                    NotePosition.Top => (new SvekPoint(middle, box.Y - height), new SvekPoint(middle - (width / 2), box.Y - height + 0.5)),
+                    NotePosition.Bottom => (new SvekPoint(middle, box.Bottom + height), new SvekPoint(middle - (width / 2), box.Bottom)),
+                    NotePosition.Left => (new SvekPoint(box.X - width, middle), new SvekPoint(box.X - width + 0.5, middle - (height / 2))),
+                    _ => (new SvekPoint(box.Right + width, middle), new SvekPoint(box.Right, middle - (height / 2))),
+                };
+                var (placed, label) = (edge.Placed!, text is null ? null : new WLabel(text, new SceneRect(corner.X, corner.Y, width, height)));
+                if (atEnd)
+                {
+                    (placed.HeadQualifier, placed.Route[^1]) = (label, outer);
+                }
+                else
+                {
+                    (placed.TailQualifier, placed.Route[0]) = (label, outer);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the box of the outline that a link to a node ends on.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>The box.</returns>
+    private static SceneRect EndBox(ScopeWork work, SvekNode node) => OutlineOf(work, node)?.Box ?? BoxOf(work, node);
+
+    /// <summary>
+    ///     Gets the side of a node that a link comes from: for a link that dagre routes to a unit, the one that faces the
+    ///     ranks the route comes from, where room is kept; else the one nearest to the end of the route.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge.</param>
+    /// <param name="node">The node.</param>
+    /// <param name="end">The end of the route at the node.</param>
+    /// <param name="next">The next point of the route.</param>
+    /// <returns>The side.</returns>
+    private NotePosition SideOf(ScopeWork work, EdgeWork edge, SvekNode node, SvekPoint end, SvekPoint next)
+    {
+        var box = EndBox(work, node);
+        if (edge.Straight || ReferenceEquals(edge.RepFrom, edge.RepTo) || !work.UnitsByNode.ContainsKey(node))
+        {
+            return NearestSide(box, end);
+        }
+
+        return _diagram.RankDir == SvekRankDir.LeftToRight
+            ? next.X < box.X + (box.Width / 2) ? NotePosition.Left : NotePosition.Right
+            : next.Y < box.Y + (box.Height / 2) ? NotePosition.Top : NotePosition.Bottom;
     }
 
     /// <summary>
@@ -1158,15 +1311,16 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Places a label near one end of a route: beside the line, just off the end, and moved along the line until it
-    ///     no longer overlaps an entity of the scope (PlantUML moves end labels away from the nodes).
+    ///     no longer overlaps an entity or a qualifier of the scope (PlantUML moves end labels away from the nodes).
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="text">The label text, or null.</param>
     /// <param name="location">The location for the exception.</param>
     /// <param name="route">The route.</param>
+    /// <param name="qualifiers">The placed qualifiers.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
     /// <returns>The label, or null.</returns>
-    private WLabel? EndLabel(ScopeWork work, string? text, PlantUmlLocation location, List<SvekPoint> route, bool atEnd)
+    private WLabel? EndLabel(ScopeWork work, string? text, PlantUmlLocation location, List<SvekPoint> route, List<WLabel> qualifiers, bool atEnd)
     {
         if (text is null || route.Count < 2)
         {
@@ -1192,9 +1346,9 @@ internal sealed partial class SvekLayout
 
         var distance = halfAlong + LabelMargin;
         var box = BoxAt(distance);
-        for (var step = 0; step < 32 && work.Units.Any(u => Overlaps(u.MainBox, box)); step++)
+        for (var step = 0; step < 32 && (work.Units.Any(u => Overlaps(u.MainBox, box)) || qualifiers.Exists(q => Overlaps(q.Box, box))); step++)
         {
-            _meter.Charge(work.Units.Count + 1);
+            _meter.Charge(work.Units.Count + qualifiers.Count + 1);
             distance += 2;
             box = BoxAt(distance);
         }
@@ -1365,6 +1519,12 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets the label slot, or null.</summary>
         public LabelSlot? Slot { get; init; }
+
+        /// <summary>Gets the qualifier at the first end, or null.</summary>
+        public TextBlock? TailQualifier { get; init; }
+
+        /// <summary>Gets the qualifier at the second end, or null.</summary>
+        public TextBlock? HeadQualifier { get; init; }
 
         /// <summary>Gets the name of the dagre edge.</summary>
         public string Name { get; init; } = string.Empty;

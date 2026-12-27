@@ -814,7 +814,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the roles and qualifiers that are not drawn.
+    ///     Builds a link from a link statement, refusing the roles that are not drawn.
     /// </summary>
     /// <param name="read">The link statement.</param>
     /// <param name="from">The first end.</param>
@@ -829,12 +829,7 @@ internal sealed partial class ClassParser
             throw Unsupported("roles of a link ('/role') are not drawn", location);
         }
 
-        if (read.TailQualifier is not null || read.HeadQualifier is not null)
-        {
-            throw Unsupported("qualifiers of a link ('[key]') are not drawn", location);
-        }
-
-        foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })
+        foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel, read.TailQualifier, read.HeadQualifier })
         {
             CheckLabel(label, location);
         }
@@ -856,6 +851,8 @@ internal sealed partial class ClassParser
             LabelArrow = read.LabelArrow,
             TailLabel = read.TailLabel,
             HeadLabel = read.HeadLabel,
+            TailQualifier = read.TailQualifier,
+            HeadQualifier = read.HeadQualifier,
             Weight = read.Weight ?? 1,
         };
     }

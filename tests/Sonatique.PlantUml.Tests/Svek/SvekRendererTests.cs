@@ -163,6 +163,37 @@ public class SvekRendererTests
     }
 
     /// <summary>
+    ///     Validates the box of a qualifier against the numbers of PlantUML's <c>Kal</c>: the font, the fill and the line
+    ///     of a class, a stroke of 0.5, and the text 2 from the left and 1 from the top. It is drawn at a hidden link too,
+    ///     as PlantUML draws it with the entity. No reference picture has it: PlantUML's own layout leaves it out.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekRenderer_DrawLink_Qualifier_HasPlantUmlNumbers()
+    {
+        // Arrange
+        var theme = SkinTheme.Default;
+        var text = SvekLayout.QualifierText("key", theme, Text, default);
+        var (width, height) = SvekLayout.QualifierSize(text);
+        var link = new SvekLink("l", Entity("A"), Entity("B")) { TailQualifier = "key" };
+        var placed = new PlacedLink(link, [new(0, 20), new(0, 100)]) { TailQualifier = new PlacedLabel(text, new SceneRect(10, 20, width, height)) };
+
+        // Act
+        var drawn = SvekRenderer.DrawLink(placed, theme, 1, 2);
+        var hidden = SvekRenderer.DrawLink(placed with { Drawn = false }, theme, 1, 2);
+
+        // Assert
+        Assert.Equal((text.Width + 4, text.Height + 2), (width, height));
+        var box = (ScenePath)drawn.Single(i => i.Role == "link-qualifier");
+        Assert.Equal(new SceneRect(11, 22, width, height), Scene.BoundsOf([box with { Stroke = null }]));
+        Assert.Equal((theme[SkinElement.Class].Fill, theme[SkinElement.Class].Line, 0.5), (box.Fill, box.Stroke!.Color, box.Stroke.Width));
+        var label = (SceneText)drawn.Single(i => i.Role == "link-qualifier-text");
+        var plain = (SceneText)text.Draw(13, 23, TextAlign.Left, "link-qualifier-text").Single();
+        Assert.Equal((plain.X, plain.Baseline, "key", 14.0, SkinColors.Black), (label.X, label.Baseline, label.Text, label.Runs[0].Font.Size, label.Runs[0].Color));
+        Assert.All(drawn, i => Assert.Equal("l", i.Id));
+        Assert.Equal(["link-qualifier", "link-qualifier-text"], hidden.Select(i => i.Role));
+    }
+
+    /// <summary>
     ///     Validates that a link that is not drawn (hidden, a note pointer, without a route) draws nothing.
     /// </summary>
     [Fact]

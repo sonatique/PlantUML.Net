@@ -130,10 +130,10 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
     /// <summary>Gets the role written after the arrow, or null; read, not drawn.</summary>
     public string? HeadRole { get; init; }
 
-    /// <summary>Gets the qualifier written before the arrow (<c>[key]</c>), or null; read, not drawn.</summary>
+    /// <summary>Gets the qualifier written before the arrow (<c>[key]</c>), or null.</summary>
     public string? TailQualifier { get; init; }
 
-    /// <summary>Gets the qualifier written after the arrow, or null; read, not drawn.</summary>
+    /// <summary>Gets the qualifier written after the arrow, or null.</summary>
     public string? HeadQualifier { get; init; }
 
     /// <summary>Gets the label after the colon, without its direction mark, or null.</summary>
@@ -527,14 +527,14 @@ internal static partial class SvekSyntax
         var index = from.End;
         var i = index;
         SkipSpaces(text, ref i);
-        var tailQualifier = ReadQualifier(text, index, ref i);
+        var tailQualifier = ReadQualifier(text, index, description, ref i);
         var tailLabel = ReadQuotedLabel(text, ref i);
         var tailRole = ReadRole(text, ref i);
         SkipSpaces(text, ref i);
 
         foreach (var (arrow, arrowEnd) in ArrowCandidates(text, i, description))
         {
-            foreach (var (headLabel, headRole, headQualifier, end) in HeadCandidates(text, arrowEnd))
+            foreach (var (headLabel, headRole, headQualifier, end) in HeadCandidates(text, arrowEnd, description))
             {
                 foreach (var to in NameEndsCore(text, end, MaxLinkEndParts, description))
                 {
@@ -582,8 +582,9 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="arrowEnd">The index after the arrow.</param>
+    /// <param name="description">Whether the link is one of a description diagram.</param>
     /// <returns>The label, the role, and the qualifier, each or null, and the index of the second end.</returns>
-    private static IEnumerable<(string? Label, string? Role, string? Qualifier, int End)> HeadCandidates(string text, int arrowEnd)
+    private static IEnumerable<(string? Label, string? Role, string? Qualifier, int End)> HeadCandidates(string text, int arrowEnd, bool description)
     {
         var start = arrowEnd;
         SkipSpaces(text, ref start);
@@ -594,7 +595,7 @@ internal static partial class SvekSyntax
             var i = labeled ? afterLabel : start;
             var role = ReadRole(text, ref i);
             var beforeQualifier = i;
-            if (ReadQualifier(text, arrowEnd, ref i) is { } qualifier)
+            if (ReadQualifier(text, arrowEnd, description, ref i) is { } qualifier)
             {
                 yield return (labeled ? label : null, role, qualifier, i);
             }
@@ -910,9 +911,10 @@ internal static partial class SvekSyntax
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="before">The index where the white space before it starts.</param>
+    /// <param name="description">Whether the link is one of a description diagram.</param>
     /// <param name="index">The index after that white space; advanced past the qualifier and its white space.</param>
     /// <returns>The qualifier, or null.</returns>
-    private static string? ReadQualifier(string text, int before, ref int index)
+    private static string? ReadQualifier(string text, int before, bool description, ref int index)
     {
         if (index == before || index >= text.Length || text[index] != '[')
         {
@@ -925,9 +927,9 @@ internal static partial class SvekSyntax
             return null;
         }
 
-        // [*], [H], and [H*] are the pseudo-states of a state diagram, not qualifiers
+        // [*], [H], and [H*] are pseudo-states where a label between colons after them (: done:) could be read as an actor
         var qualifier = text[(index + 1)..close];
-        if (qualifier.ToUpperInvariant() is "*" or "H" or "H*")
+        if (description && qualifier.ToUpperInvariant() is ("*" or "H" or "H*"))
         {
             return null;
         }

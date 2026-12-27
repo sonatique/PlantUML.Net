@@ -594,6 +594,16 @@ internal sealed class SvekLink(string id, SvekNode from, SvekNode to)
     public string? HeadLabel { get; init; }
 
     /// <summary>
+    ///     Gets the text of the small box between the first end and the link (<c>A [key] -- B</c>), or null.
+    /// </summary>
+    public string? TailQualifier { get; init; }
+
+    /// <summary>
+    ///     Gets the text of the small box between the link and the second end, or null.
+    /// </summary>
+    public string? HeadQualifier { get; init; }
+
+    /// <summary>
     ///     Gets the weight that pulls the ends together (<c>@weight</c>); 1 by default. Positive.
     /// </summary>
     public double Weight { get; init; } = 1;

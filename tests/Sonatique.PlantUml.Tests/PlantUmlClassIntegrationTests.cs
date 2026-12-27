@@ -175,6 +175,25 @@ public class PlantUmlClassIntegrationTests
     }
 
     /// <summary>
+    ///     Validates the qualifiers of links through the whole library: they are drawn, and a class is 1.3 times as wide as
+    ///     the boxes on its fuller side (<c>EntityImageClass.getKalWidth</c> in PlantUML), where those of a link of length 1
+    ///     do not count.
+    /// </summary>
+    [Fact]
+    public void PlantUml_Class_Qualifiers_AreDrawnAndWidenTheClass()
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("@startuml\nclass A\nA [a long key] --> [k] B\nA [another one] -- C\nD [up] -up- A\nA [far beside it] - E\n@enduml\n").LayoutScene();
+
+        // Assert
+        var boxes = scene.Items.Where(i => i.Role == "link-qualifier").Select(i => Scene.BoundsOf([((ScenePath)i) with { Stroke = null }])!.Value).ToList();
+        Assert.Equal(["a long key", "k", "another one", "up", "far beside it"], scene.Items.OfType<SceneText>().Where(t => t.Role == "link-qualifier-text").Select(t => t.Text));
+        double Width(string id) => Scene.BoundsOf([((ScenePath)scene.Items.First(i => i.Role == "class" && i.Id == id)) with { Stroke = null }])!.Value.Width;
+        Assert.Equal(1.3 * (boxes[0].Width + boxes[2].Width), Width("A"), 6);
+        Assert.Equal(Width("E"), Width("B"), 0);
+    }
+
+    /// <summary>
     ///     Validates that an object diagram draws its objects without spots and its map as a table of its entries.
     /// </summary>
     [Fact]

@@ -105,8 +105,9 @@ internal static partial class ClassRenderer
     /// <param name="portions">What is shown of it.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
+    /// <param name="minWidth">The least width of a class box, which has room for the qualifiers at it.</param>
     /// <returns>The image.</returns>
-    public static ISvekEntityImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
+    public static ISvekEntityImage Image(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text, double minWidth = 0)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(theme);
@@ -119,7 +120,7 @@ internal static partial class ClassRenderer
             ClassKind.Object => ObjectImage(context, portions),
             ClassKind.Map => MapImage(context, portions),
             ClassKind.Json => JsonImage(context, portions),
-            _ => ClassBoxImage(context, portions),
+            _ => ClassBoxImage(context, portions, minWidth),
         };
     }
 
