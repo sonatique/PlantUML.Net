@@ -427,6 +427,7 @@ public class PlantUmlNestedDiagramTests
     [InlineData("skinparam sequence {\nresponseMessageBelowArrow true\n}\nskinparam {\nmaxMessageSize 40\nfootbox hide\n}", "skinparam maxMessageSize 40\nskinparam footbox hide", "A <-- B : one two three four")]
     [InlineData("skinparam {\nnodesep 100\nranksep 90\n}", "skinparam nodesep 100\nskinparam ranksep 90", "class A\nA --> B\nA --> C")]
     [InlineData("skinparam nodesep 200\nskinparam {\nnodesep 100\n}", "skinparam nodesep 100", "class A\nA --> B\nA --> C")]
+    [InlineData("skinparam {\nnodesep 100\nranksep 90\n}", "skinparam nodesep 100\nskinparam ranksep 90", "state S {\nstate a <<entryPoint>>\nstate b <<entryPoint>>\nstate x\n}\na --> x\nb --> x\n--\nstate y\ny --> z")]
     [InlineData("skinparam class {\nattributeIconSize 0\nBackgroundColor red\n}", "skinparam classAttributeIconSize 0", "class A {\n+xy\n}")]
     [InlineData("skinparam circled {\ncharacter {\nRadius 20\n}\n}", "skinparam circledCharacterRadius 20", "class A")]
     [InlineData("legend\nskinparam nodesep 100\nend legend", "", "class A\nA --> B\nA --> C")]

@@ -311,6 +311,8 @@ public class SvekVisibilityTests
     [InlineData("state p {\nstate A <<s>>\n}\nstate q {\nstate A <<s>>\n}\nstate r {\nstate A <<s>>\n}\np.A --> q.A\nremove <<s>>", "A A q r")]
     [InlineData("state p {\nstate A <<s>>\n}\nstate q {\nstate A <<s>>\n}\nstate r {\nstate A <<s>> {\nstate B\n}\n}\np.A --> q.A\nremove <<s>>", "A q r")]
     [InlineData("state p {\nstate F {\np.A --> B\n}\n}\nframe F {\nstate F {\nstate A <<s>>\n}\n}\nremove <<s>>", "A A B F F F F p")]
+    [InlineData("state p {\nstate A <<entryPoint>>\n}\nstate q {\nstate A <<entryPoint>>\n}\nstate r {\nstate A <<entryPoint>>\n}\np.A --> q.A\nremove <<entryPoint>>", "A A q r")]
+    [InlineData("state p {\nstate A <<inputPin>>\n}\nstate q {\nstate A <<inputPin>>\n}\nstate r {\nstate A <<exitPoint>>\nstate B\n}\np.A --> q.A\nremove <<exitPoint>>\nremove <<inputPin>>", "A A B q r")]
     [InlineData("state p {\nstate X\nstate Z\n--\nstate Y\n}\np --> X\nremove p.X", "Y Z p")]
     [InlineData("state p {\nstate X\n--\nstate Y\n}\np --> X\nremove p.CONC*.Y", "X p")]
     [InlineData("state p {\nstate X\n--\nstate Y\n}\nstate a\na --> X\nremove p.X", "Y a p")]
