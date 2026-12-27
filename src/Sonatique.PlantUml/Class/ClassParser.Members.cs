@@ -601,7 +601,7 @@ internal sealed partial class ClassParser
                 package.Stereotypes = stereotypes;
                 break;
             case null:
-                throw Error($"there is no class '{Shorten(name.Text)}' to give a stereotype to", statement.Location, "declare the class before this statement");
+                throw SvekSyntax.Error($"there is no class '{Shorten(name.Text)}' to give a stereotype to", statement.Location, "declare the class before this statement", nextKindMayDraw: true);
         }
     }
 

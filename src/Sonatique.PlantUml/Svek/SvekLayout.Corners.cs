@@ -64,16 +64,20 @@ internal sealed partial class SvekLayout
         }
 
         MakeLoopRoom(work);
+        if (_diagram.LineType == LineType.Polyline)
+        {
+            SpreadEnds(work);
+        }
+
         var levels = LevelsOf(work);
         var sides = new Dictionary<(SvekNode Node, bool Below, bool FromInside), List<Column>>();
         var routes = new List<CornerRoute>();
         var beside = new List<(EdgeWork Edge, double Offset)>();
         var step = Math.Max(PortStep, work.Edges.Where(e => e is { Straight: true, Slot: not null }).Select(e => TurnedSlot(e).Height + TrackStep).DefaultIfEmpty(0).Max());
-        bool IsInRow(SvekNode node) => work.UnitsByNode.GetValueOrDefault(node)?.Row is not null;
         foreach (var edge in work.Edges.Where(e => !e.Synthetic && !ReferenceEquals(e.RepFrom, e.RepTo)))
         {
             // (a note with a single link has a pointer in place of a short link)
-            if (_pointerNotes.ContainsKey(edge.Link) && (edge.Straight || (edge.Points.Count <= 3 && !IsInRow(edge.RepFrom) && !IsInRow(edge.RepTo))))
+            if (_pointerNotes.ContainsKey(edge.Link) && (edge.Straight || (edge.Points.Count <= 3 && !IsInRow(work, edge.RepFrom) && !IsInRow(work, edge.RepTo))))
             {
                 continue;
             }
@@ -86,9 +90,7 @@ internal sealed partial class SvekLayout
             _meter.Charge(work.Units.Count + work.Compounds.Count + edge.Points.Count + 1);
             if (edge.Straight)
             {
-                var key = string.CompareOrdinal(_ids[edge.RepFrom], _ids[edge.RepTo]) <= 0 ? (_ids[edge.RepFrom], _ids[edge.RepTo]) : (_ids[edge.RepTo], _ids[edge.RepFrom]);
-                var count = work.Pairs.GetValueOrDefault(key);
-                work.Pairs[key] = count + 1;
+                var count = CountPair(work, edge);
                 var offset = (count + 1) / 2 * (count % 2 == 1 ? step : -step);
                 if (AcrossRow(work, edge, offset) is { } across && Crossed(work, edge, across[0], across[^1]).Count == 0)
                 {
@@ -290,16 +292,17 @@ internal sealed partial class SvekLayout
             _ => box.Width * 0.35,
         };
         var (min, max) = (box.X + inset, box.Right - inset);
+        var spare = shape == ClipShape.Rectangle ? 0 : inset * 0.8;
         var isFromInside = node is SvekCluster cluster && IsInside(other, cluster);
         if (isFromInside)
         {
             // (dagre has kept a place in the frame for the links from its content)
             var x = AnchorOf(work, node).X;
-            (min, max) = (x - MaxSlack, x + MaxSlack);
+            (min, max, spare) = (x - MaxSlack, x + MaxSlack, 0);
         }
 
         var hasLabel = (atEnd ? edge.Link.HeadLabel : edge.Link.TailLabel) is not null;
-        var end = new Column((min + max) / 2, min, max) { Room = hasLabel ? Math.Max(PortStep, EndRoom(edge.Link, atEnd).Width) : PortStep };
+        var end = new Column((min + max) / 2, min, max) { Room = hasLabel ? Math.Max(PortStep, EndRoom(edge.Link, atEnd).Width) : PortStep, Spare = spare };
         if (!sides.TryGetValue((node, below, isFromInside), out var side))
         {
             sides[(node, below, isFromInside)] = side = [];
@@ -392,7 +395,7 @@ internal sealed partial class SvekLayout
             {
                 // The label stands beside its column, where dagre has kept the room for it
                 var size = TurnedSlot(edge);
-                edge.LabelCenter = Turn(new SvekPoint(point.X + LabelOffset + (size.Width / 2), point.Y));
+                edge.LabelCenter = Beside(edge, point);
                 route.LabelBox = new SceneRect(point.X, point.Y - (size.Height / 2), LabelOffset + size.Width, size.Height);
                 if (!isInRank)
                 {
@@ -447,6 +450,10 @@ internal sealed partial class SvekLayout
     {
         _meter.Charge(side.Count);
         var (min, max) = (side[0].Min, side[0].Max);
+
+        // (many ends take more of a round or pointed outline)
+        var more = Math.Clamp(((PortStep / 2 * (side.Count - 1)) - (max - min)) / 2, 0, side[0].Spare);
+        (min, max) = (min - more, max + more);
         var step = side.Count > 1 ? Math.Min(side.Max(c => c.Room), (max - min) / (side.Count - 1)) : 0;
         var last = min - step;
         foreach (var end in side)
@@ -460,7 +467,7 @@ internal sealed partial class SvekLayout
         for (var k = side.Count - 1; k >= 0; k--)
         {
             last = side[k].At = Math.Min(side[k].At, last - step);
-            (side[k].First, side[k].Last, side[k].Space) = (min - slack, max + slack, step / 2);
+            (side[k].First, side[k].Last, side[k].Space) = (min - slack, max + slack, Math.Max(step / 2, Math.Min(step, MaxSlack)));
             (side[k].Before, side[k].After) = (k > 0 ? side[k - 1] : null, k < side.Count - 1 ? side[k + 1] : null);
         }
     }
@@ -811,6 +818,85 @@ internal sealed partial class SvekLayout
                 Band(work, _diagram.RankDir == SvekRankDir.LeftToRight, box.Right, box.Right + need - next);
             }
         }
+
+        // (a label right of such a node moves also when its line passes left of the node and does not)
+        foreach (var edge in work.Edges.Where(e => e.LabelCenter is not null && !e.Straight))
+        {
+            _meter.Charge(edge.Points.Count);
+            var y = Turn(edge.LabelCenter!.Value).Y;
+            foreach (var point in edge.Points.Select(Turn).Where(p => Math.Abs(p.Y - y) < 1).Take(1))
+            {
+                edge.LabelCenter = Beside(edge, point);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the place of a label beside the point of its line that dagre has made for it.
+    /// </summary>
+    /// <param name="edge">The edge.</param>
+    /// <param name="point">The point, as from top to bottom.</param>
+    /// <returns>The center of the label.</returns>
+    private SvekPoint Beside(EdgeWork edge, SvekPoint point) => Turn(point with { X = point.X + LabelOffset + (TurnedSlot(edge).Width / 2) });
+
+    /// <summary>
+    ///     Decides whether a node stands in a row with others.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="node">The node.</param>
+    /// <returns>True when it does.</returns>
+    private static bool IsInRow(ScopeWork work, SvekNode node) => work.UnitsByNode.GetValueOrDefault(node)?.Row is not null;
+
+    /// <summary>
+    ///     Gets the two nodes that an edge connects, in the same order for both directions.
+    /// </summary>
+    /// <param name="edge">The edge.</param>
+    /// <returns>The names of the nodes.</returns>
+    private (string First, string Second) PairOf(EdgeWork edge)
+    {
+        var (from, to) = (_ids[edge.RepFrom], _ids[edge.RepTo]);
+        return string.CompareOrdinal(from, to) <= 0 ? (from, to) : (to, from);
+    }
+
+    /// <summary>
+    ///     Gives the links their own places on a side of a node that has several links to the same other node: all go to
+    ///     the middle of a node otherwise, and those would lie on each other near it. They keep their order.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    private void SpreadEnds(ScopeWork work)
+    {
+        var edges = work.Edges.Where(e => !e.Synthetic && !e.Straight && (e.TailRow ?? e.HeadRow) is null && !ReferenceEquals(e.RepFrom, e.RepTo) && e.Points.Count > 1).ToList();
+        _meter.Charge(edges.Sum(e => e.Points.Count) + 1);
+        var parallel = edges.GroupBy(PairOf).Where(AreClose).SelectMany(p => p).ToHashSet();
+        foreach (var side in edges.SelectMany(e => new[] { EndOf(e, atEnd: false), EndOf(e, atEnd: true) }).GroupBy(e => (e.Node, e.IsBelow)).Where(s => s.Any(e => parallel.Contains(e.Edge))))
+        {
+            var ends = side.OrderBy(e => e.Next.X).ToList();
+
+            // (the links to a frame go to a place in it that can be near its border)
+            var box = TurnedOutline(work, side.Key.Node).Box;
+            var middle = work.UnitsByNode.ContainsKey(side.Key.Node) ? CenterOf(box).X : AnchorOf(work, side.Key.Node).X;
+            var room = Math.Max(0, Math.Min(middle - box.X, box.Right - middle));
+            var step = Math.Min(PortStep, room * 1.2 / Math.Max(1, ends.Count - 1));
+            for (var k = 0; k < ends.Count; k++)
+            {
+                var (edge, shift) = (ends[k].Edge, Turn(new SvekPoint((k - ((ends.Count - 1) / 2.0)) * step, 0)));
+                (edge.FromShift, edge.ToShift) = ends[k].IsSecond ? (edge.FromShift, shift) : (shift, edge.ToShift);
+            }
+        }
+
+        (EdgeWork Edge, bool IsSecond, SvekNode Node, SvekPoint Next, bool IsBelow) EndOf(EdgeWork edge, bool atEnd)
+        {
+            var node = atEnd ? edge.RepTo : edge.RepFrom;
+            var next = Turn(atEnd != edge.Reversed ? edge.Points[^2] : edge.Points[1]);
+            return (edge, atEnd, node, next, next.Y > MiddleOf(work, node));
+        }
+
+        bool AreClose(IGrouping<(string, string), EdgeWork> pair)
+        {
+            // (at a row all go through one point in front of their node)
+            var places = pair.Select(e => e.Points.Average(p => Turn(p).X)).Order().ToList();
+            return places.Count > 1 && (IsInRow(work, pair.First().RepFrom) || IsInRow(work, pair.First().RepTo) || places.Skip(1).Zip(places).Any(p => p.First - p.Second < 2 * PortStep));
+        }
     }
 
     /// <summary>
@@ -831,7 +917,8 @@ internal sealed partial class SvekLayout
     {
         var node = edge.RepFrom;
         var size = TurnedSlot(edge);
-        var loops = work.Edges.TakeWhile(e => !ReferenceEquals(e, edge)).Count(e => ReferenceEquals(e.RepFrom, node) && ReferenceEquals(e.RepTo, node));
+        var all = work.Edges.Where(e => ReferenceEquals(e.RepFrom, node) && ReferenceEquals(e.RepTo, node)).ToList();
+        var loops = all.IndexOf(edge);
         double start, middle, half, right;
         _meter.Charge(work.Edges.Count);
         if (work.UnitsByNode.ContainsKey(node))
@@ -839,7 +926,9 @@ internal sealed partial class SvekLayout
             var (shape, box) = TurnedOutline(work, node);
             var least = Math.Min(box.Height / 4, 12);
             middle = box.Y + (box.Height / 2);
-            half = least + (((box.Height / 2) - least) * loops / (loops + 1));
+
+            // (the ends of three or more are all equally far from each other)
+            half = all.Count > 2 ? box.Height * (loops + 0.5) / (2 * all.Count) : least + (((box.Height / 2) - least) * loops / 2);
             start = Extent(shape, Swap(box), middle - half).Bottom;
             right = box.Right + LoopReach(edge) + (LoopStep * loops);
         }
@@ -924,6 +1013,9 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets the space to the next end that the label at this one needs.</summary>
         public double Room { get; init; }
+
+        /// <summary>Gets how much more of the side many ends can take.</summary>
+        public double Spare { get; init; }
 
         /// <summary>Gets or sets where the link goes from there.</summary>
         public double Toward { get; set; } = at;

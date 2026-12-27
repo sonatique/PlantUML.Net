@@ -547,61 +547,16 @@ internal sealed partial class SvekLayout
         {
             _meter.Charge(edge.Points.Count + work.Units.Count + 1);
             var link = edge.Link;
-            var self = ReferenceEquals(edge.RepFrom, edge.RepTo);
-            var hasRow = (edge.TailRow ?? edge.HeadRow) is not null;
-            var toRow = hasRow && !self;
-            var hasCorners = edge.Corners is not null;
-            var points = edge.Corners ?? (toRow ? RouteToRows(work, edge) : RowRoute(work, edge) ?? edge.Points.ToList());
-
-            // (a route to a row and one with corners are in the order of the link)
-            if (edge.Reversed && !edge.Straight && !hasRow && !hasCorners)
+            var points = RouteOf(work, edge);
+            if (edge.FromShift != default || edge.ToShift != default)
             {
-                points.Reverse();
-            }
-
-            if (toRow || hasCorners)
-            {
-                // (it is where it should be)
-            }
-            else if (IsFree(edge))
-            {
-                points = FreeRoute(work, edge, points[0], points[^1]);
-            }
-            else if (points.Count == 2 && !self)
-            {
-                points = AvoidUnits(work, edge, points);
-            }
-
-            if (edge.Straight && !self && !IsFree(edge) && !toRow && !hasCorners)
-            {
-                points = SpreadParallel(work, edge, points);
-            }
-
-            if (!edge.Straight && !self && !toRow && !hasCorners)
-            {
-                SnapRowEnds(work, edge, points);
-            }
-
-            // A link to a compound cluster ends at its border; a label that dagre placed inside the cluster moves to
-            // the part of the route outside it
-            IReadOnlyList<SvekPoint> route = points;
-            if (edge.FromCompound is { } fromCompound && !(self && hasCorners))
-            {
-                route = SvekGeometry.CutAtBox(route, fromCompound.Box, atEnd: false);
-                edge.LabelCenter = edge.LabelCenter is { } c && SvekGeometry.Contains(ClipShape.Rectangle, fromCompound.Box, c) ? null : edge.LabelCenter;
-            }
-
-            if (edge.ToCompound is { } toCompound && !(self && hasCorners))
-            {
-                route = SvekGeometry.CutAtBox(route, toCompound.Box, atEnd: true);
-                edge.LabelCenter = edge.LabelCenter is { } c && SvekGeometry.Contains(ClipShape.Rectangle, toCompound.Box, c) ? null : edge.LabelCenter;
-            }
-
-            points = route.ToList();
-            if (!hasCorners)
-            {
-                ClipEnds(work, edge, points, self);
-                RemoveCoveredCorners(link, points);
+                // (a line beside the middle of its nodes must not run through another element)
+                _meter.Charge(points.Count * work.Units.Count);
+                if (points.Skip(1).Zip(points).Any(p => Crossed(work, edge, p.First, p.Second).Count > 0))
+                {
+                    (edge.FromShift, edge.ToShift) = (default, default);
+                    points = RouteOf(work, edge);
+                }
             }
 
             edge.Placed = new WLink(link, points) { Drawn = link.Style != LinkStyle.Hidden };
@@ -634,6 +589,77 @@ internal sealed partial class SvekLayout
             List<SceneRect> blocked = [.. ends, .. labels.Where((_, i) => i != k).OfType<SceneRect>()];
             labels[k] = PlaceLabel(work, routed[k], lines[k], others, blocked);
         }
+    }
+
+    /// <summary>
+    ///     Gets the route of a link: with its ends on the outlines of its nodes.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge of the link; the place of its label can change.</param>
+    /// <returns>The route from the first end to the second.</returns>
+    private List<SvekPoint> RouteOf(ScopeWork work, EdgeWork edge)
+    {
+        var self = ReferenceEquals(edge.RepFrom, edge.RepTo);
+        var hasRow = (edge.TailRow ?? edge.HeadRow) is not null;
+        var toRow = hasRow && !self;
+        var hasCorners = edge.Corners is not null;
+        var points = edge.Corners ?? (toRow ? RouteToRows(work, edge) : RowRoute(work, edge) ?? edge.Points.ToList());
+
+        // (a route to a row and one with corners are in the order of the link)
+        if (edge.Reversed && !edge.Straight && !hasRow && !hasCorners)
+        {
+            points.Reverse();
+        }
+
+        if (toRow || hasCorners)
+        {
+            // (it is where it should be)
+        }
+        else if (IsFree(edge))
+        {
+            points = FreeRoute(work, edge, points[0], points[^1]);
+        }
+        else if (!self)
+        {
+            if (points.Count > 1)
+            {
+                (points[0], points[^1]) = (Shifted(points[0], edge.FromShift), Shifted(points[^1], edge.ToShift));
+            }
+
+            points = points.Count == 2 ? AvoidUnits(work, edge, points) : points;
+            if (edge.Straight)
+            {
+                points = SpreadParallel(work, edge, points);
+            }
+            else
+            {
+                SnapRowEnds(work, edge, points);
+            }
+        }
+
+        // A link to a compound cluster ends at its border; a label that dagre placed inside the cluster moves to
+        // the part of the route outside it
+        IReadOnlyList<SvekPoint> route = points;
+        if (edge.FromCompound is { } fromCompound && !(self && hasCorners))
+        {
+            route = SvekGeometry.CutAtBox(route, fromCompound.Box, atEnd: false);
+            edge.LabelCenter = edge.LabelCenter is { } c && SvekGeometry.Contains(ClipShape.Rectangle, fromCompound.Box, c) ? null : edge.LabelCenter;
+        }
+
+        if (edge.ToCompound is { } toCompound && !(self && hasCorners))
+        {
+            route = SvekGeometry.CutAtBox(route, toCompound.Box, atEnd: true);
+            edge.LabelCenter = edge.LabelCenter is { } c && SvekGeometry.Contains(ClipShape.Rectangle, toCompound.Box, c) ? null : edge.LabelCenter;
+        }
+
+        points = route.ToList();
+        if (!hasCorners)
+        {
+            ClipEnds(work, edge, points, self);
+            RemoveCoveredCorners(edge.Link, points);
+        }
+
+        return points;
     }
 
     /// <summary>
@@ -823,11 +849,10 @@ internal sealed partial class SvekLayout
     /// <returns>The route, or null to keep dagre's.</returns>
     private static List<SvekPoint>? RowRoute(ScopeWork work, EdgeWork edge)
     {
-        static SvekPoint Center(SceneRect r) => new(r.X + (r.Width / 2), r.Y + (r.Height / 2));
         if (edge.Straight)
         {
             var (from, to) = (BoxOf(work, edge.RepFrom), BoxOf(work, edge.RepTo));
-            IReadOnlyList<SvekPoint> route = [Center(from), Center(to)];
+            IReadOnlyList<SvekPoint> route = [CenterOf(from), CenterOf(to)];
             route = work.UnitsByNode.ContainsKey(edge.RepFrom) ? route : SvekGeometry.CutAtBox(route, from, atEnd: false);
             return [.. work.UnitsByNode.ContainsKey(edge.RepTo) ? route : SvekGeometry.CutAtBox(route, to, atEnd: true)];
         }
@@ -1025,8 +1050,7 @@ internal sealed partial class SvekLayout
     /// <returns>The number of links counted before it between the same nodes, in either direction.</returns>
     private int CountPair(ScopeWork work, EdgeWork edge)
     {
-        var (from, to) = (_ids[edge.RepFrom], _ids[edge.RepTo]);
-        var key = string.CompareOrdinal(from, to) <= 0 ? (from, to) : (to, from);
+        var key = PairOf(edge);
         var count = work.Pairs.GetValueOrDefault(key);
         work.Pairs[key] = count + 1;
         return count;
@@ -1051,12 +1075,12 @@ internal sealed partial class SvekLayout
         var leftToRight = _diagram.RankDir == SvekRankDir.LeftToRight;
         if (edge.FromCompound is null && edge.TailRow is null && work.UnitsByNode.TryGetValue(edge.RepFrom, out var from) && from.Row is { } fromRow)
         {
-            SnapEnd(points, from.MainBox, RowBounds(fromRow), leftToRight, atEnd: false);
+            SnapEnd(points, from.MainBox, RowBounds(fromRow), leftToRight, edge.FromShift, atEnd: false);
         }
 
         if (edge.ToCompound is null && edge.HeadRow is null && work.UnitsByNode.TryGetValue(edge.RepTo, out var to) && to.Row is { } toRow)
         {
-            SnapEnd(points, to.MainBox, RowBounds(toRow), leftToRight, atEnd: true);
+            SnapEnd(points, to.MainBox, RowBounds(toRow), leftToRight, edge.ToShift, atEnd: true);
         }
     }
 
@@ -1074,11 +1098,12 @@ internal sealed partial class SvekLayout
     /// <param name="main">The box of the unit's node.</param>
     /// <param name="row">The bounds of the row.</param>
     /// <param name="leftToRight">Whether the row is stacked (a left to right diagram).</param>
+    /// <param name="shift">How far from the middle of the node the link ends.</param>
     /// <param name="atEnd">True for the last point, false for the first.</param>
-    private static void SnapEnd(List<SvekPoint> points, SceneRect main, SceneRect row, bool leftToRight, bool atEnd)
+    private static void SnapEnd(List<SvekPoint> points, SceneRect main, SceneRect row, bool leftToRight, SvekPoint shift, bool atEnd)
     {
         var end = atEnd ? points[^1] : points[0];
-        var center = new SvekPoint(main.X + (main.Width / 2), main.Y + (main.Height / 2));
+        var center = Shifted(CenterOf(main), shift);
         var inFront = leftToRight ? end.Y >= main.Y && end.Y <= main.Bottom : end.X >= main.X && end.X <= main.Right;
         if (inFront)
         {
@@ -1127,19 +1152,37 @@ internal sealed partial class SvekLayout
         var toShape = OutlineOf(work, edge.RepTo);
 
         // A straight route aims at the centers, a longer one at the next point of the route
-        static SvekPoint Center((ClipShape Shape, SceneRect Box)? s, SvekPoint fallback) =>
-            s is { } o ? new SvekPoint(o.Box.X + (o.Box.Width / 2), o.Box.Y + (o.Box.Height / 2)) : fallback;
+        static SvekPoint Center((ClipShape Shape, SceneRect Box)? s, SvekPoint shift, SvekPoint fallback) =>
+            s is { } o ? Shifted(CenterOf(o.Box), shift) : fallback;
+        static SvekPoint Clip(ClipShape shape, SceneRect box, SvekPoint shift, SvekPoint toward)
+        {
+            if (shift == default)
+            {
+                return SvekGeometry.Clip(shape, box, toward);
+            }
+
+            // (halves the line from beside the center until its end is on the outline)
+            var (inside, outside) = (Center((shape, box), shift, toward), toward);
+            for (var k = 0; k < 30; k++)
+            {
+                var middle = new SvekPoint((inside.X + outside.X) / 2, (inside.Y + outside.Y) / 2);
+                (inside, outside) = SvekGeometry.Contains(shape, box, middle) ? (middle, outside) : (inside, middle);
+            }
+
+            return inside;
+        }
+
         var straight = points.Count == 2 && !self;
-        var towardFrom = straight ? Center(toShape, points[^1]) : points[1];
-        var towardTo = straight ? Center(fromShape, points[0]) : points[^2];
+        var towardFrom = straight ? Center(toShape, edge.ToShift, points[^1]) : points[1];
+        var towardTo = straight ? Center(fromShape, edge.FromShift, points[0]) : points[^2];
         if (fromShape is { } from && edge.FromCompound is null && edge.TailRow is null && !SvekGeometry.Contains(from.Shape, from.Box, towardFrom))
         {
-            points[0] = SvekGeometry.Clip(from.Shape, from.Box, towardFrom);
+            points[0] = Clip(from.Shape, from.Box, edge.FromShift, towardFrom);
         }
 
         if (toShape is { } to && edge.ToCompound is null && edge.HeadRow is null && !SvekGeometry.Contains(to.Shape, to.Box, towardTo))
         {
-            points[^1] = SvekGeometry.Clip(to.Shape, to.Box, towardTo);
+            points[^1] = Clip(to.Shape, to.Box, edge.ToShift, towardTo);
         }
     }
 
@@ -1393,6 +1436,21 @@ internal sealed partial class SvekLayout
             ? next.X < box.X + (box.Width / 2) ? NotePosition.Left : NotePosition.Right
             : next.Y < box.Y + (box.Height / 2) ? NotePosition.Top : NotePosition.Bottom;
     }
+
+    /// <summary>
+    ///     Gets the center of a box.
+    /// </summary>
+    /// <param name="r">The box.</param>
+    /// <returns>The center.</returns>
+    private static SvekPoint CenterOf(SceneRect r) => new(r.X + (r.Width / 2), r.Y + (r.Height / 2));
+
+    /// <summary>
+    ///     Moves a point.
+    /// </summary>
+    /// <param name="p">The point.</param>
+    /// <param name="shift">How far.</param>
+    /// <returns>The point.</returns>
+    private static SvekPoint Shifted(SvekPoint p, SvekPoint shift) => new(p.X + shift.X, p.Y + shift.Y);
 
     /// <summary>
     ///     Gets the outline that a link to a node of a scope ends on.
@@ -2109,6 +2167,12 @@ internal sealed partial class SvekLayout
 
         /// <summary>Gets or sets the route with corners, from the first end of the link to the second, or null.</summary>
         public List<SvekPoint>? Corners { get; set; }
+
+        /// <summary>Gets or sets how far from the middle of its first node the link ends.</summary>
+        public SvekPoint FromShift { get; set; }
+
+        /// <summary>Gets or sets how far from the middle of its second node the link ends.</summary>
+        public SvekPoint ToShift { get; set; }
 
         /// <summary>Gets or sets the label center dagre gave, or null.</summary>
         public SvekPoint? LabelCenter { get; set; }

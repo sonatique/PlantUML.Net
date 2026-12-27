@@ -732,7 +732,8 @@ public class DiagramDetectorTests
     /// <summary>
     ///     Validates that the text of an element over several lines is no statement of a graph diagram, and no line of an
     ///     action: a link that starts with an actor opens no action there. With statements of a class diagram alone, such
-    ///     an element is in a class diagram.
+    ///     an element is in a class diagram; but a package without a brace, and a name or an alias that PlantUML's class
+    ///     diagram does not read, make it a description diagram.
     /// </summary>
     /// <param name="text">The statements.</param>
     /// <param name="type">The expected type.</param>
@@ -754,6 +755,26 @@ public class DiagramDetectorTests
     [InlineData("process P [\nstart\n:x;\n]", "class", 2)]
     [InlineData("process P [\nstart\n]\nprocess Q", "deployment", 2)]
     [InlineData("card E [\nx\n]\nfile :Ann:\nC --> A", "deployment", 2)]
+    [InlineData("card c [\nx\n]\npackage P", "deployment", 2)]
+    [InlineData("package P <<x>> #red\ncard c [\nx\n]", "deployment", 2)]
+    [InlineData("card c [\nx\n]\nnode N {\ncard d [\ny\n]\npackage P\n}", "deployment", 2)]
+    [InlineData("card c [\nx\n]\ninterface K as L", "component", 2)]
+    [InlineData("card c [\nx\n]\nentity \"K\" as \"L\"", "deployment", 2)]
+    [InlineData("card c [\nx\n]\ncircle K <<x>> as L", "deployment", 2)]
+    [InlineData("card c [\nx\n]\ninterface K as [L]", "component", 2)]
+    [InlineData("card c [\nx\n]\ninterface [I]", "component", 2)]
+    [InlineData("card c [\nx\n]\n\"a b\" <<x>>", "usecase", 2)]
+    [InlineData("card c [\nx\n]\npackage P {\n}", "class", 2)]
+    [InlineData("card c [\nx\n]\npackage P\n{\n}", "class", 2)]
+    [InlineData("card c [\nx\n]\npackage P {}", "class", 2)]
+    [InlineData("card c [\nx\n]\ninterface \"K\" as L", "class", 2)]
+    [InlineData("card c [\nx\n]\ninterface K as \"L\"", "class", 2)]
+    [InlineData("card c [\nx\n]\ninterface \"a b\"", "class", 2)]
+    [InlineData("card c [\nx\n]\nclass A as \"B\"", "class", 2)]
+    [InlineData("card c [\nx\n]\ninterface as", "class", 2)]
+    [InlineData("allowmixing\npackage P\ncard c [\nx\n]", "class", 2)]
+    [InlineData("package P\nclass A", "class", 2)]
+    [InlineData("package P\ninterface I", "component", 2)]
     public void PlantUmlDiagramDetector_Detect_ElementsWithTextOverSeveralLines_IsAGraph(string text, string type, int line)
     {
         // Act

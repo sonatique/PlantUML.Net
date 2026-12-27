@@ -47,6 +47,7 @@ public class PlantUmlDocumentTests
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="nodes">The expected number of nodes, without the packages and the notes.</param>
+    /// <param name="type">The expected type.</param>
     [Theory]
     [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nhide empty members", 2)]
     [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nremove Store", 2)]
@@ -60,13 +61,15 @@ public class PlantUmlDocumentTests
     [InlineData("package shop {\ninterface Store\ncircle Store.Order\n}", 2)]
     [InlineData("interface Store.Order\ninterface Store.Order.Line", 2)]
     [InlineData("interface Go\nnote \"n\" as Store\nnote \"m\" as Store.Order", 1)]
-    public void PlantUmlDocument_Parse_NameThatAClassDiagramRefuses_IsReadAsTheNextKind(string body, int nodes)
+    [InlineData("interface Go\n(Go, Store) .. Bill", 3, "usecase")]
+    [InlineData("interface Go\nStore <<x>>", 2, "usecase")]
+    public void PlantUmlDocument_Parse_NameThatAClassDiagramRefuses_IsReadAsTheNextKind(string body, int nodes, string type = "component")
     {
         // Act
         var document = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
 
         // Assert
-        Assert.Equal(("component", nodes), (document.DiagramType, document.NodeCount));
+        Assert.Equal((type, nodes), (document.DiagramType, document.NodeCount));
     }
 
     /// <summary>
@@ -81,6 +84,11 @@ public class PlantUmlDocumentTests
     [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nremove Store*+", 4, "the name 'Store' is already used by an element; a package cannot have it")]
     [InlineData("interface Store\npackage shop {\ninterface Store.Order\n}\nStore [k] --> Store", 4, "the name 'Store' is already used by an element; a package cannot have it")]
     [InlineData("interface Store\nStore::x : Order", 3, "'Store::x' is a member, so it has no members")]
+    [InlineData("class Store\n(Store, Order) .. Bill", 3, "there is no element 'Order'")]
+    [InlineData("class Store\nOrder <<x>>", 3, "there is no class 'Order' to give a stereotype to")]
+    [InlineData("allowmixing\n[Store]\nclass Order", 3, "'[Store]' is not a class diagram statement")]
+    [InlineData("allowmixing\nactor Ann\n(Buy)", 4, "'(Buy)' is not a class diagram statement")]
+    [InlineData("allowmixing\nstart\n:Buy;\nstop", 2, "'allowmixing' is not a statement of an activity diagram")]
     public void PlantUmlDocument_Parse_NoKindDrawsIt_GivesTheFirstReason(string body, int line, string reason)
     {
         // Act

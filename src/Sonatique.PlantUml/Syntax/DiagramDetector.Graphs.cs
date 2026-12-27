@@ -105,11 +105,19 @@ internal static partial class DiagramDetector
         }
 
         var isClass = classOuter.All(s => AcceptsMixed(s.Text) || AcceptsClass(s));
+        if (isClass && !mixes && classOuter.Any(s => MixedElements.TextCloser(s.Text) is not null))
+        {
+            // An element with a text over several lines is in both families, so there the exact form of the others decides
+            var beforeBrace = statements.Zip(statements.Skip(1)).Where(p => p.Second.Text == "{").Select(p => p.First).ToHashSet();
+            isClass = !classOuter.Any(s => IsOtherwiseInClass(s.Text, beforeBrace.Contains(s)));
+        }
+
         elements = Each(ClassOuterStatements(elements, tablesOnly: true), cancellationToken);
         var isDescription = new Lazy<bool>(() => elements.All(AcceptsDescription));
 
         // (a text that PlantUML's class diagram refuses is a class diagram here when no description diagram draws it)
-        var descriptionFirst = isClass && !mixes && HasElementOfDescription(outer) && isDescription.Value;
+        var hasTexts = classOuter.Any(s => MixedElements.TextCloser(s.Text) is not null);
+        var descriptionFirst = isClass && !mixes && !hasTexts && HasElementOfDescription(outer) && isDescription.Value;
         if (descriptionFirst)
         {
             yield return Description() with { NextKindMayDraw = true };
@@ -755,6 +763,47 @@ internal static partial class DiagramDetector
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     Decides whether a class diagram of PlantUML does not have the form of a statement that <see cref="AcceptsClass"/>
+    ///     takes by its first word: a package without a brace, no name or one with marks (<c>interface [I]</c>), <c>as</c>
+    ///     without quotes on exactly one side or after stereotypes, and stereotypes of a name in quotes.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="hasBraceBelow">Whether the next line is an opening brace.</param>
+    /// <returns>True when it does not.</returns>
+    private static bool IsOtherwiseInClass(string text, bool hasBraceBelow)
+    {
+        var word = ClassWord(text);
+        if (!ClassFamilyKeywords.Contains(word))
+        {
+            return SvekSyntax.IsQuote(text[0]) && SvekSyntax.TryReadStereotypesOfName(text, out _, out _);
+        }
+
+        if (word.ToLowerInvariant() is "package" or "namespace" && !hasBraceBelow && text[^1] is not ('{' or '}'))
+        {
+            return true;
+        }
+
+        text = WithoutVisibility(text);
+        var i = word.Length;
+        SvekSyntax.SkipSpaces(text, ref i);
+        if (!SvekSyntax.TryReadName(text, ref i, out var name) || !IsClassName(name))
+        {
+            return word.ToLowerInvariant() is not ("together" or "remove" or "restore" or "url");
+        }
+
+        var hasStereotypes = Stereotype.ReadNames(text, ref i).Count > 0;
+        SvekSyntax.SkipSpaces(text, ref i);
+        if (!SvekSyntax.TryKeyword(text, ref i, "as"))
+        {
+            return false;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        return hasStereotypes || !SvekSyntax.TryReadName(text, ref i, out var alias) || !IsClassName(alias)
+            || (name.Kind == SvekNameKind.Quoted) == (alias.Kind == SvekNameKind.Quoted);
     }
 
     /// <summary>

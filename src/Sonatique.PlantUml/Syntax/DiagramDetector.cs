@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.Styling;
@@ -178,6 +179,8 @@ internal static partial class DiagramDetector
         ("metaclass", "class"),
         ("stereotype", "class"),
         ("protocol", "class"),
+        ("allowmixing", "class"),
+        ("allow_mixing", "class"),
         ("object", "object"),
         ("map", "object"),
         ("json", "json"),
@@ -343,12 +346,13 @@ internal static partial class DiagramDetector
         }
 
         // The first statement that only another type uses names that type; but in an activity diagram, 'process the order'
-        // is an action without its colon
+        // is an action without its colon, and 'allowmixing' the statement that does not fit
         var activityScore = outer.Count(s => Classify(s.Text) == StatementFamily.Activity);
-        bool IsBareAction(string text) => activityScore > 0 && FirstWord(text).ToLowerInvariant() is "action" or "process" && text.IndexOfAny(['[', '"']) < 0;
+        bool IsInActivity(string text) => activityScore > 0
+            && ((FirstWord(text).ToLowerInvariant() is "action" or "process" && text.IndexOfAny(['[', '"']) < 0) || MixedElements.AllowsMixing(text));
         foreach (var statement in outer)
         {
-            if (!IsBareAction(statement.Text) && OtherType(statement.Text) is { } other)
+            if (!IsInActivity(statement.Text) && OtherType(statement.Text) is { } other)
             {
                 return new DetectedDiagram(other, FirstWord(statement.Text), statement.Location);
             }

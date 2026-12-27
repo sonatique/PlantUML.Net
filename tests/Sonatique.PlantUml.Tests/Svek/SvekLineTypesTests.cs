@@ -76,6 +76,8 @@ public class SvekLineTypesTests
     [InlineData("note \"n\" as N\nN .. A\nN .. B\nA --> B\nnote left of A : x\nnote right of A : y\nA --> C")]
     [InlineData("diamond A\ncircle B\nclass C\nA --> B\nA --> C\nB --> C\nC --> A")]
     [InlineData("class A {\na\nb\nc\nd\n}\nA --> B\nC --> B\nA -> C\nC --> D\nA --> D\nclass E\nclass F\nclass G")]
+    [InlineData("A --> A\nA --> A : again\nA --> A\nA --> A")]
+    [InlineData("class A\ndiamond D\ninterface B\nA --|> D\nA -- D\nD <-- A : text\nB \"1\" ---> D : text")]
     public void PlantUmlSvekLineTypes_Ortho_RightAnglesClearOfElements(string body)
     {
         foreach (var direction in new[] { "top to bottom direction\n", "left to right direction\n" })
@@ -90,8 +92,8 @@ public class SvekLineTypesTests
     }
 
     /// <summary>
-    ///     Validates the lines with straight pieces: they are drawn without curves, begin and end at the outlines, and
-    ///     have a last piece that is longer than their decoration.
+    ///     Validates the lines with straight pieces: they are drawn without curves, begin and end at the outlines, have a
+    ///     last piece that is longer than their decoration, do not run along each other, and have their label beside them.
     /// </summary>
     /// <param name="body">The lines of a class diagram.</param>
     [Theory]
@@ -99,19 +101,26 @@ public class SvekLineTypesTests
     [InlineData("A -> B\nA -> B : x\nB -> C\nA -> C : round")]
     [InlineData("package P {\nclass A\nclass B\nA --> B\n}\nC --> A\nC --> P\nB --> B : again")]
     [InlineData("class A {\na\nb\nc\nd\n}\nA -> B\nB --> C\nB <|-- D\nA --> D")]
+    [InlineData("Client --> Server : asks\nServer --> Server : retries\nServer --> Store : saves\nnote right of Server : one")]
+    [InlineData("A --> A\nA --> A : again\nA --> A\nA --> A")]
+    [InlineData("diamond D\nA --> D\nA --> D\nD --> B : yes\nD --> B : no")]
+    [InlineData("package P {\nclass A\n}\nA -> B\nA -> B\nB --> C")]
     public void PlantUmlSvekLineTypes_Polyline_StraightPieces(string body)
     {
-        // Arrange
-        var diagram = ClassTestHelpers.Parse("skinparam linetype polyline\n" + body).Lower(Context());
+        foreach (var direction in new[] { "top to bottom direction\n", "left to right direction\n" })
+        {
+            // Arrange
+            var diagram = ClassTestHelpers.Parse("skinparam linetype polyline\n" + direction + body).Lower(Context());
 
-        // Act
-        var placement = Place(diagram);
+            // Act
+            var placement = Place(diagram);
 
-        // Assert
-        Assert.Empty(Faults(placement));
-        var lines = SvekRenderer.Render(diagram, placement).Items.OfType<ScenePath>().Where(p => p.Role == "link").ToList();
-        Assert.Equal(placement.Links.Count, lines.Count);
-        Assert.DoesNotContain(lines.SelectMany(l => l.Segments), s => s.Kind is not (SceneSegmentKind.MoveTo or SceneSegmentKind.LineTo));
+            // Assert
+            Assert.Empty(Faults(placement));
+            var lines = SvekRenderer.Render(diagram, placement).Items.OfType<ScenePath>().Where(p => p.Role == "link").ToList();
+            Assert.Equal(placement.Links.Count, lines.Count);
+            Assert.DoesNotContain(lines.SelectMany(l => l.Segments), s => s.Kind is not (SceneSegmentKind.MoveTo or SceneSegmentKind.LineTo));
+        }
     }
 
     /// <summary>
@@ -223,10 +232,22 @@ public class SvekLineTypesTests
                 }
             }
 
-            foreach (var other in drawn.Where(o => o != link && link.LineType == LineType.Ortho))
+            if (link.Link.From != link.Link.To && link.Label is { Box: var own } && !Samples(link).Any(p => IsInside(new SceneRect(own.X - 12, own.Y - 12, own.Width + 24, own.Height + 24), p)))
             {
-                // (more than a crossing, which has one or two common points)
-                if (Samples(link).Count(p => Samples(other).Any(q => Math.Abs(p.X - q.X) < 0.8 && Math.Abs(p.Y - q.Y) < 0.8)) > 4)
+                yield return $"{name} is far from its label";
+            }
+
+            // (polylines to other elements can meet at the middle of an element)
+            foreach (var other in drawn.Where(o => o != link && (link.LineType == LineType.Ortho || new[] { o.Link.From, o.Link.To }.ToHashSet().SetEquals([link.Link.From, link.Link.To]))))
+            {
+                var ends = new[] { link.Route[0], link.Route[^1] }.SelectMany(p => new[] { other.Route[0], other.Route[^1] }, (p, q) => Math.Max(Math.Abs(p.X - q.X), Math.Abs(p.Y - q.Y)));
+                if (link.Link.From == link.Link.To && other.Link.From == link.Link.From && other.Link.To == link.Link.To && ends.Min() < 5)
+                {
+                    yield return $"two loops at {link.Link.From.Id} end at one place";
+                }
+
+                // (more than a crossing, which has a few common points)
+                if (Samples(link).Count(p => Samples(other).Any(q => Math.Abs(p.X - q.X) < 1.5 && Math.Abs(p.Y - q.Y) < 1.5)) > 6)
                 {
                     yield return $"{name} lies on {other.Link.From.Id} to {other.Link.To.Id}";
                 }
