@@ -229,7 +229,7 @@ internal sealed partial class DescriptionParser
         var i = start;
         SvekSyntax.SkipSpaces(text, ref i);
 
-        // An anonymous container: the keyword, optional stereotypes and colors, and the opener
+        // A container without a name: the keyword, optional stereotypes and colors, and the opener
         if (keyword is { } anonymous && (text[i] == '{' || (text[i] is '#' or '<' && text.TrimEnd().EndsWith('{'))))
         {
             if (!ContainerSymbols.Contains(anonymous))
@@ -237,7 +237,20 @@ internal sealed partial class DescriptionParser
                 throw Error($"the {SymbolKeyword(anonymous)} symbol cannot hold elements", statement.Locate(i), "hold elements in a container symbol such as node, package, or rectangle");
             }
 
-            var group = Declare(NextAnonymousName(), anonymous, string.Empty, statement, container: true);
+            // PlantUML reads a first stereotype without white space as the name, which is then the title
+            var end = i;
+            while (!char.IsWhiteSpace(text[end]) && text[end] is not ('#' or '{'))
+            {
+                end++;
+            }
+
+            var name = text[i..end];
+            var named = name.StartsWith("<<", StringComparison.Ordinal) && name.EndsWith(">>", StringComparison.Ordinal);
+            var group = named
+                ? Declare(name, anonymous, SvekSyntax.Guillemets(name), statement, container: true)
+                : Declare(NextAnonymousName(), anonymous, string.Empty, statement, container: true);
+            i = named ? end : i;
+            SvekSyntax.SkipSpaces(text, ref i);
             ReadAttributes(statement, ref i, group);
             ReadOpener(statement, i, group, anonymous);
             return index;
@@ -483,13 +496,23 @@ internal sealed partial class DescriptionParser
     {
         var text = statement.Text;
         AddStereotypes(element, SvekSyntax.ReadStereotypes(text, ref i), statement);
-        if (string.CompareOrdinal(text, i, "[[", 0, 2) == 0 && text.IndexOf("]]", i + 2, StringComparison.Ordinal) > 0)
+        RefuseUrl(statement, i);
+        ReadColors(statement, ref i, element);
+        AddStereotypes(element, SvekSyntax.ReadStereotypes(text, ref i), statement);
+    }
+
+    /// <summary>
+    ///     Refuses a URL (<c>[[...]]</c>) of a declaration.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="i">The index where a URL may start.</param>
+    /// <exception cref="PlantUmlException">Thrown when a URL starts there.</exception>
+    private static void RefuseUrl(SourceStatement statement, int i)
+    {
+        if (string.CompareOrdinal(statement.Text, i, "[[", 0, 2) == 0 && statement.Text.IndexOf("]]", i + 2, StringComparison.Ordinal) > 0)
         {
             throw Unsupported("URLs ('[[...]]') are not drawn", statement.Locate(i));
         }
-
-        ReadColors(statement, ref i, element);
-        AddStereotypes(element, SvekSyntax.ReadStereotypes(text, ref i), statement);
     }
 
     /// <summary>

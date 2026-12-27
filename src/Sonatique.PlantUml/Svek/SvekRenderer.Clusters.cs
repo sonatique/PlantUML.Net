@@ -11,8 +11,8 @@ namespace Sonatique.PlantUml.Svek;
 /// <remarks>
 ///     The header band is the height of the title and the stereotypes (rounded down, plus the extra height of the
 ///     symbol: 5 for a node, 15 for a database) plus 11, as PlantUML's Smetana pipeline reserves it
-///     (<c>ClusterHeader</c> and the label of the cluster); the members are 16 from the outline (20 for a node, whose
-///     3D side needs room). An image is immutable and safe for concurrent use.
+///     (<c>ClusterHeader</c> and the label of the cluster), and 8 on both sides of them; the members are 16 from the
+///     outline (20 for a node, whose 3D side needs room). An image is immutable and safe for concurrent use.
 /// </remarks>
 internal sealed class SvekClusterImage : ISvekClusterImage
 {
@@ -69,7 +69,7 @@ internal sealed class SvekClusterImage : ISvekClusterImage
         };
         var labeled = symbol != ClusterSymbol.None && (titleW > 0 || stereoW > 0);
         HeaderHeight = labeled ? Math.Floor(titleH + stereoH + suppH) + 11 : 0;
-        MinWidth = labeled ? Math.Floor(Math.Max(titleW, stereoW)) + suppW + (2 * Padding) : 0;
+        MinWidth = labeled ? Math.Floor(Math.Max(titleW, stereoW)) + suppW + 16 : 0;
     }
 
     /// <inheritdoc/>

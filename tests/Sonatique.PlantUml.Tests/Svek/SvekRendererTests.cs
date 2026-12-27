@@ -305,6 +305,39 @@ public class SvekRendererTests
     }
 
     /// <summary>
+    ///     Validates the title of a cluster: its lines are centered below each other, or start at the left with <c>\l</c>,
+    ///     and the narrowest box is 8 wider than the widest text on both sides, and 60 more for a node.
+    /// </summary>
+    /// <param name="symbol">The symbol (a <see cref="ClusterSymbol"/> name).</param>
+    [Theory]
+    [InlineData("Rectangle")]
+    [InlineData("Frame")]
+    [InlineData("Folder")]
+    [InlineData("Node")]
+    [InlineData("Database")]
+    [InlineData("Cloud")]
+    [InlineData("Card")]
+    public void PlantUmlSvekRenderer_ClusterImage_Title_IsCenteredAndSetsTheWidth(string symbol)
+    {
+        // Arrange
+        var kind = Enum.Parse<ClusterSymbol>(symbol);
+        var image = SvekRenderer.ClusterImage(kind, "C", "A long first line\nb", ["s"], SkinTheme.Default, Text, default);
+
+        var left = SvekRenderer.ClusterImage(kind, "L", "A long first line\\lb\\l", [], SkinTheme.Default, Text, default);
+
+        // Act
+        var lines = image.Draw(new SceneRect(0, 0, 300, 200)).OfType<SceneText>().Where(t => t.Role == "cluster-title").ToList();
+        var leftLines = left.Draw(new SceneRect(0, 0, 300, 200)).OfType<SceneText>().Where(t => t.Text.Trim().Length > 0).ToList();
+
+        // Assert
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(2, leftLines.Count);
+        Assert.Equal(leftLines[0].X, leftLines[1].X, 6);
+        Assert.Equal(lines[0].Box.X + (lines[0].Box.Width / 2), lines[1].Box.X + (lines[1].Box.Width / 2), 6);
+        Assert.Equal(Math.Floor(lines[0].Box.Width) + (kind == ClusterSymbol.Node ? 76 : 16), image.MinWidth);
+    }
+
+    /// <summary>
     ///     Validates that a cluster image without an outline draws nothing and reserves no space, and that a cloud is
     ///     the same for the same box.
     /// </summary>

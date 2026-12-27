@@ -174,6 +174,39 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates that an archimate statement with a qualified name changes the element that the name is for, and
+    ///     opens it again when it is a container.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_ArchimateWithQualifiedName_ChangesTheElement()
+    {
+        // Act
+        var model = Parse("node a {\nnode b\nnode c {\n}\n}\narchimate #Physical a.b\narchimate #Physical a.c {\nnode d\n}");
+
+        // Assert
+        Assert.Equal(["a", "a.b", "a.c", "a.c.d"], model.Elements.Select(e => e.Id));
+        Assert.All(["a.b", "a.c"], id => Assert.Equal(new Rgba32(0x97, 0xFF, 0x97, 255), ElementOf(model, id).Colors!.Back!.Value));
+    }
+
+    /// <summary>
+    ///     Validates that a container without a name takes a first stereotype without white space as its name, as in
+    ///     PlantUML: it is the title, a second one is a stereotype, and the same one opens the container again. One with
+    ///     white space stays a stereotype.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_ContainerWithStereotypeOnly_HasItAsTitle()
+    {
+        // Act
+        var model = Parse("node <<n>> {\n[A]\n}\nnode <<n>> #red {\n[B]\n}\npackage <<p>> <<q>> {\n[C]\n}\nframe <<two words>> <<r>>{\n[D]\n}\nnode <<m>>{\n}");
+
+        // Assert
+        Assert.Equal(["<<n>>", "<<n>>.A", "<<n>>.B", "<<p>>", "<<p>>.C", "group\n1", "group\n1.D", "<<m>>"], model.Elements.Select(e => e.Id));
+        Assert.Equal(["\u00ABn\u00BB", "\u00ABp\u00BB", "", "\u00ABm\u00BB"], model.Elements.Where(e => e.IsContainer).Select(e => e.Text));
+        Assert.Equal([[], ["q"], ["two words", "r"], []], model.Elements.Where(e => e.IsContainer).Select(e => e.Stereotypes));
+        Assert.Equal(new Rgba32(0xFF, 0, 0, 255), ElementOf(model, "<<n>>").Colors!.Back!.Value);
+    }
+
+    /// <summary>
     ///     Validates the containers: nested containers qualify the ids of their members, an anonymous container has an
     ///     empty title, a container can be opened again, and a component can be a container.
     /// </summary>
@@ -334,14 +367,20 @@ public class DescriptionParserTests
     /// <summary>
     ///     Validates that a URL is refused at its column.
     /// </summary>
-    [Fact]
-    public void PlantUmlDescriptionParser_Parse_Url_IsRefusedAtItsColumn()
+    /// <param name="statement">The statement.</param>
+    /// <param name="column">The column of the URL.</param>
+    [Theory]
+    [InlineData("[U] [[http://x]]", 5)]
+    [InlineData("action a [[http://x]] [\ntext\n]", 10)]
+    [InlineData("archimate #Business a [[http://x]] [\ntext\n]", 23)]
+    [InlineData("archimate #Business a <<s>> [[http://x]] [\ntext\n]", 29)]
+    public void PlantUmlDescriptionParser_Parse_Url_IsRefusedAtItsColumn(string statement, int column)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse("[U] [[http://x]]"));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse(statement));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, 5), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, column), (ex.Code, ex.Line, ex.Column));
         Assert.Equal("URLs ('[[...]]') are not drawn", ex.Message);
     }
 
@@ -395,6 +434,8 @@ public class DescriptionParserTests
     [InlineData("[A]\narchimate #Business A [\ntext\n]", 3)]
     [InlineData("[A]\narchimate #Business A {\n}", 3)]
     [InlineData("node N {\nnode A\n}\narchimate #Business A [\ntext\n]", 5)]
+    [InlineData("node N {\nnode A\n}\narchimate #Business N.A [\ntext\n]", 5)]
+    [InlineData("node N {\nnode A\n}\narchimate #Business N.A {\n}", 5)]
     [InlineData("archimate #Business a\nnode a", 3)]
     [InlineData("note \"x\" as N\narchimate #Business N", 3)]
     public void PlantUmlDescriptionParser_Parse_Errors_AreLocated(string body, int line)
@@ -417,7 +458,8 @@ public class DescriptionParserTests
     /// <param name="column">The column of the error.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("node <<a>> x {\n[b]\n}", 2, 12, "'x {' cannot follow a container without a name")]
+    [InlineData("node <<a>> x {\n[b]\n}", 2, 12, "'x {' cannot follow the node '<<a>>'")]
+    [InlineData("node #red x {\n[b]\n}", 2, 11, "'x {' cannot follow a container without a name")]
     [InlineData("node {\n[A]\nactor A\n}", 4, 1, "the element 'A' is already defined as a component")]
     [InlineData("node N {\nnode A {\n}\n[A]\n}", 5, 1, "the element 'A' is already defined as a node container")]
     [InlineData("usecase U\nactor U", 3, 1, "the element 'U' is already defined as a usecase")]

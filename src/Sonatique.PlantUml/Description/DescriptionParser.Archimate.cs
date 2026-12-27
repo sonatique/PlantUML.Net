@@ -80,6 +80,7 @@ internal sealed partial class DescriptionParser
         var multiline = display is null && rest.StartsWith('[') && !rest.EndsWith(']');
         if (multiline)
         {
+            RefuseUrl(statement, i);
             (display, index) = ReadMultiline(index, string.Empty, ']');
 
             // Only here PlantUML drops the blanks around the lines, so a tree has one level
@@ -92,7 +93,7 @@ internal sealed partial class DescriptionParser
         }
 
         // PlantUML changes an element that has the name already, wherever it is; only a text over several lines makes a new one
-        var element = _byName.GetValueOrDefault(code)?[0];
+        var element = _byId.GetValueOrDefault(Join(CurrentContainer, code)) ?? _byName.GetValueOrDefault(code)?[0];
         if (element is not null && (multiline || (container && !element.IsContainer)))
         {
             throw Error($"the element '{Shorten(code)}' is already defined as {Article(element)}", statement.Location, "give this one another name");

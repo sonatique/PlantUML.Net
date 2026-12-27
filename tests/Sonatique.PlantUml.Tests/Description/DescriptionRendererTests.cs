@@ -318,7 +318,8 @@ public class DescriptionRendererTests
 
     /// <summary>
     ///     Validates the large form of an action and a process: a rectangle cluster's header and padding, one outline one
-    ///     pixel wide without a fill, and the stereotypes below the title, or 12 from the top without one.
+    ///     pixel wide without a fill, and the stereotypes below the title, or 12 from the top without one; a container
+    ///     without a name has its stereotype as the title, bold and upright.
     /// </summary>
     /// <param name="keyword">The keyword.</param>
     /// <param name="points">The number of points of the outline.</param>
@@ -328,13 +329,14 @@ public class DescriptionRendererTests
     public void PlantUmlDescriptionRenderer_ContainerImage_ActionAndProcess_HaveTheirTitleFirst(string keyword, int points)
     {
         // Arrange
-        var model = Parse($"{keyword} K <<k>> {{\nnode A\n}}\n{keyword} <<n>> {{\nnode B\n}}");
+        var model = Parse($"{keyword} K <<k>> {{\nnode A\n}}\n{keyword} <<two words>> {{\nnode B\n}}\n{keyword} <<n>> {{\nnode C\n}}");
         var text = new TextLayout();
 
         // Act
         var image = DescriptionRenderer.ContainerImage(ElementOf(model, "K"), model.Theme, text);
         var items = image.Draw(new SceneRect(0, 0, 100, 120));
-        var unnamed = DescriptionRenderer.ContainerImage(ElementOf(model, "group\n1"), model.Theme, text).Draw(new SceneRect(0, 0, 100, 120));
+        var untitled = DescriptionRenderer.ContainerImage(ElementOf(model, "group\n1"), model.Theme, text).Draw(new SceneRect(0, 0, 100, 120));
+        var unnamed = DescriptionRenderer.ContainerImage(ElementOf(model, "<<n>>"), model.Theme, text).Draw(new SceneRect(0, 0, 100, 120));
 
         // Assert
         Assert.Equal((Math.Floor(2 * LineHeight) + 11, 16.0), (image.HeaderHeight, image.Padding));
@@ -345,7 +347,9 @@ public class DescriptionRendererTests
         var stereo = items.OfType<SceneText>().Single(t => t.Role == "cluster-stereotype");
         Assert.Equal((2.0, 2 + LineHeight), (title.Box.Y, Math.Round(stereo.Box.Y, 3)));
         Assert.Equal((50.0, 54.0), (Math.Round(title.Box.X + (title.Box.Width / 2), 3), Math.Round(stereo.Box.X + (stereo.Box.Width / 2), 3)));
-        Assert.Equal(12.0, unnamed.OfType<SceneText>().Single().Box.Y);
+        Assert.Equal(12.0, untitled.OfType<SceneText>().Single().Box.Y);
+        var name = unnamed.OfType<SceneText>().Single();
+        Assert.Equal(("\u00ABn\u00BB", 2.0, true, false), (name.Text, name.Box.Y, name.Runs[0].Font.Bold, name.Runs[0].Font.Italic));
     }
 
     /// <summary>
