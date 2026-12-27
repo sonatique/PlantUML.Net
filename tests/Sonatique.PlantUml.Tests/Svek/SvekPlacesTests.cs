@@ -97,6 +97,21 @@ public class SvekPlacesTests
     }
 
     /// <summary>
+    ///     Validates that the cardinalities and roles at the ends of links go along their line, or to its other side, when a
+    ///     line runs through their first place or another text is there.
+    /// </summary>
+    /// <param name="body">The diagram.</param>
+    [Theory]
+    [InlineData("A \"1\" -- \"0..*\" B\nB \"2\" --> \"3\" A")]
+    [InlineData("class A {\nx\ny\n}\nclass B {\nk\nl\n}\nA::x \"1\" --> \"0..*\" B::k\nA::y \"1\" --> \"0..*\" B::l\nB --> A")]
+    [InlineData("A \"1\"/+owner --> \"0..*\"/item B\nA --> C\nB --> A")]
+    [InlineData("[D1]\nnode D2\nD1 -> \"many\" D2 : sends a message\nD2 ..> D1\nD2 ---> D1\nnote left of D1 : a note")]
+    [InlineData("[D1]\nactor D2\nD2 -up-> \"many\" D2\nD2 -> D1 : on error\nD2 -> D1")]
+    [InlineData("[D1]\ndatabase D2\nnode D3\nnode D4\nD4 -up-> \"many\" D1\nD4 ..> \"1\" D1\nnote on link : on it")]
+    [InlineData("skinparam linetype ortho\ndatabase D1\ninterface D2\nactor D3\nD3 --> D2\nD3 --> \"0..*\" D3 : go\nD3 -> D1\nD2 --> \"1\" D3")]
+    public void PlantUmlSvekLayout_Run_TextsAtTheEndsOfLinks_AreClear(string body) => Assert.Empty(HiddenTexts(Placed(body)));
+
+    /// <summary>
     ///     Lays the diagram of a text out.
     /// </summary>
     /// <param name="body">The lines between the first and the last.</param>

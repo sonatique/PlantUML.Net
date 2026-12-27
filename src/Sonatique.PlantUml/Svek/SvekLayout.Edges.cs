@@ -577,19 +577,20 @@ internal sealed partial class SvekLayout
         // The qualifiers go between the entities and the lines, so the labels at the ends go beside what is left
         PlaceQualifiers(work);
         var qualifiers = work.Edges.Where(e => e.Placed is not null).SelectMany(e => new[] { e.Placed!.TailQualifier, e.Placed.HeadQualifier }).OfType<WLabel>().ToList();
-        foreach (var edge in work.Edges.Where(e => e.Placed is not null))
+        var routed = work.Edges.Where(e => e.Placed is not null).ToList();
+        var lines = routed.Select(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType)).ToList();
+        List<List<SvekPoint>> drawn = [.. routed.Zip(lines).Where(p => p.First.Placed!.Drawn).SelectMany(p => p.Second)];
+        foreach (var (edge, own) in routed.Zip(lines))
         {
             var placed = edge.Placed!;
-            (placed.Tail, placed.TailRole) = EndLabels(work, edge, qualifiers, atEnd: false);
-            (placed.Head, placed.HeadRole) = EndLabels(work, edge, qualifiers, atEnd: true);
+            (placed.Tail, placed.TailRole) = EndLabels(work, edge, qualifiers, drawn, own, atEnd: false);
+            (placed.Head, placed.HeadRole) = EndLabels(work, edge, qualifiers, drawn, own, atEnd: true);
         }
 
         // The labels are placed once every route is known, so that each keeps clear of the lines of the other drawn
         // links as well as its own, and moves onto no other label: not onto the end labels, the places of the labels
         // still to be placed, or the labels already placed. Those of links without a rank, which have no place of their
         // own, come last and keep no other label away
-        var routed = work.Edges.Where(e => e.Placed is not null).ToList();
-        var lines = routed.Select(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType)).ToList();
         var labels = routed.Select(e => IsFree(e) ? null : LabelBox(e, e.Placed!.Route)).ToList();
         var ends = PlacedLabels(work);
         foreach (var k in Enumerable.Range(0, routed.Count).OrderBy(k => IsFree(routed[k])))
@@ -1654,14 +1655,25 @@ internal sealed partial class SvekLayout
 
         return placedBox;
 
-        bool IsHidden(SceneRect part)
-        {
-            _meter.Charge(work.Units.Count + taken.Count);
-            var inner = Grow(At(part), -LabelMargin);
-            return part.Width > 0
-                && (LinesNear([.. own, .. others], inner).Exists(l => SegmentHitsRect(l.A, l.B, inner)) || work.Units.Exists(u => Overlaps(u.Box, inner) || (u.NameBox is { } name && Overlaps(name, inner)))
-                    || PlacedLabels(work).Concat(work.LinkNotes.Select(n => n.Box)).Any(b => Overlaps(b, inner)));
-        }
+        bool IsHidden(SceneRect part) =>
+            part.Width > 0 && IsCovered(work, [.. own, .. others], [.. PlacedLabels(work), .. work.LinkNotes.Select(n => n.Box)], At(part));
+    }
+
+    /// <summary>
+    ///     Decides whether a line runs through a label or a note, or whether it is on an element, the name of a port or
+    ///     another label.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="lines">The lines.</param>
+    /// <param name="labels">The boxes of the other labels.</param>
+    /// <param name="box">The box of the label.</param>
+    /// <returns>True when it is.</returns>
+    private bool IsCovered(ScopeWork work, List<List<SvekPoint>> lines, List<SceneRect> labels, SceneRect box)
+    {
+        _meter.Charge(work.Units.Count + labels.Count);
+        var inner = Grow(box, -LabelMargin);
+        return LinesNear(lines, inner).Exists(l => SegmentHitsRect(l.A, l.B, inner)) || labels.Exists(b => Overlaps(b, inner))
+            || work.Units.Exists(u => Overlaps(u.MainBox, inner) || (u.NameBox is { } name && Overlaps(name, inner)));
     }
 
     /// <summary>
@@ -1844,28 +1856,29 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     Gets the first place where a label keeps <see cref="LabelClearance"/> from all lines and is on no unit, no name
-    ///     of a port and no other label.
+    ///     Gets the first place where a label keeps a distance to all lines and is on no unit, no name of a port and no
+    ///     other label.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="lines">The lines.</param>
     /// <param name="blocked">The boxes of the other labels.</param>
     /// <param name="box">The box of the label.</param>
     /// <param name="shifts">How far it moves to each place.</param>
+    /// <param name="clearance">The distance to the lines.</param>
     /// <returns>The shift, or null when no place is clear.</returns>
-    private SvekPoint? FirstClear(ScopeWork work, List<List<SvekPoint>> lines, List<SceneRect> blocked, SceneRect box, IEnumerable<SvekPoint> shifts)
+    private SvekPoint? FirstClear(ScopeWork work, List<List<SvekPoint>> lines, List<SceneRect> blocked, SceneRect box, IEnumerable<SvekPoint> shifts, double clearance = LabelClearance)
     {
         // Only what is near the places is measured again at each of them
         var places = shifts.Select(s => (Shift: s, Box: new SceneRect(box.X + s.X, box.Y + s.Y, box.Width, box.Height))).ToList();
-        var reach = Grow(places.Aggregate(box, (r, p) => r.Union(p.Box)), LabelClearance);
+        var reach = Grow(places.Aggregate(box, (r, p) => r.Union(p.Box)), clearance);
         _meter.Charge(work.Units.Count + blocked.Count);
         var near = LinesNear(lines, reach);
         var taken = work.Units.SelectMany(u => new[] { u.Box, u.NameBox }).OfType<SceneRect>().Concat(blocked).Where(b => Overlaps(b, reach)).ToList();
         foreach (var (shift, place) in places)
         {
             _meter.Charge(near.Count + taken.Count + 1);
-            var around = Grow(place, LabelClearance);
-            if (!taken.Exists(b => Overlaps(b, place)) && !near.Exists(l => IsNear(l.A, l.B, around) && DistanceToBox(l.A, l.B, place) < LabelClearance - 1e-9))
+            var around = Grow(place, clearance);
+            if (!taken.Exists(b => Overlaps(b, place)) && !near.Exists(l => IsNear(l.A, l.B, around) && DistanceToBox(l.A, l.B, place) < clearance - 1e-9))
             {
                 return shift;
             }
@@ -2047,23 +2060,31 @@ internal sealed partial class SvekLayout
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge, with its placed link.</param>
     /// <param name="qualifiers">The placed qualifiers.</param>
+    /// <param name="drawn">The lines of all drawn links.</param>
+    /// <param name="own">The lines of this link (<see cref="DrawnLines"/>).</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
     /// <returns>The label and the role, or null for none.</returns>
-    private (WLabel? Label, WLabel? Role) EndLabels(ScopeWork work, EdgeWork edge, List<WLabel> qualifiers, bool atEnd)
+    private (WLabel? Label, WLabel? Role) EndLabels(ScopeWork work, EdgeWork edge, List<WLabel> qualifiers, List<List<SvekPoint>> drawn, List<List<SvekPoint>> own, bool atEnd)
     {
         var (link, route) = (edge.Link, edge.Placed!.Route);
         var (label, role, row) = atEnd ? (link.HeadLabel, link.HeadRole, edge.HeadRow) : (link.TailLabel, link.TailRole, edge.TailRow);
-        if (route.Count < 2)
+        if (route.Count < 2 || (label is null && role is null))
         {
             return (null, null);
         }
+
+        // (the label may touch the arrow head of its own link)
+        _meter.Charge(drawn.Count + work.Edges.Count);
+        List<List<SvekPoint>> lines = edge.Placed.Drawn ? [.. drawn.Except(own), own[0]] : [];
+        var others = PlacedLabels(work);
 
         // (in front of a row the line soon turns up or down: the label goes to the side where it does not)
         var other = row is not null && TurnOf(route, atEnd) == (row.Right == false ? 1 : -1);
         WLabel? Place(TextBlock text, LabelIcon? icon, double width, double height, bool otherSide)
         {
-            var placed = EndLabel(work, text, width, height, route, qualifiers, atEnd, otherSide);
+            var placed = EndLabel(work, text, width, height, route, qualifiers, atEnd, otherSide, lines, others);
             placed.Icon = icon;
+            others.Add(placed.Box);
             return placed;
         }
 
@@ -2079,7 +2100,8 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Places a label near one end of a route: beside the line, just off the end, and moved along the line until it
-    ///     no longer overlaps an entity or a qualifier of the scope (PlantUML moves end labels away from the nodes).
+    ///     no longer overlaps an entity or a qualifier of the scope (PlantUML moves end labels away from the nodes). Where
+    ///     a line or another label covers it, it goes to the first clear place along the line, on either side.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="block">The label text.</param>
@@ -2089,8 +2111,10 @@ internal sealed partial class SvekLayout
     /// <param name="qualifiers">The placed qualifiers.</param>
     /// <param name="atEnd">True for the second end, false for the first.</param>
     /// <param name="otherSide">Whether the label goes to the other side of the line.</param>
+    /// <param name="lines">The lines to keep clear of.</param>
+    /// <param name="others">The boxes of the labels that have their place.</param>
     /// <returns>The label.</returns>
-    private WLabel EndLabel(ScopeWork work, TextBlock block, double width, double height, List<SvekPoint> route, List<WLabel> qualifiers, bool atEnd, bool otherSide)
+    private WLabel EndLabel(ScopeWork work, TextBlock block, double width, double height, List<SvekPoint> route, List<WLabel> qualifiers, bool atEnd, bool otherSide, List<List<SvekPoint>> lines, List<SceneRect> others)
     {
         var (w, h) = (width + (2 * LabelMargin), height + (2 * LabelMargin));
 
@@ -2102,9 +2126,10 @@ internal sealed partial class SvekLayout
         var across = otherSide ? new SvekPoint(-uy, ux) : new SvekPoint(uy, -ux);
         var halfAlong = ((Math.Abs(along.X) * w) + (Math.Abs(along.Y) * h)) / 2;
         var halfAcross = ((Math.Abs(across.X) * w) + (Math.Abs(across.Y) * h)) / 2;
-        SceneRect BoxAt(double distance)
+        SceneRect BoxAt(double distance, int side = 1)
         {
-            var (cx, cy) = (end.X + (along.X * distance) + (across.X * (halfAcross + LabelOffset)), end.Y + (along.Y * distance) + (across.Y * (halfAcross + LabelOffset)));
+            var aside = side * (halfAcross + LabelOffset);
+            var (cx, cy) = (end.X + (along.X * distance) + (across.X * aside), end.Y + (along.Y * distance) + (across.Y * aside));
             return new SceneRect(cx - (w / 2), cy - (h / 2), w, h);
         }
 
@@ -2115,6 +2140,13 @@ internal sealed partial class SvekLayout
             _meter.Charge(work.Units.Count + qualifiers.Count + 1);
             distance += 2;
             box = BoxAt(distance);
+        }
+
+        if (IsCovered(work, lines, others, box))
+        {
+            var places = new[] { 1, -1 }.SelectMany(side => Enumerable.Range(0, LabelClearSteps + 1).Select(step => BoxAt(halfAlong + LabelMargin + step, side)));
+            var shift = FirstClear(work, lines, others, box, places.Select(p => new SvekPoint(p.X - box.X, p.Y - box.Y)), LabelMargin) ?? default;
+            box = box with { X = box.X + shift.X, Y = box.Y + shift.Y };
         }
 
         return new WLabel(block, box);
