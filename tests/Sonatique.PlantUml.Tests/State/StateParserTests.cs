@@ -739,7 +739,7 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a circle at the end of a transition, a
-    ///     <c>json</c> block, a <c>remove</c> with a regular expression, and what PlantUML leaves out: a description of a
+    ///     <c>remove</c> with a regular expression, and what PlantUML leaves out: a description of a
     ///     frame, and every text of a symbol that shows none, in a declaration, before it, after it, or in a name.
     /// </summary>
     /// <param name="statement">The statement.</param>
@@ -747,7 +747,6 @@ public class StateParserTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("A -->o B", 3, "the circle at the end of a transition is not drawn")]
-    [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a state diagram")]
     [InlineData("state J <<join>>\nJ : text", 4, "the text of the fork or join 'J' is not drawn; this symbol shows no text")]
     [InlineData("state C <<choice>> : text\nC : more", 3, "the text of the choice 'C' is not drawn; this symbol shows no text")]
     [InlineData("state \"text\" as C <<choice>>", 3, "the text of the choice 'C' is not drawn; this symbol shows no text")]

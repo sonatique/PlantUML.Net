@@ -99,8 +99,9 @@ public partial class PlantUmlReferenceShapeTests
 
     /// <summary>
     ///     Validates that the entities of a fixture are PlantUML's, and that every entity box has
-    ///     PlantUML's size, colors, texts, spots, icons, and separators; and that a package without members is
-    ///     PlantUML's small folder or the element with its shape.
+    ///     PlantUML's size, colors, texts, spots, icons, and separators; that an element of another kind of diagram is
+    ///     the one PlantUML draws; and that a package without members is PlantUML's small folder or the element with its
+    ///     shape.
     /// </summary>
     /// <param name="type">The type folder.</param>
     /// <param name="name">The fixture name.</param>
@@ -112,7 +113,8 @@ public partial class PlantUmlReferenceShapeTests
         var (golden, scene, model) = Load(type, name);
         var empty = model.Packages.Where(p => !p.HasMembers).ToList();
         var frames = Groups(golden, "entity").Where(g => empty.Exists(p => p.Id == QualifiedName(g))).ToList();
-        var entities = Groups(golden, "entity").Except(frames).Where(g => FirstShape(g)?.Name.LocalName == "rect").ToList();
+        var mixed = MixedGroups(golden, model);
+        var entities = Groups(golden, "entity").Except(frames).Except(mixed.Keys).Where(g => FirstShape(g)?.Name.LocalName == "rect").ToList();
 
         // Act
         var boxes = scene.Items.OfType<ScenePath>().Where(p => p.Role == "class").ToList();
@@ -124,6 +126,20 @@ public partial class PlantUmlReferenceShapeTests
             AssertEntity(group, scene, QualifiedName(group));
         }
 
+        // The elements of other kinds
+        Assert.Equal(model.Entities.Count(e => e.Kind is ClassKind.Element or ClassKind.State), mixed.Count);
+        foreach (var (group, entity) in mixed)
+        {
+            if (entity.Kind == ClassKind.State)
+            {
+                AssertState(group, scene, entity.Id);
+            }
+            else
+            {
+                AssertDescriptionElement(group, scene, entity.Id);
+            }
+        }
+
         // The packages without members: PlantUML writes the folders without a group, like the notes on members (and also the
         // main frame, which has no line below its name)
         var folders = golden.Descendants(Svg + "path")
@@ -132,6 +148,18 @@ public partial class PlantUmlReferenceShapeTests
         Assert.Equal(empty.Count, frames.Count + folders.Count);
         Assert.All(frames, group => AssertDescriptionElement(group, scene, QualifiedName(group)));
         Assert.All(folders, folder => AssertEmptyPackage(folder, scene, empty.Single(p => p.Title == folder.ElementsAfterSelf(Svg + "text").First().Value).Id));
+    }
+
+    /// <summary>
+    ///     Gets the groups of the elements of other kinds in a class golden.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="model">The model.</param>
+    /// <returns>The groups and their entities.</returns>
+    private static Dictionary<XElement, ClassEntity> MixedGroups(XDocument golden, ClassModel model)
+    {
+        var mixed = model.Entities.Where(e => e.Kind is ClassKind.Element or ClassKind.State).ToDictionary(e => e.Id, StringComparer.Ordinal);
+        return Groups(golden, "entity").Where(g => mixed.ContainsKey(QualifiedName(g))).ToDictionary(g => g, g => mixed[QualifiedName(g)]);
     }
 
     /// <summary>
@@ -149,7 +177,8 @@ public partial class PlantUmlReferenceShapeTests
         var (golden, scene, model) = Load(type, name);
         var frames = model.Packages.Where(p => !p.HasMembers).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var lollipops = model.Entities.Where(e => e.Kind is ClassKind.Lollipop or ClassKind.HalfLollipop).ToDictionary(e => e.Id, StringComparer.Ordinal);
-        var circles = Groups(golden, "entity").Where(g => FirstShape(g) is null && g.Element(Svg + "ellipse") is not null && !lollipops.ContainsKey(QualifiedName(g))).ToList();
+        var circles = Groups(golden, "entity").Except(MixedGroups(golden, model).Keys)
+            .Where(g => FirstShape(g) is null && g.Element(Svg + "ellipse") is not null && !lollipops.ContainsKey(QualifiedName(g))).ToList();
         var diamonds = golden.Descendants(Svg + "polygon")
             .Where(p => (string?)p.Parent!.Attribute("class") == "entity" ? FirstShape(p.Parent!) == p && !frames.Contains(QualifiedName(p.Parent!)) : p.Parent!.Attribute("class") is null && p.Parent!.Attribute("data-visibility-modifier") is null)
             .ToList();
@@ -315,7 +344,11 @@ public partial class PlantUmlReferenceShapeTests
                     AssertCircles(group, scene, id, "state-end");
                     break;
                 default:
-                    if (FirstShape(group)!.Name.LocalName == "polygon")
+                    if (element.Table is not null)
+                    {
+                        AssertEntity(group, scene, id);
+                    }
+                    else if (FirstShape(group)!.Name.LocalName == "polygon")
                     {
                         AssertChoice(group, scene, id);
                     }

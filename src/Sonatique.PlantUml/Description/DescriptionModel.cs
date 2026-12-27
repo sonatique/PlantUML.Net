@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -149,7 +150,10 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         foreach (var element in Elements.Where(e => !e.HasMembers))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var entity = new SvekEntity(element.Id, DescriptionRenderer.Image(element, Theme, context.Text))
+            var image = element.Table is { } table
+                ? ClassRenderer.Image(table, ClassPortions.All with { Stereotype = element.ShownStereotypes.Count > 0 }, Theme, context.Text)
+                : DescriptionRenderer.Image(element, Theme, context.Text);
+            var entity = new SvekEntity(element.Id, image)
             {
                 // (a port stands on the border of its container, also when a 'together' block declares it)
                 Parent = element.Border is null ? ClusterOf(element) : (SvekCluster)nodes[element.Container!],

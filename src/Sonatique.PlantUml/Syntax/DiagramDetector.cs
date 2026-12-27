@@ -21,12 +21,6 @@ namespace Sonatique.PlantUml.Syntax;
 internal sealed record DetectedDiagram(string DiagramType, string Keyword, PlantUmlLocation Location)
 {
     /// <summary>
-    ///     Gets a value indicating whether PlantUML draws these elements in a class diagram, where a point in a name
-    ///     makes a package: the statements are ones of a class diagram, and an element has a text over several lines.
-    /// </summary>
-    public bool NamesHavePackages { get; init; }
-
-    /// <summary>
     ///     Gets a value indicating whether the next kind is tried when this one refuses the text for any reason.
     /// </summary>
     public bool NextKindMayDraw { get; init; }

@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
@@ -111,6 +112,9 @@ internal enum DescriptionSymbol
 
     /// <summary>A port on the side where the ranks end (<c>portout</c>).</summary>
     PortOut,
+
+    /// <summary>A map or a table of json (<c>map</c>, <c>json</c>), drawn as in a class diagram.</summary>
+    Table,
 }
 
 /// <summary>
@@ -190,9 +194,18 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     public DescriptionSymbol Symbol { get; set; } = symbol;
 
     /// <summary>
+    ///     Gets or sets the map or the table of json, or null for another element.
+    /// </summary>
+    public ClassEntity? Table { get; set; }
+
+    /// <summary>
     ///     Gets or sets the stereotypes, in order, with the blanks inside their brackets, which <c>hide stereotype</c> compares.
     /// </summary>
-    public IReadOnlyList<string> Stereotypes { get; set; } = [];
+    public IReadOnlyList<string> Stereotypes
+    {
+        get => Table?.Stereotypes ?? field;
+        set;
+    } = [];
 
     /// <summary>
     ///     Gets or sets the stereotypes that are drawn: all but those that <c>hide stereotype</c> hides.

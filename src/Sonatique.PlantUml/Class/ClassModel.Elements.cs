@@ -79,6 +79,12 @@ internal enum ClassKind
 
     /// <summary>The half of such a circle, open away from the element (<c>A -(( foo</c>).</summary>
     HalfLollipop,
+
+    /// <summary>An element of a description diagram (<c>allowmixing</c>), drawn as there.</summary>
+    Element,
+
+    /// <summary>A state (<c>allowmixing</c>), drawn as in a state diagram with its members as its description.</summary>
+    State,
 }
 
 /// <summary>
@@ -442,9 +448,14 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public ClassKind Kind { get; set; } = kind;
 
     /// <summary>
-    ///     Gets the last part of its name, which <c>hide A methods</c> finds it by.
+    ///     Gets the last part of its name, which <c>hide A methods</c> finds it by, and which the tab of a package shows.
     /// </summary>
     public string Name { get; init; } = id;
+
+    /// <summary>
+    ///     Gets the symbol of an element of a description diagram, or null for another kind.
+    /// </summary>
+    public DescriptionSymbol? Symbol { get; init; }
 
     /// <summary>
     ///     Gets or sets the visibility written before its last declaration (<c>-class A</c>).
@@ -503,9 +514,10 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public bool IsObjectLike => Kind is ClassKind.Object or ClassKind.Map or ClassKind.Json;
 
     /// <summary>
-    ///     Gets a value indicating whether the entity is a small shape (a circle or a diamond).
+    ///     Gets a value indicating whether the entity is a shape without a body: a circle, a diamond, or an element of
+    ///     another kind of diagram.
     /// </summary>
-    public bool IsShape => Kind is ClassKind.Circle or ClassKind.Diamond;
+    public bool IsShape => Kind is ClassKind.Circle or ClassKind.Diamond or ClassKind.Element or ClassKind.State;
 
     /// <summary>
     ///     Gets or sets the package that a later block with its name made of it, or null.

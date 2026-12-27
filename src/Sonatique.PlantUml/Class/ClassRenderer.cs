@@ -2,6 +2,7 @@
 using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.State;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -125,7 +126,8 @@ internal static partial class ClassRenderer
         var context = new Painter(entity, theme, text);
         return entity.Kind switch
         {
-            ClassKind.Circle => CircleImage(entity, portions, theme, text),
+            ClassKind.Circle or ClassKind.Element => ElementImage(entity, portions, theme, text),
+            ClassKind.State => StateImage(entity, theme, text),
             ClassKind.Diamond => DiamondImage(context),
             ClassKind.Lollipop or ClassKind.HalfLollipop => LollipopImage(context),
             ClassKind.Object => ObjectImage(context, portions, least.Height),
@@ -209,22 +211,37 @@ internal static partial class ClassRenderer
         : [];
 
     /// <summary>
-    ///     Builds the image of a circle, which PlantUML draws as an interface of a description diagram.
+    ///     Builds the image of an element of a description diagram; PlantUML draws a circle as an interface of one.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <param name="portions">What is shown of it.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    private static ISvekEntityImage CircleImage(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
+    private static ISvekEntityImage ElementImage(ClassEntity entity, ClassPortions portions, SkinTheme theme, TextLayout text)
     {
-        var element = new DescriptionElement(entity.Id, entity.Display, DescriptionSymbol.Interface, entity.Location)
+        var element = new DescriptionElement(entity.Id, entity.Name, entity.Symbol ?? DescriptionSymbol.Interface, entity.Location)
         {
+            Display = entity.Display,
             Colors = entity.Colors,
             Stereotypes = LabelsOf(entity, portions),
         };
 
         return DescriptionRenderer.Image(element, theme, text);
+    }
+
+    /// <summary>
+    ///     Builds the image of a state, whose stereotypes are not drawn, as in a state diagram.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The image.</returns>
+    private static StateImage StateImage(ClassEntity entity, SkinTheme theme, TextLayout text)
+    {
+        var state = new StateElement(entity.Id, entity.Display, StateKind.State, entity.Location) { Colors = entity.Colors };
+        state.Descriptions.AddRange(entity.Body);
+        return StateRenderer.Image(state, hideEmptyDescription: false, SvekRankDir.TopToBottom, theme, text);
     }
 
     /// <summary>

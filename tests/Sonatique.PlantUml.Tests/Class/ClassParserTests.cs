@@ -967,7 +967,6 @@ public class ClassParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("allowmixing", 3, "'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps")]
     [InlineData("skin Rose", 3, "'skin Rose' is not drawn")]
     [InlineData("A -[#red]-() B", 3, "the circle '() B' at the end of a link is not drawn")]
     [InlineData("-package V {\n}", 3, "the visibility of a package is not drawn")]

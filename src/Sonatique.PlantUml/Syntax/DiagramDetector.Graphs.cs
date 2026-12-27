@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text.RegularExpressions;
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.State;
 using Sonatique.PlantUml.Styling;
@@ -19,7 +20,7 @@ internal static partial class DiagramDetector
     {
         "class", "abstract", "interface", "enum", "annotation", "entity", "exception", "struct", "protocol", "metaclass",
         "stereotype", "record", "dataclass", "static", "circle", "diamond", "object", "map", "json", "package",
-        "namespace", "together", "remove", "restore", "allowmixing", "allow_mixing", "url",
+        "namespace", "together", "remove", "restore", "url",
     };
 
     /// <summary>
@@ -44,7 +45,7 @@ internal static partial class DiagramDetector
         "actor", "usecase", "component", "interface", "node", "artifact", "cloud", "folder", "frame", "storage",
         "rectangle", "card", "file", "stack", "agent", "hexagon", "person", "boundary", "control", "entity",
         "collections", "queue", "database", "label", "port", "portin", "portout", "package", "together", "action",
-        "process", "archimate", "allowmixing", "allow_mixing", "remove", "restore", "circle",
+        "process", "archimate", "remove", "restore", "circle",
     };
 
     /// <summary>
@@ -91,15 +92,24 @@ internal static partial class DiagramDetector
     {
         var outer = Each(OuterStatements(statements, withActions: false, cancellationToken), cancellationToken);
         var isAlone = true;
-
-        // The class family: every statement outside the bodies is a class statement
-        var classOuter = Each(ClassOuterStatements(outer), cancellationToken);
-        var isClass = classOuter.All(AcceptsClass);
         var elements = Each(OuterStatements(statements, withActions: false, cancellationToken, withElementTexts: true), cancellationToken);
+
+        // The class family: every statement outside the bodies is a class statement, or declares an element of another kind
+        var classOuter = Each(ClassOuterStatements(elements), cancellationToken);
+        var mixes = false;
+        bool AcceptsMixed(string text)
+        {
+            var allows = MixedElements.AllowsMixing(text);
+            mixes |= allows;
+            return allows || MixedElements.Declares(text, mixes) || MixedElements.TextCloser(text) is not null;
+        }
+
+        var isClass = classOuter.All(s => AcceptsMixed(s.Text) || AcceptsClass(s));
+        elements = Each(ClassOuterStatements(elements, tablesOnly: true), cancellationToken);
         var isDescription = new Lazy<bool>(() => elements.All(AcceptsDescription));
 
         // (a text that PlantUML's class diagram refuses is a class diagram here when no description diagram draws it)
-        var descriptionFirst = isClass && HasElementOfDescription(outer) && isDescription.Value;
+        var descriptionFirst = isClass && !mixes && HasElementOfDescription(outer) && isDescription.Value;
         if (descriptionFirst)
         {
             yield return Description() with { NextKindMayDraw = true };
@@ -121,6 +131,7 @@ internal static partial class DiagramDetector
 
         // The state diagram. A name in quotes at a transition, which PlantUML refuses, is only read where no other family
         // accepts the text
+        outer = Each(ClassOuterStatements(outer, tablesOnly: true), cancellationToken);
         if (outer.All(s => AcceptsState(s, isAlone)) && outer.Any(s => Classify(s.Text) != StatementFamily.Common) && LegacyBar(outer) is null)
         {
             var first = outer.First(s => Classify(s.Text) != StatementFamily.Common);
@@ -142,12 +153,7 @@ internal static partial class DiagramDetector
                 type = "component";
             }
 
-            // (PlantUML draws the elements with a text over several lines in a class diagram too)
-            bool HasText(SourceStatement s) => ElementTextCloser(s.Text) is not null;
-            return new DetectedDiagram(type, FirstWord(first.Text), first.Location)
-            {
-                NamesHavePackages = elements.Any(HasText) && ClassOuterStatements(elements).All(s => HasText(s) || AcceptsClass(s)),
-            };
+            return new DetectedDiagram(type, FirstWord(first.Text), first.Location);
         }
     }
 
@@ -563,11 +569,12 @@ internal static partial class DiagramDetector
     ///     (whose lines are members, not statements) and outside multi-line text blocks.
     /// </summary>
     /// <param name="statements">The statements outside multi-line text blocks.</param>
+    /// <param name="tablesOnly">Whether only maps and json blocks have a body, as in the other graph diagrams.</param>
     /// <returns>
     ///     The outer statements, the openers and closers of the bodies included (a brace alone on the line after its
     ///     declaration is part of the declaration, so it is left out).
     /// </returns>
-    private static List<SourceStatement> ClassOuterStatements(IEnumerable<SourceStatement> statements)
+    private static List<SourceStatement> ClassOuterStatements(IEnumerable<SourceStatement> statements, bool tablesOnly = false)
     {
         var outer = new List<SourceStatement>();
         var inBody = false;
@@ -591,8 +598,8 @@ internal static partial class DiagramDetector
                 continue;
             }
 
-            inBody = OpensBody(text, previous);
-            if (text == "{" && TakesBraceOfNextLine(previous))
+            inBody = tablesOnly ? text.EndsWith('{') && DeclaresTable(text) : OpensBody(text, previous);
+            if (text == "{" && !tablesOnly && TakesBraceOfNextLine(previous))
             {
                 previous = text;
                 continue;
@@ -618,6 +625,24 @@ internal static partial class DiagramDetector
         var declaration = text == "{" && TakesBraceOfNextLine(previous) ? previous : text;
         return text.EndsWith('{') && ClassFamilyKeywords.Contains(ClassWord(declaration))
             && FirstWord(declaration).ToLowerInvariant() is not ("package" or "namespace" or "together");
+    }
+
+    /// <summary>
+    ///     Decides whether a statement declares a map or a table of json.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when a name follows the keyword.</returns>
+    internal static bool DeclaresTable(string text)
+    {
+        var i = DeclarationWord(text).Length;
+        if (i == text.Length || !char.IsWhiteSpace(text[i]) || FirstWord(text).ToLowerInvariant() is not ("map" or "json"))
+        {
+            return false;
+        }
+
+        // (map as M is an actor)
+        SvekSyntax.SkipSpaces(text, ref i);
+        return i < text.Length && (SvekSyntax.IsIdentifierChar(text[i]) || SvekSyntax.IsQuote(text[i])) && !SvekSyntax.TryKeyword(text, ref i, "as");
     }
 
     /// <summary>
@@ -693,7 +718,7 @@ internal static partial class DiagramDetector
         var text = statement.Text;
         var word = DeclarationWord(text);
         if (Classify(text) == StatementFamily.Common || text == "}" || ClassFamilyKeywords.Contains(ClassWord(text)) || SvekSyntax.TryReadDirection(text, out _)
-            || SvekSyntax.TryReadStereotypesOfName(text, out _, out _) || SvekSyntax.IsDottedCircle(text))
+            || SvekSyntax.TryReadStereotypesOfName(text, out _, out _) || SvekSyntax.IsDottedCircle(text) || text.Equals("layout_new_line", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -721,12 +746,12 @@ internal static partial class DiagramDetector
             return true;
         }
 
-        // A member: a name, white space, and a colon
+        // A member: a name, white space, and a colon (file :Ann: is an actor of a description diagram)
         var i = 0;
         if (SvekSyntax.TryReadName(text, ref i, out var name) && IsClassName(name))
         {
             SvekSyntax.SkipSpaces(text, ref i);
-            return i < text.Length && text[i] == ':';
+            return i < text.Length && text[i] == ':' && (!DescriptionKeywords.Contains(word) || (i + 1 < text.Length && char.IsWhiteSpace(text[i + 1])));
         }
 
         return false;
@@ -734,7 +759,7 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a description diagram accepts a statement: a common statement, a declaration of an element or
-    ///     a container, a closing brace, a direction, an address of an element, a use case <c>(x)</c>, a component <c>[x]</c>, an interface
+    ///     a container, a map or a table of json, a closing brace, a direction, an address of an element, a use case <c>(x)</c>, a component <c>[x]</c>, an interface
     ///     <c>() x</c>, an actor <c>:x:</c> or <c>x</c> (each with what follows it: an alias, stereotypes, a color), or a
     ///     link between such elements.
     /// </summary>
@@ -744,7 +769,7 @@ internal static partial class DiagramDetector
     {
         var text = statement.Text;
         if (Classify(text) == StatementFamily.Common || text == "}" || DescriptionKeywords.Contains(DeclarationWord(text)) || SvekSyntax.TryReadDirection(text, out _)
-            || SvekSyntax.IsUrl(text, out _))
+            || SvekSyntax.IsUrl(text, out _) || DeclaresTable(text))
         {
             return true;
         }
@@ -787,9 +812,9 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a state diagram accepts a statement: a common statement, a state declaration, a frame, a closing
-    ///     brace, a concurrent region separator, a direction, an address of a state, a description (<c>Name : text</c>), a
-    ///     transition, or <c>remove</c> and <c>restore</c>.
+    ///     Decides whether a state diagram accepts a statement: a common statement, a state declaration, a frame, a map or
+    ///     a table of json, a closing brace, a concurrent region separator, a direction, an address of a state, a
+    ///     description (<c>Name : text</c>), a transition, or <c>remove</c> and <c>restore</c>.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="withQuotes">Whether a transition may have a name in quotes.</param>
@@ -799,7 +824,7 @@ internal static partial class DiagramDetector
         var text = statement.Text;
         if (Classify(text) == StatementFamily.Common || text == "}" || StateParser.IsConcurrentSeparator(text) || SvekSyntax.TryReadDirection(text, out _)
             || DeclarationWord(text).Equals("state", StringComparison.OrdinalIgnoreCase) || StateParser.OpensFrame(text)
-            || FirstWord(text).Equals("set", StringComparison.OrdinalIgnoreCase) || SvekSyntax.IsUrl(text, out _) || SvekVisibility.IsStatement(text))
+            || FirstWord(text).Equals("set", StringComparison.OrdinalIgnoreCase) || SvekSyntax.IsUrl(text, out _) || DeclaresTable(text) || SvekVisibility.IsStatement(text))
         {
             return true;
         }

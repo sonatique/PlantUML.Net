@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text.RegularExpressions;
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -153,11 +154,16 @@ internal sealed partial class StateParser
             case "set" when !text.AsSpan(word.Length).TrimStart().StartsWith(":"):
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
-            case "json" or "map" when text.TrimEnd().EndsWith('{'):
-                throw Unsupported($"'{word}' blocks are not drawn in a state diagram", statement.Location);
+            case "json" or "map" when DiagramDetector.DeclaresTable(text):
+                return MixedElements.ReadTable(
+                    _statements,
+                    index,
+                    _limits,
+                    (name, reuse) => PlaceOf(CurrentPlace, name, reuse, statement.Location),
+                    (place, table) => Create(place, table.Display, StateKind.Table, statement.Location, declares: true).Table = table);
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOfUse(CurrentPlace, name.Text, statement.Location).Data is not null):
                 return index;
-            case "newpage" or "allowmixing" or "allow_mixing":
+            case "newpage":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
@@ -300,6 +306,11 @@ internal sealed partial class StateParser
             element.Tags.AddRange(tags);
         }
 
+        if (element.Table is { } table)
+        {
+            (table.Display, table.Stereotypes, table.Colors) = (element.Display, element.Stereotypes, element.Colors);
+        }
+
         if (opens)
         {
             element.IsImplied = false;
@@ -323,7 +334,7 @@ internal sealed partial class StateParser
 
         if (rest.StartsWith(':'))
         {
-            AddDescription(element, rest[1..].Trim(), statement.Location);
+            AddDescription(element, statement, text.IndexOf(':', i) + 1);
             return;
         }
 
@@ -502,17 +513,36 @@ internal sealed partial class StateParser
     private static bool IsBlank(string text) => string.IsNullOrWhiteSpace(Regex.Replace(text, @"\\[nlrt]", " "));
 
     /// <summary>
-    ///     Adds a description line to a state.
+    ///     Adds a description line to a state, or an entry to a map.
     /// </summary>
     /// <param name="element">The state.</param>
-    /// <param name="line">The line.</param>
-    /// <param name="location">The location.</param>
-    private void AddDescription(StateElement element, string line, PlantUmlLocation location)
+    /// <param name="statement">The statement that ends with the line.</param>
+    /// <param name="start">The index of the line.</param>
+    private void AddDescription(StateElement element, SourceStatement statement, int start)
     {
+        var line = statement.Text[start..].Trim();
+        var location = statement.Location;
         CheckLabel(line, location);
         if (element.IsFrame)
         {
             throw Unsupported($"the description of the {Called(element)} is not drawn", location);
+        }
+
+        if (element.Table is { Kind: ClassKind.Map } map)
+        {
+            SvekSyntax.SkipSpaces(statement.Text, ref start);
+            var entry = statement.Slice(start, statement.Text.Length - start);
+            if (ClassParser.ReadMapEntry(map, entry) is not null)
+            {
+                throw ClassParser.LinkFromEntryError(entry);
+            }
+
+            return;
+        }
+
+        if (element.Table is not null)
+        {
+            throw Error($"'{NameOf(element)}' is a table, so it has no description", location, "describe states only");
         }
 
         element.DescriptionLocation ??= IsBlank(line) ? null : location;
@@ -542,7 +572,7 @@ internal sealed partial class StateParser
 
         RefuseTag(name, statement);
         var element = StateAt(PlaceOfUse(CurrentPlace, name.Text, statement.Location), statement.Location, declares: true);
-        AddDescription(element, text[(i + 1)..].Trim(), statement.Location);
+        AddDescription(element, statement, i + 1);
         return true;
     }
 

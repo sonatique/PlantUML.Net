@@ -157,11 +157,8 @@ public class DiagramDetectorTests
     [InlineData("archimate #Business \"Biz\" as biz")]
     [InlineData("node Host\narchimate #Technology \"Tech\" as tech\ntech --> Host")]
     [InlineData("action Pack\nPack --> Send")]
-    [InlineData("process Send [\nfirst\nA -> B\n]")]
-    [InlineData("action Pack as \"\nfirst\nlast\"")]
     [InlineData("archimate #Business Sales [\nfirst\nA -> B\n]")]
     [InlineData("Process P {\nACTION a\n}")]
-    [InlineData("process P [\nstart\n:x;\n]")]
     public void PlantUmlDiagramDetector_Detect_DeploymentDiagram_IsDrawn(string text)
     {
         // Arrange / Act
@@ -734,7 +731,8 @@ public class DiagramDetectorTests
 
     /// <summary>
     ///     Validates that the text of an element over several lines is no statement of a graph diagram, and no line of an
-    ///     action: a link that starts with an actor opens no action there.
+    ///     action: a link that starts with an actor opens no action there. With statements of a class diagram alone, such
+    ///     an element is in a class diagram.
     /// </summary>
     /// <param name="text">The statements.</param>
     /// <param name="type">The expected type.</param>
@@ -750,7 +748,12 @@ public class DiagramDetectorTests
     [InlineData("archimate #Business R [\nx\n]\n[a] --> R", "component", 2)]
     [InlineData("node N [\nnote left\n]\nnode M", "deployment", 2)]
     [InlineData("actor A [\nx\n]\n[a] --> A", "usecase", 2)]
-    [InlineData("queue Q as \"one\nnote left\nx\"", "deployment", 2)]
+    [InlineData("queue Q as \"one\nnote left\nx\"", "class", 2)]
+    [InlineData("process Send [\nfirst\nA -> B\n]", "class", 2)]
+    [InlineData("action Pack as \"\nfirst\nlast\"", "class", 2)]
+    [InlineData("process P [\nstart\n:x;\n]", "class", 2)]
+    [InlineData("process P [\nstart\n]\nprocess Q", "deployment", 2)]
+    [InlineData("card E [\nx\n]\nfile :Ann:\nC --> A", "deployment", 2)]
     public void PlantUmlDiagramDetector_Detect_ElementsWithTextOverSeveralLines_IsAGraph(string text, string type, int line)
     {
         // Act

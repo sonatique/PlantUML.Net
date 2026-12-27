@@ -59,9 +59,10 @@ public partial class PlantUmlReferenceShapeTests
         var groups = Groups(golden, "entity").ToList();
         var ids = model.Elements.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         var elements = groups.Where(g => ids.Contains(QualifiedName(g))).ToList();
+        var tables = model.Elements.Where(e => e.Table is not null).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
 
         // Act
-        var outlines = scene.Items.OfType<ScenePath>().Where(p => p.Role == "description").ToList();
+        var outlines = scene.Items.OfType<ScenePath>().Where(p => p.Role == "description" || (p.Role == "class" && tables.Contains(p.Id!))).ToList();
 
         // Assert: the same elements, each with PlantUML's shape (a hexagon with its outline, a label without)
         var hexagons = model.Elements.Where(e => e.Symbol == DescriptionSymbol.Hexagon && !e.HasMembers).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
@@ -76,7 +77,11 @@ public partial class PlantUmlReferenceShapeTests
         foreach (var group in elements)
         {
             var id = QualifiedName(group);
-            if (FirstShape(group) is null && group.Element(Svg + "ellipse") is null)
+            if (tables.Contains(id))
+            {
+                AssertEntity(group, scene, id);
+            }
+            else if (FirstShape(group) is null && group.Element(Svg + "ellipse") is null)
             {
                 AssertShapelessElement(group, scene, id, hexagons.Contains(id));
             }

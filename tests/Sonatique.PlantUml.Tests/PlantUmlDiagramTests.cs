@@ -86,7 +86,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(237, sources.Length);
+        Assert.Equal(240, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -396,7 +396,7 @@ public class PlantUmlDiagramTests
     [InlineData("start\n:a;\nscale max 100", 4, "'scale max 100' is not a size")]
     [InlineData("class A\nset foo bar", 3, "'set foo bar' is not drawn")]
     [InlineData("class A #foo:red", 2, "'foo:red' is not drawn")]
-    [InlineData("component A\nallowmixing", 3, "'allowmixing' is not supported; a component diagram draws only its own elements")]
+    [InlineData("component A\nallowmixing", 3, "'allowmixing' is not a component diagram statement")]
     [InlineData("component A\nskin debug", 3, "'skin debug' is not drawn")]
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("component A\ncomponent B\nA /x --> B", 4, "roles of a link ('/role') are not drawn")]

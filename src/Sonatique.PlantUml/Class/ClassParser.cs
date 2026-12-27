@@ -40,7 +40,7 @@ namespace Sonatique.PlantUml.Class;
 internal sealed partial class ClassParser
 {
     /// <summary>The hint of a statement that mixes description elements into a class diagram.</summary>
-    private const string MixingHint = "PlantUML needs 'allowmixing' to mix classes and other elements; draw them in a separate diagram";
+    private const string MixingHint = "write 'allowmixing' before it and declare it with its keyword, for example 'component Web', or draw it in a separate diagram";
 
     /// <summary>The keywords of the elements of the other graph diagrams, which a class diagram refuses.</summary>
     private static readonly HashSet<string> MixingKeywords = new(StringComparer.OrdinalIgnoreCase)
@@ -94,6 +94,12 @@ internal sealed partial class ClassParser
 
     /// <summary>The page texts and the size read so far.</summary>
     private readonly CommonStatements _common;
+
+    /// <summary>Whether elements of other kinds may be declared (<c>allowmixing</c>).</summary>
+    private bool _allowsMixing;
+
+    /// <summary>Declares a table in the diagram of another kind that has it, or null when a class diagram is read.</summary>
+    private Func<SvekName, ClassKind, string?, SourceStatement, ClassEntity>? _declareTable;
 
     /// <summary>The rank direction.</summary>
     private SvekRankDir _rankDir;
@@ -291,7 +297,7 @@ internal sealed partial class ClassParser
         }
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
-        var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
+        var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true, description: true);
         return new ClassModel(_entities, _packages, _notes, _links, _rules, _common.Page, theme, keywordLocation)
         {
             RankDir = _rankDir,
@@ -344,6 +350,13 @@ internal sealed partial class ClassParser
             return index;
         }
 
+        if (MixedElements.TextCloser(text) is { } closer)
+        {
+            var element = MixedElements.ReadWithText(_statements, ref index, closer, _limits);
+            DeclareMixed(element, statement, hasText: true);
+            return index;
+        }
+
         // A class may have the name of a keyword (Circle "1" *-- "0..*" Point), and the name of a declared class may
         // hold an arrow (class o.B); a.b : text, a.b <<S>>, and () a.b hold none
         var hasStereotypes = SvekSyntax.TryReadStereotypesOfName(text, out var name, out var stereotypes);
@@ -361,9 +374,16 @@ internal sealed partial class ClassParser
 
         SvekLinkStatement? link = null;
         var isLink = !hasStereotypes && !SvekSyntax.IsTextOfDottedName(text, spaces: true) && !SvekSyntax.IsDottedCircle(text) && SvekSyntax.TryReadLink(statement, out link) && !link.HasBar;
-        if ((!isLink || (SvekSyntax.IsDeclarationOfName(text) && (BraceIsOnNextLine(index) || !DiagramDetector.IsLinkOfPackage(statement)))) && ReadKeywordStatement(index, SvekSyntax.FirstWord(text)) is { } last)
+        var mayDeclare = !isLink || (SvekSyntax.IsDeclarationOfName(text) && (BraceIsOnNextLine(index) || !DiagramDetector.IsLinkOfPackage(statement)));
+        if (mayDeclare && ReadKeywordStatement(index, SvekSyntax.FirstWord(text)) is { } last)
         {
             return last;
+        }
+
+        if (mayDeclare && !hasStereotypes && MixedElements.Declares(text, _allowsMixing))
+        {
+            DeclareMixed(MixedElements.Read(statement, _limits), statement);
+            return index;
         }
 
         if (isLink)
@@ -443,7 +463,7 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it is.</returns>
-    private static bool HasSpacedColon(string text)
+    internal static bool HasSpacedColon(string text)
     {
         var word = SvekSyntax.FirstWord(text).Length;
         var i = word;
@@ -474,6 +494,9 @@ internal sealed partial class ClassParser
             case "package" when HasNameOfFrame(text):
                 ReadFrame(statement, word, null);
                 return index;
+            case "package" when _allowsMixing && text[^1] is not ('{' or '}') && !BraceIsOnNextLine(index):
+                // (an element with the look of a package)
+                return null;
             case "package" or "namespace" when IsDeclaration(text, word):
                 return ReadPackage(index, word);
             case "note":
@@ -488,8 +511,12 @@ internal sealed partial class ClassParser
                 return index;
             case "json" when IsDeclaration(text, word):
                 return ReadJson(index);
-            case "allowmixing" or "allow_mixing":
-                throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
+            case "allowmixing" or "allow_mixing" when MixedElements.AllowsMixing(text):
+                _allowsMixing = true;
+                return index;
+            case "layout_new_line" when text.Length == word.Length:
+                // (PlantUML reads it, and its drawing is the same without it)
+                return index;
             case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name, reuse: true, statement).Data is not null):
                 return index;
         }
@@ -677,13 +704,12 @@ internal sealed partial class ClassParser
     {
         CheckLabel(display, statement.Location);
 
-        // (as in PlantUML, only the form of a json table on one line declares the name in the current package)
-        var reuse = kind is ClassKind.Object or ClassKind.Map || (kind == ClassKind.Json && statement.Text.EndsWith('{'));
+        var reuse = kind is ClassKind.Object || MixedElements.FindsTable(kind, statement);
         var place = PlaceOf(name, reuse, statement);
         if (place.Data is null)
         {
             var created = Create(place, kind, statement.Location, declaresClass: kind is not (ClassKind.Object or ClassKind.Map or ClassKind.Json));
-            created.Display = display ?? (kind == ClassKind.Map ? name.Text : created.Display);
+            created.Display = display ?? (kind is ClassKind.Map or ClassKind.Json ? MixedElements.ShownName(name, kind, place, statement) : created.Display);
             return created;
         }
 
@@ -695,7 +721,7 @@ internal sealed partial class ClassParser
         };
         if (!joins)
         {
-            throw NameUsed(name, place.Data, statement);
+            throw NameUsed(name, place.Data, statement, isTable: kind is ClassKind.Map or ClassKind.Json);
         }
 
         var entity = (ClassEntity)place.Data;
@@ -708,6 +734,46 @@ internal sealed partial class ClassParser
         }
 
         return entity;
+    }
+
+    /// <summary>
+    ///     Declares an element of another kind. As in PlantUML, one without a text over several lines changes what is there
+    ///     already: its text, and what it has of stereotypes and colors.
+    /// </summary>
+    /// <param name="element">The declaration.</param>
+    /// <param name="statement">The statement.</param>
+    /// <param name="hasText">Whether it has a text over several lines.</param>
+    /// <exception cref="PlantUmlException">Thrown when the name is used by something else, or a limit is exceeded.</exception>
+    private void DeclareMixed(MixedElement element, SourceStatement statement, bool hasText = false)
+    {
+        var name = new SvekName(element.Name, SvekNameKind.Plain);
+        var place = PlaceOf(name, reuse: true, statement);
+        if (place.Data is ClassNote || (hasText && place.Data is not null))
+        {
+            throw NameUsed(name, place.Data, statement);
+        }
+
+        var display = element.Display ?? element.Name;
+        var hasStereotype = element.Stereotype.Labels.Count > 0 || element.Stereotype.Spot is not null;
+        if (place.Data is ClassPackage package)
+        {
+            package.Tags.AddRange(element.Tags);
+            package.Title = display;
+            package.Stereotypes = hasStereotype ? element.Stereotype.Labels : package.Stereotypes;
+            package.Colors = package.Colors?.With(element.Colors) ?? element.Colors;
+            return;
+        }
+
+        var entity = (ClassEntity?)place.Data ?? Create(place, element.Symbol is null ? ClassKind.State : ClassKind.Element, statement.Location, symbol: element.Symbol);
+        _guessed.Remove(entity);
+        entity.Tags.AddRange(element.Tags);
+        entity.Display = display;
+        if (hasStereotype)
+        {
+            (entity.Stereotypes, entity.SpotCharacter, entity.SpotColor) = element.Stereotype;
+        }
+
+        entity.Colors = entity.Colors?.With(element.Colors) ?? element.Colors;
     }
 
     /// <summary>
@@ -821,16 +887,17 @@ internal sealed partial class ClassParser
     /// <param name="kind">The kind.</param>
     /// <param name="location">The location of the statement.</param>
     /// <param name="declaresClass">Whether the statement is the declaration of a class.</param>
+    /// <param name="symbol">The symbol of an element of a description diagram, or null for another kind.</param>
     /// <returns>The entity.</returns>
-    private ClassEntity Create(NamePlace<ClassNode> place, ClassKind kind, PlantUmlLocation location, bool declaresClass = false)
+    private ClassEntity Create(NamePlace<ClassNode> place, ClassKind kind, PlantUmlLocation location, bool declaresClass = false, DescriptionSymbol? symbol = null)
     {
         var package = EnsurePackage(place.Parent!, location, declaresClass: declaresClass);
         CountNode(location);
-        var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package, Together = CurrentTogether, KnownName = place.KnownName, Name = place.Name };
+        var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package, Together = CurrentTogether, KnownName = place.KnownName, Name = place.Name, Symbol = symbol };
         _entities.Add(entity);
         place.Data = entity;
         _lastNode = entity;
-        if (kind is not (ClassKind.Object or ClassKind.Map or ClassKind.Json or ClassKind.Circle or ClassKind.Diamond))
+        if (kind is not (ClassKind.Object or ClassKind.Map or ClassKind.Json) && !entity.IsShape)
         {
             _untitled.Clear();
         }
@@ -925,8 +992,9 @@ internal sealed partial class ClassParser
     /// <param name="name">The name.</param>
     /// <param name="node">The node that uses it.</param>
     /// <param name="statement">The statement.</param>
+    /// <param name="isTable">Whether the statement declares a map or a table of json.</param>
     /// <returns>The exception.</returns>
-    private PlantUmlException NameUsed(SvekName name, ClassNode node, SourceStatement statement)
+    private PlantUmlException NameUsed(SvekName name, ClassNode node, SourceStatement statement, bool isTable = false)
     {
         var what = node switch
         {
@@ -937,7 +1005,7 @@ internal sealed partial class ClassParser
         return SvekSyntax.Error(
             $"'{Shorten(name.Text)}' is already {what}",
             statement.Location,
-            node is ClassNote ? "give the element or the note another name" : "give the element another name",
+            node is ClassNote ? "give the element or the note another name" : isTable ? MixedElements.TableHint : "give the element another name",
             nextKindMayDraw: !IsUntitled(node));
     }
 

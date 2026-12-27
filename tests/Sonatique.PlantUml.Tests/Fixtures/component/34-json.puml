@@ -1,0 +1,27 @@
+@startuml
+title What the shop reads
+[Web shop] as shop
+json Prices <<file>> #lightyellow {
+  "book": 12.5,
+  "sizes": ["small", "large"],
+  "owner": {"name": "Ann", "since": 2019}
+}
+node Server {
+  map Settings <<read only>> {
+    port => 8080
+    host => localhost
+  }
+  json Limits ["one", 2, null]
+}
+map "Words of the page" as words #palegreen {
+  hello => welcome
+  bye => see you
+}
+json answer 42
+shop --> Prices : reads
+shop --> Settings
+words <-- shop
+[Buy] --> Limits
+Prices ..> answer
+note right of words : by language
+@enduml

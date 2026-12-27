@@ -561,6 +561,11 @@ internal sealed partial class StateParser
             return;
         }
 
+        if (element.Table is not null)
+        {
+            throw Error($"'{NameOf(element)}' is a table; it cannot hold states", location, "give the composite state another name");
+        }
+
         if (element.Depth + 1 > _limits.MaxNestingDepth)
         {
             throw new PlantUmlException(

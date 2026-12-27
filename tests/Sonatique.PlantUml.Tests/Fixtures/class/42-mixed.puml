@@ -1,0 +1,43 @@
+@startuml
+allow_mixing
+title Classes and what is around them
+
+class Order {
+  +total : int
+  +pay()
+}
+actor "Sales\nclerk" as clerk <<person>> #lightblue
+component [Web shop] as shop
+usecase (Buy a book)
+actor :Guest: #pink
+layout_new_line
+
+node "Server" as server #f0f0ff {
+  database orders <<SQL>>
+  interface Store
+  queue "Jobs" as jobs
+}
+package "Old parts" as old <<unused>>
+state Paid
+Paid : the money is there
+Paid : the parcel is not
+
+component report [
+  <b>Report</b>
+  ----
+  one page a day
+]
+rectangle plan #palegreen;line:green;line.dashed as "
+the plan
+of the week
+"
+
+clerk --> shop : opens
+shop --> Order : makes
+Order --> orders
+Order ..> Store : <<uses>>
+Order --> Paid
+shop --> report
+report ..> plan
+orders --> old
+@enduml

@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -138,7 +139,7 @@ internal sealed class StateModel : IPlantUmlDiagram
         var nodes = new Dictionary<StateNode, SvekNode>(ReferenceEqualityComparer.Instance);
         var regions = new Dictionary<StateRegion, SvekCluster>(ReferenceEqualityComparer.Instance);
         SvekCluster? ClusterOf(StateNode node) => node.Region is { } region ? regions[region] : null;
-        static SvekHandle HandleOf(StateNode node) => new(node.KnownName, node.Tags, node is StateElement element ? element.Stereotypes : ((StateNote)node).Stereotypes);
+        static SvekHandle HandleOf(StateNode node) => new(node.KnownName, node.Tags, node is StateElement element ? element.Table?.Stereotypes ?? element.Stereotypes : ((StateNote)node).Stereotypes);
         static SvekCluster RegionCluster(StateRegion region, SvekCluster? parent) => new(RegionClusterId(region))
         {
             Parent = parent,
@@ -218,9 +219,12 @@ internal sealed class StateModel : IPlantUmlDiagram
             context.CancellationToken.ThrowIfCancellationRequested();
 
             // (as in PlantUML, 'hide empty description' does not change a composite state without members)
-            ISvekEntityImage image = element.IsFrame
-                ? StateRenderer.EmptyFrameImage(element, Theme, context.Text)
-                : StateRenderer.Image(element, HideEmptyDescription && !element.IsComposite, RankDir, Theme, context.Text);
+            var image = element switch
+            {
+                { Table: { } table } => ClassRenderer.Image(table, ClassPortions.All, Theme, context.Text),
+                { IsFrame: true } => StateRenderer.EmptyFrameImage(element, Theme, context.Text),
+                _ => StateRenderer.Image(element, HideEmptyDescription && !element.IsComposite, RankDir, Theme, context.Text),
+            };
             var entity = new SvekEntity(element.Id, image)
             {
                 Parent = ClusterOf(element),

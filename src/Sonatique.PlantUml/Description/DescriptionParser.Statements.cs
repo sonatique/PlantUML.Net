@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -66,7 +67,14 @@ internal sealed partial class DescriptionParser
     /// <param name="keyword">The keyword.</param>
     /// <returns>The symbol, or null for another word.</returns>
     internal static DescriptionSymbol? ContainerSymbol(string keyword) =>
-        SymbolKeywords.TryGetValue(keyword, out var symbol) && ContainerSymbols.Contains(symbol) ? symbol : null;
+        SymbolOf(keyword) is { } symbol && ContainerSymbols.Contains(symbol) ? symbol : null;
+
+    /// <summary>
+    ///     Gets the symbol of a keyword that declares an element.
+    /// </summary>
+    /// <param name="keyword">The keyword.</param>
+    /// <returns>The symbol, or null for another word.</returns>
+    internal static DescriptionSymbol? SymbolOf(string keyword) => SymbolKeywords.TryGetValue(keyword, out var symbol) ? symbol : null;
 
     /// <summary>The keywords of the statements of other diagram types, which a description diagram refuses.</summary>
     private static readonly HashSet<string> MixingKeywords = new(StringComparer.OrdinalIgnoreCase)
@@ -170,12 +178,15 @@ internal sealed partial class DescriptionParser
             case "together" when SvekSyntax.OpensTogether(text):
                 Open(new OpenBlock(CurrentContainer, CurrentPlace, new SvekTogether(CurrentTogether), statement.Location, "together group"));
                 return index;
-            case "json" or "map" when text.TrimEnd().EndsWith('{'):
-                throw Unsupported($"'{word}' blocks are not drawn in a {_type} diagram", statement.Location);
+            case "json" or "map" when DiagramDetector.DeclaresTable(text):
+                return MixedElements.ReadTable<DescriptionNode>(
+                    _statements,
+                    index,
+                    _limits,
+                    (name, reuse) => PlaceOf(name, reuse, statement.Location),
+                    (place, table) => Create(place, DescriptionSymbol.Table, statement.Location).Table = table);
             case "hide" or "show" when !IsShorthand(text):
                 throw SvekSyntax.VisibilityError(statement);
-            case "allowmixing" or "allow_mixing":
-                throw Unsupported($"'allowmixing' is not supported; a {_type} diagram draws only its own elements", statement.Location);
             case "set":
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
@@ -200,15 +211,16 @@ internal sealed partial class DescriptionParser
             return _visibility.TryRead(statement, _names.PrefixIn(CurrentPlace));
         }
 
-        if (read.Gender is { } gender && !SvekPortionStatement.IsKind(gender) && !gender.StartsWith("<<", StringComparison.Ordinal)
-            && PlaceOf(gender, reuse: true, statement.Location).Data is null)
+        var isName = read.Gender is { } gender && !SvekPortionStatement.IsKind(gender) && !gender.StartsWith("<<", StringComparison.Ordinal);
+        var element = isName ? PlaceOf(read.Gender!, reuse: true, statement.Location).Data : null;
+        if (isName && element is null)
         {
-            throw Error($"there is no element '{Shorten(gender)}'", statement.Location, "declare the element before the statement that names it");
+            throw Error($"there is no element '{Shorten(read.Gender!)}'", statement.Location, "declare the element before the statement that names it");
         }
 
         if (read.Portion == SvekPortion.Stereotype)
         {
-            _labels.Add((read.Show, read.Gender));
+            _labels.Add((read.Show, read.Gender, element));
         }
 
         return true;
@@ -342,7 +354,7 @@ internal sealed partial class DescriptionParser
         if (multiline)
         {
             // component C as " ... " over several lines
-            var (lines, last) = ReadMultiline(index, display ?? string.Empty, DiagramDetector.QuoteCloser);
+            var (lines, last) = ReadMultiline(_statements, index, display ?? string.Empty, DiagramDetector.QuoteCloser, _limits);
             var (element, _) = Declare(code, symbol, lines, statement, container: false);
             SetStereotypes(element, early, statement);
             return last;
@@ -359,8 +371,7 @@ internal sealed partial class DescriptionParser
         {
             // component C [ ... ] or component C #red as "..." over several lines: the description replaces the name
             var opener = closer == DiagramDetector.BracketCloser ? text.IndexOf('[', i) : text.LastIndexOfAny(['"', '\u201C', '\u201D']);
-            var (lines, last) = ReadMultiline(index, text[(opener + 1)..], closer);
-            CheckLabel(lines, statement.Location);
+            var (lines, last) = ReadMultiline(_statements, index, text[(opener + 1)..], closer, _limits);
             declared.Display = lines;
             return last;
         }
@@ -488,7 +499,7 @@ internal sealed partial class DescriptionParser
     /// <param name="i">The index; advanced past the name when one is read.</param>
     /// <param name="name">Receives the name.</param>
     /// <returns>True when a name of an element is read (not <c>[*]</c> or <c>X[H]</c>).</returns>
-    private static bool TryReadElementName(string text, ref int i, out SvekName name)
+    internal static bool TryReadElementName(string text, ref int i, out SvekName name)
     {
         var at = i;
         if (!SvekSyntax.TryReadName(text, ref at, out var read))
@@ -567,6 +578,11 @@ internal sealed partial class DescriptionParser
         }
         else if (container)
         {
+            if (element.Table is not null)
+            {
+                throw Unsupported($"'{Shorten(code)}' becomes a container here, and the table it has is not drawn", statement.Location);
+            }
+
             (element.IsContainer, element.Symbol) = (true, symbol);
             display = _implied.Remove(element) ? display : element.Display;
         }
@@ -682,20 +698,22 @@ internal sealed partial class DescriptionParser
     ///     Reads the lines of a multi-line description up to the line that ends with its closer (PlantUML's
     ///     <c>CommandCreateElementMultilines</c>).
     /// </summary>
+    /// <param name="statements">The statements.</param>
     /// <param name="index">The index of the opening statement.</param>
     /// <param name="first">The text after the opener on the first line.</param>
     /// <param name="closer">The closer: <see cref="DiagramDetector.BracketCloser"/> or <see cref="DiagramDetector.QuoteCloser"/>.</param>
+    /// <param name="limits">The limits.</param>
     /// <returns>The lines joined with line feeds, and the index of the closing statement.</returns>
     /// <exception cref="PlantUmlException">Thrown when the description is not closed.</exception>
-    private (string Text, int Index) ReadMultiline(int index, string first, string closer)
+    internal static (string Text, int Index) ReadMultiline(IReadOnlyList<SourceStatement> statements, int index, string first, string closer, PlantUmlLimits limits)
     {
         var i = index + 1;
-        while (i < _statements.Count)
+        while (i < statements.Count)
         {
-            var line = _statements[i].Text.Trim();
+            var line = statements[i].Text.Trim();
             if (DiagramDetector.IsCloser(line, closer))
             {
-                var lines = SourceStatement.BlockLines(_statements, index + 1, i, "]");
+                var lines = SourceStatement.BlockLines(statements, index + 1, i, "]");
                 if (first.Length > 0)
                 {
                     lines.Insert(0, first);
@@ -708,14 +726,14 @@ internal sealed partial class DescriptionParser
                 }
 
                 var text = SourceStatement.JoinLines(lines);
-                CheckLabel(text, _statements[index].Location);
+                SvekSyntax.CheckLabel(text, statements[index].Location, limits);
                 return (text, i);
             }
 
             i++;
         }
 
-        throw Error("the multi-line description is not closed", _statements[index].Location, $"close it with a line that ends with '{closer}'");
+        throw Error("the multi-line description is not closed", statements[index].Location, $"close it with a line that ends with '{closer}'");
     }
 
     /// <summary>

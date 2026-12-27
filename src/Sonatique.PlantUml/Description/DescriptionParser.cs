@@ -46,7 +46,7 @@ namespace Sonatique.PlantUml.Description;
 internal sealed partial class DescriptionParser
 {
     /// <summary>The hint of a statement of another diagram type.</summary>
-    private const string MixingHint = "PlantUML needs 'allowmixing' to mix the elements of other diagrams; draw them in a separate diagram";
+    private const string MixingHint = "write 'allowmixing' first and declare each element with its keyword, which makes it a class diagram, or draw it in a separate diagram";
 
     /// <summary>The statements of the diagram.</summary>
     private readonly IReadOnlyList<SourceStatement> _statements;
@@ -84,8 +84,8 @@ internal sealed partial class DescriptionParser
     /// <summary>How many blocks of the pages before this one may still be closed.</summary>
     private int _closers;
 
-    /// <summary>The statements about stereotypes, each with the stereotype it names, or null for all.</summary>
-    private readonly List<(bool Show, string? Gender)> _labels = [];
+    /// <summary>The statements about stereotypes, each with the stereotype it names, or null for all, and the element it names.</summary>
+    private readonly List<(bool Show, string? Gender, DescriptionNode? Element)> _labels = [];
 
     /// <summary>The statements that hide and remove elements.</summary>
     private readonly SvekVisibility _visibility = new();
@@ -120,7 +120,7 @@ internal sealed partial class DescriptionParser
         _limits = limits;
         _type = detected.DiagramType;
         _typeLine = detected.Location.Line;
-        _names = new NameTree<DescriptionNode>(detected.NamesHavePackages ? NameSeparator.Dot : NameSeparator.None, limits);
+        _names = new NameTree<DescriptionNode>(NameSeparator.None, limits);
         _common = new CommonStatements(limits);
     }
 
@@ -213,10 +213,15 @@ internal sealed partial class DescriptionParser
             element.Symbol = usecase ? DescriptionSymbol.Actor : DescriptionSymbol.Interface;
         }
 
-        var shows = SvekPortionStatement.ShownLabels(_labels);
+        var shows = SvekPortionStatement.ShownLabels(_labels.Select(l => (l.Show, l.Gender)));
         foreach (var element in _elements)
         {
-            element.ShownStereotypes = element.Stereotypes.Where(shows).Select(Stereotype.Shown).ToList();
+            // (a map and a table of json show all their stereotypes or none, as an object does)
+            bool Names((bool Show, string? Gender, DescriptionNode? Element) l) =>
+                l.Gender is null || l.Element == element || element.Stereotypes.Any(s => SvekPortionStatement.Bracketed(s) == l.Gender);
+            element.ShownStereotypes = element.Table is null
+                ? element.Stereotypes.Where(shows).Select(Stereotype.Shown).ToList()
+                : _labels.Where(Names).Select(l => l.Show).LastOrDefault(true) ? element.Stereotypes : [];
         }
 
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);

@@ -230,6 +230,31 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
+    ///     Reads a map or a table of json in a diagram of another kind (see <see cref="MixedElements"/>).
+    /// </summary>
+    /// <param name="statements">The statements of the diagram.</param>
+    /// <param name="index">The index of the declaration.</param>
+    /// <param name="limits">The limits.</param>
+    /// <param name="declare">Declares the name in that diagram, as <see cref="Declare"/> does in this one.</param>
+    /// <returns>The index of the last statement read.</returns>
+    internal static int ReadTable(IReadOnlyList<SourceStatement> statements, int index, PlantUmlLimits limits, Func<SvekName, ClassKind, string?, SourceStatement, ClassEntity> declare)
+    {
+        var parser = new ClassParser(statements, limits, []) { _declareTable = declare };
+        return SvekSyntax.FirstWord(statements[index].Text) == "map" ? parser.ReadMap(index) : parser.ReadJson(index);
+    }
+
+    /// <summary>
+    ///     Declares a map or a table of json in the diagram that is being read.
+    /// </summary>
+    /// <param name="name">The name as written.</param>
+    /// <param name="kind">The kind.</param>
+    /// <param name="display">The display written with <c>as</c>, or null.</param>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The entity.</returns>
+    private ClassEntity DeclareTable(SvekName name, ClassKind kind, string? display, SourceStatement statement) =>
+        _declareTable?.Invoke(name, kind, display, statement) ?? Declare(name, kind, display, statement);
+
+    /// <summary>
     ///     Reads a map declaration: <c>map Name [&lt;&lt;S&gt;&gt;] [#color] { key =&gt; value ... }</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
@@ -240,7 +265,7 @@ internal sealed partial class ClassParser
         var i = "map".Length;
         SvekSyntax.SkipSpaces(statement.Text, ref i);
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
-        var entity = Declare(name, ClassKind.Map, display, statement);
+        var entity = DeclareTable(name, ClassKind.Map, display, statement);
         ReadStereotypes(statement, ref i, entity);
         ReadColors(statement, ref i, entity);
         return ReadBodyOpener(index, i, entity, ClassKind.Map);
@@ -258,7 +283,7 @@ internal sealed partial class ClassParser
         var i = "json".Length;
         SvekSyntax.SkipSpaces(statement.Text, ref i);
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
-        var entity = Declare(name, ClassKind.Json, display, statement);
+        var entity = DeclareTable(name, ClassKind.Json, display, statement);
         ReadStereotypes(statement, ref i, entity);
         ReadColors(statement, ref i, entity);
         var value = statement.Slice(i, statement.Text.Length - i);
@@ -355,6 +380,42 @@ internal sealed partial class ClassParser
     /// <exception cref="PlantUmlException">Thrown when the line is not an entry, or no element has the name.</exception>
     private void ReadMapLine(ClassEntity map, SourceStatement line, bool inBody)
     {
+        if (ReadMapEntry(map, line) is not { } link)
+        {
+            return;
+        }
+
+        if (_declareTable is not null)
+        {
+            throw LinkFromEntryError(line);
+        }
+
+        if (!inBody)
+        {
+            throw Unsupported("a link from a map entry is only drawn when the entry is inside the braces of the map", line.Location);
+        }
+
+        var text = line.Text;
+        var (from, name) = (text[..link.Index].Trim(), text[(link.Index + link.Length)..].Trim());
+        CheckLabel(name, line.Location);
+        var to = _names.Get(CurrentPlace, name) ?? throw Error($"there is no element '{Shorten(name)}'", line.Location, "declare the element before the map that links to it");
+        if (!map.Entries.Exists(e => e.Key == from))
+        {
+            map.Entries.Add((from, null));
+        }
+
+        AddLink(new ClassLink(NextLinkId(), map, to, line.Location) { FromMember = from, HeadDecor = LinkDecor.Arrow, Length = link.Length - 2 });
+    }
+
+    /// <summary>
+    ///     Reads a line of a map: <c>key =&gt; value</c>, or the arrow of a link from the entry.
+    /// </summary>
+    /// <param name="map">The map.</param>
+    /// <param name="line">The line.</param>
+    /// <returns>The arrow, or null when the line is an entry or empty.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the line is neither.</exception>
+    internal static Match? ReadMapEntry(ClassEntity map, SourceStatement line)
+    {
         var text = line.Text;
         var arrow = text.IndexOf("=>", StringComparison.Ordinal);
         if (arrow > 0)
@@ -370,34 +431,21 @@ internal sealed partial class ClassParser
                 map.Entries.Add((key, value));
             }
 
-            return;
+            return null;
         }
 
-        if (text.Length == 0)
-        {
-            return;
-        }
-
-        if (MapLink().Match(text) is not { Success: true } link)
-        {
-            throw Error($"'{Shorten(text)}' is not a map entry", line.Location, "write an entry as 'key => value', or as 'key *-> A' for a link");
-        }
-
-        if (!inBody)
-        {
-            throw Unsupported("a link from a map entry is only drawn when the entry is inside the braces of the map", line.Location);
-        }
-
-        var (from, name) = (text[..link.Index].Trim(), text[(link.Index + link.Length)..].Trim());
-        CheckLabel(name, line.Location);
-        var to = _names.Get(CurrentPlace, name) ?? throw Error($"there is no element '{Shorten(name)}'", line.Location, "declare the element before the map that links to it");
-        if (!map.Entries.Exists(e => e.Key == from))
-        {
-            map.Entries.Add((from, null));
-        }
-
-        AddLink(new ClassLink(NextLinkId(), map, to, line.Location) { FromMember = from, HeadDecor = LinkDecor.Arrow, Length = link.Length - 2 });
+        return text.Length == 0 ? null
+            : MapLink().Match(text) is { Success: true } link ? link
+            : throw Error($"'{Shorten(text)}' is not a map entry", line.Location, "write an entry as 'key => value', or as 'key *-> A' for a link");
     }
+
+    /// <summary>
+    ///     Creates the refusal of a link from a map entry outside a class diagram.
+    /// </summary>
+    /// <param name="line">The line of the link.</param>
+    /// <returns>The exception.</returns>
+    internal static PlantUmlException LinkFromEntryError(SourceStatement line) =>
+        Unsupported("a link from a map entry is only drawn in a class diagram", line.Location);
 
     /// <summary>
     ///     Gets the arrow of a link from a map entry.
@@ -447,6 +495,10 @@ internal sealed partial class ClassParser
         if (entity.Kind == ClassKind.Map)
         {
             ReadMapLine(entity, statement.Slice(text.Length - member.Length, member.Length), inBody: false);
+        }
+        else if (entity.Kind == ClassKind.Element)
+        {
+            throw Unsupported($"'{Shorten(name.Text)}' is not a class, so its member is not drawn", statement.Location);
         }
         else
         {

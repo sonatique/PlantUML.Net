@@ -447,21 +447,16 @@ public class DescriptionParserTests
     }
 
     /// <summary>
-    ///     Validates that a point in a name makes a package where PlantUML draws a class diagram: an element has a text
-    ///     over several lines, and every other statement is one of a class diagram too.
+    ///     Validates that a point in a name makes no package beside a text over several lines, when another statement
+    ///     makes it a description diagram.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="ids">The elements.</param>
     [Theory]
-    [InlineData("component a.b [\nx\n]", "a a.b")]
-    [InlineData("usecase a.b as \"\nx\n\"", "a a.b")]
-    [InlineData("component a.b.c [\nx\n]\na.b --> a.b.c", "a a.b a.b.c")]
-    [InlineData("package p {\nnode a.b [\nx\n]\n}", "p p.a p.a.b")]
     [InlineData("component a.b [\nx\n]\n[c]", "a.b c")]
     [InlineData("component a.b [\nx\n]\nnode c", "a.b c")]
-    [InlineData("set separator none\ncomponent a.b [\nx\n]", "a.b")]
     [InlineData("component a.b", "a.b")]
-    public void PlantUmlDescriptionParser_Parse_PointInANameBesideATextOverSeveralLines_MakesAPackage(string body, string ids)
+    public void PlantUmlDescriptionParser_Parse_PointInANameBesideATextOverSeveralLines_IsPartOfTheName(string body, string ids)
     {
         // Act
         var source = Preprocessor.Run($"@startuml\n{body}\n@enduml\n", PlantUmlLimits.Default, CancellationToken.None);
@@ -626,7 +621,7 @@ public class DescriptionParserTests
     [InlineData("archimate #Business biz <<node>> [\ntext\n]", 3, "the icon 'node' of an archimate element is not drawn")]
     [InlineData("archimate #Business biz [first\nsecond\n]", 3, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("archimate #Business biz [\nfirst\nlast]", 5, "the text beside the brackets of an archimate element is not drawn")]
-    [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
+    [InlineData("json J 1\nnode J {\n[B]\n}", 4, "'J' becomes a container here, and the table it has is not drawn")]
     public void PlantUmlDescriptionParser_Parse_UnsupportedStatement_IsRefused(string statement, int line, string reason)
     {
         // Act

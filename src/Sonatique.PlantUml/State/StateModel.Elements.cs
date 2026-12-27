@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
@@ -53,6 +54,9 @@ internal enum StateKind
 
     /// <summary>A received signal (<c>&lt;&lt;sdlreceive&gt;&gt;</c>): a rounded box with a folded corner.</summary>
     ReceivedSignal,
+
+    /// <summary>A map or a table of json (<c>map</c>, <c>json</c>), drawn as in a class diagram.</summary>
+    Table,
 }
 
 /// <summary>
@@ -139,6 +143,11 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
         StateKind.ExitPoint or StateKind.OutputPin or StateKind.ExpansionOutput => BorderSide.Out,
         _ => null,
     };
+
+    /// <summary>
+    ///     Gets or sets the map or the table of json, or null for another element.
+    /// </summary>
+    public ClassEntity? Table { get; set; }
 
     /// <summary>
     ///     Gets the description lines (<c>state X : text</c>, <c>X : text</c>), in order.

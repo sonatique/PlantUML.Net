@@ -1,0 +1,28 @@
+@startuml
+title What a state holds
+[*] --> Waiting
+state Waiting : for a message
+json Message <<queue>> #lightyellow {
+  "id": 7,
+  "to": ["Ann", "Bob"]
+}
+state Working {
+  state Reading
+  map Memory <<volatile>> {
+    first => 1
+    second => two
+  }
+  Reading --> Memory : fills
+}
+map "Last words" as last {
+  code => 0
+}
+last : text => bye
+json done true
+Waiting --> Message
+Message --> Working : read
+Working --> last
+last --> [*]
+Reading --> done
+note left of Message : from outside
+@enduml
