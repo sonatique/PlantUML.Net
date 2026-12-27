@@ -299,7 +299,7 @@ internal static partial class DiagramDetector
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message; 'else (x)' in a group has a text)
         bool SequenceRefuses(SourceStatement s) => !SequenceMessageSyntax.IsMessage(s.Text)
-            && ((!AcceptsSequence(s.Text) && !withText.Contains(s)) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
+            && ((!AcceptsSequence(s.Text) && !withText.Contains(s)) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsOnlyElement(s.Text)
                 || HidesElements(s.Text) || ElementTextCloser(s.Text) is not null || s == emptied || EntityOfClassDiagram().IsMatch(s.Text)
                 || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
@@ -393,15 +393,16 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement declares an element with a tag (<c>actor A $x</c>, <c>actor A$x</c>), which a
-    ///     participant cannot have.
+    ///     Decides whether a statement declares an element with what a participant cannot have: a tag (<c>actor A $x</c>,
+    ///     <c>actor A$x</c>), a name between colons (<c>actor :Main Admin:</c>), or stereotypes before its alias
+    ///     (<c>actor A &lt;&lt;S&gt;&gt; as B</c>).
     /// </summary>
     /// <param name="text">The statement text.</param>
-    /// <returns>True when a sequence diagram refuses it for its tag.</returns>
-    private static bool IsElementWithTag(string text)
+    /// <returns>True when a sequence diagram refuses it for one of them.</returns>
+    private static bool IsOnlyElement(string text)
     {
         var word = FirstWord(text);
-        if (!text.Contains('$', StringComparison.Ordinal) || !ParticipantKeywords.Contains(word) || word.Equals("participant", StringComparison.OrdinalIgnoreCase))
+        if (text.AsSpan().IndexOfAny('$', ':', '<') < 0 || !ParticipantKeywords.Contains(word) || word.Equals("participant", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -415,7 +416,7 @@ internal static partial class DiagramDetector
                 return false;
             }
 
-            if (name.Kind == SvekNameKind.Plain && name.Text.Contains('$', StringComparison.Ordinal))
+            if (name.Kind == SvekNameKind.Colon || (name.Kind == SvekNameKind.Plain && name.Text.Contains('$', StringComparison.Ordinal)))
             {
                 return true;
             }
@@ -424,9 +425,9 @@ internal static partial class DiagramDetector
         }
         while (SvekSyntax.TryKeyword(text, ref i, "as"));
 
-        Stereotype.ReadNames(text, ref i);
+        var hasStereotypes = Stereotype.ReadNames(text, ref i).Count > 0;
         SvekSyntax.SkipSpaces(text, ref i);
-        return i < text.Length && text[i] == '$';
+        return i < text.Length && (text[i] == '$' || (hasStereotypes && SvekSyntax.TryKeyword(text, ref i, "as")));
     }
 
     /// <summary>

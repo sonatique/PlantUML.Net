@@ -411,16 +411,20 @@ internal sealed partial class ClassParser
             return index;
         }
 
-        // A member added to an entity
-        if (TryReadMemberStatement(statement))
+        // A member added to an entity (but actor :Bob: is an actor, and as in PlantUML state :Bob: names the state 'state')
+        var word = SvekSyntax.FirstWord(text);
+        var at = word.Length;
+        SvekSyntax.SkipSpaces(text, ref at);
+        var isActor = MixingKeywords.Contains(word) && DescriptionParser.SymbolOf(word) is not null && at + 1 < text.Length && !char.IsWhiteSpace(text[at + 1])
+            && SvekSyntax.TryReadName(text, ref at, out var shown) && shown.Kind == SvekNameKind.Colon;
+        if (!isActor && TryReadMemberStatement(statement))
         {
             return index;
         }
 
-        var word = SvekSyntax.FirstWord(text);
         if (MixingKeywords.Contains(word))
         {
-            throw Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint);
+            throw SvekSyntax.Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint, nextKindMayDraw: isActor);
         }
 
         // (PlantUML takes the first one for the stereotypes of A, and makes a class of the last letter of the second)

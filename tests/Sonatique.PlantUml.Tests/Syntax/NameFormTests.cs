@@ -44,6 +44,7 @@ public class NameFormTests
     [InlineData("interface F as \"Foo\"\nF <|-- B", "B|Foo")]
     [InlineData("interface x.y", "x|y")]
     [InlineData("interface order-item", "order-item")]
+    [InlineData("interface :p:\nclass C", "C|p")]
     [InlineData("class x.y\nclass order-item", "order-item|x|y")]
     [InlineData("circle \"x\" as Z", "x")]
     [InlineData("package x=y", "package|y")]
@@ -121,7 +122,7 @@ public class NameFormTests
 
     /// <summary>
     ///     Validates the names of a description diagram: a class diagram refuses a package without a body, and a class
-    ///     with two names without quotes.
+    ///     with two names without quotes. A sequence diagram refuses a name between colons and an alias after stereotypes.
     /// </summary>
     /// <param name="text">The statements.</param>
     /// <param name="words">The words of the drawing, in alphabetical order.</param>
@@ -136,7 +137,22 @@ public class NameFormTests
     [InlineData("package x..y", "package|y", "deployment")]
     [InlineData("package x~y\nA --> B", "A|B|package|y", "deployment")]
     [InlineData("package x.y\n[A]", "A|package|y", "component")]
+    [InlineData("package x.y\ncomponent C [\nt\n]", "package|t|y", "component")]
     [InlineData("interface Foo as F", "Foo", "component")]
+    [InlineData("interface \"Foo\" as \"F\"", "Foo\" as \"F", "component")]
+    [InlineData("circle \"Foo\" <<s>> as F\nA --> F", "A|Foo|«s»", "deployment")]
+    [InlineData("interface (Foo bar) as F", "Foo bar", "component")]
+    [InlineData("entity [Foo bar]\nA --> B", "A|B|Foo bar", "deployment")]
+    [InlineData("interface :Main Admin:", "Main Admin", "component")]
+    [InlineData("circle :p: as Q\nA --> Q", "A|p", "deployment")]
+    [InlineData("actor :p:", "p", "usecase")]
+    [InlineData("actor :Main Admin:\nA --> B", "A|B|Main Admin", "usecase")]
+    [InlineData("actor :Main Admin: <<s>>\nskinparam backgroundColor white", "Main Admin|«s»", "usecase")]
+    [InlineData("database :Main Admin: as M\nM --> B", "B|Main Admin", "deployment")]
+    [InlineData("control \"x\" as :p:", "x", "deployment")]
+    [InlineData("usecase :p:", "p", "usecase")]
+    [InlineData("port :p:", "p", "component")]
+    [InlineData("actor P <<s>> as Q\nA -> Q", "A|P|«s»", "usecase")]
     [InlineData("interface Foo as F\nF <|-- B", "B|Foo", "component")]
     [InlineData("interface Foo as F <<s>> #red\ninterface Bar as B\nB ..> F : uses", "Bar|Foo|uses|«s»", "component")]
     [InlineData("package p {\ninterface x.y as Z\n}", "p|x.y", "component")]
@@ -231,6 +247,7 @@ public class NameFormTests
     [InlineData("interface Foo as F\nF : f()", "Foo|f()")]
     [InlineData("() D$x\nclass A", "A|D$x")]
     [InlineData("namespace P", "P")]
+    [InlineData("package P\ncard c [\nt\n]\nclass A", "A|P|t")]
     public void PlantUml_NamesBesideClasses_StayInAClassDiagram(string text, string words) => Check(text, words, "class");
 
     /// <summary>

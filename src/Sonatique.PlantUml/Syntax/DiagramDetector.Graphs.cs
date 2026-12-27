@@ -105,20 +105,13 @@ internal static partial class DiagramDetector
         }
 
         var isClass = classOuter.All(s => AcceptsMixed(s.Text) || AcceptsClass(s));
-        if (isClass && !mixes && classOuter.Any(s => MixedElements.TextCloser(s.Text) is not null))
-        {
-            // An element with a text over several lines is in both families, also one that starts with a word of the class
-            // family, so there the exact form of the others decides
-            var beforeBrace = statements.Zip(statements.Skip(1)).Where(p => p.Second.Text == "{").Select(p => p.First).ToHashSet();
-            isClass = !classOuter.Any(s => MixedElements.TextCloser(s.Text) is null && IsOtherwiseInClass(s.Text, beforeBrace.Contains(s)));
-        }
-
         elements = Each(ClassOuterStatements(elements, tablesOnly: true), cancellationToken);
         var isDescription = new Lazy<bool>(() => elements.All(AcceptsDescription));
 
         // (a text that PlantUML's class diagram refuses is a class diagram here when no description diagram draws it)
-        var hasTexts = classOuter.Any(s => MixedElements.TextCloser(s.Text) is not null);
-        var descriptionFirst = isClass && !mixes && !hasTexts && HasElementOfDescription(outer) && isDescription.Value;
+        var beforeBrace = statements.Zip(statements.Skip(1)).Where(p => p.Second.Text == "{").Select(p => p.First).ToHashSet();
+        var descriptionFirst = isClass && !mixes
+            && classOuter.Any(s => MixedElements.TextCloser(s.Text) is null && IsOtherwiseInClass(s, beforeBrace.Contains(s))) && isDescription.Value;
         if (descriptionFirst)
         {
             yield return Description() with { NextKindMayDraw = true };
@@ -177,47 +170,6 @@ internal static partial class DiagramDetector
         var word = FirstWord(statement.Text).ToLowerInvariant();
         return word is "package" or "namespace" && statement.Text[^1] is not ('{' or '}')
             && SvekSyntax.TryReadLink(statement, out var link) && (word == "namespace" || link.Arrow.Doubled);
-    }
-
-    /// <summary>
-    ///     Decides whether a statement that <see cref="AcceptsClass"/> accepts is one that PlantUML has in a description
-    ///     diagram only: a package without a body (but <c>package x=y</c> is a link), an interface, a circle or an entity
-    ///     with two names without quotes (<c>interface Foo as F</c>), and a circle with a tag at its name (<c>() D$x</c>).
-    /// </summary>
-    /// <param name="outer">The statements outside multi-line text blocks.</param>
-    /// <returns>True when there is such a statement.</returns>
-    private static bool HasElementOfDescription(IEnumerable<SourceStatement> outer)
-    {
-        var package = false;
-        foreach (var statement in outer)
-        {
-            // (a class diagram draws package x.-y as a link, and only it takes the brace of a package on the next line)
-            var text = statement.Text;
-            if (package)
-            {
-                return true;
-            }
-
-            var word = DeclarationWord(text).ToLowerInvariant();
-            package = word == "package" && DeclaresClass(statement) && text[^1] is not ('{' or '}')
-                && !(SvekSyntax.TryReadLink(statement, out var link) && link.Arrow.Text.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '~')));
-            var i = word.Length;
-            if ((word is "interface" or "circle" or "entity" && NextIsPlainName() && SvekSyntax.TryKeyword(text, ref i, "as") && NextIsPlainName())
-                || (text.StartsWith("()", StringComparison.Ordinal) && SvekSyntax.TryReadName(text, ref i, out var circle) && circle.Text.IndexOf('$', StringComparison.Ordinal) > 0))
-            {
-                return true;
-            }
-
-            bool NextIsPlainName()
-            {
-                SvekSyntax.SkipSpaces(text, ref i);
-                var isPlain = SvekSyntax.TryReadName(text, ref i, out var name) && name.Kind == SvekNameKind.Plain;
-                SvekSyntax.SkipSpaces(text, ref i);
-                return isPlain;
-            }
-        }
-
-        return package;
     }
 
     /// <summary>
@@ -768,23 +720,37 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a class diagram of PlantUML does not have the form of a statement that <see cref="AcceptsClass"/>
-    ///     takes by its first word: a package without a brace, no name, <c>as</c> after stereotypes, and <c>as</c> without
-    ///     quotes on exactly one side (but <c>package P as Q {</c> is one). It also does for a package whose name has marks
+    ///     takes by its first word: a package without a brace (but <c>package x=y</c> and <c>namespace x.y</c> are links), no
+    ///     name, <c>as</c> after stereotypes, <c>as</c> without quotes on exactly one side (but <c>package P as Q {</c> is
+    ///     one), and a circle with a tag at its name (<c>() D$x</c>). It also does for a package whose name has marks
     ///     (<c>package [P] {</c>), which the class parser does not read.
     /// </summary>
-    /// <param name="text">The statement text.</param>
+    /// <param name="statement">The statement.</param>
     /// <param name="hasBraceBelow">Whether the next line is an opening brace.</param>
     /// <returns>True when it does not.</returns>
-    private static bool IsOtherwiseInClass(string text, bool hasBraceBelow)
+    private static bool IsOtherwiseInClass(SourceStatement statement, bool hasBraceBelow)
     {
+        var text = statement.Text;
+        var i = 0;
+        if (text.StartsWith("()", StringComparison.Ordinal))
+        {
+            return SvekSyntax.TryReadName(text, ref i, out var circle) && circle.Text.Contains('$', StringComparison.Ordinal);
+        }
+
         var word = ClassWord(text).ToLowerInvariant();
-        if (!ClassFamilyKeywords.Contains(word) || word is "together" or "remove" or "restore" or "url")
+        if (!ClassFamilyKeywords.Contains(word) || word is "map" or "json" or "together" or "remove" or "restore" or "url")
+        {
+            return false;
+        }
+
+        var isLink = SvekSyntax.TryReadLink(statement, out var link);
+        if (isLink && !SvekSyntax.IsDeclarationOfName(text))
         {
             return false;
         }
 
         text = WithoutVisibility(text);
-        var i = word.Length;
+        i = word.Length;
         SvekSyntax.SkipSpaces(text, ref i);
         if (i + 1 < text.Length && text[i] == ':' && char.IsWhiteSpace(text[i + 1]))
         {
@@ -793,7 +759,12 @@ internal static partial class DiagramDetector
         }
 
         var isPackage = word is "package" or "namespace";
-        if ((isPackage && !hasBraceBelow && text[^1] is not ('{' or '}')) || !TryReadEnd(ref i, out var isQuoted))
+        if (isPackage && !hasBraceBelow && text[^1] is not ('{' or '}'))
+        {
+            return !(isLink && (word == "namespace" || link.Arrow.Text.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '~'))));
+        }
+
+        if (!TryReadEnd(ref i, out var isQuoted))
         {
             return true;
         }
