@@ -51,8 +51,8 @@ public class SvekPlacesTests
     }
 
     /// <summary>
-    ///     Validates that a link from an element to itself goes to a side of the element where no line runs through it, and
-    ///     its label with it.
+    ///     Validates that a link from an element to itself goes to a side of the element where no line runs through it and
+    ///     where its label is on no neighbor.
     /// </summary>
     /// <param name="body">The diagram.</param>
     [Theory]
@@ -61,6 +61,8 @@ public class SvekPlacesTests
     [InlineData("left to right direction\nclass A\nA -> Item\nA --> A : previous\nA --> Next\nItem --> A")]
     [InlineData("left to right direction\npackage P {\ncomponent A\ncomponent B\n}\nA --> B\nA --> A : previous\nB --> B")]
     [InlineData("usecase U\nactor V\nU -> V\nU --> U : previous\nV --> V\nV -> [Item]\nV --> [Next]")]
+    [InlineData("[*] --> Idle\nIdle --> Ready\nIdle --> Failed\nFailed -> Running\nFailed --> Failed : previous")]
+    [InlineData("class Order\nclass Customer\nclass Cart\nclass Address\nOrder --> Customer\nOrder --> Cart\nCart -> Address\nCart --> Cart : parent")]
     public void PlantUmlSvekLayout_Run_LinksToTheSameElement_AreClear(string body)
     {
         // Act

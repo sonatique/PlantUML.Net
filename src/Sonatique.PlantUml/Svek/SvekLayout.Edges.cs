@@ -925,15 +925,16 @@ internal sealed partial class SvekLayout
                 _ => new(box.Right + away, along),
             };
             List<SvekPoint> Loop(NotePosition side) => [At(side, start, 0), At(side, start - bend, reach), At(side, middle, reach + 8), At(side, stop + bend, reach), At(side, stop, 0)];
+            SvekPoint? Label(NotePosition side) => edge.Slot is not { } slot ? null
+                : At(side, middle, reach + 8 + LabelOffset + ((side is NotePosition.Top or NotePosition.Bottom ? slot.Height : slot.Width) / 2));
             var best = NotePosition.Right;
-            if (rows is null && boxes == 0 && InTheWay(work, edge, Loop(best)) > 0)
+            if (rows is null && boxes == 0 && InTheWay(work, edge, Loop(best), Label(best)) > 0)
             {
                 NotePosition[] sides = [best, NotePosition.Left, NotePosition.Bottom, NotePosition.Top];
-                best = sides.MinBy(s => InTheWay(work, edge, Loop(s)));
+                best = sides.MinBy(s => InTheWay(work, edge, Loop(s), Label(s)));
             }
 
-            var isAcross = best is NotePosition.Top or NotePosition.Bottom;
-            edge.LabelCenter = edge.Slot is { } slot ? At(best, middle, reach + 8 + LabelOffset + ((isAcross ? slot.Height : slot.Width) / 2)) : null;
+            edge.LabelCenter = Label(best);
             return Loop(best);
         }
 
@@ -945,14 +946,28 @@ internal sealed partial class SvekLayout
     /// </summary>
     /// <param name="work">The scope's work; the links with a route count.</param>
     /// <param name="edge">The edge.</param>
-    /// <param name="route">A route for it.</param>
-    /// <returns>The number of lines that cross it, but for the other links from the node to itself, and ten for each other node.</returns>
-    private int InTheWay(ScopeWork work, EdgeWork edge, List<SvekPoint> route)
+    /// <param name="route">A route for it, whose ends can be moved onto the outline of the node.</param>
+    /// <param name="center">Where the center of its label slot is first placed beside that route, if it has one.</param>
+    /// <returns>
+    ///     The number of lines that cross it, but for the other links from the node to itself, ten for each other node and
+    ///     for the name of its own port, and ten when its label is on a node wherever it goes beside the route.
+    /// </returns>
+    private int InTheWay(ScopeWork work, EdgeWork edge, List<SvekPoint> route, SvekPoint? center)
     {
         var curve = PointsAlong(route);
         var around = curve.Select(p => new SceneRect(p.X, p.Y, 0, 0)).Aggregate((r, s) => r.Union(s));
         _meter.Charge(work.Edges.Count + work.Units.Count);
-        return (10 * work.Units.Count(u => !ReferenceEquals(u.Node, edge.RepFrom) && Crosses(curve, u.Whole))) + work.Edges.Count(e =>
+
+        // (the label only counts where nothing beside the loop is free for it, with the ends where they will be drawn)
+        var isHidden = false;
+        if (center is { } first && IsOnNode(first))
+        {
+            ClipEnds(work, edge, route, self: true);
+            isHidden = IsOnNode(FreePlace(work, edge.Slot!, route, DrawnLines(edge.Link, route, _diagram.LineType), [], [], double.PositiveInfinity).Center);
+        }
+
+        var nodes = work.Units.Count(u => ReferenceEquals(u.Node, edge.RepFrom) ? u.NameBox is { } name && Crosses(curve, name) : Crosses(curve, u.Whole));
+        return (10 * nodes) + (isHidden ? 10 : 0) + work.Edges.Count(e =>
         {
             if (e.Placed is not { Drawn: true, Route.Count: > 1 } || (ReferenceEquals(e.RepFrom, edge.RepFrom) && ReferenceEquals(e.RepTo, edge.RepFrom)))
             {
@@ -964,6 +979,8 @@ internal sealed partial class SvekLayout
             _meter.Charge(isNear ? line.Count * curve.Count / 4 : line.Count);
             return isNear && curve.Exists(p => DistanceToCurve(line, new SceneRect(p.X, p.Y, 0, 0)) < 1);
         });
+
+        bool IsOnNode(SvekPoint c) => IsCovered(work, [], [], new SceneRect(c.X - (edge.Slot!.Width / 2), c.Y - (edge.Slot.Height / 2), edge.Slot.Width, edge.Slot.Height));
     }
 
     /// <summary>
