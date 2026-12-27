@@ -507,6 +507,8 @@ public class PlantUmlDiagramTests
     [Theory]
     [InlineData("sprite -> B : x")]
     [InlineData("class sprite\nsprite o-- A\nsprite x-- B\nsprite 0-- C\nsprite -- D\nsprite o-left- E\nsprite : text")]
+    [InlineData("class sprite\nclass B\nsprite o--o B\nsprite x--x B\nsprite 0--0 B\nsprite o..o B\nsprite o-o B\nsprite o-left-o B\nsprite o--x B : t")]
+    [InlineData("class sprite\nsprite o--B : t\nsprite x-ray : t\nsprite 0-down-a.png : t")]
     [InlineData("class Game {\nSprite player\nSprite foo {\n}\nGame --> B")]
     [InlineData("class Game\nnote left of Game\nsprite foo x.png\nend note")]
     [InlineData("actor sprite\nsprite --> (B)\nsprite as \"S x\"")]

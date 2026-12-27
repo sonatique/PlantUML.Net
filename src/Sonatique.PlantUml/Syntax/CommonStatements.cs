@@ -75,13 +75,22 @@ internal sealed partial class CommonStatements(PlantUmlLimits limits)
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it does.</returns>
-    public static bool IsSprite(string text) => Sprite().IsMatch(text);
+    public static bool IsSprite(string text) => Sprite().IsMatch(text) && !LinkOfSprite().IsMatch(text);
 
     /// <summary>Matches the first line of the forms of PlantUML's <c>CommandFactorySprite</c> and <c>CommandSprite*</c>.</summary>
     [GeneratedRegex(
         """\Asprite\s+\$?[\p{L}\p{N}_](?:[-.\p{L}\p{N}_]*[\p{L}\p{N}_])?(?>\s*)(?:(?:\[[^\]]*\]\s*)?\{|#[^#]+#\S+|:[^:]+:\S+|<svg\b.*|(?<=\s)[^<>"#]+)\z""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Sprite();
+
+    /// <summary>
+    ///     Matches a link whose arrow has the form of a sprite's name, because its ends are letters: <c>sprite o--o B</c>,
+    ///     <c>sprite x-left-B : text</c>.
+    /// </summary>
+    [GeneratedRegex(
+        """\Asprite\s+[ox0](?>[-.]+)(?:[lrud][a-z]*(?>[-.]+))?(?:[ox0](?>\s+)[^<>"#{]+|(?>\S+)\s+:\s.*)\z""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LinkOfSprite();
 
     /// <summary>
     ///     Decides whether the word of a page text ends at an index: a blank, a colon or nothing follows it.

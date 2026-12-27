@@ -147,9 +147,10 @@ public class PlantUmlSystemIntegrationTests
 
     /// <summary>
     ///     Validates the lines in a text with a border of zero and a wide one: a thin rule has the color of the border and
-    ///     its own width, and a rule of underscores has the width of the border, as in PlantUML's pictures. The branches of
-    ///     a tree are as wide as the border too, but they are also drawn without one; in a legend they always have a width
-    ///     of one. (Some places have no rule of underscores.)
+    ///     its own width, and a rule of underscores has the width of the border, as in PlantUML's pictures. (Only in a
+    ///     legend with a border of zero does PlantUML draw the thin rule in the color of the fill, so nobody sees it; here
+    ///     it stays seen.) The branches of a tree are as wide as the border too, but they are also drawn without one; in a
+    ///     legend they always have a width of one. (Some places have no rule of underscores.)
     /// </summary>
     /// <param name="name">The name of the element in the settings.</param>
     /// <param name="thickness">The thickness of the border.</param>
