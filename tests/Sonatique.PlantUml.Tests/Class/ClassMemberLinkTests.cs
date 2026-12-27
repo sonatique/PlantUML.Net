@@ -297,6 +297,23 @@ public class ClassMemberLinkTests
     }
 
     /// <summary>
+    ///     Validates that a link ends at the row of its member when the element has a nested diagram, which stands below the
+    ///     members.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClass_LinkToMemberBesideANestedDiagram_EndsAtItsRow()
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("@startuml\nclass Z {\nv\n{{\nclass A {\nw\n}\nA::w --> B\n}}\nw\n--\nm()\n}\nZ::w --> Y\nZ::m --> Y\n@enduml").LayoutScene();
+
+        // Assert
+        var starts = scene.Items.OfType<ScenePath>().Where(i => i.Role == "link").Select(i => i.Segments[0].Y).ToList();
+        var rows = new[] { "w", "m()" }.Select(text => scene.Items.OfType<SceneText>().First(t => TextOf(t) == text).Box).ToList();
+        Assert.Equal(2, starts.Count);
+        Assert.All(rows, row => Assert.Single(starts, y => y >= row.Y && y <= row.Bottom));
+    }
+
+    /// <summary>
     ///     Validates the row of a map entry that only a link leaves, by the numbers of PlantUML's <c>TextBlockMap</c>: the
     ///     key is in the middle of the whole row, no line divides the row, and the second column is at least 7 wide; and
     ///     the link starts at that row and has an arrow at its end.

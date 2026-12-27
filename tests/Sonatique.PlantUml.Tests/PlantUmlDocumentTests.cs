@@ -177,6 +177,54 @@ public class PlantUmlDocumentTests
     }
 
     /// <summary>
+    ///     Validates the kind of a text with a link to a member, a small circle or an association class, alone and beside
+    ///     what only some kinds have. What PlantUML reads as a message stays one, also with <c>::</c> in a name in quotes.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="type">The type.</param>
+    [Theory]
+    [InlineData("A -> B::x", "sequence")]
+    [InlineData("participant A\nA -> B::x", "sequence")]
+    [InlineData("state A\nA -> B::x", "state")]
+    [InlineData("component A\nA -> B::x", "component")]
+    [InlineData("class B {\nx\n}\nA -> B::x", "class")]
+    [InlineData("A::x -> B\nclass A {\nx\n}", "class")]
+    [InlineData("state A\nA::x -> B", "state")]
+    [InlineData("\"A::x\" -> \"B::y\"", "sequence")]
+    [InlineData("\"A::x\" -> B : t\nnote over \"A::x\" : n", "sequence")]
+    [InlineData("actor A\n\"A::x\" -> B", "sequence")]
+    [InlineData("component A\n\"A::x\" -> B", "component")]
+    [InlineData("\"A::x\" -> B\nclass A {\nx\n}", "class")]
+    [InlineData("A -() b", "component")]
+    [InlineData("actor A\nA -() b", "usecase")]
+    [InlineData("component A\nA -() b", "component")]
+    [InlineData("A -> B\nA -() b", "class")]
+    [InlineData("(A, B) .. C", "usecase")]
+    [InlineData("actor A\n(A, B) .. C", "usecase")]
+    [InlineData("component A\n(A, B) .. C", "usecase")]
+    [InlineData("A -> B\n(A, B) .. C", "class")]
+    public void PlantUmlDocument_Parse_LinksToMembersAndPoints_FollowTheOtherStatements(string body, string type)
+    {
+        // Act
+        var document = PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n");
+
+        // Assert
+        Assert.Equal(type, document.DiagramType);
+        Assert.NotEmpty(document.LayoutScene().Items);
+    }
+
+    /// <summary>
+    ///     Validates that a small circle, an association class and a link to a member are refused beside a participant.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    [Theory]
+    [InlineData("A -() b")]
+    [InlineData("A::x -> B")]
+    [InlineData("(A, B) .. C")]
+    public void PlantUmlDocument_Parse_LinksOfClassDiagramsBesideAParticipant_AreRefused(string statement) =>
+        Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\nparticipant A\n{statement}\n@enduml\n"));
+
+    /// <summary>
     ///     Validates that a class diagram whose package only a dotted name made is refused when an element takes its name:
     ///     PlantUML draws the element and loses what is in the package, so another kind of diagram would be wrong too.
     /// </summary>

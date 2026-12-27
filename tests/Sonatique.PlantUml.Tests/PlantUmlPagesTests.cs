@@ -104,6 +104,8 @@ public class PlantUmlPagesTests
     [InlineData("package P {\nclass A\n}\nremove P\nnewpage\npackage P {\nclass A\n}\nclass E", "class", "|A C C E P")]
     [InlineData("package P {\nclass A\nnewpage\nclass B\n}\nremove B", "class", "A C P|")]
     [InlineData("together {\nclass A\nclass B\n}\nremove A\nnewpage\nclass A", "class", "B C|A C")]
+    [InlineData("map M {\nk => v\n}\nM::k --> O\nM -() p\nnewpage\nobject M\nobject O\nM - O\n(M, O) .. Q\nremove M", "object", "C M O k p v|C O Q")]
+    [InlineData("\"M::k\" --> O\nnewpage\n\"M::k\" --> O\nclass M {\nk\n}", "class", "C C M::k O|C C M O k")]
     [InlineData("[A]\n[B]\nhide A\nnewpage\n[A]\n[B]", "component", "B|A B")]
     [InlineData("node N {\n[A]\n}\nremove A\nnewpage\n[A] --> [B]\nhide B", "component", "N|A")]
     [InlineData("actor A\nhide unlinked\nnewpage\nactor B", "usecase", "A|B")]
