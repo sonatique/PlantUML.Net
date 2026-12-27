@@ -58,7 +58,8 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///     <para>
 ///         <b>Directives.</b> <c>!define NAME [value]</c> (no parameters), <c>!undef NAME</c>, <c>!$name = value</c> and
 ///         <c>!$name ?= value</c> (a quoted text, a number or another variable) are applied: every later <c>$name</c> and
-///         every later <c>NAME</c> on word boundaries is replaced, once (a substituted value is not expanded again).
+///         every later <c>NAME</c> on word boundaries is replaced, once (a substituted value is not expanded again; the
+///         names in the value of a <c>!define</c> are replaced when its line is read).
 ///         An include, in every form, is refused at its line, because a diagram reads no file. <c>!pragma</c> and
 ///         <c>!assume</c> stay statements (<see cref="CommonStatements"/> reads them). Every other
 ///         directive (<c>!theme</c>, <c>!if</c>, <c>!function</c>, ...) and a built-in function call
@@ -66,7 +67,8 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> The original text may be at most <see cref="SourceLengthFactor"/> times
-///         <see cref="PlantUmlLimits.MaxTextSize"/> and the statements at most <see cref="PlantUmlLimits.MaxTextSize"/>.
+///         <see cref="PlantUmlLimits.MaxTextSize"/> and the statements at most <see cref="PlantUmlLimits.MaxTextSize"/>;
+///         so may the values of all <c>!define</c> lines together.
 ///         No regular expression runs on the text and no file is read. The class is stateless and safe for concurrent
 ///         use.
 ///     </para>
@@ -366,14 +368,17 @@ internal static class Preprocessor
         ///     Checks whether a character can be part of a PlantUML identifier.
         /// </summary>
         /// <param name="c">The character.</param>
-        /// <returns>True for a letter of any language, a digit or an underscore.</returns>
-        private static bool IsIdentifierChar(char c) => char.IsLetter(c) || char.IsAsciiDigit(c) || c == '_';
+        /// <returns>True for a letter of any language, a digit, an underscore or a part of an emoji.</returns>
+        private static bool IsIdentifierChar(char c) => char.IsLetter(c) || char.IsAsciiDigit(c) || c == '_' || char.IsSurrogate(c);
 
-        /// <summary>The variables (<c>!$name = value</c>) by name, without the dollar sign.</summary>
-        private readonly Dictionary<string, string> _variables = new(StringComparer.Ordinal);
+        /// <summary>
+        ///     The values of the variables (<c>!$name = value</c>, with the dollar sign) and of the macros
+        ///     (<c>!define NAME value</c>) by name.
+        /// </summary>
+        private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
-        /// <summary>The macros (<c>!define NAME value</c>) by name.</summary>
-        private readonly Dictionary<string, string> _macros = new(StringComparer.Ordinal);
+        /// <summary>The total length of the values of the macros read so far.</summary>
+        private long _defined;
 
         /// <summary>The statements read so far.</summary>
         private readonly List<SourceStatement> _statements = [];
@@ -501,7 +506,8 @@ internal static class Preprocessor
                     Define(statement);
                     return;
                 case "undef":
-                    _macros.Remove(statement.Text[6..].Trim());
+                    var undefined = statement.Text["!undef".Length..].TrimStart();
+                    _values.Remove(KeyOf(undefined[..EndOfName(undefined, undefined.StartsWith('$') ? 1 : 0)]));
                     return;
                 case "startsub" or "endsub":
                     // The markers of the parts that !includesub takes from a file draw nothing
@@ -527,6 +533,34 @@ internal static class Preprocessor
         }
 
         /// <summary>
+        ///     Finds the end of a name.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="start">The index of its first letter (after a dollar sign).</param>
+        /// <returns>The index after its last letter.</returns>
+        private static int EndOfName(string text, int start)
+        {
+            while (start < text.Length && IsIdentifierChar(text[start]))
+            {
+                start++;
+            }
+
+            return start;
+        }
+
+        /// <summary>
+        ///     Gets the name that a value has. As in PlantUML, <c>$x</c> and <c>x</c> are one variable, with the name that it
+        ///     had first.
+        /// </summary>
+        /// <param name="name">The name in a directive.</param>
+        /// <returns>The other one of the two when only that has a value, otherwise the name.</returns>
+        private string KeyOf(string name)
+        {
+            var other = name.StartsWith('$') ? name[1..] : "$" + name;
+            return !_values.ContainsKey(name) && _values.ContainsKey(other) ? other : name;
+        }
+
+        /// <summary>
         ///     Applies a variable assignment <c>!$name = value</c> or <c>!$name ?= value</c>.
         /// </summary>
         /// <param name="statement">The statement.</param>
@@ -534,16 +568,11 @@ internal static class Preprocessor
         private void Assign(SourceStatement statement, int dollar)
         {
             var text = statement.Text;
-            var i = dollar + 1;
-            while (i < text.Length && IsIdentifierChar(text[i]))
-            {
-                i++;
-            }
-
-            var name = text[(dollar + 1)..i];
+            var i = EndOfName(text, dollar + 1);
+            var name = text[dollar..i];
             var rest = text[i..].TrimStart();
             var conditional = rest.StartsWith("?=", StringComparison.Ordinal);
-            if (name.Length == 0 || !(conditional || rest.StartsWith('=')))
+            if (name.Length == 1 || !(conditional || rest.StartsWith('=')))
             {
                 throw Unsupported(statement, "the variable statement is not an assignment of the supported form");
             }
@@ -554,9 +583,10 @@ internal static class Preprocessor
                 throw Unsupported(statement, "the value of the variable is an expression, which is not supported");
             }
 
-            if (!conditional || !_variables.ContainsKey(name))
+            name = KeyOf(name);
+            if (!conditional || !_values.ContainsKey(name))
             {
-                _variables[name] = value;
+                _values[name] = value;
             }
         }
 
@@ -577,18 +607,22 @@ internal static class Preprocessor
                 return text;
             }
 
-            if (text.Length > 1 && text[0] == '$' && text.Skip(1).All(IsIdentifierChar))
+            if (text.Length > 1 && text[0] == '$' && EndOfName(text, 1) == text.Length)
             {
-                return _variables.GetValueOrDefault(text[1..]);
+                return _values.GetValueOrDefault(KeyOf(text));
             }
 
             return null;
         }
 
         /// <summary>
-        ///     Applies <c>!define NAME [value]</c>.
+        ///     Applies <c>!define NAME [value]</c>. As in PlantUML, the names in the value are replaced now.
         /// </summary>
         /// <param name="statement">The statement.</param>
+        /// <exception cref="PlantUmlException">
+        ///     Thrown when the macro has no name or has parameters, its value calls a built-in function, or the values are
+        ///     longer than the limit allows.
+        /// </exception>
         private void Define(SourceStatement statement)
         {
             var text = statement.Text;
@@ -599,11 +633,7 @@ internal static class Preprocessor
             }
 
             var nameStart = i;
-            while (i < text.Length && IsIdentifierChar(text[i]))
-            {
-                i++;
-            }
-
+            i = EndOfName(text, i);
             var name = text[nameStart..i];
             if (name.Length == 0 || (i < text.Length && text[i] == '('))
             {
@@ -612,7 +642,26 @@ internal static class Preprocessor
                     : $"the macro '{DiagramDetector.Shorten(name)}' has parameters, which are not supported");
             }
 
-            _macros[name] = text[i..].Trim();
+            while (i < text.Length && char.IsWhiteSpace(text[i]))
+            {
+                i++;
+            }
+
+            var read = Substitute(statement.Slice(i, text.Length - i));
+            var value = read.Indent + read.Text + read.Trail;
+            _values[KeyOf(name)] = value;
+
+            // (macros that double the one before would fill the memory)
+            _defined += value.Length;
+            if (_defined > limits.MaxTextSize)
+            {
+                throw new PlantUmlException(
+                    PlantUmlDiagnosticCodes.LimitExceeded,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"the values of the '!define' lines are together longer than the limit of {limits.MaxTextSize} characters"),
+                    statement.Locate(0));
+            }
         }
 
         /// <summary>
@@ -637,7 +686,7 @@ internal static class Preprocessor
         private SourceStatement Substitute(SourceStatement statement)
         {
             var text = statement.Text;
-            if (text.Length == 0 || (_variables.Count == 0 && _macros.Count == 0 && !text.Contains('%')))
+            if (text.Length == 0 || (_values.Count == 0 && !text.Contains('%')))
             {
                 return statement;
             }
@@ -649,39 +698,25 @@ internal static class Preprocessor
             {
                 // A word: a $variable, a macro, or a %function( call. Only a macro needs a word boundary before it, which the
                 // end of a line break (\n) is too
-                var wordStart = i;
-                var sigil = text[i] is '$' or '%' ? text[i] : '\0';
-                var j = sigil == '\0' ? i : i + 1;
-                var atBoundary = sigil != '\0' || wordStart == 0 || !IsIdentifierChar(text[wordStart - 1]) || IsLineBreak(text, wordStart - 1);
-                while (j < text.Length && IsIdentifierChar(text[j]))
+                var isSign = text[i] is '$' or '%';
+                var j = EndOfName(text, isSign ? i + 1 : i);
+                var word = text[i..j];
+                if (isSign || i == 0 || !IsIdentifierChar(text[i - 1]) || IsLineBreak(text, i - 1))
                 {
-                    j++;
-                }
-
-                var word = text[(sigil == '\0' ? i : i + 1)..j];
-                if (word.Length > 0 && atBoundary)
-                {
-                    string? value = null;
-                    if (sigil == '$')
-                    {
-                        value = _variables.GetValueOrDefault(word);
-                    }
-                    else if (sigil == '\0' && (j == text.Length || !IsIdentifierChar(text[j])))
-                    {
-                        value = _macros.GetValueOrDefault(word);
-                    }
-                    else if (sigil == '%' && j < text.Length && text[j] == '(' && BuiltInFunctions.Contains(word))
+                    if (text[i] == '%' && j < text.Length && text[j] == '(' && BuiltInFunctions.Contains(word[1..]))
                     {
                         throw new PlantUmlException(
                             PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                            $"the built-in function '%{word}()' is not supported",
-                            statement.Locate(wordStart),
+                            $"the built-in function '{word}()' is not supported",
+                            statement.Locate(i),
                             "write the value in the diagram instead of calling the function");
                     }
 
-                    if (value is not null)
+                    if (_values.TryGetValue(word, out var value))
                     {
-                        builder.AppendInserted(value, OffsetOf(statement, wordStart));
+                        // (as in PlantUML, ## beside the name parts it from the letters there, and goes with it)
+                        builder.RemoveHashes();
+                        builder.AppendInserted(value, OffsetOf(statement, i));
                         if (builder.Length > limits.MaxTextSize)
                         {
                             // Stop here: a long value inserted at every word of a long line would fill the memory
@@ -689,13 +724,14 @@ internal static class Preprocessor
                         }
 
                         changed = true;
-                        i = j;
+                        i = string.CompareOrdinal(text, j, "##", 0, 2) == 0 ? j + 2 : j;
                         continue;
                     }
                 }
 
-                // Not substituted: copy the word (or the single character) as written; a line break is no part of a word
-                var copyEnd = IsLineBreak(text, i) ? i + 1 : Math.Max(j, i + 1);
+                // Not substituted: copy the word (or the single character) as written; a sign or a line break is no part of
+                // a word
+                var copyEnd = isSign || IsLineBreak(text, i) ? i + 1 : Math.Max(j, i + 1);
                 for (var k = i; k < copyEnd; k++)
                 {
                     builder.Append(text[k], OffsetOf(statement, k));

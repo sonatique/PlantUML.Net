@@ -383,6 +383,18 @@ internal sealed class SourceStatement
         }
 
         /// <summary>
+        ///     Removes a <c>##</c> at the end.
+        /// </summary>
+        public void RemoveHashes()
+        {
+            if (_text.Length > 1 && _text[^1] == '#' && _text[^2] == '#')
+            {
+                RemoveLast();
+                RemoveLast();
+            }
+        }
+
+        /// <summary>
         ///     Appends the text of another builder with its offsets.
         /// </summary>
         /// <param name="other">The other builder.</param>

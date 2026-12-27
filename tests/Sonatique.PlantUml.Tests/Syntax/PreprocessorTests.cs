@@ -287,6 +287,62 @@ public class PreprocessorTests
     }
 
     /// <summary>
+    ///     Validates that the names in the value of a macro are replaced when its line is read, as in PlantUML, so a macro
+    ///     can name its own older value; a text in quotes stays as written.
+    /// </summary>
+    /// <param name="lines">The directives.</param>
+    /// <param name="text">The text after them.</param>
+    /// <param name="expected">The text that is drawn.</param>
+    [Theory]
+    [InlineData("!define VERSION 1.2\n!define TITLE Product VERSION", "TITLE", "Product 1.2")]
+    [InlineData("!$version = \"1.2\"\n!define TITLE Product $version\n!$version = \"2\"", "TITLE", "Product 1.2")]
+    [InlineData("!define TITLE Product VERSION\n!define VERSION 1.2", "TITLE", "Product VERSION")]
+    [InlineData("!define S S x\n!define S S y", "S", "S x y")]
+    [InlineData("!$b = \" b \"\n!define Q a$b", "|Q|", "|a b |")]
+    [InlineData("!$b = \"b\"\n!$a = $b\n!$c = \"x $b\"\n!$b = \"d\"", "$a $c", "b x $b")]
+    [InlineData("!define P 5\n!$a = $P", "$a", "5")]
+    public void PlantUmlPreprocessor_Run_ValueOfADefine_IsReadAtItsLine(string lines, string text, string expected) =>
+        Assert.Equal(["A -> B : " + expected], Texts(Run($"{lines}\nA -> B : {text}\n")));
+
+    /// <summary>
+    ///     Validates that <c>!undef</c> takes a variable or a macro away. As in PlantUML, a name with a dollar sign and
+    ///     without is the same variable.
+    /// </summary>
+    /// <param name="lines">The directives.</param>
+    /// <param name="expected">What is left of <c>$x x</c>.</param>
+    [Theory]
+    [InlineData("!$x = \"v\"\n!undef $x", "$x x")]
+    [InlineData("!$x = \"v\"\n!undef x", "$x x")]
+    [InlineData("!define x v\n!undef $x", "$x x")]
+    [InlineData("!define x v\n!undef x y", "$x x")]
+    [InlineData("!$x = \"v\"\n!undef y", "v x")]
+    [InlineData("!$x = \"v\"\n!define x w", "w x")]
+    [InlineData("!define x v\n!$x ?= \"w\"", "$v v")]
+    public void PlantUmlPreprocessor_Run_Undef_TakesTheNameAway(string lines, string expected) =>
+        Assert.Equal(["A -> B : " + expected], Texts(Run($"{lines}\nA -> B : $x x\n")));
+
+    /// <summary>
+    ///     Validates that macros that double the one before are refused before they fill the memory, also blank ones.
+    /// </summary>
+    /// <param name="value">The value of the first.</param>
+    [Theory]
+    [InlineData("0123456789")]
+    [InlineData("$blanks")]
+    public void PlantUmlPreprocessor_Run_DefinesThatDouble_AreRefused(string value)
+    {
+        // Arrange
+        var text = $"!$blanks = \"          \"\n!define A0 {value}\n" + string.Concat(Enumerable.Range(1, 40).Select(i => $"!define A{i} A{i - 1} A{i - 1}\n")) + "A -> B\n";
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Run(text));
+
+        // Assert
+        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
+        Assert.Equal("the values of the '!define' lines are together longer than the limit of 50000 characters", ex.Message);
+        Assert.Equal((14, 1), (ex.Line, ex.Column));
+    }
+
+    /// <summary>
     ///     Validates the variables: quoted texts, numbers, other variables, and the conditional assignment.
     /// </summary>
     [Fact]
@@ -317,6 +373,10 @@ public class PreprocessorTests
     [InlineData(@"a\nXa", @"a\nXa")]
     [InlineData("aX Xa X1 _X éX Xé", "aX Xa X1 _X éX Xé")]
     [InlineData("$xX X$x", "$xX mv")]
+    [InlineData("$X %X a$X $$x $Xa", "$m %m a$m $v $Xa")]
+    [InlineData("$x##a X##a a##$x a##X ##$x##b", "va ma av am vb")]
+    [InlineData("$x##$x $x####$x $x#a a#$x a##b", "vv vv v#a a#v a##b")]
+    [InlineData("$x\U0001F642 X\U0001F642 \U0001F642X \U0001F642$x", "$x\U0001F642 X\U0001F642 \U0001F642X \U0001F642v")]
     public void PlantUmlPreprocessor_Run_NameBesideLetters_IsReplacedAsInPlantUml(string text, string expected) =>
         Assert.Equal(["A -> B : " + expected], Texts(Run($"!$x = \"v\"\n!$xy = \"w\"\n!define X m\n!define new k\nA -> B : {text}\n")));
 
@@ -362,6 +422,7 @@ public class PreprocessorTests
     [InlineData("!function $f()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!function' is not supported")]
     [InlineData("!theme cerulean", PlantUmlDiagnosticCodes.ThemeUnsupported, 1, "'!theme' is not supported")]
     [InlineData("B -> C : %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 10, "the built-in function '%date()' is not supported")]
+    [InlineData("!define X a %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 13, "the built-in function '%date()' is not supported")]
     [InlineData("B -> C : a%newline()b", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 11, "the built-in function '%newline()' is not supported")]
     public void PlantUmlPreprocessor_Run_UnsupportedDirective_IsRefused(string line, string code, int column, string reason)
     {
