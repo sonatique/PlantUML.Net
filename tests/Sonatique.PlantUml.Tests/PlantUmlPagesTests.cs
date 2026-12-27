@@ -159,6 +159,7 @@ public class PlantUmlPagesTests
     [InlineData("skinparam ranksep 90", "class A\nclass B $t\nA --> B\nA --> C\nremove $t")]
     [InlineData("skinparam nodesep 90", "class A\nA --> B\nA --> C\nB -[norank]-> C")]
     [InlineData("skinparam ranksep 90", "class A\nA [key] --> B\nA --> C")]
+    [InlineData("skinparam nodesep 90", "\"A::x\" --> B\nA --> C\nclass A {\nx\n}")]
     [InlineData("skinparam {\nnodesep 90\n}", "[A]\n[B] $t\nA --> B\nA --> C\nA --> D\nB -[norank]-> C\nhide $t\nremove D")]
     public void PlantUmlPages_SettingThatGoesOn_IsAsIfWrittenThere(string setting, string body)
     {
