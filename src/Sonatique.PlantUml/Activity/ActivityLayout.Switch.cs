@@ -13,17 +13,21 @@ internal sealed partial class ActivityLayout
     /// <summary>The breaks built so far that belong to the innermost loop, in PlantUML's order.</summary>
     private List<PointTile> _breaks = [];
 
+    /// <summary>The swimlane of the innermost loop, or null.</summary>
+    private ActivityLane? _loopLane;
+
     /// <summary>
     ///     Builds a tile and gives the breaks in it that no loop inside it has taken.
     /// </summary>
     /// <param name="build">Builds the tile.</param>
+    /// <param name="loopLane">The swimlane of the loop that takes the breaks, or null when there is none.</param>
     /// <returns>The tile and the breaks.</returns>
-    private (Tile Tile, List<PointTile> Breaks) WithBreaks(Func<Tile> build)
+    private (Tile Tile, List<PointTile> Breaks) WithBreaks(Func<Tile> build, ActivityLane? loopLane = null)
     {
-        var outer = _breaks;
-        _breaks = [];
+        var outer = (_breaks, _loopLane);
+        (_breaks, _loopLane) = ([], loopLane);
         var result = (build(), _breaks);
-        _breaks = outer;
+        (_breaks, _loopLane) = outer;
         return result;
     }
 
@@ -34,7 +38,7 @@ internal sealed partial class ActivityLayout
     /// <returns>The tile.</returns>
     private PointTile BuildBreak(ActivityBreak exit)
     {
-        var tile = new PointTile(this, exit.Lane, false);
+        var tile = new PointTile(this, exit.Lane, false) { Room = _loopLane is null || _loopLane == exit.Lane ? 0 : HexagonHalfSize / 2 };
         _breaks.Add(tile);
         return tile;
     }
@@ -113,6 +117,12 @@ internal sealed class PointTile(ActivityLayout layout, ActivityLane? lane, bool 
     public string? Target { get; init; }
 
     /// <summary>
+    ///     Gets the empty height below the point, which keeps the line of a break in another swimlane than its loop away
+    ///     from the line of the other branch, and inside its swimlane.
+    /// </summary>
+    public double Room { get; init; }
+
+    /// <summary>
     ///     Gets the place where the tile was drawn last. A loop draws the line of a break after its body, so the line
     ///     starts here.
     /// </summary>
@@ -122,10 +132,17 @@ internal sealed class PointTile(ActivityLayout layout, ActivityLane? lane, bool 
     public override ActivityLane? LaneIn => lane;
 
     /// <inheritdoc/>
-    public override void Draw(TileCanvas canvas, double x, double y) => Place = (x, y);
+    public override void Draw(TileCanvas canvas, double x, double y)
+    {
+        Place = (x, y);
+        if (Room > 0)
+        {
+            canvas.Empty(x, y, 1, Room);
+        }
+    }
 
     /// <inheritdoc/>
-    protected override TileGeometry ComputeGeometry() => new(0, 0, 0, 0, hasOut ? 0 : double.NaN);
+    protected override TileGeometry ComputeGeometry() => new(0, Room, 0, 0, hasOut ? 0 : double.NaN);
 }
 
 /// <summary>

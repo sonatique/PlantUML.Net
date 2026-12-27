@@ -369,6 +369,9 @@ internal sealed class IfLongHorizontalTile : Tile
     /// <summary>The else branch.</summary>
     private readonly Tile _tile2;
 
+    /// <summary>Whether the else branch starts in a swimlane on the left, so that its arrow runs back below the hexagons.</summary>
+    private readonly bool _elseOnLeft;
+
     /// <summary>The couples: each hexagon above its branch, with the space of its incoming label.</summary>
     private readonly List<MarginTile> _couples = [];
 
@@ -387,13 +390,15 @@ internal sealed class IfLongHorizontalTile : Tile
     /// <param name="inLabelSizes">The widths of the incoming labels.</param>
     /// <param name="tiles">The then branches.</param>
     /// <param name="tile2">The else branch.</param>
-    private IfLongHorizontalTile(ActivityLayout layout, ActivityIf block, List<Tile> diamonds, List<double> inLabelSizes, List<Tile> tiles, Tile tile2)
+    /// <param name="elseOnLeft">Whether the else branch starts in a swimlane on the left.</param>
+    private IfLongHorizontalTile(ActivityLayout layout, ActivityIf block, List<Tile> diamonds, List<double> inLabelSizes, List<Tile> tiles, Tile tile2, bool elseOnLeft)
         : base(layout)
     {
         _block = block;
         _diamonds = diamonds;
         _tiles = tiles;
         _tile2 = tile2;
+        _elseOnLeft = elseOnLeft;
         for (var i = 0; i < diamonds.Count; i++)
         {
             var assembly = new AssemblyTile(layout, diamonds[i], tiles[i]);
@@ -431,7 +436,7 @@ internal sealed class IfLongHorizontalTile : Tile
         {
             var width = _couples.Sum(c => c.Geometry.Width) + _tile2.Geometry.Width + (XSeparation * _couples.Count);
             var diamondsHeight = _diamonds.Max(d => d.Geometry.Height);
-            var height = Math.Max(_couples.Max(c => c.Geometry.Height), _tile2.Geometry.Height + (diamondsHeight / 2));
+            var height = Math.Max(_couples.Max(c => c.Geometry.Height), _tile2.Geometry.Height + (_elseOnLeft ? diamondsHeight : diamondsHeight / 2));
             return (width, height + Math.Max(100, MaxOutY));
         }
     }
@@ -469,7 +474,15 @@ internal sealed class IfLongHorizontalTile : Tile
         // The hexagons are aligned on their out points, with 20 pixels below them
         var maxOutY = hexagons.Max(h => h.Geometry.OutY);
         var diamonds = hexagons.Select(h => (Tile)new VerticalMarginTile(h, (maxOutY - h.Geometry.OutY) / 2, 20)).ToList();
-        var result = new IfLongHorizontalTile(layout, block, diamonds, inLabelSizes, tiles, tile2);
+        var elseOnLeft = tile2.LaneIn is { } elseLane && block.Lane is { } ownLane && elseLane.Index < ownLane.Index;
+        if (elseOnLeft)
+        {
+            // The arrow to the else branch has a height of its own, below every hexagon and above every branch
+            var height = diamonds.Max(d => d.Geometry.Height) + 10;
+            diamonds = diamonds.ConvertAll(d => (Tile)new VerticalMarginTile(d, 0, height - d.Geometry.Height));
+        }
+
+        var result = new IfLongHorizontalTile(layout, block, diamonds, inLabelSizes, tiles, tile2, elseOnLeft);
         var connections = new List<TileConnection>();
         var nbOut = 0;
         for (var i = 0; i < thens.Count; i++)
@@ -491,6 +504,16 @@ internal sealed class IfLongHorizontalTile : Tile
 
         connections.Add(result.In(layout.Rainbow(block.InLink)));
         connections.Add(result.LastElseIn(layout.BranchInColorOf(other.Branch, other.Tile)));
+        if (elseOnLeft)
+        {
+            // The compression and the swimlane of the hexagons leave that height its room
+            connections.Add(new DelegateConnection(diamonds[^1], null, (canvas, x, y) =>
+            {
+                var turn = result.LastElseTurn;
+                canvas.Empty(x + turn.X, y + turn.Y - 10, 1, 10);
+            }));
+        }
+
         connections.Add(result.LastElseOut(layout.BranchOutOf(other.Branch), layout.ArrowText(other.Branch.Special?.Label, block.Location), nbOut));
         if (nbOut > 0)
         {
@@ -545,7 +568,8 @@ internal sealed class IfLongHorizontalTile : Tile
         get
         {
             var (width, height) = Internal;
-            return (width - _tile2.Geometry.Width, (height - _tile2.Geometry.Height) / 2);
+            var y = (height - _tile2.Geometry.Height) / 2;
+            return (width - _tile2.Geometry.Width, _elseOnLeft ? Math.Max(y, CoupleOffset(0).Y + _diamonds[0].Geometry.Height) : y);
         }
     }
 
@@ -671,6 +695,19 @@ internal sealed class IfLongHorizontalTile : Tile
         });
 
     /// <summary>
+    ///     Gets the point below the last hexagon where the arrow to an else branch on the left turns back.
+    /// </summary>
+    private (double X, double Y) LastElseTurn
+    {
+        get
+        {
+            var d = DiamondOffset(_diamonds.Count - 1);
+            var geometry = _diamonds[^1].Geometry;
+            return (d.X + (geometry.Left * 2) + ActivityLayout.HexagonHalfSize, d.Y + geometry.Height - ActivityLayout.HexagonHalfSize);
+        }
+    }
+
+    /// <summary>
     ///     Creates the arrow from the last hexagon to the else branch.
     /// </summary>
     /// <param name="link">The color.</param>
@@ -679,19 +716,17 @@ internal sealed class IfLongHorizontalTile : Tile
     {
         void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
-            var index = _diamonds.Count - 1;
-            var d = DiamondOffset(index);
-            var (x1, y1) = (x + d.X + (_diamonds[index].Geometry.Left * 2) + dx1, y + d.Y + MiddleY(_diamonds[index]));
+            var d = DiamondOffset(_diamonds.Count - 1);
+            var (x1, y1) = (x + d.X + (_diamonds[^1].Geometry.Left * 2) + dx1, y + d.Y + MiddleY(_diamonds[^1]));
             var t = Tile2Offset;
             var (x2, y2) = (x + t.X + _tile2.Geometry.Left + dx2, y + t.Y + _tile2.Geometry.InY);
             var snake = new Snake(link, ArrowDirection.Down).Add(x1, y1);
             if (x2 < x1)
             {
-                // To a swimlane on the left, below the hexagons and above the branches
-                x1 += ActivityLayout.HexagonHalfSize;
-                snake.Add(x1, y1);
-                y1 = Math.Min(y + d.Y + _diamonds.Max(diamond => diamond.Geometry.Height), y2) - ActivityLayout.HexagonHalfSize;
-                snake.Add(x1, y1);
+                var turn = LastElseTurn;
+                snake.Add(x + turn.X + dx1, y1);
+                y1 = y + turn.Y;
+                snake.Add(x + turn.X + dx1, y1);
             }
 
             canvas.Add(snake.Add(x2, y1).Add(x2, y2));

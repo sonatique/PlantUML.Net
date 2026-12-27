@@ -16,7 +16,7 @@ internal sealed partial class ActivityLayout
     /// <returns>The tile.</returns>
     private Tile BuildWhile(ActivityWhile loop)
     {
-        var (body, breaks) = WithBreaks(() => BuildList(loop.Body));
+        var (body, breaks) = WithBreaks(() => BuildList(loop.Body), loop.Lane);
         var test = loop.Test.Trim().Length == 0 ? TextBlock.Empty : Text(loop.Test, SkinElement.ActivityDiamond, loop.Location);
         var diamond = new HexagonTile(this, test, loop.Color ?? DiamondFill, loop.Lane)
         {
@@ -44,7 +44,7 @@ internal sealed partial class ActivityLayout
     /// <returns>The tile.</returns>
     private Tile BuildRepeat(ActivityRepeat repeat, bool isLastOfRoot)
     {
-        var (list, breaks) = WithBreaks(() => BuildList(repeat.Body));
+        var (list, breaks) = WithBreaks(() => BuildList(repeat.Body), repeat.Lane);
         var body = new DecoratedTile(list, outLink: repeat.EndRepeatLink);
         var backward = repeat.Backward is { } action ? Build(action, false) : null;
         var entry = repeat.Start is { } start ? Build(start, false) : new DiamondTile(this, repeat.Color ?? DiamondFill, repeat.Lane);
@@ -84,8 +84,11 @@ internal sealed partial class ActivityLayout
     /// <returns>The tile.</returns>
     private ConnectedTile WithBreakDiamond(Tile loop, List<PointTile> breaks, DiamondTile diamond)
     {
-        var result = Assembly(MarginTile.Of(loop, 10, 0), diamond);
+        // The line down is 2 pixels beside a line back on the left, as in PlantUML; the one that PlantUML loses, from a
+        // break in another swimlane, has more room
         var first = breaks[0];
+        var far = first.LaneIn != diamond.LaneIn;
+        var result = Assembly(MarginTile.Of(loop, far ? 10 + HexagonHalfSize : 10, 0), diamond);
         var middle = result.Geometry.Height - (diamond.Geometry.Height / 2);
         void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
@@ -108,10 +111,10 @@ internal sealed partial class ActivityLayout
 
         // The first break has the line down to the diamond, and the others end at that line
         var connections = new List<TileConnection> { new DelegateConnection(first, diamond, (canvas, x, y) => Draw(canvas, x, y, 0, 0), Draw) };
-        if (first.LaneIn != diamond.LaneIn)
+        if (far)
         {
-            // The swimlane of the diamond has room for the line down
-            connections.Add(new DelegateConnection(null, diamond, (canvas, x, y) => canvas.Empty(x, y + middle, 1, 1)));
+            // The compression and the swimlane of the diamond keep that room
+            connections.Add(new DelegateConnection(null, diamond, (canvas, x, y) => canvas.Empty(x, y + middle, 10, 1)));
         }
 
         connections.AddRange(breaks.Skip(1).Select(exit => BreakLine(exit, diamond, 0)));

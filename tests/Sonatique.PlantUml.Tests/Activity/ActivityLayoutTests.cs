@@ -517,6 +517,78 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
+    ///     Validates that no line of another branch runs beside the arrow to an else branch in another swimlane, so
+    ///     that a reader sees which answer leads where.
+    /// </summary>
+    /// <param name="lanes">The swimlanes, from left to right.</param>
+    /// <param name="test">The second test.</param>
+    [Theory]
+    [InlineData("|A|\n|B|", "y")]
+    [InlineData("|B|\n|A|", "y")]
+    [InlineData("|B|\n|A|", "y\\ny\\ny\\ny\\ny\\ny\\ny\\ny")]
+    public void PlantUmlActivityLayout_Swimlanes_ElseInAnotherLaneAfterAnElseIf_NoLineRunsBesideItsArrow(string lanes, string test)
+    {
+        // Arrange
+        string[] heights = ["", "\n:2;", "\n:2;\n:3;"];
+        string[] places = ["A", "B"];
+        var bodies =
+            from first in places
+            from second in places
+            from height1 in heights
+            from height2 in heights
+            from height3 in heights
+            from label in new[] { string.Empty, " (no)" }
+            select $"{lanes}\n|A|\nif (x) then (t1)\n|{first}|\n:a;{height1}\nelseif ({test}) then (t2)\n|{second}|\n:b;{height2}\nelse{label}\n|B|\n:c;{height3}\nendif";
+
+        // Assert
+        Assert.All(bodies, body =>
+        {
+            var (_, geometry) = ActivityTestHelpers.Layout(body);
+            var box = BoxOf(geometry, "c");
+            var last = TestHexagons(geometry, box.Y).MaxBy(h => h.X);
+            var arrows = ActivityTestHelpers.Shapes(geometry, "arrow");
+            var start = arrows.FindIndex(a => Math.Abs(a.X - (last.X + last.Width)) < 0.5 && Math.Abs(a.Y - (last.Y + (last.Height / 2))) < 0.5);
+            var line = arrows[start..].TakeWhile((a, i) => i == 0 || (a.X == arrows[start + i - 1].X2 && a.Y == arrows[start + i - 1].Y2)).ToList();
+            Assert.Equal((box.X + (box.Width / 2), box.Y), (line[^1].X2, line[^1].Y2), (e, a) => Math.Abs(e.Item1 - a.Item1) < 0.5 && Math.Abs(e.Item2 - a.Item2) < 0.5);
+            Assert.DoesNotContain(line, a => arrows.Except(line).Any(b => RunBeside(a, b)));
+        });
+    }
+
+    /// <summary>
+    ///     Validates that the line from a break in another swimlane than its loop runs beside no other line, and stays
+    ///     inside the swimlanes.
+    /// </summary>
+    /// <param name="lanes">The swimlanes, from left to right.</param>
+    /// <param name="start">The start of the loop.</param>
+    /// <param name="end">The end of the loop.</param>
+    [Theory]
+    [InlineData("|A|\n|B|", "while (q)", "endwhile")]
+    [InlineData("|B|\n|A|", "while (q)", "endwhile")]
+    [InlineData("|A|\n|B|", "repeat", "repeat while (q)")]
+    [InlineData("|B|\n|A|", "repeat", "repeat while (q)")]
+    public void PlantUmlActivityLayout_Swimlanes_BreakInAnotherLane_ItsLineIsAloneAndInsideTheLanes(string lanes, string start, string end)
+    {
+        // Arrange
+        var bodies =
+            from before in new[] { string.Empty, ":v;", ":v;\n:w;" }
+            from other in new[] { string.Empty, "|A|\n:u;", "|A|\n:u;\n:t;", "|B|\n:u;", "|A|\n:u;\nstop" }
+            from breakFirst in new[] { true, false }
+            let branch = $"|B|\n{before}\nbreak"
+            let branches = breakFirst ? $"{branch}\nelse\n{other}" : $"{other}\nelse\n{branch}"
+            select $"{lanes}\n|A|\n:s;\n{start}\n:a;\nif (x) then\n{branches}\nendif\n|A|\n:c;\n{end}\n:z;";
+
+        // Assert
+        Assert.All(bodies, body =>
+        {
+            var (_, geometry) = ActivityTestHelpers.Layout(body);
+            var arrows = ActivityTestHelpers.Shapes(geometry, "arrow");
+            var dividers = ActivityTestHelpers.Shapes(geometry, "lane-divider").Select(d => d.X).Order().ToList();
+            Assert.DoesNotContain(arrows, a => arrows.Any(b => b != a && RunBeside(a, b)));
+            Assert.All(arrows, a => Assert.InRange(a.X2, dividers[0], dividers[^1]));
+        });
+    }
+
+    /// <summary>
     ///     Validates that, when the branches of an elseif chain end in another swimlane, the line that joins them is
     ///     drawn only from the lane where they end (PlantUML's <c>ConnectionHline.getMinmax</c>): no part of it lies
     ///     entirely in the first lane, and it still joins the branches.
@@ -604,6 +676,21 @@ public class ActivityLayoutTests
     /// <returns>The geometry.</returns>
     private static ActivityGeometry LayoutFixture(string name) =>
         ActivityLayout.Run((ActivityModel)PlantUmlDocument.Parse(ActivityTestHelpers.Fixture(name)).Diagram!, ActivityTestHelpers.Context());
+
+    /// <summary>
+    ///     Decides whether two lines run beside each other so near that a reader takes one for the other.
+    /// </summary>
+    /// <param name="a">The first line.</param>
+    /// <param name="b">The second line.</param>
+    /// <returns>True for two parallel lines nearer than 8 pixels over more than 10 pixels.</returns>
+    private static bool RunBeside(ActivityShape a, ActivityShape b)
+    {
+        static bool Near(double a, double a2, double b, double b2, double from, double to, double from2, double to2) =>
+            Math.Abs(a - a2) < 1e-6 && Math.Abs(b - b2) < 1e-6 && Math.Abs(a - b) < 8 &&
+            Math.Min(Math.Max(from, to), Math.Max(from2, to2)) - Math.Max(Math.Min(from, to), Math.Min(from2, to2)) > 10;
+
+        return Near(a.X, a.X2, b.X, b.X2, a.Y, a.Y2, b.Y, b.Y2) || Near(a.Y, a.Y2, b.Y, b.Y2, a.X, a.X2, b.X, b.X2);
+    }
 
     /// <summary>
     ///     Gets the bounds of the action box that holds a text.
