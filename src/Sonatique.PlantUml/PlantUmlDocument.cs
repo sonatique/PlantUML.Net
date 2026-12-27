@@ -1,5 +1,6 @@
 using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml;
@@ -99,20 +100,21 @@ internal sealed class PlantUmlDocument
         limits ??= PlantUmlLimits.Default;
 
         // The pipeline of PlantUML's reading: frame and preprocess, detect the type, then parse it
-        return ParseBlock(Preprocessor.Run(NestedDiagrams.WithoutMarks(text), limits, cancellationToken).Block, limits, cancellationToken);
+        return ParseBlock(Preprocessor.Run(NestedDiagrams.WithoutMarks(text), limits, cancellationToken).Block, [], limits, cancellationToken);
     }
 
     /// <summary>
     ///     Parses a preprocessed diagram.
     /// </summary>
     /// <param name="block">The diagram.</param>
+    /// <param name="settings">The skin parameters that it has from the diagram around it.</param>
     /// <param name="limits">The limits.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
     /// <returns>The parsed document.</returns>
     /// <exception cref="PlantUmlException">Thrown when the text holds no diagram that can be drawn, or exceeds a limit.</exception>
-    private static PlantUmlDocument ParseBlock(DiagramBlock block, PlantUmlLimits limits, CancellationToken cancellationToken)
+    private static PlantUmlDocument ParseBlock(DiagramBlock block, IReadOnlyList<SkinParamEntry> settings, PlantUmlLimits limits, CancellationToken cancellationToken)
     {
-        var source = NestedDiagrams.TakeOut(block);
+        var source = new PreprocessedSource(NestedDiagrams.TakeOut(block)) { Settings = settings };
         var detected = DiagramDetector.Detect(source, cancellationToken);
         try
         {
@@ -184,11 +186,10 @@ internal sealed class PlantUmlDocument
 
         // (an element can lay out its text more than once)
         var drawn = new Dictionary<DiagramBlock, Scene>();
-        List<SourceStatement>? settings = null;
-        var text = new TextLayout { Nested = _source.Nested, DrawNested = Draw };
-        return Diagram.LayoutPages(new DiagramRenderContext(_limits, text, cancellationToken) { Depth = depth, Work = work });
+        var text = new TextLayout { Block = _source.Block, DrawNested = Draw, Settings = Diagram.Theme.HandedOn };
+        return Diagram.LayoutPages(new DiagramRenderContext(_limits, text, cancellationToken) { Work = work });
 
-        Scene Draw(DiagramBlock nested)
+        Scene Draw(DiagramBlock nested, IReadOnlyList<SkinParamEntry> settings)
         {
             if (depth == MaxDepth)
             {
@@ -201,11 +202,10 @@ internal sealed class PlantUmlDocument
 
             if (!drawn.TryGetValue(nested, out var scene))
             {
-                settings ??= NestedDiagrams.SettingsOf(_source.Block);
+                drawn[nested] = scene = ScenePages.Stack(ParseBlock(nested, settings, _limits, cancellationToken).LayoutPages(depth + 1, work, cancellationToken));
 
-                // (settings alone are no diagram)
-                var block = nested.Statements.Any(s => s.Text.Length > 0) ? nested with { Statements = [.. settings, .. nested.Statements] } : nested;
-                drawn[nested] = scene = ScenePages.Stack(ParseBlock(block, _limits, cancellationToken).LayoutPages(depth + 1, work, cancellationToken));
+                // (one that is too small to see is refused here too)
+                _ = ScenePages.SizeOf(scene);
             }
 
             return scene;

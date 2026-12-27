@@ -259,17 +259,22 @@ internal sealed partial class TextLayout
     private const string MonospacedFamily = "Monospaced";
 
     /// <summary>The diagrams that were found in texts of one statement.</summary>
-    private readonly Dictionary<(PlantUmlLocation Location, string Text), DiagramBlock> _diagrams = [];
+    private readonly Dictionary<(PlantUmlLocation Location, string Text), (DiagramBlock Diagram, bool IsLocated)> _diagrams = [];
 
     /// <summary>
-    ///     Gets the diagrams in the texts, in the order of their marks.
+    ///     Gets the diagram that has the texts, with the diagrams in them.
     /// </summary>
-    public IReadOnlyList<DiagramBlock> Nested { get; init; } = [];
+    public DiagramBlock Block { get; init; } = new(null, default, []);
 
     /// <summary>
-    ///     Gets what draws a diagram in a text, or null where the texts have none.
+    ///     Gets or sets the skin parameters that the diagrams in the texts get. Each page of a graph has its own.
     /// </summary>
-    public Func<DiagramBlock, Scene>? DrawNested { get; init; }
+    public IReadOnlyList<SkinParamEntry> Settings { get; set; } = [];
+
+    /// <summary>
+    ///     Gets what draws a diagram in a text with <see cref="Settings"/>, or null where the texts have none.
+    /// </summary>
+    public Func<DiagramBlock, IReadOnlyList<SkinParamEntry>, Scene>? DrawNested { get; init; }
 
     /// <summary>
     ///     Gets the font that measures a PlantUML font family.
@@ -361,6 +366,12 @@ internal sealed partial class TextLayout
             sources.RemoveAt(sources.Count - 1);
         }
 
+        // (no source can have it, so this is a defect of the library, and its diagram would be lost)
+        if (sources.Exists(line => NestedDiagrams.HasMark(line) && NestedDiagrams.IndexOf(line) is null))
+        {
+            throw new InvalidOperationException("the mark of a nested diagram is in the middle of a text");
+        }
+
         var block = new TextBlock(reader.Read(sources)) { Natural = mode == TextMode.Body ? null : natural };
         if (reader.Unsupported is { } markup)
         {
@@ -387,23 +398,24 @@ internal sealed partial class TextLayout
     {
         if (end < 0)
         {
-            return DrawNested!(Nested[NestedDiagrams.IndexOf(lines[start])!.Value]);
+            return DrawNested!(Block.Nested[NestedDiagrams.IndexOf(lines[start])!.Value], Settings);
         }
 
+        // (an element can lay out its text more than once, and its diagram counts once)
+        (DiagramBlock Diagram, bool IsLocated) nested = default;
         try
         {
-            // (an element can lay out its text more than once, and its diagram counts once)
             var key = (location, string.Join('\n', lines.GetRange(start, end - start)));
-            if (!_diagrams.TryGetValue(key, out var diagram))
+            if (!_diagrams.TryGetValue(key, out nested))
             {
-                _diagrams[key] = diagram = NestedDiagrams.Read(lines, start, end);
+                _diagrams[key] = nested = NestedDiagrams.Read(Block, location, lines, start, end);
             }
 
-            return DrawNested!(diagram);
+            return DrawNested!(nested.Diagram, Settings);
         }
-        catch (PlantUmlException e)
+        catch (PlantUmlException e) when (!nested.IsLocated)
         {
-            // (the diagram is in one statement, so its place is that of the statement)
+            // (the diagram is in one line, so its place is that of the text)
             throw new PlantUmlException(e.Code, e.Message, location, e.Hint, e.InnerException);
         }
     }

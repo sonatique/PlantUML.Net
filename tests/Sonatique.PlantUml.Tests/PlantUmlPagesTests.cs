@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Sequence;
@@ -122,6 +123,32 @@ public class PlantUmlPagesTests
     }
 
     /// <summary>
+    ///     Validates that the skin parameters for the layout go on to the pages after them, as in PlantUML, and to the
+    ///     diagrams in the texts there. The ones that set a style do not.
+    /// </summary>
+    /// <param name="body">The statements; <c>#</c> stands for two classes side by side, <c>$</c> for a class that has them in its body.</param>
+    /// <param name="pages">Whether the space between the two is wide on each page.</param>
+    [Theory]
+    [InlineData("skinparam nodesep 100\n#\nnewpage\n#\nnewpage\n#", "wide wide wide")]
+    [InlineData("#\nnewpage\nskinparam nodesep 100\n#\nnewpage\nskinparam nodesep 5\n#", "narrow wide narrow")]
+    [InlineData("skinparam nodesep 100\n$\nnewpage\n$", "wide wide")]
+    [InlineData("$\nnewpage\nskinparam nodesep 100\n$\nnewpage\n$", "narrow wide wide")]
+    [InlineData("skinparam {\nnodesep 100\n}\n[A]\n[B]\nnewpage\n[A]\n[B]", "wide wide")]
+    public void PlantUmlPages_Graph_LayoutSettingsGoOn(string body, string pages)
+    {
+        // Arrange
+        body = body.Replace("$", "class N {\n{{\n#\n}}\n}", StringComparison.Ordinal).Replace("#", "class A\nclass B", StringComparison.Ordinal);
+
+        // Act
+        var scenes = PlantUmlDocument.Parse($"@startuml\nskinparam defaultFontSize 20\n{body}\n@enduml\n").LayoutPages();
+
+        // Assert
+        double X(Scene scene, string text) => scene.Items.OfType<SceneText>().First(t => t.Text == text).X;
+        Assert.Equal(pages, string.Join(' ', scenes.Select(s => X(s, "B") - X(s, "A") > 110 ? "wide" : "narrow")));
+        Assert.All(scenes.Skip(1), s => Assert.Equal(14, s.Items.OfType<SceneText>().First(t => t.Text == "A").Runs[0].Font.Size));
+    }
+
+    /// <summary>
     ///     Validates that the numbers of a diagram with pages are those of all pages.
     /// </summary>
     [Fact]
@@ -217,4 +244,73 @@ public class PlantUmlPagesTests
         Assert.NotNull(ex);
         Assert.Equal((line, reason), (ex.Line, ex.Message));
     }
+
+    /// <summary>
+    ///     Validates that what every page repeats, the heads and the page texts, is not drawn for pages that have no room, and
+    ///     counts as work.
+    /// </summary>
+    /// <param name="start">The first statements.</param>
+    /// <param name="pages">The number of pages.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [MemberData(nameof(LargeHeads))]
+    public void PlantUmlPages_LargeHeads_AreRefusedSoon(string start, int pages, int line, string reason)
+    {
+        // Arrange
+        var text = $"@startuml\n{start}{string.Concat(Enumerable.Repeat("newpage\n", pages))}{(start.Contains("{{\nscale", StringComparison.Ordinal) ? "}}\nend note\n" : string.Empty)}@enduml\n";
+        var watch = Stopwatch.StartNew();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text).LayoutScene());
+
+        // Assert
+        Assert.Equal((line, reason), (ex.Line, ex.Message));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 500_000_000);
+    }
+
+    /// <summary>
+    ///     Gets the texts of <see cref="PlantUmlPages_LargeHeads_AreRefusedSoon"/>.
+    /// </summary>
+    public static TheoryData<string, int, int, string> LargeHeads => new()
+    {
+        { TableHeads(rows: 180, columns: 1), 2_800, 8, TooHigh },
+        { $"participant P [\n{string.Concat(Enumerable.Repeat("{{\nclass A\n}}\n", 300))}]\n", 5_000, 904, TooHigh },
+        { "scale 0.02\n" + TableHeads(rows: 1, columns: 700), 2_800, 11, TooMuch },
+        { $"scale 0.02\nA -> B\nheader {string.Concat(Enumerable.Repeat("|a", 2_000))}|\n", 2_800, 25, TooMuch },
+        { $"A -> B\nnote right\n{{{{\nscale 0.02\n{TableHeads(rows: 1, columns: 700)}", 2_800, 14, TooMuch },
+    };
+
+    /// <summary>
+    ///     Validates that the token stops the drawing between two pages.
+    /// </summary>
+    [Fact]
+    public void PlantUmlPages_Token_StopsThePages()
+    {
+        // Arrange
+        var text = $"@startuml\nscale 0.02\n{TableHeads(rows: 1, columns: 700)}{string.Concat(Enumerable.Repeat("newpage\n", 2_800))}@enduml\n";
+        var document = PlantUmlDocument.Parse(text, new PlantUmlLimits { MaxLayoutWork = long.MaxValue });
+        using var time = new CancellationTokenSource(1_000);
+        var watch = Stopwatch.StartNew();
+
+        // Act
+        Assert.ThrowsAny<OperationCanceledException>(() => document.LayoutScene(time.Token));
+
+        // Assert
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(4));
+    }
+
+    /// <summary>The reason for pages that have no room.</summary>
+    private const string TooHigh = "the pages up to this one are more than 8192 pixels high together";
+
+    /// <summary>The reason for pages that draw too much.</summary>
+    private const string TooMuch = "the layout needs more than 50000000 units of work";
+
+    /// <summary>
+    ///     Gets six participants whose heads are tables.
+    /// </summary>
+    private static string TableHeads(int rows, int columns) => string.Concat(Enumerable.Range(0, 6).Select(i =>
+        $"participant \"{string.Join("\\n", Enumerable.Repeat(string.Concat(Enumerable.Repeat("|a", columns)) + "|", rows))}\" as P{i}\n"));
 }

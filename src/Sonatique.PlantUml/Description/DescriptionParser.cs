@@ -150,9 +150,10 @@ internal sealed partial class DescriptionParser
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        return PagedDiagram.Read(detected.Location, limits, start =>
+        return PagedDiagram.Read(detected.Location, source.Settings, limits, start =>
         {
             var parser = new DescriptionParser(source.Block.Statements, limits, detected);
+            parser._skin.AddRange(start.Settings);
             var next = parser.ReadPage(start, cancellationToken);
             return (parser.Build(start.Location), next);
         });

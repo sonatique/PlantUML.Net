@@ -14,7 +14,7 @@ namespace Sonatique.PlantUml.Sequence;
 internal sealed partial class SequenceLayout
 {
     /// <summary>The work of one drawn part of a bar or of a life line: it bounds how many parts a diagram has.</summary>
-    private const long PartWork = 500;
+    internal const long PartWork = 500;
 
     /// <summary>
     ///     Finds out what the life changes right after a message do to one of its ends.

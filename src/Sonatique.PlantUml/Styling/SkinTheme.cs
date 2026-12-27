@@ -437,6 +437,11 @@ internal sealed record SkinTheme
     public double CircledCharacterRadius { get; init; } = 11;
 
     /// <summary>
+    ///     Gets the skin parameters that count in the diagrams in the texts too, and on the pages after this one.
+    /// </summary>
+    public IReadOnlyList<SkinParamEntry> HandedOn { get; init; } = [];
+
+    /// <summary>
     ///     Gets the style of an element.
     /// </summary>
     /// <param name="element">The element.</param>

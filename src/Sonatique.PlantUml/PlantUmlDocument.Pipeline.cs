@@ -5,6 +5,7 @@ using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.State;
+using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml;
@@ -45,6 +46,12 @@ internal interface IPlantUmlDiagram
     int SubgraphCount { get; }
 
     /// <summary>
+    ///     Gets the look, with the skin parameters of the diagram applied; that of the first page when each page is a
+    ///     diagram.
+    /// </summary>
+    SkinTheme Theme { get; }
+
+    /// <summary>
     ///     Lays the diagram out under the limits of a call and describes it as a scene, whose view box is the natural
     ///     size.
     /// </summary>
@@ -70,11 +77,17 @@ internal interface IPlantUmlDiagram
 /// <param name="Index">The index of its first statement.</param>
 /// <param name="Closers">How many blocks of the pages before it may still be closed.</param>
 /// <param name="Location">The location of its <c>newpage</c>, or that of the diagram.</param>
-internal sealed record PageStart(int Index, int Closers, PlantUmlLocation Location);
+internal sealed record PageStart(int Index, int Closers, PlantUmlLocation Location)
+{
+    /// <summary>
+    ///     Gets the skin parameters that the page has from the one before it, or from the diagram around it.
+    /// </summary>
+    public IReadOnlyList<SkinParamEntry> Settings { get; init; } = [];
+}
 
 /// <summary>
-///     A graph diagram with <c>newpage</c>. As in PlantUML, each page is a diagram of its own: it has no element, setting
-///     or page text of the pages before it.
+///     A graph diagram with <c>newpage</c>. As in PlantUML, each page is a diagram of its own: it has no element, style or
+///     page text of the pages before it, only the skin parameters of <see cref="SkinTheme.HandedOn"/>.
 /// </summary>
 internal sealed class PagedDiagram : IPlantUmlDiagram
 {
@@ -93,6 +106,9 @@ internal sealed class PagedDiagram : IPlantUmlDiagram
     public string? Title => _pages[0].Title;
 
     /// <inheritdoc/>
+    public SkinTheme Theme => _pages[0].Theme;
+
+    /// <inheritdoc/>
     public int NodeCount => _pages.Sum(p => p.NodeCount);
 
     /// <inheritdoc/>
@@ -105,15 +121,16 @@ internal sealed class PagedDiagram : IPlantUmlDiagram
     ///     Reads the pages of a diagram.
     /// </summary>
     /// <param name="location">The location of the diagram.</param>
+    /// <param name="settings">The skin parameters that the diagram has from the one around it.</param>
     /// <param name="limits">The limits of the call, which count for all pages together.</param>
     /// <param name="readPage">Reads the page from a start on, and finds the start of the next one, or null.</param>
     /// <returns>The pages, or the diagram itself when it has no <c>newpage</c>.</returns>
     /// <exception cref="PlantUmlException">Thrown when a page cannot be read, or a limit is exceeded.</exception>
-    public static IPlantUmlDiagram Read(PlantUmlLocation location, PlantUmlLimits limits, Func<PageStart, (IPlantUmlDiagram Page, PageStart? Next)> readPage)
+    public static IPlantUmlDiagram Read(PlantUmlLocation location, IReadOnlyList<SkinParamEntry> settings, PlantUmlLimits limits, Func<PageStart, (IPlantUmlDiagram Page, PageStart? Next)> readPage)
     {
         ArgumentNullException.ThrowIfNull(limits);
         ArgumentNullException.ThrowIfNull(readPage);
-        var (page, next) = readPage(new PageStart(0, 0, location));
+        var (page, next) = readPage(new PageStart(0, 0, location) { Settings = settings });
         if (next is null)
         {
             return page;
@@ -123,7 +140,7 @@ internal sealed class PagedDiagram : IPlantUmlDiagram
         var (nodes, edges) = (page.NodeCount, page.EdgeCount);
         while (next is { } start)
         {
-            (page, next) = readPage(start);
+            (page, next) = readPage(start with { Settings = page.Theme.HandedOn });
             (nodes, edges) = (nodes + page.NodeCount, edges + page.EdgeCount);
             if (nodes > limits.MaxNodes || edges > limits.MaxEdges)
             {
@@ -145,7 +162,17 @@ internal sealed class PagedDiagram : IPlantUmlDiagram
     public Scene Layout(DiagramRenderContext context) => ScenePages.Stack(LayoutPages(context));
 
     /// <inheritdoc/>
-    public IReadOnlyList<Scene> LayoutPages(DiagramRenderContext context) => ScenePages.Fitting(_pages.Select(page => page.Layout(context)), _starts);
+    public IReadOnlyList<Scene> LayoutPages(DiagramRenderContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var pages = _pages.Select(page =>
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            context.Text.Settings = page.Theme.HandedOn;
+            return page.Layout(context);
+        });
+        return ScenePages.Fitting(pages, _starts);
+    }
 }
 
 /// <summary>
@@ -160,14 +187,28 @@ internal sealed record DiagramRenderContext(
     CancellationToken CancellationToken)
 {
     /// <summary>
-    ///     Gets how deep the diagram is nested in the texts of others; 0 for the one that is drawn.
-    /// </summary>
-    public int Depth { get; init; }
-
-    /// <summary>
     ///     Gets the work of the picture so far, which the diagrams in its texts share.
     /// </summary>
     public LayoutWork Work { get; init; } = new();
+
+    /// <summary>
+    ///     Counts work, and checks the limit.
+    /// </summary>
+    /// <param name="units">The units of work.</param>
+    /// <param name="location">The location of what needs it.</param>
+    /// <exception cref="PlantUmlException">Thrown when the work exceeds the limit.</exception>
+    public void Charge(long units, PlantUmlLocation location)
+    {
+        Work.Used += units;
+        if (Work.Used > Limits.MaxLayoutWork)
+        {
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {Limits.MaxLayoutWork} units of work"),
+                location,
+                "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
+        }
+    }
 }
 
 /// <summary>

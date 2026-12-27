@@ -117,6 +117,9 @@ internal sealed class SequenceModel : IPlantUmlDiagram
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var scene = ScenePage.Decorate(body, Page with { Title = page.Title }, Theme, context.Text);
+
+            // (what is on every page, the heads and the page texts, can be large)
+            context.Charge(page == geometry.Pages[0] ? 0 : SequenceLayout.PartWork * scene.Items.Count, page.Location);
             return (scene with { Background = Theme.Background }).Scaled(Scale);
         });
         return ScenePages.Fitting(pages, [.. geometry.Pages.Skip(1).Select(page => page.Location)]);

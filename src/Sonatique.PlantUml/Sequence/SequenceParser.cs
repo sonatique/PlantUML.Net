@@ -168,6 +168,7 @@ internal sealed partial class SequenceParser
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
         var parser = new SequenceParser(source.Block.Statements, limits);
+        parser._skin.AddRange(source.Settings);
         parser.ReadAll(cancellationToken);
         return parser.Build(detected.Location);
     }

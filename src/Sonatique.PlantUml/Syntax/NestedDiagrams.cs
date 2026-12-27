@@ -1,6 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
-using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Syntax;
@@ -33,15 +32,6 @@ internal static class NestedDiagrams
     };
 
     /// <summary>
-    ///     The skin parameters that PlantUML hands on to a nested diagram. The ones that set a style, such as colors and
-    ///     fonts, stay with the diagram that has them.
-    /// </summary>
-    private static readonly HashSet<string> Inherited = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "circledCharacterRadius", "classAttributeIconSize", "footbox", "maxMessageSize", "nodesep", "ranksep",
-    };
-
-    /// <summary>
     ///     Removes the character of the marks from a text of the user.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -58,36 +48,38 @@ internal static class NestedDiagrams
     /// <param name="block">The diagram.</param>
     /// <returns>The diagram with a mark for each nested one, and the nested ones.</returns>
     /// <exception cref="PlantUmlException">Thrown, located, when a nested diagram is not closed.</exception>
-    public static PreprocessedSource TakeOut(DiagramBlock block)
+    public static DiagramBlock TakeOut(DiagramBlock block)
     {
         ArgumentNullException.ThrowIfNull(block);
         var source = block.Statements;
-        if (block.Tag is not (null or "uml") || !source.Any(s => KindOf(s.Text) is not null))
+        if (block.Tag is not (null or "uml") || !source.Any(s => KindOf(s.Text, isText: false) is not null))
         {
-            return new PreprocessedSource(block);
+            return block;
         }
 
+        // (the marks that a nested diagram has already keep their numbers)
         var statements = new List<SourceStatement>();
-        var nested = new List<DiagramBlock>();
-        var inAction = false;
+        var nested = new List<DiagramBlock>(block.Nested);
+        var open = new OpenText();
         for (var i = 0; i < source.Count; i++)
         {
             var statement = source[i];
-            inAction = inAction ? !DiagramDetector.EndsAction(statement.Text) : DiagramDetector.OpensAction(statement.Text);
-            if (KindOf(statement.Text) is not { } kind)
+            var kind = KindOf(statement.Text, open.IsOpen);
+            open.Read(statement.Text);
+            if (kind is null)
             {
                 statements.Add(statement);
                 continue;
             }
 
-            var end = EndOf(source.Count, i, n => source[n].Text, inAction);
+            var end = EndOf(source.Count, i, n => source[n].Text, open.IsAction);
             if (end < 0)
             {
                 throw SvekSyntax.Error($"the diagram that starts with '{statement.Text}' has no '{Closer}'", statement.Location, $"close it with a line '{Closer}'");
             }
 
             // (the first line of an action has its colon, and the last one its semicolon)
-            inAction = inAction && !DiagramDetector.EndsAction(source[end].Text);
+            open.Read(source[end].Text);
             var text = string.Create(
                 CultureInfo.InvariantCulture,
                 $"{(statement.Text[0] == ':' ? ":" : string.Empty)}{Opener}{Mark}{nested.Count}{Mark}{source[end].Text[Closer.Length..]}");
@@ -96,23 +88,7 @@ internal static class NestedDiagrams
             i = end;
         }
 
-        return new PreprocessedSource(block with { Statements = statements }) { Nested = nested };
-    }
-
-    /// <summary>
-    ///     Finds the skin parameters of a diagram that hold in the diagrams in its texts too, wherever they stand.
-    /// </summary>
-    /// <param name="block">The diagram.</param>
-    /// <returns>The last statement for each parameter.</returns>
-    public static List<SourceStatement> SettingsOf(DiagramBlock block)
-    {
-        ArgumentNullException.ThrowIfNull(block);
-        return block.Statements
-            .Where(s => SkinParams.IsSkinParam(s.Text))
-            .GroupBy(s => s.Text.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-            .Where(g => Inherited.Contains(g.Key))
-            .Select(g => g.Last())
-            .ToList();
+        return block with { Statements = statements, Nested = nested };
     }
 
     /// <summary>
@@ -130,6 +106,17 @@ internal static class NestedDiagrams
     }
 
     /// <summary>
+    ///     Decides whether a line has the mark of a nested diagram, anywhere.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>True when it has one.</returns>
+    public static bool HasMark(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.Contains(Mark);
+    }
+
+    /// <summary>
     ///     Finds a nested diagram in the lines of a text that is one statement, which <c>\n</c> divides.
     /// </summary>
     /// <param name="lines">The lines.</param>
@@ -138,25 +125,44 @@ internal static class NestedDiagrams
     public static int EndOf(List<string> lines, int start)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        var line = lines[start].Trim();
 
-        // (the colon before a whole statement is that of an action, and here it is text)
-        return line.StartsWith(':') || KindOf(line) is null ? -1 : EndOf(lines.Count, start, n => lines[n].Trim(), inAction: false);
+        // (a text of many openers and no closer is read once for each)
+        return KindOf(lines[start].Trim(), isText: true) is null || lines.FindLastIndex(line => line.AsSpan().Trim().SequenceEqual(Closer)) < start ? -1
+            : EndOf(lines.Count, start, n => lines[n].Trim(), inAction: false);
     }
 
     /// <summary>
     ///     Reads the lines that <see cref="EndOf(List{string}, int)"/> finds.
     /// </summary>
+    /// <param name="block">The diagram that has the text.</param>
+    /// <param name="location">The location of the text.</param>
     /// <param name="lines">The lines.</param>
     /// <param name="start">The index of the line that opens the diagram.</param>
     /// <param name="end">The index of the line that closes it.</param>
-    /// <returns>The diagram, whose locations are those of the lines alone.</returns>
+    /// <returns>The diagram, and whether its locations are those of the source, or of the lines alone.</returns>
     /// <exception cref="PlantUmlException">Thrown when the lines are no diagram.</exception>
-    public static DiagramBlock Read(List<string> lines, int start, int end)
+    public static (DiagramBlock Diagram, bool IsLocated) Read(DiagramBlock block, PlantUmlLocation location, List<string> lines, int start, int end)
     {
+        ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(lines);
-        var source = Preprocessor.Run(string.Join('\n', lines[(start + 1)..end]), PlantUmlLimits.Default, default);
-        return source.Block with { Tag = KindOf(lines[start].Trim()) };
+        var opener = lines[start].Trim();
+        var tag = KindOf(opener, isText: true);
+
+        // The text can begin on the line of its statement (component C [{{), and the diagram has lines of its own then
+        var source = block.Statements;
+        var count = end - start - 1;
+        for (var i = 0; i + count + 1 < source.Count; i++)
+        {
+            if (source[i].Text.EndsWith(opener, StringComparison.Ordinal) && source[i].Location.Line >= location.Line
+                && source[i + count + 1].Text.StartsWith(Closer, StringComparison.Ordinal)
+                && Enumerable.Range(1, count).All(n => SvekSyntax.Guillemets(source[i + n].Text) == lines[start + n].Trim()))
+            {
+                return (new DiagramBlock(tag, source[i].Locate(source[i].Text.Length - opener.Length), source.Skip(i + 1).Take(count).ToList()) { Nested = block.Nested }, true);
+            }
+        }
+
+        var alone = Preprocessor.Run(string.Join('\n', lines[(start + 1)..end]), PlantUmlLimits.Default, default);
+        return (alone.Block with { Tag = tag, Nested = block.Nested }, false);
     }
 
     /// <summary>
@@ -180,10 +186,11 @@ internal static class NestedDiagrams
     ///     Gets the kind of the nested diagram that a line opens.
     /// </summary>
     /// <param name="line">The line, trimmed.</param>
+    /// <param name="isText">Whether the line is one of a text. A statement can begin an action with the diagram (<c>:{{</c>).</param>
     /// <returns>The tag of the kind, or null when the line opens none.</returns>
-    private static string? KindOf(string line)
+    private static string? KindOf(string line, bool isText)
     {
-        var text = line.StartsWith(':') ? line[1..] : line;
+        var text = !isText && line.StartsWith(':') ? line[1..] : line;
         return !text.StartsWith(Opener, StringComparison.Ordinal) ? null
             : text.Length == Opener.Length ? "uml"
             : Kinds.Contains(text[Opener.Length..]) ? text[Opener.Length..] : null;
@@ -199,18 +206,79 @@ internal static class NestedDiagrams
     /// <returns>The index, or -1.</returns>
     private static int EndOf(int count, int start, Func<int, string> textOf, bool inAction)
     {
-        var depth = 0;
-        for (var i = start; i < count; i++)
+        // The open diagrams, each with whether it is in an action, and the text that is open in it
+        var open = new Stack<(bool InAction, OpenText Text)>([(inAction, new OpenText())]);
+        for (var i = start + 1; i < count; i++)
         {
             var text = textOf(i);
-            depth += KindOf(text) is not null ? 1
-                : text == Closer || ((inAction || depth > 1) && text.StartsWith(Closer + DiagramDetector.ActionCloser, StringComparison.Ordinal)) ? -1 : 0;
-            if (depth == 0)
+            if (text == Closer || (open.Peek().InAction && text.StartsWith(Closer + DiagramDetector.ActionCloser, StringComparison.Ordinal)))
             {
-                return i;
+                open.Pop();
+                if (open.Count == 0)
+                {
+                    return i;
+                }
+            }
+
+            // (only a colon before the braces opens a text around the diagram)
+            var around = open.Peek().Text;
+            var opens = KindOf(text, around.IsOpen) is not null;
+            if (!opens || text.StartsWith(':'))
+            {
+                around.Read(text);
+            }
+
+            if (opens)
+            {
+                open.Push((around.IsAction, new OpenText()));
             }
         }
 
         return -1;
+    }
+
+    /// <summary>
+    ///     Follows the lines of a diagram, and tells the ones of a text over several lines from the statements. It is used
+    ///     by one reading on one thread.
+    /// </summary>
+    private sealed class OpenText
+    {
+        /// <summary>What closes the text, or null outside one.</summary>
+        private string? _closer;
+
+        /// <summary>The number of blocks that are open in the text.</summary>
+        private int _depth;
+
+        /// <summary>The line before.</summary>
+        private string _previous = string.Empty;
+
+        /// <summary>
+        ///     Gets a value indicating whether the next line is one of a text.
+        /// </summary>
+        public bool IsOpen => _closer is not null;
+
+        /// <summary>
+        ///     Gets a value indicating whether the text is that of an action, which can end on the line that closes a
+        ///     diagram.
+        /// </summary>
+        public bool IsAction => _closer == DiagramDetector.ActionCloser;
+
+        /// <summary>
+        ///     Reads the next line.
+        /// </summary>
+        /// <param name="line">The line, trimmed.</param>
+        public void Read(string line)
+        {
+            if (_closer is null)
+            {
+                (_closer, _depth) = (DiagramDetector.TextCloser(line, _previous), 0);
+            }
+            else if (DiagramDetector.ClosesBlock(line, _closer, ref _depth))
+            {
+                _closer = null;
+            }
+
+            _previous = line;
+        }
     }
 }

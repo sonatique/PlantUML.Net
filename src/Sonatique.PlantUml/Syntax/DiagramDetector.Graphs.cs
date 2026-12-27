@@ -403,7 +403,6 @@ internal static partial class DiagramDetector
     /// </returns>
     private static List<SourceStatement> ClassOuterStatements(IEnumerable<SourceStatement> statements)
     {
-        static bool HasStatements(string text) => FirstWord(text).ToLowerInvariant() is "package" or "namespace" or "together";
         var outer = new List<SourceStatement>();
         var inBody = false;
         var inJson = false;
@@ -426,21 +425,33 @@ internal static partial class DiagramDetector
                 continue;
             }
 
+            inBody = OpensBody(text, previous);
             if (text == "{" && TakesBraceOfNextLine(previous))
             {
-                inBody = !HasStatements(previous);
                 previous = text;
                 continue;
             }
 
             outer.Add(statement);
-            inBody = text.EndsWith('{') && ClassFamilyKeywords.Contains(ClassWord(text)) && !HasStatements(text);
             inJson = inBody && FirstWord(text).Equals("json", StringComparison.OrdinalIgnoreCase);
             (inJsonText, openBraces) = (false, 0);
             previous = text;
         }
 
         return outer;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement opens the body of a class, an object, a map or a json block, whose lines are texts.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="previous">The statement before it: a brace alone on its line belongs to it.</param>
+    /// <returns>True when it does.</returns>
+    private static bool OpensBody(string text, string previous)
+    {
+        var declaration = text == "{" && TakesBraceOfNextLine(previous) ? previous : text;
+        return text.EndsWith('{') && ClassFamilyKeywords.Contains(ClassWord(declaration))
+            && FirstWord(declaration).ToLowerInvariant() is not ("package" or "namespace" or "together");
     }
 
     /// <summary>

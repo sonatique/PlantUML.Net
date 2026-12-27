@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
 namespace Sonatique.PlantUml.Syntax;
@@ -14,7 +15,13 @@ namespace Sonatique.PlantUml.Syntax;
 /// </param>
 /// <param name="Location">The location of the <c>@start</c> tag, or of the start of the text.</param>
 /// <param name="Statements">The statements of the block in text order, empty lines included.</param>
-internal sealed record DiagramBlock(string? Tag, PlantUmlLocation Location, IReadOnlyList<SourceStatement> Statements);
+internal sealed record DiagramBlock(string? Tag, PlantUmlLocation Location, IReadOnlyList<SourceStatement> Statements)
+{
+    /// <summary>
+    ///     Gets the diagrams in the texts of the block, in the order of their marks (<see cref="NestedDiagrams"/>).
+    /// </summary>
+    public IReadOnlyList<DiagramBlock> Nested { get; init; } = [];
+}
 
 /// <summary>
 ///     The result of preprocessing a text: its diagram block.
@@ -23,9 +30,9 @@ internal sealed record DiagramBlock(string? Tag, PlantUmlLocation Location, IRea
 internal sealed record PreprocessedSource(DiagramBlock Block)
 {
     /// <summary>
-    ///     Gets the diagrams in the texts of the block, in the order of their marks (<see cref="NestedDiagrams"/>).
+    ///     Gets the skin parameters that the diagram has from the one around it (<see cref="SkinTheme.HandedOn"/>).
     /// </summary>
-    public IReadOnlyList<DiagramBlock> Nested { get; init; } = [];
+    public IReadOnlyList<SkinParamEntry> Settings { get; init; } = [];
 }
 
 /// <summary>

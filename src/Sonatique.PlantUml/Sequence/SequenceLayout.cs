@@ -523,20 +523,9 @@ internal sealed partial class SequenceLayout
     /// <exception cref="PlantUmlException">Thrown when the work exceeds the limit.</exception>
     private void Tick(long units = 1)
     {
-        var work = _context.Work;
-        var before = work.Used;
-        work.Used += units;
-        var limit = _context.Limits.MaxLayoutWork;
-        if (work.Used > limit)
-        {
-            throw new PlantUmlException(
-                PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {limit} units of work"),
-                _model.KeywordLocation,
-                "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
-        }
-
-        if (before / CancellationStride != work.Used / CancellationStride)
+        var before = _context.Work.Used;
+        _context.Charge(units, _model.KeywordLocation);
+        if (before / CancellationStride != _context.Work.Used / CancellationStride)
         {
             _context.CancellationToken.ThrowIfCancellationRequested();
         }

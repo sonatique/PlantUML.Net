@@ -140,14 +140,23 @@ internal static class SceneSvgWriter
 
         if (width is < 1 or > MaxSide || height is < 1 or > MaxSide)
         {
-            throw new PlantUmlException(
-                PlantUmlDiagnosticCodes.RenderFailed,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram is {width} by {height} pixels; each side must be between 1 and {MaxSide}"),
-                scene.ScaleLocation);
+            throw WrongSize(width, height, scene.ScaleLocation);
         }
 
         return ((int)width, (int)height);
     }
+
+    /// <summary>
+    ///     Creates the exception of a picture that is too small or too large.
+    /// </summary>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="location">The location of its scale.</param>
+    /// <returns>The exception.</returns>
+    internal static PlantUmlException WrongSize(double width, double height, PlantUmlLocation location) => new(
+        PlantUmlDiagnosticCodes.RenderFailed,
+        string.Create(CultureInfo.InvariantCulture, $"the diagram is {width} by {height} pixels; each side must be between 1 and {MaxSide}"),
+        location);
 
     /// <summary>
     ///     Writes the <c>path</c> of a path item, when it draws anything.

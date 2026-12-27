@@ -128,6 +128,7 @@ internal sealed partial class ActivityParser
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
         var parser = new ActivityParser(source.Block.Statements, limits, cancellationToken);
+        parser._skin.AddRange(source.Settings);
         parser.ReadAll();
         return parser.Build(detected.Location);
     }

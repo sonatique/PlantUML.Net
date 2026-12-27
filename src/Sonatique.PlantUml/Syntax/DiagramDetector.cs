@@ -74,6 +74,12 @@ internal static partial class DiagramDetector
     /// <summary>The closer of a note at the statement before it, which <c>end hnote</c> does not close.</summary>
     internal const string NoteAtStatementCloser = "endnote";
 
+    /// <summary>The closer of a test over several lines.</summary>
+    private const string TestCloser = "test )";
+
+    /// <summary>The closer of the text of an arrow over several lines.</summary>
+    private const string ArrowTextCloser = "arrow ;";
+
     /// <summary>The <c>@start</c> tags PlantUML defines, other than <c>uml</c>, with the type each one starts.</summary>
     internal static readonly IReadOnlyDictionary<string, string> TagTypes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -806,6 +812,21 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
+    ///     Gets what closes the text that a statement of any type opens over the next lines: a text block, a test, the text
+    ///     of an arrow or of an element, or the body of a class.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="previous">The statement before it, or an empty text.</param>
+    /// <returns>The closer, or null when the next line is a statement.</returns>
+    internal static string? TextCloser(string text, string previous) =>
+        BlockCloser(text)
+            ?? (OpensBackward(text) ? ActionCloser
+                : OpensTest(text) ? TestCloser
+                : EndOfArrowHead(text) is var head and > 0 && head < text.Length && !text.EndsWith(';') ? ArrowTextCloser
+                : OpensBody(text, previous) ? NoteBraceCloser
+                : ElementTextCloser(text));
+
+    /// <summary>
     ///     Decides whether a note without a text is at the statement before it: no participant follows its side.
     /// </summary>
     /// <param name="text">The text after the keyword.</param>
@@ -993,6 +1014,8 @@ internal static partial class DiagramDetector
             BracketCloser => text.EndsWith(']') && text.IndexOfAny(['[', ']']) == text.Length - 1,
             QuoteCloser => text.Length > 0 && SvekSyntax.IsQuote(text[^1]),
             ParticipantCloser => text.EndsWith(']') && text.AsSpan(0, text.Length - 1).IndexOfAny('[', ']') < 0,
+            TestCloser => EndsTest(text),
+            ArrowTextCloser => text.EndsWith(';'),
             _ => compact == closer || (closer.StartsWith("end", StringComparison.Ordinal) && compact == "end " + closer[3..]),
         };
     }
@@ -1030,7 +1053,7 @@ internal static partial class DiagramDetector
     /// <param name="closer">The closing keyword of the open block.</param>
     /// <param name="depth">The number of nested blocks open inside it; updated.</param>
     /// <returns>True when the statement closes the open block.</returns>
-    private static bool ClosesBlock(string text, string closer, ref int depth)
+    internal static bool ClosesBlock(string text, string closer, ref int depth)
     {
         if (closer == SkinParamCloser && text.TrimEnd().EndsWith('{'))
         {

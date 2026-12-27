@@ -153,6 +153,13 @@ public class PlantUmlNestedDiagramTests
     [InlineData("start\n:hey;\nnote right\n@\nend note", "hey")]
     [InlineData("start\nif (hey\\n$) then (yes)\n:you;\nendif", "hey yes you")]
     [InlineData("start\n-> hey\n@\n;\n:you;", "hey you")]
+    [InlineData("start\n:@;", "")]
+    [InlineData("start\n: @;\n#red:@;", "")]
+    [InlineData("start\n-> @;\n:you;", "you")]
+    [InlineData("start\nif (@) then (yes)\n:you;\nendif", "yes you")]
+    [InlineData("start\nrepeat\n:hey;\nbackward:@;\nrepeat while (you)", "hey you")]
+    [InlineData("component C [@]", "")]
+    [InlineData("usecase U as \"@\"", "")]
     public void PlantUmlNested_Place_IsDrawn(string body, string texts)
     {
         // Arrange
@@ -190,13 +197,10 @@ public class PlantUmlNestedDiagramTests
         var scene = PlantUmlDocument.Parse($"@startuml\nskinparam backgroundColor pink\nskinparam defaultFontColor red\nA -> B\nnote right\n{{{{\n{nested}\n}}}}\nend note\n@enduml\n").LayoutScene();
 
         // Assert
-        var items = scene.Items.Where(i => i.Role == "nested").ToList();
-        var box = Scene.BoundsOf([items[0]])!.Value;
-        Assert.Equal((width, height, alone.Background), (box.Width, box.Height, ((ScenePath)items[0]).Fill));
-        Assert.Equal(Describe(ScenePages.Placed(alone, 0, 0)), Describe(items.Skip(1).Select(i => ScenePage.Translate(i, -box.X, -box.Y))));
-
-        static string Describe(IEnumerable<SceneItem> items) =>
-            Regex.Replace(PlantUmlTestHelpers.Describe(new Scene(new SceneRect(0, 0, 1, 1), items.Select(i => i with { Role = "nested", Id = null }).ToList())), @"\d+\.\d+(E-\d+)?", m => double.Parse(m.Value, CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture));
+        var background = scene.Items.OfType<ScenePath>().First(i => i.Role == "nested");
+        var box = Scene.BoundsOf([background])!.Value;
+        Assert.Equal((width, height, alone.Background), (box.Width, box.Height, background.Fill));
+        Assert.Equal(Describe(ScenePages.Placed(alone, 0, 0)), DescribeNested(scene));
     }
 
     /// <summary>
@@ -216,6 +220,20 @@ public class PlantUmlNestedDiagramTests
     [InlineData("[A] --> [B] : {{", "A B {{")]
     [InlineData("start\n:{{ x }};\n:a }}\n}};", "a }} {{ x }} }}")]
     [InlineData("state S : {{\nstate T : }}", "S T {{ }}")]
+    [InlineData("A -> B\nnote right\nhey\n:{{\nX -> Y\n}}\nend note", ":{{ A A B B X -> Y hey }}")]
+    [InlineData("A -> B\nnote right\n:{{\nX -> Y\nend note", ":{{ A A B B X -> Y")]
+    [InlineData("A -> B\nlegend\n:{{\nX -> Y\n}}\nend legend", ":{{ A A B B X -> Y }}")]
+    [InlineData("class A {\nhey\n:{{\nX -> Y\n}}\n}", ":{{ A C X -> Y hey }}")]
+    [InlineData("class A\n{\n:{{\nX -> Y\n}\nclass B", ":{{ A B C C X -> Y")]
+    [InlineData("object A {\n:{{\nX -> Y\n}}\n}", ":{{ A X -> Y }}")]
+    [InlineData("component C [\nhey\n:{{\nX -> Y\n}}\n]", ":{{ X -> Y hey }}")]
+    [InlineData("usecase U as \"hey\n:{{\nX -> Y\n}}\n\"", ":{{ X -> Y hey }}")]
+    [InlineData("start\n:a\n:{{\nX -> Y\n}}\nb;", ":{{ X -> Y a b }}")]
+    [InlineData("start\n:a\n:{{\nX -> Y\nb;", ":{{ X -> Y a b")]
+    [InlineData("start\n:a;\n-> hey\n:{{\nX -> Y\n}}\nyou;\n:b;", ":{{ X -> Y a b hey you }}")]
+    [InlineData("start\nif (hey\n:{{\nX -> Y\n}}\n) then\n:a;\nendif", " :{{ X -> Y a hey }}")]
+    [InlineData("start\nrepeat\n:a;\nbackward:hey\n:{{\nX -> Y\n}}\nyou;\nrepeat while (x)", ":{{ X -> Y a hey x you }}")]
+    [InlineData("A -> B\nnote right\n{{\nP -> Q\nnote right\n:{{\nend note\n}}\nend note", ":{{ A A B B P P Q Q")]
     [InlineData("A -> B : {{\uFDEF0\uFDEF", "A A B B {{\uFFFD0\uFFFD")]
     [InlineData("A -> B\nnote right\n{{\uFDEF0\uFDEF\nend note", "A A B B {{\uFFFD0\uFFFD")]
     public void PlantUmlNested_OrdinaryBraces_AreText(string body, string texts)
@@ -225,6 +243,63 @@ public class PlantUmlNestedDiagramTests
 
         // Assert
         Assert.Equal(texts, WordsOf(scene.Items));
+    }
+
+    /// <summary>
+    ///     Validates that a diagram after the opening of a text on the same line is read as it is on lines of its own.
+    /// </summary>
+    [Fact]
+    public void PlantUmlNested_SharedLine_IsReadAsWritten()
+    {
+        // Arrange
+        const string Nested = "{{\nclass A <<x>> {\n+a \\n b\n{{\nP -> Q\n}}\n}\n}}";
+
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\ncomponent C [{Nested}]\n@enduml\n").LayoutScene();
+
+        // Assert
+        var expected = PlantUmlDocument.Parse($"@startuml\ncomponent C [\n{Nested}\n]\n@enduml\n").LayoutScene();
+        Assert.Contains(expected.Items.OfType<SceneText>(), t => t.Text == "Q");
+        Assert.Equal(PlantUmlTestHelpers.Describe(expected), PlantUmlTestHelpers.Describe(scene));
+    }
+
+    /// <summary>
+    ///     Validates that the braces after any line of the test diagrams are drawn or refused: a mark that stands for a
+    ///     diagram is never a part of a text.
+    /// </summary>
+    /// <param name="lines">The lines.</param>
+    [Theory]
+    [InlineData(":{{\nX -> Y\n}}")]
+    [InlineData(":{{")]
+    [InlineData("{{\nX -> Y\n}}")]
+    public void PlantUmlNested_AfterAnyLine_LeavesNoMark(string lines)
+    {
+        // Arrange
+        var files = Directory.GetFiles(Path.Join(AppContext.BaseDirectory, "Fixtures"), "*.puml", SearchOption.AllDirectories);
+        var drawn = 0;
+
+        // Act
+        Parallel.ForEach(files, file =>
+        {
+            var source = File.ReadAllLines(file);
+            for (var i = 1; i < source.Length; i++)
+            {
+                try
+                {
+                    var document = PlantUmlDocument.Parse(string.Join('\n', [.. source[..i], lines, .. source[i..]]));
+                    var texts = document.LayoutScene().Items.OfType<SceneText>().Select(t => t.Text).Append(document.Title);
+
+                    // Assert
+                    Assert.DoesNotContain(texts, t => t?.Contains('\uFDEF') == true);
+                    Interlocked.Increment(ref drawn);
+                }
+                catch (PlantUmlException)
+                {
+                    // Most lines of a diagram are statements, and there the braces are none
+                }
+            }
+        });
+        Assert.InRange(drawn, 200, int.MaxValue);
     }
 
     /// <summary>
@@ -240,6 +315,17 @@ public class PlantUmlNestedDiagramTests
     [InlineData("A -> B\nnote right\n{{\nX -> Y\n  what is this\n}}\nend note", 6, 3, "'what is this' is not a statement of a sequence diagram")]
     [InlineData("A -> B\nnote right\n{{\nX -> Y\nnote right\n{{\nP -> Q\n  what is this\n}}\nend note\n}}\nend note", 9, 3, "'what is this' is not a statement of a sequence diagram")]
     [InlineData("A -> B\nB -> A : a\\n{{\\nX -> Y\\nwhat is this\\n}}", 3, 1, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData("#red:{{\nX -> Y\n  what is this\n}};", 4, 3, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData(": {{\nX -> Y\n' no statement\n  what is this\n}};", 5, 3, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData("component C [{{\n  X -> Y\n  what is this\n}}]", 4, 3, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData("usecase U as \"{{\nX -> Y\nwhat is this\n}}\"", 4, 1, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData(":a;\n-> {{\nX -> Y\nwhat is this\n}};\n:b;", 5, 1, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData("if ({{\nX -> Y\nwhat is this\n}}) then\n:a;\nendif", 4, 1, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData("component C [{{\nclass A {\n{{\nX -> Y\nwhat is this\n}}\n}\n}}]", 6, 1, "'what is this' is not a statement of a sequence diagram")]
+    [InlineData("component C [{{\n}}]", 2, 14, "the diagram has no statement that draws something")]
+    [InlineData("A -> B\nnote right\n{{\nscale 0.0001\nX -> Y\n}}\nend note", 5, 1, "the diagram is 0 by 0 pixels; each side must be between 1 and 8192")]
+    [InlineData("A -> B\nnote right\n{{\nclass A\nnewpage\nscale 0.0001\nclass B\n}}\nend note", 7, 1, "the diagram is 0 by 0 pixels; each side must be between 1 and 8192")]
+    [InlineData("A -> B\nB -> A : {{\\nscale 0.0001\\nclass A\\n}}", 3, 1, "the diagram is 0 by 0 pixels; each side must be between 1 and 8192")]
     [InlineData("A -> B\nnote right\n{{json\n{ \"a\": 1 }\n}}\nend note", 4, 1, "'json' diagrams are not drawn by this version")]
     [InlineData("class A {\nx\n{{mindmap\n* a\n}}\n}", 4, 1, "'mindmap' diagrams are not drawn by this version")]
     [InlineData("A -> B : {{salt\\n{ a }\\n}}", 2, 1, "'salt' diagrams are not drawn by this version")]
@@ -302,6 +388,35 @@ public class PlantUmlNestedDiagramTests
 
         // Assert
         Assert.Equal(hasSign, scene.Items.OfType<SceneText>().Any(t => t.Text == "+xy"));
+    }
+
+    /// <summary>
+    ///     Validates which skin parameters count in the nested diagrams: they are drawn as if they had them. A line of a text
+    ///     sets none.
+    /// </summary>
+    /// <param name="outside">The statements of the diagram around.</param>
+    /// <param name="inside">What sets the same in the nested diagram.</param>
+    /// <param name="nested">The nested diagram.</param>
+    [Theory]
+    [InlineData("skinparam responseMessageBelowArrow true", "skinparam responseMessageBelowArrow true", "A <-- B : x")]
+    [InlineData("skinparam sequence {\nresponseMessageBelowArrow true\n}\nskinparam {\nmaxMessageSize 40\nfootbox hide\n}", "skinparam maxMessageSize 40\nskinparam footbox hide", "A <-- B : one two three four")]
+    [InlineData("skinparam {\nnodesep 100\nranksep 90\n}", "skinparam nodesep 100\nskinparam ranksep 90", "class A\nA --> B\nA --> C")]
+    [InlineData("skinparam nodesep 200\nskinparam {\nnodesep 100\n}", "skinparam nodesep 100", "class A\nA --> B\nA --> C")]
+    [InlineData("skinparam class {\nattributeIconSize 0\nBackgroundColor red\n}", "skinparam classAttributeIconSize 0", "class A {\n+xy\n}")]
+    [InlineData("skinparam circled {\ncharacter {\nRadius 20\n}\n}", "skinparam circledCharacterRadius 20", "class A")]
+    [InlineData("legend\nskinparam nodesep 100\nend legend", "", "class A\nA --> B\nA --> C")]
+    [InlineData("note over P\nskinparam {\nnodesep 100\n}\nend note", "", "class A\nA --> B\nA --> C")]
+    public void PlantUmlNested_Settings_AreAsIfInside(string outside, string inside, string nested)
+    {
+        // Act
+        var scene = Draw(outside, nested);
+
+        // Assert
+        Assert.Equal(Draw(string.Empty, inside + "\n" + nested), scene);
+        Assert.Equal(inside.Length == 0, scene == Draw(string.Empty, nested));
+
+        static string Draw(string outside, string nested) =>
+            DescribeNested(PlantUmlDocument.Parse($"@startuml\n{outside}\nP -> Q\nnote right\n{{{{\n{nested}\n}}}}\nend note\n@enduml\n").LayoutScene());
     }
 
     /// <summary>
@@ -480,6 +595,21 @@ public class PlantUmlNestedDiagramTests
         thread.Join();
         return (error, watch.Elapsed);
     }
+
+    /// <summary>
+    ///     Describes the only nested diagram of a drawing, without its place there.
+    /// </summary>
+    /// <param name="scene">The drawing.</param>
+    /// <returns>The description of its items.</returns>
+    private static string DescribeNested(Scene scene)
+    {
+        var items = scene.Items.Where(i => i.Role == "nested").ToList();
+        var box = Scene.BoundsOf([items[0]])!.Value;
+        return Describe(items.Skip(1).Select(i => ScenePage.Translate(i, -box.X, -box.Y)));
+    }
+
+    private static string Describe(IEnumerable<SceneItem> items) =>
+        Regex.Replace(PlantUmlTestHelpers.Describe(new Scene(new SceneRect(0, 0, 1, 1), items.Select(i => i with { Role = "nested", Id = null }).ToList())), @"\d+\.\d+(E-\d+)?", m => double.Parse(m.Value, CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture));
 
     private static string WordsOf(IEnumerable<SceneItem> items) =>
         string.Join(' ', items.OfType<SceneText>().Select(t => t.Text.Trim()).Order(StringComparer.Ordinal));

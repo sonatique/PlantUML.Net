@@ -173,9 +173,10 @@ internal sealed partial class ClassParser
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(detected);
         ArgumentNullException.ThrowIfNull(limits);
-        return PagedDiagram.Read(detected.Location, limits, start =>
+        return PagedDiagram.Read(detected.Location, source.Settings, limits, start =>
         {
             var parser = new ClassParser(source.Block.Statements, limits, []);
+            parser._skin.AddRange(start.Settings);
             var next = parser.ReadPage(start, cancellationToken);
 
             // Only at the end it is known whether the page has the element before the '::' of a name in quotes
@@ -184,6 +185,7 @@ internal sealed partial class ClassParser
             if (members.Count > 0)
             {
                 parser = new ClassParser(source.Block.Statements, limits, members);
+                parser._skin.AddRange(start.Settings);
                 next = parser.ReadPage(start, cancellationToken);
             }
 

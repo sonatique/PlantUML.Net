@@ -49,6 +49,15 @@ internal sealed record SkinParamEntry(string Name, string Value);
 /// </remarks>
 internal static partial class SkinParams
 {
+    /// <summary>
+    ///     The skin parameters that PlantUML hands on to a nested diagram and to the next page of a graph. The ones that set
+    ///     a style, such as colors and fonts, stay with the diagram that has them.
+    /// </summary>
+    private static readonly HashSet<string> HandedOn = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "circledCharacterRadius", "classAttributeIconSize", "footbox", "maxMessageSize", "nodesep", "ranksep", "responseMessageBelowArrow",
+    };
+
     /// <summary>The largest font size that is accepted, in pixels.</summary>
     private const double MaxFontSize = 500;
 
@@ -337,7 +346,8 @@ internal static partial class SkinParams
             theme = TryApply(theme, entry, graph, description, sequence) ?? theme;
         }
 
-        return theme;
+        var handedOn = entries.Where(e => HandedOn.Contains(e.Name)).GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).ToList();
+        return handedOn.Count > 0 ? theme with { HandedOn = handedOn } : theme;
     }
 
     /// <summary>

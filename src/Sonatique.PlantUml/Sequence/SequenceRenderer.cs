@@ -32,8 +32,8 @@ internal static partial class SequenceRenderer
     /// </summary>
     /// <param name="model">The model.</param>
     /// <param name="geometry">The geometry.</param>
-    /// <returns>The scene of the body of each page (without page texts), with its view box at the origin.</returns>
-    public static List<Scene> Render(SequenceModel model, SequenceGeometry geometry)
+    /// <returns>The scene of the body of each page (without page texts), with its view box at the origin. A page is drawn when it is read.</returns>
+    public static IEnumerable<Scene> Render(SequenceModel model, SequenceGeometry geometry)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(geometry);
@@ -72,12 +72,13 @@ internal static partial class SequenceRenderer
         var pages = geometry.Pages;
         var parts = pages.Select((page, i) => (i == 0 ? double.NegativeInfinity : page.Top, i == pages.Count - 1 ? double.PositiveInfinity : page.Bottom + 1)).ToList();
         var (cutBehind, cutRows) = (ScenePages.Cut(behind, parts), ScenePages.Cut(rows, parts));
-        var scenes = new List<Scene>(pages.Count);
         var (start, end) = (pages[0].Top, pages[^1].Bottom);
-        for (var i = 0; i < pages.Count; i++)
+
+        // (one by one, because the caller stops when there is no room for more)
+        return pages.Select((page, i) =>
         {
             // The rows of the page start below its heads, and its tails follow them
-            var (up, less) = (start - pages[i].Top, pages[i].Bottom - pages[i].Top - (end - start));
+            var (up, less) = (start - page.Top, page.Bottom - page.Top - (end - start));
             var items = new List<SceneItem>();
             DrawBoxes(geometry, theme, less, items);
             items.AddRange(cutBehind[i].Select(item => ScenePage.Translate(item, 0, up)));
@@ -85,16 +86,14 @@ internal static partial class SequenceRenderer
             items.AddRange(tails.Select(item => ScenePage.Translate(item, 0, less)));
             items.AddRange(cutRows[i].Select(item => ScenePage.Translate(item, 0, up)));
             var moved = items.Select(item => ScenePage.Translate(item, geometry.OffsetX, 0)).ToList();
-            var width = geometry.Width - (geometry.Overhang - pages[i].Overhang);
-            scenes.Add(new Scene(new SceneRect(0, 0, width, geometry.Height + less), moved)
+            var width = geometry.Width - (geometry.Overhang - page.Overhang);
+            return new Scene(new SceneRect(0, 0, width, geometry.Height + less), moved)
             {
                 Background = theme.Background,
-                Overhang = pages[i].Overhang,
+                Overhang = page.Overhang,
                 CutAt = parts[i].Item2 + up,
-            });
-        }
-
-        return scenes;
+            };
+        });
     }
 
     /// <summary>

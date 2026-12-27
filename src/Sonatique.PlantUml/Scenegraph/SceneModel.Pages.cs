@@ -58,10 +58,12 @@ internal static class ScenePages
     /// </summary>
     /// <param name="scene">The drawing.</param>
     /// <returns>The width and the height.</returns>
+    /// <exception cref="PlantUmlException">Thrown when nothing would be left of it.</exception>
     public static (double Width, double Height) SizeOf(Scene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        return (Side(scene.ViewBox.Width), Side(scene.ViewBox.Height));
+        var (width, height) = (Side(scene.ViewBox.Width), Side(scene.ViewBox.Height));
+        return width < 1 || height < 1 ? throw SceneSvgWriter.WrongSize(width, height, scene.ScaleLocation) : (width, height);
 
         double Side(double side) => Math.Round(Scene.WholeSide(side) * scene.Scale, MidpointRounding.AwayFromZero);
     }
