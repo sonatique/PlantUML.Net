@@ -216,7 +216,6 @@ public class DescriptionRendererTests
         Assert.DoesNotContain(plain, i => i.Role == "description-detail");
         Assert.Equal(SkinElement.UseCase, DescriptionRenderer.StyleOf(DescriptionSymbol.BusinessUseCase));
         Assert.Equal(SkinElement.Actor, DescriptionRenderer.StyleOf(DescriptionSymbol.BusinessActor));
-        Assert.True(DescriptionRenderer.IsDrawn(DescriptionSymbol.UseCase, container: false));
     }
 
     /// <summary>
@@ -273,6 +272,9 @@ public class DescriptionRendererTests
     [InlineData("agent", 20, 20, 10, 10, 1)]
     [InlineData("collections", 20, 20, 8, 8, 2)]
     [InlineData("label", 20, 20, 10, 10, 0)]
+    [InlineData("action", 30, 20, 10, 10, 1)]
+    [InlineData("process", 40, 20, 20, 10, 1)]
+    [InlineData("archimate #Business", 20, 20, 10, 10, 1)]
     public void PlantUmlDescriptionRenderer_Image_Symbols_HavePlantUmlMargins(string keyword, double extraWidth, double extraHeight, double left, double top, int shapes)
     {
         // Arrange
@@ -315,16 +317,35 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
-    ///     Validates which symbols have a drawing: an action and a process have none, neither as an element nor as a
-    ///     container.
+    ///     Validates the large form of an action and a process: a rectangle cluster's header and padding, one outline one
+    ///     pixel wide without a fill, and the stereotypes below the title, or 12 from the top without one.
     /// </summary>
-    [Fact]
-    public void PlantUmlDescriptionRenderer_IsDrawn_ActionAndProcess_AreNot()
+    /// <param name="keyword">The keyword.</param>
+    /// <param name="points">The number of points of the outline.</param>
+    [Theory]
+    [InlineData("action", 5)]
+    [InlineData("process", 6)]
+    public void PlantUmlDescriptionRenderer_ContainerImage_ActionAndProcess_HaveTheirTitleFirst(string keyword, int points)
     {
-        // Act / Assert
-        Assert.False(DescriptionRenderer.IsDrawn(DescriptionSymbol.Action, container: false));
-        Assert.False(DescriptionRenderer.IsDrawn(DescriptionSymbol.Process, container: true));
-        Assert.True(DescriptionRenderer.IsDrawn(DescriptionSymbol.Component, container: true));
+        // Arrange
+        var model = Parse($"{keyword} K <<k>> {{\nnode A\n}}\n{keyword} <<n>> {{\nnode B\n}}");
+        var text = new TextLayout();
+
+        // Act
+        var image = DescriptionRenderer.ContainerImage(ElementOf(model, "K"), model.Theme, text);
+        var items = image.Draw(new SceneRect(0, 0, 100, 120));
+        var unnamed = DescriptionRenderer.ContainerImage(ElementOf(model, "group\n1"), model.Theme, text).Draw(new SceneRect(0, 0, 100, 120));
+
+        // Assert
+        Assert.Equal((Math.Floor(2 * LineHeight) + 11, 16.0), (image.HeaderHeight, image.Padding));
+        var outline = items.OfType<ScenePath>().Single();
+        Assert.Equal((null, 1.0), (outline.Fill, outline.Stroke!.Width));
+        Assert.Equal(points, outline.Segments.Count(s => s.Kind != SceneSegmentKind.Close));
+        var title = items.OfType<SceneText>().Single(t => t.Role == "cluster-title");
+        var stereo = items.OfType<SceneText>().Single(t => t.Role == "cluster-stereotype");
+        Assert.Equal((2.0, 2 + LineHeight), (title.Box.Y, Math.Round(stereo.Box.Y, 3)));
+        Assert.Equal((50.0, 54.0), (Math.Round(title.Box.X + (title.Box.Width / 2), 3), Math.Round(stereo.Box.X + (stereo.Box.Width / 2), 3)));
+        Assert.Equal(12.0, unnamed.OfType<SceneText>().Single().Box.Y);
     }
 
     /// <summary>
@@ -358,6 +379,8 @@ public class DescriptionRendererTests
     [InlineData("actor")]
     [InlineData("boundary")]
     [InlineData("usecase")]
+    [InlineData("action")]
+    [InlineData("process")]
     public void PlantUmlDescriptionRenderer_Image_LineStyle_ChangesTreesAndNoRules(string keyword)
     {
         // Act
@@ -426,6 +449,24 @@ public class DescriptionRendererTests
         // Assert
         Assert.Equal(4, paths.Count);
         Assert.All(paths, p => Assert.Equal((new Rgba32(0xFF, 0xC0, 0xCB, 255), new Rgba32(255, 0, 0, 255), 3.0), (p.Fill!.Value, p.Stroke!.Color, p.Stroke.Width)));
+    }
+
+    /// <summary>
+    ///     Validates that a rule in an action or a process goes across the whole shape up to 1 from its sides, not only
+    ///     across the text.
+    /// </summary>
+    /// <param name="keyword">The keyword.</param>
+    [Theory]
+    [InlineData("action")]
+    [InlineData("process")]
+    public void PlantUmlDescriptionRenderer_Image_ActionAndProcess_HaveTheirRuleAcross(string keyword)
+    {
+        // Act
+        var (image, items) = Draw(Parse(keyword + " \"a\\n____\\nb\" as A"), "A");
+
+        // Assert
+        var rule = items.OfType<ScenePath>().Single(p => p.Role == "description-name");
+        Assert.Equal((1, Math.Round(image.Width - 1, 6)), (rule.Segments[0].X, Math.Round(rule.Segments[^1].X, 6)));
     }
 
     /// <summary>
@@ -627,7 +668,6 @@ public class DescriptionRendererTests
 
         // Assert
         Assert.IsType<DescriptionContainerImage>(image);
-        Assert.True(DescriptionRenderer.IsDrawn(ElementOf(model, "K").Symbol, container: true));
         Assert.Equal((Math.Floor(2 * LineHeight) + 11, 16.0), (image.HeaderHeight, image.Padding));
         var paths = items.OfType<ScenePath>().ToList();
         Assert.Equal(shapes, paths.Count);

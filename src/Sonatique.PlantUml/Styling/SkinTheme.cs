@@ -193,6 +193,15 @@ internal enum SkinElement
 
     /// <summary>A use case ellipse of a description diagram (<c>usecase</c>, <c>(x)</c>) and its texts.</summary>
     UseCase,
+
+    /// <summary>An action symbol of a description diagram (an arrow); PlantUML has no skin parameter for it.</summary>
+    Action,
+
+    /// <summary>A process symbol of a description diagram (a chevron); PlantUML has no skin parameter for it.</summary>
+    Process,
+
+    /// <summary>An ArchiMate element of a description diagram (a box).</summary>
+    Archimate,
 }
 
 /// <summary>
@@ -331,7 +340,7 @@ internal sealed record SkinTheme
         SkinElement.Component, SkinElement.Interface, SkinElement.Node, SkinElement.Rectangle, SkinElement.Folder,
         SkinElement.Frame, SkinElement.Cloud, SkinElement.Card, SkinElement.Artifact, SkinElement.Storage,
         SkinElement.File, SkinElement.Stack, SkinElement.Agent, SkinElement.Hexagon, SkinElement.Person,
-        SkinElement.Label, SkinElement.UseCase,
+        SkinElement.Label, SkinElement.UseCase, SkinElement.Action, SkinElement.Process, SkinElement.Archimate,
     ];
 
     /// <summary>

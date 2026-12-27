@@ -146,7 +146,7 @@ internal sealed partial class DescriptionParser
             case "port" or "portin" or "portout" when IsDeclaration(text, word.Length):
                 throw PortError(statement, word);
             case "archimate" when IsDeclaration(text, word.Length):
-                throw Unsupported("the archimate element is not drawn", statement.Location);
+                return ReadArchimate(index);
             case "note":
                 return ReadNote(index);
             case "scale":
@@ -412,14 +412,9 @@ internal sealed partial class DescriptionParser
     /// <param name="statement">The statement.</param>
     /// <param name="container">Whether the declaration opens a container.</param>
     /// <returns>The element.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the symbol has no drawing, the name is already used otherwise, or a limit is exceeded.</exception>
+    /// <exception cref="PlantUmlException">Thrown when the name is already used otherwise, or a limit is exceeded.</exception>
     private DescriptionElement Declare(string code, DescriptionSymbol symbol, string? display, SourceStatement statement, bool container)
     {
-        if (!DescriptionRenderer.IsDrawn(symbol, container))
-        {
-            throw Unsupported($"the {SymbolKeyword(symbol)} symbol is not drawn", statement.Location);
-        }
-
         var id = Join(CurrentContainer, code);
         if (_byId.TryGetValue(id, out var existing))
         {

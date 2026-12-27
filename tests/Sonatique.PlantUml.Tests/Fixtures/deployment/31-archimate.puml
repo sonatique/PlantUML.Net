@@ -1,0 +1,25 @@
+@startuml
+skinparam archimateBorderColor Maroon
+archimate #Business "Sell a ticket" as sell <<front-office>>
+archimate #Application Shop
+archimate #Motivation "Fewer queues" as goal
+archimate #Strategy Online
+archimate #Technology "Server room" as room
+archimate #Physical Van
+archimate #Implementation "Second phase" as phase
+archimate #LightBlue;line:Navy;text:Navy "Own colors" as own
+archimate  "No color" as none
+archimate #Business ledger <<finance>> [
+Ledger
+kept for ten years
+]
+archimate #Application "Back office" as back <<inside>> {
+  archimate #Technology Print
+  archimate  "Hall" as hall {
+    node Printer
+  }
+}
+sell --> Shop
+Shop --> room : runs on
+goal --> Print
+@enduml

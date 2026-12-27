@@ -100,6 +100,9 @@ internal enum DescriptionSymbol
     /// <summary>A process (<c>process</c>).</summary>
     Process,
 
+    /// <summary>An ArchiMate element (<c>archimate</c>).</summary>
+    Archimate,
+
     /// <summary>A circle (<c>circle</c>).</summary>
     Circle,
 }

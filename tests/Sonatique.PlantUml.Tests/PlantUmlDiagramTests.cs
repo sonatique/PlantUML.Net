@@ -15,21 +15,26 @@ public class PlantUmlDiagramTests
     // The capital I: in Turkish its small letter is not i
     private const string Source = "@startuml\ntitle Ice\nskinparam BackgroundColor IVORY\nscale 1.5\nactor Ida\nIda -> Bob : 1.5 kg\nnote over Ida\none\ntwo\nend note\n@enduml";
 
-    [Fact]
-    public void ToSvg_WindowsLineEnds_SameDrawing() =>
-        Assert.Equal(PlantUmlDiagram.ToSvg(Source), PlantUmlDiagram.ToSvg(Source.Replace("\n", "\r\n")));
+    private const string Symbols = "@startuml\nskinparam ARCHIMATEFontColor NAVY\nACTION Ice [\none\ntwo\n]\nPROCESS I {\nARCHIMATE #PHYSICAL Ida [\none\ntwo\n]\nARCHIMATE #IMPLEMENTATION \"I\" as i\n}\n@enduml";
 
     [Theory]
-    [InlineData("fr-FR")]
-    [InlineData("de-DE")]
-    [InlineData("tr-TR")]
-    public void ToSvg_OtherLanguageOfTheComputer_SameDrawing(string culture)
+    [InlineData(Source)]
+    [InlineData(Symbols)]
+    public void ToSvg_WindowsLineEnds_SameDrawing(string source) =>
+        Assert.Equal(PlantUmlDiagram.ToSvg(source), PlantUmlDiagram.ToSvg(source.Replace("\n", "\r\n")));
+
+    [Theory]
+    [InlineData("fr-FR", Source)]
+    [InlineData("de-DE", Source)]
+    [InlineData("tr-TR", Source)]
+    [InlineData("tr-TR", Symbols)]
+    public void ToSvg_OtherLanguageOfTheComputer_SameDrawing(string culture, string source)
     {
         var before = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        var expected = PlantUmlDiagram.ToSvg(Source);
+        var expected = PlantUmlDiagram.ToSvg(source);
         CultureInfo.CurrentCulture = new CultureInfo(culture);
-        try { Assert.Equal(expected, PlantUmlDiagram.ToSvg(Source)); }
+        try { Assert.Equal(expected, PlantUmlDiagram.ToSvg(source)); }
         finally { CultureInfo.CurrentCulture = before; }
     }
 
@@ -41,7 +46,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(132, sources.Length);
+        Assert.Equal(134, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];

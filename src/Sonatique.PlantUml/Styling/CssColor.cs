@@ -226,7 +226,7 @@ internal static class CssColor
     }
 
     /// <summary>
-    ///     Looks up a CSS named color.
+    ///     Looks up a CSS named color or a layer color of ArchiMate.
     /// </summary>
     /// <param name="name">The name, in any letter case, without surrounding white space.</param>
     /// <param name="color">The color when the name is known; otherwise the default value.</param>

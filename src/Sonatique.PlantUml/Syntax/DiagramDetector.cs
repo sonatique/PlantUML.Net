@@ -156,6 +156,9 @@ internal static partial class DiagramDetector
         ("agent", "deployment"),
         ("hexagon", "deployment"),
         ("person", "deployment"),
+        ("action", "deployment"),
+        ("process", "deployment"),
+        ("archimate", "deployment"),
         ("package", "class"),
         ("namespace", "class"),
         ("robust", "timing"),
@@ -275,17 +278,19 @@ internal static partial class DiagramDetector
             return new DetectedDiagram("activity-legacy", FirstWord(legacy.Text), legacy.Location);
         }
 
-        // The first statement that only another type uses names that type
+        // The first statement that only another type uses names that type; but in an activity diagram, 'process the order'
+        // is an action without its colon
+        var activityScore = outer.Count(s => Classify(s.Text) == StatementFamily.Activity);
+        bool IsBareAction(string text) => activityScore > 0 && FirstWord(text).ToLowerInvariant() is "action" or "process" && text.IndexOfAny(['[', '"']) < 0;
         foreach (var statement in outer)
         {
-            if (OtherType(statement.Text) is { } other)
+            if (!IsBareAction(statement.Text) && OtherType(statement.Text) is { } other)
             {
                 return new DetectedDiagram(other, FirstWord(statement.Text), statement.Location);
             }
         }
 
         // Otherwise the error is at the first statement the more likely drawn type refuses
-        var activityScore = outer.Count(s => Classify(s.Text) == StatementFamily.Activity);
         var sequenceScore = outer.Count(s => Classify(s.Text) == StatementFamily.Sequence);
         var (reject, family) = activityScore > sequenceScore && activityReject is not null
             ? (activityReject, "an activity")

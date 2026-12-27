@@ -117,6 +117,63 @@ public class DescriptionParserTests
     }
 
     /// <summary>
+    ///     Validates the archimate statement: the color of a layer before the name, the forms of a name, one stereotype,
+    ///     the text over several lines (a rectangle, as in PlantUML) without the blanks around them, and the container.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_Archimate_IsRead()
+    {
+        // Act
+        var model = Parse("archimate #business Sales\nArchimate #Application;line:red;text:blue \"The shop\" as Shop <<front-office>>\narchimate  Plain <<own_1>> as \"No color\"\narchimate #Physical Van [\n  first\n\n    last [x]\n]\narchimate #Technology \"All rooms\" as Rooms <<floor>> {\narchimate #Strategy [Hall]\n}");
+
+        // Assert
+        Assert.Equal(["Sales", "Shop", "Plain", "Van", "Rooms", "Rooms.Hall"], model.Elements.Select(e => e.Id));
+        Assert.Equal(["Sales", "The shop", "No color", "first\n\nlast [x]", "All rooms", "Hall"], model.Elements.Select(e => e.Text));
+        Assert.Equal(["", "front-office", "own_1", "", "floor", ""], model.Elements.Select(e => string.Join(',', e.Stereotypes)));
+        Assert.Equal(
+            ["#ffffcc", "#c2f0ff", null, "#97ff97", "#c9ffc9", "#f8e7c0"],
+            model.Elements.Select(e => e.Colors?.Back is { } fill ? CssColor.ToCss(fill) : null));
+        Assert.Equal((new Rgba32(0xFF, 0, 0, 255), new Rgba32(0, 0, 0xFF, 255)), (ElementOf(model, "Shop").Colors!.Line!.Value, ElementOf(model, "Shop").Colors!.Text!.Value));
+        Assert.Equal(["Van"], model.Elements.Where(e => e.Symbol == DescriptionSymbol.Rectangle).Select(e => e.Id));
+        Assert.Equal(["Rooms"], model.Elements.Where(e => e.IsContainer).Select(e => e.Id));
+        Assert.All(model.Elements.Where(e => e.Id != "Van"), e => Assert.Equal(DescriptionSymbol.Archimate, e.Symbol));
+    }
+
+    /// <summary>
+    ///     Validates that an archimate statement with the name of the group that is open changes this group, as in
+    ///     PlantUML, and puts no element of the same name into it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_ArchimateInItsOwnGroup_ChangesTheGroup()
+    {
+        // Arrange / Act
+        var model = Parse("node a {\narchimate #Business \"New\" as a\narchimate #Technology a {\nnode c\n}\n}");
+
+        // Assert
+        Assert.Equal(["a", "a.c"], model.Elements.Select(e => e.Id));
+        Assert.Equal((DescriptionSymbol.Node, "a", new Rgba32(0xC9, 0xFF, 0xC9, 255)), (model.Elements[0].Symbol, model.Elements[0].Text, model.Elements[0].Colors!.Back!.Value));
+    }
+
+    /// <summary>
+    ///     Validates that an archimate statement changes the element that has its name already, wherever it is, as in
+    ///     PlantUML: a new text and new colors, the old symbol, and the old stereotype unless a new one is written; and
+    ///     that a container is opened again.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_ArchimateAgain_ChangesTheElement()
+    {
+        // Act
+        var model = Parse("(x) --> late\narchimate #Business \"Late\" as late\nnode N {\narchimate #Business \"One\" as one <<old>>\n}\narchimate  one\narchimate #Physical \"Group\" as g <<old>> {\n}\narchimate #Strategy g <<new>> {\nnode In\n}\narchimate #Technology N");
+
+        // Assert
+        Assert.Equal(["x", "late", "N", "N.one", "g", "g.In"], model.Elements.Select(e => e.Id));
+        Assert.Equal((DescriptionSymbol.Actor, "Late"), (ElementOf(model, "late").Symbol, ElementOf(model, "late").Text));
+        Assert.Equal(("one", null, "old"), (ElementOf(model, "N.one").Text, ElementOf(model, "N.one").Colors?.Back, ElementOf(model, "N.one").Stereotypes.Single()));
+        Assert.Equal(("g", "new"), (ElementOf(model, "g").Text, ElementOf(model, "g").Stereotypes.Single()));
+        Assert.Equal((DescriptionSymbol.Node, new Rgba32(0xC9, 0xFF, 0xC9, 255)), (ElementOf(model, "N").Symbol, ElementOf(model, "N").Colors!.Back!.Value));
+    }
+
+    /// <summary>
     ///     Validates the containers: nested containers qualify the ids of their members, an anonymous container has an
     ///     empty title, a container can be opened again, and a component can be a container.
     /// </summary>
@@ -242,8 +299,8 @@ public class DescriptionParserTests
 
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a port, a middle decoration,
-    ///     <c>together</c>, <c>hide</c>, <c>remove</c>, a symbol without its own drawing, an archimate element, a json
-    ///     block, a stereotype of a link, and a note on a container.
+    ///     <c>together</c>, <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its
+    ///     brackets, which PlantUML leaves out, a json block, a stereotype of a link, and a note on a container.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -254,8 +311,11 @@ public class DescriptionParserTests
     [InlineData("together {\n[T]\n}", 3, "'together' groups are not drawn")]
     [InlineData("hide stereotype", 3, "'hide stereotype' is not supported")]
     [InlineData("remove [A]", 3, "'remove' is not supported")]
-    [InlineData("process Art", 3, "the process symbol is not drawn")]
-    [InlineData("archimate #Business \"Biz\" as biz", 3, "the archimate element is not drawn")]
+    [InlineData("archimate #Business \"Biz\" as biz <<business-role>>", 3, "the icon 'business-role' of an archimate element is not drawn")]
+    [InlineData("archimate #Business \"Biz\" <<activity>> as biz {\n}", 3, "the icon 'activity' of an archimate element is not drawn")]
+    [InlineData("archimate #Business biz <<node>> [\ntext\n]", 3, "the icon 'node' of an archimate element is not drawn")]
+    [InlineData("archimate #Business biz [first\nsecond\n]", 3, "the text beside the brackets of an archimate element is not drawn")]
+    [InlineData("archimate #Business biz [\nfirst\nlast]", 5, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
     [InlineData("[A] --> [B] <<uses>>", 3, "stereotypes of a link are not drawn")]
     [InlineData("node Box {\n[In]\n}\nnote top of Box : box", 6, "a note on the container 'Box' is not supported")]
@@ -291,7 +351,8 @@ public class DescriptionParserTests
     ///     class and state diagrams, a start of a state diagram, a description after a colon, a one-line description in
     ///     brackets, a bad color, a line color or style written <c>##</c> (PlantUML refuses it in a description diagram),
     ///     an interface that holds elements, an ambiguous short name, an unclosed multi-line
-    ///     description, a note alias that names an element, and a statement no description diagram has.
+    ///     description, a note alias that names an element, a statement no description diagram has, and the forms of an
+    ///     archimate statement that PlantUML refuses.
     /// </summary>
     /// <param name="body">The diagram body.</param>
     /// <param name="line">The line of the error.</param>
@@ -319,6 +380,23 @@ public class DescriptionParserTests
     [InlineData("[B]\nnote \"x\" as A\nnode A {\n}", 4)]
     [InlineData("[A]\nwhat is this", 3)]
     [InlineData("[A]\nnode A {\n}", 3)]
+    [InlineData("[A]\narchimate \"One space\" as a", 3)]
+    [InlineData("[A]\narchimate #Business", 3)]
+    [InlineData("[A]\narchimate #Business {\n}", 3)]
+    [InlineData("[A]\narchimate #NoLayer a", 3)]
+    [InlineData("[A]\narchimate  a #red", 3)]
+    [InlineData("[A]\narchimate #Business a <<x>> <<y>>", 3)]
+    [InlineData("[A]\narchimate #Business \"a\" <<x>> as a <<y>>", 3)]
+    [InlineData("[A]\narchimate #Business a <<x y>>", 3)]
+    [InlineData("[A]\narchimate #Business a <<>>", 3)]
+    [InlineData("[A]\narchimate #Business a as \"first\nsecond\"", 3)]
+    [InlineData("[A]\narchimate #Business \"Name\" as a [\ntext\n]", 3)]
+    [InlineData("[A]\narchimate #Business a [text]", 3)]
+    [InlineData("[A]\narchimate #Business A [\ntext\n]", 3)]
+    [InlineData("[A]\narchimate #Business A {\n}", 3)]
+    [InlineData("node N {\nnode A\n}\narchimate #Business A [\ntext\n]", 5)]
+    [InlineData("archimate #Business a\nnode a", 3)]
+    [InlineData("note \"x\" as N\narchimate #Business N", 3)]
     public void PlantUmlDescriptionParser_Parse_Errors_AreLocated(string body, int line)
     {
         // Act
@@ -407,6 +485,7 @@ public class DescriptionParserTests
     [InlineData("MaxEdges", "[A] --> [B]\n[B] --> [A]\n[A] --> [A]", 4)]
     [InlineData("MaxLabelLength", "[A]\ncomponent \"a name far too long\" as L", 3)]
     [InlineData("MaxNestingDepth", "node A {\nnode B {\nnode C {\n}\n}\n}", 4)]
+    [InlineData("MaxNestingDepth", "node A {\nnode B {\n}\n}\narchimate #Business B {\nnode C {\n}\n}", 7)]
     public void PlantUmlDescriptionParser_Limits_FailClosedAtTheLine(string limit, string body, int line)
     {
         // Arrange

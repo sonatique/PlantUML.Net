@@ -368,6 +368,40 @@ internal static partial class DescriptionRenderer
     }
 
     /// <summary>
+    ///     Builds the image of an action (<c>USymbolAction</c>) or a process (<c>USymbolProcess</c>): an arrow with margins
+    ///     of 10, and 20 at its point, or a chevron with 20 at both ends.
+    /// </summary>
+    /// <param name="p">The painter.</param>
+    /// <param name="process">Whether it is a process.</param>
+    /// <returns>The image.</returns>
+    private static DescriptionImage ActionImage(Painter p, bool process)
+    {
+        var left = process ? 20 : 10;
+        var (w, h) = (left + p.TextWidth + 20, p.TextHeight + 20);
+        return Painter.Box(w, h, (x, y, items) =>
+        {
+            items.Add(p.Path(ActionOutline(x, y, w, h, process), "description"));
+            p.DrawTexts(items, x + left, y + 10, x, w);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the arrow of an action, or the chevron of a process: a point 10 wide at the right, and for a process a
+    ///     notch 10 deep at the left.
+    /// </summary>
+    /// <param name="x">The left.</param>
+    /// <param name="y">The top.</param>
+    /// <param name="w">The width.</param>
+    /// <param name="h">The height.</param>
+    /// <param name="process">Whether it is a process.</param>
+    /// <returns>The closed outline.</returns>
+    internal static IReadOnlyList<SceneSegment> ActionOutline(double x, double y, double w, double h, bool process)
+    {
+        (double X, double Y)[] arrow = [(x, y), (x + w - 10, y), (x + w, y + (h / 2)), (x + w - 10, y + h), (x, y + h)];
+        return SceneShapes.Polygon(process ? [.. arrow, (x + 10, y + (h / 2))] : arrow);
+    }
+
+    /// <summary>
     ///     Builds a cubic approximation of a quarter circle that rounds a corner: from a point on one side of the corner
     ///     to a point on the other side, both one radius from it.
     /// </summary>

@@ -33,8 +33,8 @@ namespace Sonatique.PlantUml.Description;
 ///         Declaring an element again with another symbol, a port outside a container, a statement of another diagram
 ///         type, and a name that several elements share are located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A
 ///         statement PlantUML accepts but this version does not draw (ports, the middle decoration of a
-///         link, roles, <c>together</c>, <c>hide</c>, <c>remove</c>, <c>archimate</c>, a symbol without its own
-///         drawing, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
+///         link, roles, <c>together</c>, <c>hide</c>, <c>remove</c>, an <c>archimate</c> element with an icon, ...) is
+///         refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
 ///         The elements and notes, the links, the label lengths, and the container nesting are bounded
 ///         by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
@@ -343,7 +343,8 @@ internal sealed partial class DescriptionParser
     /// <exception cref="PlantUmlException">Thrown when the blocks nest too deeply.</exception>
     private void Open(OpenBlock block)
     {
-        if (_open.Count >= _limits.MaxNestingDepth)
+        // A block that opens a container again may lie deeper than the open blocks
+        if (Math.Max(_open.Count, block.Container.Depth) >= _limits.MaxNestingDepth)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,

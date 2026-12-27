@@ -40,6 +40,8 @@ public class PlantUmlReferenceColorTests
     [InlineData("component", "05-notes")]
     [InlineData("component", "08-page-skinparam")]
     [InlineData("component", "09-lines-inside")]
+    [InlineData("deployment", "30-action-and-process")]
+    [InlineData("deployment", "31-archimate")]
     [InlineData("sequence", "02-participants")]
     [InlineData("sequence", "08-arrows")]
     [InlineData("sequence", "11-all-shapes")]

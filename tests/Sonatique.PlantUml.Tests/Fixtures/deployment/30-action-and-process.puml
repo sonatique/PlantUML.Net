@@ -1,0 +1,30 @@
+@startuml
+action Pack
+action "Print the label" as Print <<manual>>
+action Weigh #LightYellow;line:DarkOrange;text:Navy
+action Seal [
+First line
+A longer second line
+]
+process Billing
+process Refund as "Give the money back" <<nightly>> #PaleGreen
+process Archive as "Keep
+for ten years"
+Pack --> Print : next
+Print --> Billing
+action "Parcel desk" as Desk <<floor 1>> #AliceBlue;line:SteelBlue {
+  action Sort
+  process "Route the parcel" as Route
+  Sort --> Route
+}
+process Month <<yearly>> {
+  process Close {
+    action Count
+  }
+}
+process Quiet #line:green {
+  action Rest
+}
+Billing --> Sort
+Route --> Count
+@enduml

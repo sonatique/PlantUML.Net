@@ -153,6 +153,12 @@ public class DiagramDetectorTests
     [InlineData("person P\nhexagon H\nP --> H")]
     [InlineData("archimate #Business \"Biz\" as biz")]
     [InlineData("node Host\narchimate #Technology \"Tech\" as tech\ntech --> Host")]
+    [InlineData("action Pack\nPack --> Send")]
+    [InlineData("process Send [\nfirst\nA -> B\n]")]
+    [InlineData("action Pack as \"\nfirst\nlast\"")]
+    [InlineData("archimate #Business Sales [\nfirst\nA -> B\n]")]
+    [InlineData("Process P {\nACTION a\n}")]
+    [InlineData("process P [\nstart\n:x;\n]")]
     public void PlantUmlDiagramDetector_Detect_DeploymentDiagram_IsDrawn(string text)
     {
         // Arrange / Act
@@ -226,6 +232,15 @@ public class DiagramDetectorTests
     [InlineData("(a) --> \"Shop b\" : Order:", "usecase")]
     [InlineData("[a] --> :u:", "usecase")]
     [InlineData("A -- :u:", "usecase")]
+    [InlineData("process -> action : x", "sequence")]
+    [InlineData("Process -> B ++ : x\nB --> Process --", "sequence")]
+    [InlineData("archimate <- B", "sequence")]
+    [InlineData("A -> B : process [\nB -> A", "sequence")]
+    [InlineData("participant process\nprocess -> B", "sequence")]
+    [InlineData("class Action\nAction : run()", "class")]
+    [InlineData("Process <|-- Action", "class")]
+    [InlineData("state process\nprocess --> [*]", "state")]
+    [InlineData("start\n:one\nprocess two\naction three;", "activity")]
     public void PlantUmlDiagramDetector_Detect_LinksAlone_FollowTheirArrow(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
@@ -327,6 +342,23 @@ public class DiagramDetectorTests
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, line), (ex.Code, ex.Line));
         Assert.EndsWith("is not a statement of a sequence diagram", ex.Message.Split('\n')[0], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Validates that an action without its colon is refused at its place, also when it starts with a word that
+    ///     declares an element of a deployment diagram.
+    /// </summary>
+    /// <param name="text">The action.</param>
+    [Theory]
+    [InlineData("process the order")]
+    [InlineData("Action needed")]
+    public void PlantUmlDiagramDetector_Detect_ActionWithoutColon_ThrowsAtTheStatement(string text)
+    {
+        // Arrange / Act
+        var ex = Assert.Throws<PlantUmlException>(() => Detect($"@startuml\nstart\n:a;\n{text}\nstop\n@enduml\n"));
+
+        // Assert
+        Assert.Equal((4, $"'{text}' is not a statement of an activity diagram"), (ex.Line, ex.Message));
     }
 
     /// <summary>

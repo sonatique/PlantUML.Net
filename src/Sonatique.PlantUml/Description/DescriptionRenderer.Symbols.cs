@@ -9,8 +9,8 @@ namespace Sonatique.PlantUml.Description;
 /// <summary>
 ///     The image of a container that PlantUML draws with the large form of its own symbol (<c>asBig</c> of
 ///     <c>USymbolComponent2</c>, <c>USymbolArtifact</c>, <c>USymbolStorage</c>, <c>USymbolFile</c>, <c>USymbolQueue</c>,
-///     <c>USymbolStack</c>, and <c>USymbolHexagon</c>): the symbol's outline around the members, and its stereotypes and
-///     bold title centered at the top.
+///     <c>USymbolStack</c>, <c>USymbolHexagon</c>, <c>USymbolAction</c>, and <c>USymbolProcess</c>): the symbol's outline
+///     around the members, and its stereotypes and bold title centered at the top.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -18,7 +18,8 @@ namespace Sonatique.PlantUml.Description;
 ///         a rectangle with the document icon at its top right, the texts 2 from the top; a storage a rectangle with
 ///         corners of 70, the stereotypes 5 and the title 7 from the top; a file a sheet with a folded corner, a queue a
 ///         horizontal cylinder, and a hexagon a hexagon whose top and bottom corners are an eighth of the width from the
-///         sides, the texts 2 from the top; a stack a filled box between two ledges of 15, the texts 13 from the top.
+///         sides, the texts 2 from the top; a stack a filled box between two ledges of 15, the texts 13 from the top; an
+///         action an arrow and a process a chevron, the title 2 from the top and the stereotypes below it, 4 to the right.
 ///     </para>
 ///     <para>
 ///         The header, the narrowest width, and the space around the members are a rectangle cluster's
@@ -90,15 +91,16 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
         ScenePath Shape(IReadOnlyList<SceneSegment> segments, bool filled = true, bool stroked = true) =>
             new(segments) { Role = "cluster", Id = id, Fill = filled ? _fill : null, Stroke = stroked ? _stroke : null };
 
-        // The outline, and the top of the stereotypes and of the title below them
+        // The outline, and the tops of the stereotypes and of the title
         var items = new List<SceneItem>();
-        var (stereoTop, titleGap) = (2.0, 0.0);
+        var stereoHeight = _stereotype?.Height ?? 0;
+        var (stereoTop, titleTop, stereoShift) = (2.0, 2 + stereoHeight, 0);
         switch (_element.Symbol)
         {
             case DescriptionSymbol.Component:
                 items.Add(Shape(SceneShapes.Rect(x, y, w, h, _radius)));
                 DescriptionRenderer.ComponentIcon(items, x + w, y, (segments, _) => Shape(segments));
-                stereoTop = 13;
+                (stereoTop, titleTop) = (13, 13 + stereoHeight);
                 break;
             case DescriptionSymbol.Artifact:
                 items.Add(Shape(SceneShapes.Rect(x, y, w, h, _radius)));
@@ -106,7 +108,7 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
                 break;
             case DescriptionSymbol.Storage:
                 items.Add(Shape(DescriptionRenderer.StorageOutline(x, y, w, h)));
-                (stereoTop, titleGap) = (5, 2);
+                (stereoTop, titleTop) = (5, 7 + stereoHeight);
                 break;
             case DescriptionSymbol.File:
                 items.Add(Shape(DescriptionRenderer.FileOutline(x, y, w, h, _radius)));
@@ -118,22 +120,25 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
             case DescriptionSymbol.Stack:
                 items.Add(Shape(SceneShapes.Rect(x + 15, y, w - 30, h, _radius), stroked: false));
                 items.Add(Shape(DescriptionRenderer.StackLedges(x, y, w, h, _radius), filled: false));
-                stereoTop = 13;
+                (stereoTop, titleTop) = (13, 13 + stereoHeight);
+                break;
+            case DescriptionSymbol.Action or DescriptionSymbol.Process:
+                items.Add(Shape(DescriptionRenderer.ActionOutline(x, y, w, h, _element.Symbol == DescriptionSymbol.Process)));
+                (stereoTop, titleTop, stereoShift) = (2 + (_title?.Height ?? 10), 2, 4);
                 break;
             default:
                 items.Add(Shape(DescriptionRenderer.HexagonOutline(x, y, w, h, w / 8)));
                 break;
         }
 
-        var stereoHeight = _stereotype?.Height ?? 0;
         if (_stereotype is not null)
         {
-            items.AddRange(_stereotype.Draw(x + ((w - _stereotype.Width) / 2), y + stereoTop, TextAlign.Center, "cluster-stereotype").Select(t => t with { Id = id }));
+            items.AddRange(_stereotype.Draw(x + stereoShift + ((w - _stereotype.Width) / 2), y + stereoTop, TextAlign.Center, "cluster-stereotype").Select(t => t with { Id = id }));
         }
 
         if (_title is not null)
         {
-            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + stereoTop + titleGap + stereoHeight, TextAlign.Center, "cluster-title", line: _stroke, fill: _fill).Select(t => t with { Id = id }));
+            items.AddRange(_title.Draw(x + ((w - _title.Width) / 2), y + titleTop, TextAlign.Center, "cluster-title", line: _stroke, fill: _fill).Select(t => t with { Id = id }));
         }
 
         return items;

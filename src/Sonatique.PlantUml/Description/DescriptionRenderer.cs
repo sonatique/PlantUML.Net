@@ -60,16 +60,16 @@ internal sealed class DescriptionImage(double width, double height, SvekClip cli
 ///         smallest ellipse of their proportions that holds every line, grown by 6; links end on the ellipse; a
 ///         business use case has a margin of 7 on each side of its texts and a slash across its lower right side.
 ///         <b>Deployment symbols.</b> Artifact, storage, file, queue, stack, agent, hexagon, person, boundary, control,
-///         entity, collections, and label are drawn with their symbol's outline and margins (a label has none, a hexagon
-///         the outline Graphviz gives it); a circle is drawn as an interface. The action, the process, and archimate
-///         elements are not drawn (the parser refuses them).
+///         entity, collections, label, action, and process are drawn with their symbol's outline and margins (a label has
+///         none, a hexagon the outline Graphviz gives it); a circle is drawn as an interface, and an archimate element as a
+///         rectangle.
 ///     </para>
 ///     <para>
 ///         <b>Containers.</b> A component container is a rectangle (corners of 5, <c>#181818</c> one pixel wide, not
 ///         filled) with the component icon at its top right, its stereotypes 13 from the top, and its bold title below
-///         them, centered; artifact, storage, file, queue, stack, and hexagon containers are their symbol's large form
-///         (<see cref="DescriptionContainerImage"/>); the other containers are the Svek cluster symbols
-///         (<see cref="SvekRenderer.ClusterImage"/>) with stereotypes of 14.
+///         them, centered; artifact, storage, file, queue, stack, hexagon, action, and process containers are their
+///         symbol's large form (<see cref="DescriptionContainerImage"/>); the other containers are the Svek cluster
+///         symbols (<see cref="SvekRenderer.ClusterImage"/>) with stereotypes of 14.
 ///     </para>
 ///     <para>
 ///         Every item of an element carries its id and one of the roles <c>description</c> (the outline),
@@ -89,36 +89,6 @@ internal static partial class DescriptionRenderer
 
     /// <summary>The space between an interface circle and its name or stereotypes.</summary>
     public const double InterfaceSpace = 8;
-
-    /// <summary>The leaf symbols that have their own drawing.</summary>
-    private static readonly HashSet<DescriptionSymbol> DrawnLeaves =
-    [
-        DescriptionSymbol.Component, DescriptionSymbol.Interface, DescriptionSymbol.Node, DescriptionSymbol.Rectangle,
-        DescriptionSymbol.Folder, DescriptionSymbol.Package, DescriptionSymbol.Frame, DescriptionSymbol.Cloud,
-        DescriptionSymbol.Database, DescriptionSymbol.Card, DescriptionSymbol.Actor, DescriptionSymbol.BusinessActor,
-        DescriptionSymbol.UseCase, DescriptionSymbol.BusinessUseCase, DescriptionSymbol.Artifact, DescriptionSymbol.Storage,
-        DescriptionSymbol.File, DescriptionSymbol.Queue, DescriptionSymbol.Stack, DescriptionSymbol.Agent,
-        DescriptionSymbol.Hexagon, DescriptionSymbol.Person, DescriptionSymbol.Boundary, DescriptionSymbol.Control,
-        DescriptionSymbol.Entity, DescriptionSymbol.Collections, DescriptionSymbol.Label, DescriptionSymbol.Circle,
-    ];
-
-    /// <summary>The container symbols that have their own drawing.</summary>
-    private static readonly HashSet<DescriptionSymbol> DrawnContainers =
-    [
-        DescriptionSymbol.Component, DescriptionSymbol.Package, DescriptionSymbol.Folder, DescriptionSymbol.Rectangle,
-        DescriptionSymbol.Node, DescriptionSymbol.Frame, DescriptionSymbol.Cloud, DescriptionSymbol.Database,
-        DescriptionSymbol.Card, DescriptionSymbol.Artifact, DescriptionSymbol.Storage, DescriptionSymbol.File,
-        DescriptionSymbol.Queue, DescriptionSymbol.Stack, DescriptionSymbol.Hexagon,
-    ];
-
-    /// <summary>
-    ///     Decides whether a symbol has its own drawing (otherwise the parser refuses it).
-    /// </summary>
-    /// <param name="symbol">The symbol.</param>
-    /// <param name="container">Whether the element is a container.</param>
-    /// <returns>True when it has.</returns>
-    public static bool IsDrawn(DescriptionSymbol symbol, bool container) =>
-        container ? DrawnContainers.Contains(symbol) : DrawnLeaves.Contains(symbol);
 
     /// <summary>
     ///     Gets the style element of a symbol.
@@ -150,6 +120,9 @@ internal static partial class DescriptionRenderer
         DescriptionSymbol.Entity => SkinElement.Entity,
         DescriptionSymbol.Collections => SkinElement.Collections,
         DescriptionSymbol.Label => SkinElement.Label,
+        DescriptionSymbol.Action => SkinElement.Action,
+        DescriptionSymbol.Process => SkinElement.Process,
+        DescriptionSymbol.Archimate => SkinElement.Archimate,
         _ => SkinElement.Rectangle,
     };
 
@@ -193,6 +166,8 @@ internal static partial class DescriptionRenderer
             DescriptionSymbol.Entity => SymbolImage(painter, ParticipantKind.Entity),
             DescriptionSymbol.Collections => CollectionsImage(painter),
             DescriptionSymbol.Label => LabelImage(painter),
+            DescriptionSymbol.Action => ActionImage(painter, process: false),
+            DescriptionSymbol.Process => ActionImage(painter, process: true),
             _ => RectangleImage(painter),
         };
     }
@@ -212,7 +187,7 @@ internal static partial class DescriptionRenderer
         var title = element.Text.Length == 0 ? null : element.Text;
         theme = ContainerTheme(element, theme);
         if (element.Symbol is DescriptionSymbol.Component or DescriptionSymbol.Artifact or DescriptionSymbol.Storage or DescriptionSymbol.File
-            or DescriptionSymbol.Queue or DescriptionSymbol.Stack or DescriptionSymbol.Hexagon)
+            or DescriptionSymbol.Queue or DescriptionSymbol.Stack or DescriptionSymbol.Hexagon or DescriptionSymbol.Action or DescriptionSymbol.Process)
         {
             return new DescriptionContainerImage(element, title, theme, text);
         }

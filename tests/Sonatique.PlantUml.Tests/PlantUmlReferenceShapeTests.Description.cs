@@ -12,9 +12,10 @@ namespace Sonatique.PlantUml.Tests;
 /// </summary>
 /// <remarks>
 ///     As for the class diagrams, absolute positions and the picture size are not compared. Per element: the outline
-///     kind (its number of shapes), its size (within 1.5 pixels or 3 %), fill, outline color and width, and the offset of
-///     every text from the outline's top-left corner; per container: the offsets of its title and stereotypes from its
-///     outline; per link: its line style, decorations, and labels.
+///     kind (its number of shapes, and the points of a polygon), its size (within 1.5 pixels or 3 %), fill, outline color
+///     and width, and the offset of every text from the outline's top-left corner; per container: the points of a polygon,
+///     the colors and the width of its outline, and the offsets of its title and stereotypes from it; per link: its line
+///     style, decorations, and labels.
 /// </remarks>
 public partial class PlantUmlReferenceShapeTests
 {
@@ -88,8 +89,8 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Validates that the containers of a description fixture are PlantUML's, and that every title and stereotype
-    ///     is where PlantUML puts it relative to the container's outline.
+    ///     Validates that the containers of a description fixture are PlantUML's, with its outline and colors, and that
+    ///     every title and stereotype is where PlantUML puts it relative to the container's outline.
     /// </summary>
     /// <param name="type">The type folder.</param>
     /// <param name="name">The fixture name.</param>
@@ -110,7 +111,9 @@ public partial class PlantUmlReferenceShapeTests
         {
             var id = QualifiedName(group);
             var (left, top) = OutlineCorner(group);
-            var outline = Bounds(scene.Items.OfType<ScenePath>().First(i => i.Role == "cluster" && i.Id == id));
+            var path = scene.Items.OfType<ScenePath>().First(i => i.Role == "cluster" && i.Id == id);
+            var outline = Bounds(path);
+            AssertOutline(FirstShape(group)!, path, id);
             var drawn = Texts(scene.Items).Where(t => t.Role is "cluster-title" or "cluster-stereotype" && t.Id == id).ToList();
             foreach (var expected in group.Elements(Svg + "text"))
             {
@@ -196,17 +199,7 @@ public partial class PlantUmlReferenceShapeTests
         Assert.Equal(shapes, items.Count(i => i is ScenePath && i.Role.StartsWith("description", StringComparison.Ordinal)));
         AssertSize(expected.Width, actual.Width, $"{id} width");
         AssertSize(expected.Height, actual.Height, $"{id} height");
-        Assert.Equal(Color((string)shape.Attribute("fill")!), outline.Fill);
-        if (StyleOf(shape, "stroke") is "none")
-        {
-            // A stack's box is filled without an outline (its ledges are the line)
-            Assert.Null(outline.Stroke);
-        }
-        else
-        {
-            Assert.Equal(Color(StyleOf(shape, "stroke")!), outline.Stroke!.Color);
-            Assert.Equal(double.Parse(StyleOf(shape, "stroke-width")!, CultureInfo.InvariantCulture), outline.Stroke.Width);
-        }
+        AssertOutline(shape, outline, id);
 
         // Every level line and every mark of a list at its offset from the outline
         var paths = items.OfType<ScenePath>().Select(Bounds).ToList();
@@ -248,6 +241,49 @@ public partial class PlantUmlReferenceShapeTests
     /// <returns>True for a mark.</returns>
     private static bool IsMark(XElement shape) =>
         shape.Name.LocalName is "rect" or "ellipse" && ShapeBounds(shape) is { Width: > 0 and <= 5, Height: > 0 and <= 5 };
+
+    /// <summary>
+    ///     Compares an outline with PlantUML's: its fill, its line color and width, and, for a polygon, where each point
+    ///     is from the side or the middle of the box that is nearest to it (a container has another size than PlantUML's).
+    /// </summary>
+    /// <param name="shape">The golden shape.</param>
+    /// <param name="outline">Our outline.</param>
+    /// <param name="id">The element id.</param>
+    private static void AssertOutline(XElement shape, ScenePath outline, string id)
+    {
+        Assert.Equal((string)shape.Attribute("fill")! is "none" ? null : Color((string)shape.Attribute("fill")!), outline.Fill);
+        if (StyleOf(shape, "stroke") is "none")
+        {
+            // A stack's box is filled without an outline (its ledges are the line)
+            Assert.Null(outline.Stroke);
+        }
+        else
+        {
+            Assert.Equal(Color(StyleOf(shape, "stroke")!), outline.Stroke!.Color);
+            Assert.Equal(double.Parse(StyleOf(shape, "stroke-width")!, CultureInfo.InvariantCulture), outline.Stroke.Width);
+        }
+
+        if (shape.Name.LocalName != "polygon")
+        {
+            return;
+        }
+
+        var (golden, ours) = (ShapeBounds(shape), Bounds(outline));
+        var expected = Points((string)shape.Attribute("points")!).Distinct().ToList();
+        var actual = outline.Segments.Where(s => s.Kind != SceneSegmentKind.Close).Select(s => (s.X, s.Y)).Distinct().ToList();
+        Assert.Equal(expected.Count, actual.Count);
+        foreach (var (point, drawn) in expected.Zip(actual))
+        {
+            AssertPlace(point.X - golden.X, golden.Width, drawn.X - ours.X, ours.Width, $"{id} point x");
+            AssertPlace(point.Y - golden.Y, golden.Height, drawn.Y - ours.Y, ours.Height, $"{id} point y");
+        }
+
+        static void AssertPlace(double expected, double size, double actual, double ourSize, string what)
+        {
+            var part = Math.Round(2 * expected / size) / 2;
+            AssertClose(expected - (part * size), actual - (part * ourSize), what);
+        }
+    }
 
     /// <summary>
     ///     Compares an element that PlantUML draws without a shape (a label, and a hexagon, whose outline Smetana leaves

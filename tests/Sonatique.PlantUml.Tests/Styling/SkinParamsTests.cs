@@ -391,6 +391,9 @@ public class SkinParamsTests
             new("personFontSize", "16"),
             new("labelFontColor", "#0000AA"),
             new("queueBorderColor", "#006400"),
+            new("archimateFontColor", "#0000BB"),
+            new("actionBackgroundColor", "#FF0000"),
+            new("processBackgroundColor", "#FF0000"),
         };
 
         // Act
@@ -419,6 +422,8 @@ public class SkinParamsTests
         Assert.Equal(16, description[SkinElement.Person].FontSize);
         Assert.Equal(new Rgba32(0, 0, 0xAA, 255), description[SkinElement.Label].FontColor);
         Assert.Equal((new Rgba32(0, 0x64, 0, 255), SkinTheme.CommonBackground), (description[SkinElement.Queue].Line!.Value, description[SkinElement.Queue].Fill!.Value));
+        Assert.Equal(new Rgba32(0, 0, 0xBB, 255), description[SkinElement.Archimate].FontColor);
+        Assert.Equal((SkinTheme.CommonBackground, SkinTheme.CommonBackground), (description[SkinElement.Action].Fill!.Value, description[SkinElement.Process].Fill!.Value));
         Assert.Equal([SkinElement.Actor, SkinElement.Database, SkinElement.Queue, SkinElement.Package, SkinElement.Interface], Changed(classes));
     }
 
