@@ -31,7 +31,8 @@ namespace Sonatique.PlantUml.State;
 ///         after all declarations, and the names of the states with a note after that. A transition between two
 ///         concurrent regions is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses it.
 ///         A statement PlantUML accepts but this version does not draw (entry and exit points, pins, a cross or a circle
-///         at an end of a transition, a stereotype of a transition, other <c>hide</c> forms, ...) is refused as <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
+///         at an end of a transition, other <c>hide</c> forms, ...) is refused as
+///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. The elements and notes, the
 ///         transitions, the label lengths, and the nesting of composite states are bounded by
 ///         <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>

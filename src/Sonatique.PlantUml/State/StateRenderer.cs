@@ -262,8 +262,11 @@ internal static class StateRenderer
     public static ISvekEntityImage EmptyFrameImage(StateElement element, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(element);
-        var frame = new DescriptionElement(element.Id, element.Display, DescriptionSymbol.Frame, element.Location) { Colors = element.Colors };
-        frame.Stereotypes.AddRange(element.Stereotypes);
+        var frame = new DescriptionElement(element.Id, element.Display, DescriptionSymbol.Frame, element.Location)
+        {
+            Colors = element.Colors,
+            Stereotypes = element.Stereotypes,
+        };
         return DescriptionRenderer.Image(frame, theme, text);
     }
 

@@ -175,7 +175,7 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     /// <summary>
     ///     Gets the stereotypes, in order.
     /// </summary>
-    public List<string> Stereotypes { get; } = [];
+    public IReadOnlyList<string> Stereotypes { get; set; } = [];
 
     /// <summary>
     ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.

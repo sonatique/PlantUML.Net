@@ -150,9 +150,9 @@ internal static partial class ClassRenderer
     private static (TextBlock Name, TextBlock? Stereotype, double Width, double Height) MeasureObjectTitle(Painter painter, ClassPortions portions)
     {
         var name = painter.Layout(painter.Entity.Display, painter.Style);
-        var labels = painter.Entity.Stereotypes.Where(s => s.Length > 0).ToList();
+        var labels = painter.Entity.Stereotypes;
         var stereotype = portions.Stereotype && labels.Count > 0
-            ? painter.Layout(string.Join("\n", labels.Select(s => "\u00AB" + s + "\u00BB")), painter.StereotypeStyle)
+            ? painter.Layout(string.Join("\n", labels.Select(s => "\u00AB" + s.Trim() + "\u00BB")), painter.StereotypeStyle)
             : null;
         var width = Math.Max(name.Width + (2 * ObjectPadding), stereotype?.Width ?? 0);
         var height = name.Height + (2 * ObjectPadding) + (stereotype?.Height ?? 0);

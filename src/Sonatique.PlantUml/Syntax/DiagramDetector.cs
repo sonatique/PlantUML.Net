@@ -250,7 +250,7 @@ internal static partial class DiagramDetector
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message)
         bool SequenceRefuses(SourceStatement s) => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph
-            || IsLink(s) || IsElementWithColors(s.Text)
+            || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
             || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
@@ -324,6 +324,30 @@ internal static partial class DiagramDetector
         var hash = text.LastIndexOf(" #", StringComparison.Ordinal) + 1;
         return hash > 0 && ParticipantKeywords.Contains(word) && !word.Equals("participant", StringComparison.OrdinalIgnoreCase)
             && !text.EndsWith('"') && EndOfColor(text, hash) == text.Length && text.AsSpan(hash).IndexOfAny(';', ':', '.') >= 0;
+    }
+
+    /// <summary>
+    ///     Decides whether a statement declares an element with a tag (<c>actor A $x</c>), which a participant cannot
+    ///     have.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when a sequence diagram refuses it for its tag.</returns>
+    private static bool IsElementWithTag(string text)
+    {
+        var word = FirstWord(text);
+        var i = word.Length;
+        SvekSyntax.SkipSpaces(text, ref i);
+        if (!text.Contains('$', StringComparison.Ordinal) || !ParticipantKeywords.Contains(word) || word.Equals("participant", StringComparison.OrdinalIgnoreCase)
+            || !SvekSyntax.TryReadName(text, ref i, out _))
+        {
+            return false;
+        }
+
+        SvekSyntax.SkipSpaces(text, ref i);
+        SvekSyntax.TryReadAlias(text, ref i, out _);
+        Stereotype.ReadNames(text, ref i);
+        SvekSyntax.SkipSpaces(text, ref i);
+        return i < text.Length && text[i] == '$';
     }
 
     /// <summary>

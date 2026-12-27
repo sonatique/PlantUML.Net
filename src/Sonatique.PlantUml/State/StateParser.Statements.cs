@@ -126,7 +126,9 @@ internal sealed partial class StateParser
                 return index;
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a state diagram", statement.Location);
-            case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe" or "allowmixing" or "allow_mixing":
+            case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOfUse(CurrentPlace, name.Text, statement.Location).Data is not null):
+                return index;
+            case "remove" or "restore" or "skin" or "newpage" or "mainframe" or "allowmixing" or "allow_mixing":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
@@ -220,15 +222,16 @@ internal sealed partial class StateParser
         var isNew = place.Data is null;
         var element = StateAt(place, statement.Location, declares: true);
 
-        // Stereotypes: a pseudo-state kind, a border symbol (not drawn), or a label (not drawn by PlantUML either)
-        var stereotypes = SvekSyntax.ReadStereotypes(text, ref i);
+        // Stereotypes: a pseudo-state kind, a border symbol (not drawn), colors, or a label (not drawn by PlantUML either)
+        var stereotypes = Stereotype.ReadNames(text, ref i);
         foreach (var stereotype in stereotypes)
         {
             CheckLabel(stereotype, statement.Location);
         }
 
         // What follows the colors: nothing, a block opener, or a description
-        var colors = ElementColors.Read(text, ref i, statement.Locate(i));
+        SvekSyntax.SkipAddress(text, ref i);
+        var colors = Stereotype.ReadColors(stereotypes, ElementColors.Read(text, ref i, statement.Locate(i)), statement.Location);
         var rest = text[i..].Trim();
 
         // As in PlantUML, a later reading gives the shown name and the stereotypes of a declaration without a block only to
@@ -344,7 +347,7 @@ internal sealed partial class StateParser
         var frame = StateAt(place, statement.Location, declares: true);
         frame.Display = takesTitle ? display ?? place.Name : frame.Display;
         frame.IsImplied = false;
-        var stereotypes = SvekSyntax.ReadStereotypes(text, ref i);
+        var stereotypes = Stereotype.ReadNames(text, ref i);
         foreach (var stereotype in stereotypes)
         {
             CheckLabel(stereotype, statement.Location);
@@ -513,12 +516,7 @@ internal sealed partial class StateParser
             throw Unsupported("'norank' is not supported", location);
         }
 
-        if (read.Stereotypes.Count > 0)
-        {
-            throw Unsupported("stereotypes of a transition are not drawn", location);
-        }
-
-        var label = RawLabel(statement.Text, read);
+        var label = RawLabel(read);
         CheckLabel(label, location);
         _readAfterDeclarations.Add((_position, () => AddTransition(statement, read, label, CurrentPlace)));
     }
@@ -568,27 +566,17 @@ internal sealed partial class StateParser
     ///     Gets the label of a transition as written after its colon (PlantUML's state transitions keep quotes and
     ///     direction marks as text).
     /// </summary>
-    /// <param name="text">The statement.</param>
     /// <param name="read">The link statement.</param>
     /// <returns>The trimmed label, or null when there is none.</returns>
     /// <exception cref="PlantUmlException">Thrown when a quoted label is written beside the arrow.</exception>
-    private static string? RawLabel(string text, SvekLinkStatement read)
+    private static string? RawLabel(SvekLinkStatement read)
     {
-        var hasLabel = read.Label is not null || read.LabelArrow != LinkLabelArrow.None;
-        var arrowAt = text.IndexOf(read.Arrow.Text, StringComparison.Ordinal);
-        var colon = arrowAt < 0 ? -1 : text.IndexOf(':', arrowAt + read.Arrow.Text.Length);
-        if (!hasLabel && colon < 0 && (read.TailLabel is not null || read.HeadLabel is not null))
+        if (read.LabelText is null && (read.TailLabel is not null || read.HeadLabel is not null))
         {
             throw Error("a transition has no labels at its ends", read.Location, "write the label after a colon: 'A --> B : event'");
         }
 
-        if (colon < 0)
-        {
-            return null;
-        }
-
-        var label = text[(colon + 1)..].Trim();
-        return label.Length == 0 ? null : label;
+        return string.IsNullOrWhiteSpace(read.LabelText) ? null : read.LabelText.Trim();
     }
 
     /// <summary>

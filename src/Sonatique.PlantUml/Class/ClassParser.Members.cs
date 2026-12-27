@@ -491,17 +491,12 @@ internal sealed partial class ClassParser
     /// <exception cref="PlantUmlException">Thrown when nothing has the name.</exception>
     private void ReadStereotypesOf(SvekName name, IReadOnlyList<string> stereotypes, SourceStatement statement)
     {
-        foreach (var stereotype in stereotypes)
-        {
-            CheckLabel(stereotype, statement.Location);
-        }
-
+        CheckLabels(stereotypes, statement.Location);
         switch (PlaceOf(name, reuse: true, statement).Data)
         {
             case ClassEntity entity:
                 (entity.SpotCharacter, entity.SpotColor) = (null, null);
-                entity.Stereotypes.Clear();
-                entity.Stereotypes.AddRange(stereotypes);
+                entity.Stereotypes = stereotypes;
                 break;
             case ClassPackage package:
                 package.Stereotypes = stereotypes;
@@ -512,52 +507,40 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Reads the stereotypes of a declaration; a stereotype that starts with <c>(X,color)</c> gives the circled
-    ///     character and its color.
+    ///     Reads the stereotypes of a declaration; one that starts with <c>(X)</c> or <c>(X,color)</c> gives the circled
+    ///     character and its color. As in PlantUML, they replace those of an earlier declaration.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past the stereotypes.</param>
     /// <param name="entity">The entity that receives them.</param>
     private void ReadStereotypes(SourceStatement statement, ref int i, ClassEntity entity)
     {
-        foreach (var raw in SvekSyntax.ReadStereotypes(statement.Text, ref i))
+        var names = Stereotype.ReadNames(statement.Text, ref i);
+        if (names.Count == 0)
         {
-            CheckLabel(raw, statement.Location);
-            var label = raw;
-            if (label.StartsWith('(') && label.IndexOf(')', StringComparison.Ordinal) is var close and > 0)
-            {
-                var spot = label[1..close].Split(',');
-                if (spot.Length == 2 && spot[0].Trim().Length == 1)
-                {
-                    entity.SpotCharacter = spot[0].Trim()[0];
-                    var color = spot[1].Trim();
-                    if (SkinParams.TryParseColor(color.StartsWith('#') ? color : "#" + color, out var parsed))
-                    {
-                        entity.SpotColor = parsed;
-                    }
-                    else
-                    {
-                        throw Error($"'{Shorten(color)}' is not a color", statement.Location, "write a color such as #FF7700 or Orange");
-                    }
-
-                    label = label[(close + 1)..].Trim();
-                }
-            }
-
-            entity.Stereotypes.Add(label);
+            return;
         }
+
+        CheckLabels(names, statement.Location);
+        var read = Stereotype.From(names, statement.Location);
+        entity.Stereotypes = read.Labels;
+        entity.SpotCharacter = read.Spot;
+        entity.SpotColor = read.SpotColor;
     }
 
     /// <summary>
-    ///     Reads the colors of a declaration (see <see cref="ElementColors.Read"/>); a declaration without colors takes
-    ///     those of an earlier one away, as in PlantUML.
+    ///     Reads the address of a declaration, which is not drawn, and its colors (see <see cref="ElementColors.Read"/>);
+    ///     a declaration without colors takes those of an earlier one away, as in PlantUML.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past the colors and the white space after them.</param>
     /// <param name="entity">The entity that receives them.</param>
     /// <exception cref="PlantUmlException">Thrown when a color or a line style cannot be read.</exception>
-    private static void ReadColors(SourceStatement statement, ref int i, ClassEntity entity) =>
+    private static void ReadColors(SourceStatement statement, ref int i, ClassEntity entity)
+    {
+        SvekSyntax.SkipAddress(statement.Text, ref i);
         entity.Colors = ElementColors.Read(statement.Text, ref i, statement.Locate(i));
+    }
 
     /// <summary>
     ///     Reads a package or namespace declaration: <c>package Name [as Alias] [$tag] [&lt;&lt;S&gt;&gt;] [$tag]
@@ -582,14 +565,13 @@ internal sealed partial class ClassParser
             SvekSyntax.SkipTags(text, ref i);
         }
 
-        var stereotypes = SvekSyntax.ReadStereotypes(text, ref i);
-        if (stereotypes.Count > 0)
+        if (Stereotype.ReadNames(text, ref i) is { Count: > 0 } stereotypes)
         {
+            // As in PlantUML, only a symbol that stands alone chooses the outline. Later labels do not change the outline,
+            // and a later symbol leaves the labels
             CheckLabels(stereotypes, statement.Location);
             var symbol = stereotypes.Count == 1 ? PackageSymbol(stereotypes[0]) : null;
             package.Symbol = symbol ?? package.Symbol;
-
-            // (as in PlantUML, a symbol leaves the stereotypes that the package has)
             package.Stereotypes = symbol is null ? stereotypes : package.Stereotypes;
         }
 
@@ -672,7 +654,7 @@ internal sealed partial class ClassParser
         else
         {
             var at = i;
-            stereotypes = SvekSyntax.ReadStereotypes(text, ref at);
+            stereotypes = Stereotype.ReadNames(text, ref at);
             SvekSyntax.SkipSpaces(text, ref at);
             if (SvekSyntax.TryKeyword(text, ref at, "as"))
             {
@@ -698,7 +680,7 @@ internal sealed partial class ClassParser
         var frame = DeclarePackage(place, title, statement.Location);
         SvekSyntax.SkipSpaces(text, ref i);
         SvekSyntax.SkipTags(text, ref i);
-        var after = SvekSyntax.ReadStereotypes(text, ref i);
+        var after = Stereotype.ReadNames(text, ref i);
         SvekSyntax.SkipTags(text, ref i);
         SvekSyntax.SkipAddress(text, ref i);
         frame.Symbol = symbol;
@@ -835,8 +817,8 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the decorations, roles, qualifiers, middle decorations,
-    ///     <c>norank</c>, and stereotypes that are not drawn.
+    ///     Builds a link from a link statement, refusing the decorations, roles, qualifiers, middle decorations, and
+    ///     <c>norank</c> that are not drawn.
     /// </summary>
     /// <param name="read">The link statement.</param>
     /// <param name="from">The first end.</param>
@@ -864,11 +846,6 @@ internal sealed partial class ClassParser
         if (arrow.NoRank)
         {
             throw Unsupported("'norank' is not supported", location);
-        }
-
-        if (read.Stereotypes.Count > 0)
-        {
-            throw Unsupported("stereotypes of a link are not drawn", location);
         }
 
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })

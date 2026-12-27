@@ -1,4 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Syntax;
+
 namespace Sonatique.PlantUml.Svek;
 
 /// <content>
@@ -254,7 +256,7 @@ internal static partial class SvekSyntax
             return false;
         }
 
-        stereotypes = ReadStereotypes(text, ref i);
+        stereotypes = Stereotype.ReadNames(text, ref i);
         return stereotypes.Count > 0 && i == text.Length;
     }
 

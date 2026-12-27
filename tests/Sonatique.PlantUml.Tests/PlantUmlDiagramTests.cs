@@ -76,7 +76,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(150, sources.Length);
+        Assert.Equal(153, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -374,6 +374,62 @@ public class PlantUmlDiagramTests
 
         Assert.Contains("#FFC0CB", svg, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(">words<", svg, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("class A [[http://a.b]] #red\nclass B extends A", "class A #red\nclass B extends A")]
+    [InlineData("class B [[http://a.b{tip} x]] extends A", "class B extends A")]
+    [InlineData("class A [[http://a.b]] {\nx\n}", "class A {\nx\n}")]
+    [InlineData("class A [[http://a.b]]\n{\nx\n}", "class A\n{\nx\n}")]
+    [InlineData("object A <<s>> [[http://a.b]] #red\nmap M [[http://a.b]] {\na => b\n}", "object A <<s>> #red\nmap M {\na => b\n}")]
+    [InlineData("class A\n() I [[http://a.b]] #red", "class A\n() I #red")]
+    [InlineData("package p {\nclass A\n}\nurl of A is [[http://a.b]]\nurl p [[http://a.b]]", "package p {\nclass A\n}")]
+    [InlineData("class A\nnote \"n\" as N\nurl of N is [[http://a.b]]", "class A\nnote \"n\" as N")]
+    [InlineData("class A\nA --> B <<st>> : x", "class A\nA --> B : x")]
+    [InlineData("class A\nA --> B #red [[http://a.b]] <<s>> <<(C,nocolor) t>> : x", "class A\nA --> B #red : x")]
+    [InlineData("component A $x <<st>> $y [[http://a.b]] #red", "component A <<st>> #red")]
+    [InlineData("node N $x {\n[B] $x $y\n(U) [[http://a.b]] #red\n}", "node N {\n[B]\n(U) #red\n}")]
+    [InlineData("component A [[http://a.b]] [\ntext\n]", "component A [\ntext\n]")]
+    [InlineData("rectangle <<s>> [[http://a.b]] #red {\n[B]\n}", "rectangle <<s>> #red {\n[B]\n}")]
+    [InlineData("actor \"A b\" as A <<s>> $x #red\n[B]", "actor \"A b\" as A <<s>> #red\n[B]")]
+    [InlineData("actor A $x", "actor A\nleft to right direction\ntop to bottom direction")]
+    [InlineData("node N {\n[B]\n}\nurl of B is [[http://a.b]]\nurl of N is [[http://a.b]]", "node N {\n[B]\n}")]
+    [InlineData("component url\nurl --> B <<st>>", "component url\nurl --> B")]
+    [InlineData("state A [[http://a.b]] #red", "state A #red")]
+    [InlineData("state A [[http://a.b]] : text", "state A : text")]
+    [InlineData("state A [[http://a.b]] {\nstate B\n}\nurl of A is [[http://a.b]]\nurl of B is [[http://a.b]]", "state A {\nstate B\n}")]
+    [InlineData("[*] --> A\nA --> B <<st>>", "[*] --> A\nA --> B")]
+    [InlineData("state url\nurl --> B <<s:t>> : x : y", "state url\nurl --> B : x : y")]
+    public void ToSvg_WhatPlantUmlDoesNotShow_ChangesNothing(string body, string without) =>
+        Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{without}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+
+    [Theory]
+    [InlineData("class A [[http://a.b", 2, 9, "'[[http://a.b' cannot follow the declaration of 'A'")]
+    [InlineData("class A [[http://a.b]] <<s>>", 2, 24, "'<<s>>' cannot follow the declaration of 'A'")]
+    [InlineData("class A\nurl of B is [[http://a.b]]", 3, 1, "'B' does not exist")]
+    [InlineData("class A\nurl of A is [[http://a.b", 3, 1, "'url of A is [[http://a.b' is not a class diagram statement")]
+    [InlineData("class A\nA --> B [[http://a.b", 3, 1, "'A --> B [[http://a.b' is not a class diagram statement")]
+    [InlineData("class A\nA --> B <<st", 3, 1, "'A --> B <<st' is not a class diagram statement")]
+    [InlineData("component A\nurl of B is [[http://a.b]]", 3, 1, "'B' does not exist")]
+    [InlineData("state A [[http://a.b", 2, 9, "'[[http://a.b' cannot follow the state 'A'")]
+    [InlineData("state A <<st", 2, 9, "'<<st' cannot follow the state 'A'")]
+    [InlineData("state A\nurl of B is [[http://a.b]]", 3, 1, "'B' does not exist")]
+    public void ToSvg_WrongAddressOrStereotype_IsRefused(string body, int line, int column, string message)
+    {
+        var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+        Assert.Equal((line, column, message), (refused.Line, refused.Column, refused.Message));
+    }
+
+    [Theory]
+    [InlineData("class \"a <<b\" as A\nA : c [[d", "a <<b", "c [[d")]
+    [InlineData("class A\nA --> B : a <<b", "a <<b", "A")]
+    [InlineData("component \"a [[b\" as A", "a [[b", "a [[b")]
+    [InlineData("state A : a <<b\nA : c [[d", "a <<b", "c [[d")]
+    [InlineData("state A\nA --> B : a <<b", "a <<b", "A")]
+    public void ToSvg_BracketsWithoutAnEndInAText_AreText(string body, params string[] texts)
+    {
+        var svg = XDocument.Parse(PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
+        Assert.All(texts, text => Assert.Contains(svg.Descendants(), e => e.Name.LocalName == "text" && e.Value == text));
     }
 
     [Theory]

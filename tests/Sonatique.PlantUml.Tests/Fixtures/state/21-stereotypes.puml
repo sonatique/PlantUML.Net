@@ -1,0 +1,22 @@
+@startuml
+state A <<#red>>
+state B <<#lightblue;line:blue;text:green>>
+state C <<##[dashed]blue>>
+state D <<#aqua>> #pink ##green
+state E <<st>>
+state F [[http://a.b]]
+state G <<#pink>> [[http://a.b{tip} x]] ##blue
+state "Outer one" as Outer <<##[bold]green>> [[http://a.b]] {
+  state Inner
+}
+url of A is [[http://a.b]]
+url for Inner is [[http://a.b x]]
+[*] --> A
+A --> B <<st>>
+B --> C <<st>> : x
+C --> D <<a:b>> : y
+D --> E
+E --> F
+F --> G
+G --> Outer
+@enduml

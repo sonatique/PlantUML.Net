@@ -339,7 +339,9 @@ internal sealed partial class ClassParser
                 return ReadJson(index);
             case "allowmixing" or "allow_mixing":
                 throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
-            case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe":
+            case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name, reuse: true, statement).Data is not null):
+                return index;
+            case "remove" or "restore" or "skin" or "newpage" or "mainframe":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 

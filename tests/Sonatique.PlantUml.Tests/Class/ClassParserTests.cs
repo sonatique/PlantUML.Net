@@ -477,8 +477,30 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates that the stereotypes of a later declaration replace those of an earlier one with their spot, that a
+    ///     declaration without any keeps them, and that a package takes its outline from a stereotype that stands alone.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_SecondDeclaration_ReplacesTheStereotypes()
+    {
+        // Act
+        var model = Parse(
+            "class A <<(C,red) a>>\nclass A <<b>>\nclass B <<(C,red) a>>\nclass B\n"
+            + "package p <<node>> {\n}\npackage p <<x>> {\n}\npackage q <<node>> <<x>> {\n}\npackage r <<x>> {\n}\npackage r {\n}");
+
+        // Assert
+        Assert.Equal(["b"], model.Entities[0].Stereotypes);
+        Assert.Null(model.Entities[0].SpotCharacter);
+        Assert.Equal(["a"], model.Entities[1].Stereotypes);
+        Assert.Equal('C', model.Entities[1].SpotCharacter);
+        Assert.Equal(
+            [("p", DescriptionSymbol.Node, "x"), ("q", (DescriptionSymbol?)null, "node x"), ("r", null, "x")],
+            model.Packages.Select(p => (p.Id, p.Symbol, string.Join(' ', p.Stereotypes))));
+    }
+
+    /// <summary>
     ///     Validates that a link with a part that is not drawn is refused at the statement: a crow's foot, a role, a
-    ///     qualifier, a middle decoration, <c>norank</c>, a stereotype, a link to a member, and an association class.
+    ///     qualifier, a middle decoration, <c>norank</c>, a link to a member, and an association class.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -490,7 +512,6 @@ public class ClassParserTests
     [InlineData("A [k] --> B", 2, "qualifiers of a link ('[key]') are not drawn")]
     [InlineData("A -0- B", 2, "the middle decoration of a link is not drawn")]
     [InlineData("A -[norank]-> B", 2, "'norank' is not supported")]
-    [InlineData("A --> B <<uses>>", 2, "stereotypes of a link are not drawn")]
     [InlineData("A::x --> B", 2, "a link to the member 'A::x' is not supported")]
     [InlineData("(A, B) .. C", 2, "association classes ('(A, B) .. C') are not drawn")]
     [InlineData("A \"1\" *-() B", 2, "the circle '() B' at the end of a link is not drawn")]

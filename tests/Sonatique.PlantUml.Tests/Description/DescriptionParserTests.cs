@@ -541,7 +541,6 @@ public class DescriptionParserTests
     [InlineData("archimate #Business biz [first\nsecond\n]", 3, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("archimate #Business biz [\nfirst\nlast]", 5, "the text beside the brackets of an archimate element is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
-    [InlineData("[A] --> [B] <<uses>>", 3, "stereotypes of a link are not drawn")]
     [InlineData("node Box {\n[In]\n}\nnote top of Box : box", 6, "a note on the container 'Box' is not supported")]
     [InlineData("node Box {\n}\nnote top of Box : box\nnode Box {\n[In]\n}", 5, "a note on the container 'Box' is not supported")]
     [InlineData("node {\nnode Box {\n[In]\n}\nnote top of Box : box\n}", 7, "a note on the container 'Box' is not supported")]
@@ -557,23 +556,57 @@ public class DescriptionParserTests
     }
 
     /// <summary>
-    ///     Validates that a URL is refused at its column.
+    ///     Validates that an address with a mistake and a tag without a name are refused at their column.
     /// </summary>
-    /// <param name="statement">The statement.</param>
-    /// <param name="column">The column of the URL.</param>
+    /// <param name="rest">What follows the element.</param>
     [Theory]
-    [InlineData("[U] [[http://x]]", 5)]
-    [InlineData("action a [[http://x]] [\ntext\n]", 10)]
-    [InlineData("archimate #Business a [[http://x]] [\ntext\n]", 23)]
-    [InlineData("archimate #Business a <<s>> [[http://x]] [\ntext\n]", 29)]
-    public void PlantUmlDescriptionParser_Parse_Url_IsRefusedAtItsColumn(string statement, int column)
+    [InlineData("[[http://x")]
+    [InlineData("[[]]")]
+    [InlineData("[[[http://x]]]")]
+    [InlineData("$")]
+    [InlineData("$x [[http://x")]
+    public void PlantUmlDescriptionParser_Parse_WrongAddressOrTag_IsRefusedAtItsColumn(string rest)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse(statement));
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("[U] " + rest));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, column), (ex.Code, ex.Line, ex.Column));
-        Assert.Equal("URLs ('[[...]]') are not drawn", ex.Message);
+        var wrong = rest.Replace("$x ", "", StringComparison.Ordinal);
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 2, 5 + rest.Length - wrong.Length), (ex.Code, ex.Line, ex.Column));
+        Assert.Equal($"'{wrong}' cannot follow the component 'U'", ex.Message);
+    }
+
+    /// <summary>
+    ///     Validates that an archimate element with its text on the lines after it may have an address, which is not drawn.
+    /// </summary>
+    /// <param name="stereotype">The stereotype before the address.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("<<s>> ")]
+    public void PlantUmlDescriptionParser_Parse_AddressOfArchimate_IsRead(string stereotype)
+    {
+        // Act
+        var element = ElementOf(Parse($"archimate #Business a {stereotype}[[http://x]] [\ntext\n]"), "a");
+
+        // Assert
+        Assert.Equal(("text", stereotype.Length == 0 ? 0 : 1), (element.Text, element.Stereotypes.Count));
+    }
+
+    /// <summary>
+    ///     Validates that a spot in a stereotype leaves its text alone at an element, which draws none, but not at a
+    ///     container, and that the stereotypes of a later declaration replace those of an earlier one.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_Stereotypes_LoseTheirSpot()
+    {
+        // Act
+        var model = Parse("component A <<(C,red) x>>\nnode N <<(C,red) x>> {\n[B] <<a>>\n[B] <<b>> $tag\n[B]\n}\ncomponent \"D d\" <<e>> as D <<(S)>> <<f>>");
+
+        // Assert
+        Assert.Equal(["x"], ElementOf(model, "A").Stereotypes);
+        Assert.Equal(["(C,red) x"], ElementOf(model, "N").Stereotypes);
+        Assert.Equal(["b"], ElementOf(model, "N.B").Stereotypes);
+        Assert.Equal(["e", "f"], ElementOf(model, "D").Stereotypes);
     }
 
     /// <summary>

@@ -361,13 +361,14 @@ public class SvekRendererTests
     }
 
     /// <summary>
-    ///     Validates that the stereotypes of a cluster are 14 and italic, and raise the header.
+    ///     Validates that the stereotypes of a cluster are italic of size 14, as in PlantUML's class and description
+    ///     diagrams, and that they make the header higher.
     /// </summary>
     [Fact]
-    public void PlantUmlSvekRenderer_ClusterImage_Stereotypes_AreItalic14()
+    public void PlantUmlSvekRenderer_ClusterImage_Stereotypes_AreItalicOfSize14()
     {
         // Arrange
-        var plain = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "R", "Title", [], SkinTheme.Default, Text, default);
+        var without = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "R", "Title", [], SkinTheme.Default, Text, default);
         var image = SvekRenderer.ClusterImage(ClusterSymbol.Rectangle, "R", "Title", ["s"], SkinTheme.Default, Text, default);
 
         // Act
@@ -375,7 +376,7 @@ public class SvekRendererTests
 
         // Assert
         Assert.Equal((14.0, true), (stereotype.Runs[0].Font.Size, stereotype.Runs[0].Font.Italic));
-        Assert.True(image.HeaderHeight > plain.HeaderHeight);
+        Assert.True(image.HeaderHeight > without.HeaderHeight + 14);
     }
 
     /// <summary>

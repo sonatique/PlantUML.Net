@@ -1,6 +1,7 @@
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
 
 namespace Sonatique.PlantUml.Tests.Svek;
@@ -401,8 +402,8 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
-    ///     Validates the parts of a link that are read but not drawn: the weight, the roles, the qualifiers, the URL, the
-    ///     stereotype, and the middle decoration.
+    ///     Validates the parts of a link that are read but not drawn: the weight, the roles, the qualifiers, the address,
+    ///     the stereotype, and the middle decoration.
     /// </summary>
     [Fact]
     public void PlantUmlSvekSyntax_TryReadLink_RarelyUsedParts_AreRead()
@@ -414,10 +415,40 @@ public class SvekSyntaxTests
         Assert.Equal(2, link.Weight);
         Assert.Equal(("owner", "item"), (link.TailRole, link.HeadRole));
         Assert.Equal(("key", "k2"), (link.TailQualifier, link.HeadQualifier));
-        Assert.True(link.HasUrl);
-        Assert.Equal(["uses"], link.Stereotypes);
         Assert.Equal("0", link.Arrow.Middle);
-        Assert.Equal("x", link.Label);
+        Assert.Equal(("x", " x"), (link.Label, link.LabelText));
+    }
+
+    /// <summary>
+    ///     Validates which statements give an element an address, with every word that may be left out, and an element
+    ///     that has the name of one of these words.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="name">The name of the element, or null when the statement is another one.</param>
+    [Theory]
+    [InlineData("url of A is [[http://a.b]]", "A")]
+    [InlineData("URL FOR A IS [[http://a.b{tip} x y]]", "A")]
+    [InlineData("url A [[http://a.b]]", "A")]
+    [InlineData("url of \"A b\" is[[http://a.b]]", "A b")]
+    [InlineData("url of p.A [[\"a b\" x]]", "p.A")]
+    [InlineData("url of [[http://a.b]]", "of")]
+    [InlineData("url of is [[http://a.b]]", "is")]
+    [InlineData("url of A is [[http://a.b", null)]
+    [InlineData("url of A is [[]]", null)]
+    [InlineData("url of A is [[[http://a.b]]]", null)]
+    [InlineData("url of A is [[http://a.b]] x", null)]
+    [InlineData("url of A", null)]
+    [InlineData("url --> A", null)]
+    [InlineData("url : [[http://a.b]]", null)]
+    [InlineData("curl of A is [[http://a.b]]", null)]
+    [InlineData("url", null)]
+    public void PlantUmlSvekSyntax_IsUrl_ReadsTheName(string text, string? name)
+    {
+        // Act
+        var isUrl = SvekSyntax.IsUrl(text, out var read);
+
+        // Assert
+        Assert.Equal((name is not null, name), (isUrl, isUrl ? read.Text : null));
     }
 
     /// <summary>
@@ -500,7 +531,7 @@ public class SvekSyntaxTests
         // Act
         var named = SvekSyntax.TryReadName(Text, ref i, out var name);
         var aliased = SvekSyntax.TryReadAlias(Text, ref i, out var alias);
-        var stereotypes = SvekSyntax.ReadStereotypes(Text, ref i);
+        var stereotypes = Stereotype.ReadNames(Text, ref i);
         var color = SvekSyntax.ReadColor(Text, ref i, default);
 
         // Assert

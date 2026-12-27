@@ -1,0 +1,32 @@
+@startuml
+class Plain <<abc>>
+class Empty << >>
+class Spot <<(S,#FF7700) service>>
+class Alone <<(L,orchid)>>
+class Letter <<(X) only a letter>>
+class Two <<first>> <<second>> #lightblue
+class Wrong <<(S,#F70) x>>
+class Address [[http://a.b{tip} x]] #red
+class Both <<st>> [[http://a.b]] #pink {
+  +field : int
+}
+interface Port <<in>> [[http://a.b]]
+object Thing <<obj>> [[http://a.b x]] #yellow {
+  a = 1
+}
+map Codes <<codes>> [[http://a.b]] {
+  one => 1
+}
+package Store <<Rectangle>> {
+  class Item
+}
+package Nodes <<Node>> <<x>> {
+  class Part
+}
+url of Plain is [[http://a.b]]
+url for Store.Item is [[http://a.b x]]
+Plain --> Empty <<st>> : x
+Plain --> Spot [[http://a.b]] <<st>> : y
+Spot --> Alone #red <<st>>
+Two --> Letter
+@enduml

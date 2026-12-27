@@ -406,24 +406,6 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Passes over an address after a statement (<c>[[http://a.b{tip} label]]</c>), which changes nothing in the
-    ///     drawing, with the white space around it. The form with three brackets belongs to a member of a class and is none.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="index">The index; advanced past the address when there is one.</param>
-    public static void SkipAddress(string text, ref int index)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        var i = index;
-        SkipSpaces(text, ref i);
-        if (string.CompareOrdinal(text, i, "[[[", 0, 3) != 0 && AddressReader.TryRead(text, ref i, out _, out _))
-        {
-            SkipSpaces(text, ref i);
-            index = i;
-        }
-    }
-
-    /// <summary>
     ///     Passes over tags (<c>$one $two</c>), which only <c>hide</c> and <c>remove</c> use.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -459,41 +441,80 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
-    ///     Reads the stereotypes at an index (<c>&lt;&lt;a&gt;&gt; &lt;&lt;b&gt;&gt;</c>), with the white space around them.
+    ///     Passes over an address after a statement (<c>[[http://a.b{tip} label]]</c>), which changes nothing in the
+    ///     drawing, with the white space around it.
     /// </summary>
     /// <param name="text">The text.</param>
-    /// <param name="index">The index; advanced past the stereotypes read.</param>
-    /// <returns>The texts of the stereotypes in order (trimmed, without the brackets); empty when there is none.</returns>
-    public static IReadOnlyList<string> ReadStereotypes(string text, ref int index)
+    /// <param name="index">The index; advanced past the address when there is one.</param>
+    /// <returns>True when there is one. The form with three brackets belongs to a member of a class and is none.</returns>
+    public static bool SkipAddress(string text, ref int index)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var result = new List<string>();
         var i = index;
-        while (true)
+        SkipSpaces(text, ref i);
+        if (string.CompareOrdinal(text, i, "[[[", 0, 3) == 0 || !AddressReader.TryRead(text, ref i, out _, out _))
         {
-            SkipSpaces(text, ref i);
-            if (string.CompareOrdinal(text, i, "<<", 0, 2) != 0)
-            {
-                break;
-            }
-
-            var close = text.IndexOf(">>", i + 2, StringComparison.Ordinal);
-            if (close < 0)
-            {
-                break;
-            }
-
-            result.Add(text[(i + 2)..close].Trim());
-            i = close + 2;
-            index = i;
+            return false;
         }
 
-        if (result.Count > 0)
+        SkipSpaces(text, ref i);
+        index = i;
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads the statement that gives an element an address (<c>url of Name is [[http://a.b]]</c>), which changes
+    ///     nothing in the drawing.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="exists">Decides whether an element has a name.</param>
+    /// <returns>True when the statement is one.</returns>
+    /// <exception cref="PlantUmlException">Thrown when there is no element of that name, as in PlantUML.</exception>
+    public static bool TryReadUrl(SourceStatement statement, Func<SvekName, bool> exists)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(exists);
+        if (!IsUrl(statement.Text, out var name))
         {
-            SkipSpaces(text, ref index);
+            return false;
         }
 
-        return result;
+        return exists(name) ? true : throw Error($"'{DiagramDetector.Shorten(name.Text)}' does not exist", statement.Location, "declare the element before its address");
+    }
+
+    /// <summary>
+    ///     Decides whether a statement gives an element an address: <c>url [of|for] Name [is] [[address]]</c>.
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="name">Receives the name.</param>
+    /// <returns>True when it does.</returns>
+    public static bool IsUrl(string text, out SvekName name)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        name = default;
+        var start = 0;
+        if (!TryKeyword(text, ref start, "url"))
+        {
+            return false;
+        }
+
+        // The words "of" and "for" may be left out, and an element may have one of them as its name
+        SkipSpaces(text, ref start);
+        var i = start;
+        return ((TryKeyword(text, ref i, "of") || TryKeyword(text, ref i, "for")) && TryReadRest(i, out name)) || TryReadRest(start, out name);
+
+        bool TryReadRest(int at, out SvekName read)
+        {
+            SkipSpaces(text, ref at);
+            if (!TryReadName(text, ref at, out read) || read.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted))
+            {
+                return false;
+            }
+
+            SkipSpaces(text, ref at);
+            TryKeyword(text, ref at, "is");
+            return SkipAddress(text, ref at) && at == text.Length;
+        }
     }
 
     /// <summary>

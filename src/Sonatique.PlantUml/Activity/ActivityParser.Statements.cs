@@ -1388,9 +1388,9 @@ internal sealed partial class ActivityParser
         SkipSpace(text, ref i);
 
         // (PlantUML shows no stereotype of a note and draws no line style at it)
-        SvekSyntax.ReadStereotypes(text, ref i);
+        Stereotype.ReadNames(text, ref i);
         var colors = ElementColors.Read(text, ref i, statement.Location);
-        SvekSyntax.ReadStereotypes(text, ref i);
+        Stereotype.ReadNames(text, ref i);
 
         string note;
         if (i < text.Length && text[i] == ':')

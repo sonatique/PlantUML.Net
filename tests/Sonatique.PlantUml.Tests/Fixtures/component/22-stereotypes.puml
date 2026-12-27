@@ -1,0 +1,28 @@
+@startuml
+component Spot <<(C,red) x>>
+component Empty << >>
+component Two <<first>> <<second>> #lightblue
+component Address [[http://a.b]]
+component All $tag <<st>> $other [[http://a.b{tip} x]] #pink
+[Short] <<core>> [[http://a.b x]] #aqua
+cloud User <<human>> [[http://a.b]]
+card Order <<(U,orange) case>> [[http://a.b]]
+interface Port <<in>>
+node N $x {
+  [Inner]
+}
+package Store <<layer>> [[http://a.b]] #lightyellow {
+  [Item]
+}
+rectangle Yard $a $b <<area>> {
+  [Gate]
+}
+url of Spot is [[http://a.b]]
+url for N is [[http://a.b x]]
+Spot --> Empty <<st>> : x
+Empty --> Two #red <<st>>
+Two --> Address
+Short --> User
+Inner --> Item
+Item --> Gate
+@enduml

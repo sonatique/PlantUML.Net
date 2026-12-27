@@ -171,12 +171,8 @@ internal static partial class ClassRenderer
     /// <param name="package">The frame.</param>
     /// <param name="symbol">Its symbol.</param>
     /// <returns>The element.</returns>
-    private static DescriptionElement FrameOf(ClassPackage package, DescriptionSymbol symbol)
-    {
-        var element = new DescriptionElement(package.Id, package.Title, symbol, package.Location) { Colors = package.Colors };
-        element.Stereotypes.AddRange(package.Stereotypes);
-        return element;
-    }
+    private static DescriptionElement FrameOf(ClassPackage package, DescriptionSymbol symbol) =>
+        new(package.Id, package.Title, symbol, package.Location) { Colors = package.Colors, Stereotypes = package.Stereotypes };
 
     /// <summary>
     ///     Builds the image of a circle, which PlantUML draws as an interface of a description diagram.
@@ -194,7 +190,7 @@ internal static partial class ClassRenderer
         };
         if (portions.Stereotype)
         {
-            element.Stereotypes.AddRange(entity.Stereotypes.Where(s => s.Length > 0));
+            element.Stereotypes = entity.Stereotypes;
         }
 
         return DescriptionRenderer.Image(element, theme, text);

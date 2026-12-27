@@ -429,9 +429,9 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public MemberVisibility Visibility { get; set; }
 
     /// <summary>
-    ///     Gets the stereotype labels, in order (without the brackets).
+    ///     Gets or sets the stereotype labels, in order (without the brackets).
     /// </summary>
-    public List<string> Stereotypes { get; } = [];
+    public IReadOnlyList<string> Stereotypes { get; set; } = [];
 
     /// <summary>
     ///     Gets or sets the character of the spot written in a stereotype (<c>&lt;&lt; (S,#color) &gt;&gt;</c>), or null

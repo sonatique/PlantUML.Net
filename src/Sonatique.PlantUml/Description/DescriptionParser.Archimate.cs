@@ -64,8 +64,8 @@ internal sealed partial class DescriptionParser
         var colors = new DescriptionElement(string.Empty, string.Empty, DescriptionSymbol.Archimate, statement.Location);
         ReadColors(statement, ref i, colors);
         var (code, display, _, _, early) = ReadNames(statement, ref i, null);
-        var stereotypes = early.Concat(SvekSyntax.ReadStereotypes(text, ref i)).ToList();
-        if (stereotypes.Count > 1 || stereotypes.Exists(s => s.Length == 0 || !s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
+        var stereotypes = early.Concat(Stereotype.ReadNames(text, ref i)).ToList();
+        if (stereotypes.Count > 1 || stereotypes.Exists(s => !s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
         {
             throw Error("an archimate element takes one stereotype of letters, digits, '-', and '_'", statement.Location, "write for example 'archimate #Business \"Sales\" as sales <<front-office>>'");
         }
@@ -75,12 +75,15 @@ internal sealed partial class DescriptionParser
             throw Unsupported($"the icon '{stereotypes[0]}' of an archimate element is not drawn", statement.Location);
         }
 
-        var rest = text[i..].TrimEnd();
+        // (as in PlantUML, only the form over several lines may have an address)
+        var at = i;
+        SvekSyntax.SkipAddress(text, ref at);
+        var opener = text[at..].TrimEnd();
+        var multiline = display is null && opener.StartsWith('[') && !opener.EndsWith(']');
+        var rest = multiline ? opener : text[i..].TrimEnd();
         var container = rest == "{";
-        var multiline = display is null && rest.StartsWith('[') && !rest.EndsWith(']');
         if (multiline)
         {
-            RefuseUrl(statement, i);
             (display, index) = ReadMultiline(index, string.Empty, ']');
 
             // Only here PlantUML drops the blanks around the lines, so a tree has one level
@@ -117,8 +120,7 @@ internal sealed partial class DescriptionParser
         element.Colors = colors.Colors;
         if (stereotypes.Count > 0)
         {
-            element.Stereotypes.Clear();
-            AddStereotypes(element, stereotypes, statement);
+            SetStereotypes(element, stereotypes, statement);
         }
 
         _lastElement = element;

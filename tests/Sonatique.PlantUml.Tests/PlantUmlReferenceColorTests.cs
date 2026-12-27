@@ -25,8 +25,11 @@ public class PlantUmlReferenceColorTests
     /// <param name="name">The fixture name.</param>
     [Theory]
     [InlineData("class", "22-colors")]
+    [InlineData("class", "23-stereotypes")]
     [InlineData("state", "20-colors")]
+    [InlineData("state", "21-stereotypes")]
     [InlineData("component", "21-colors")]
+    [InlineData("component", "22-stereotypes")]
     [InlineData("sequence", "41-note-colors")]
     [InlineData("activity", "23-text-blocks")]
     [InlineData("activity", "24-text-sizes")]
@@ -51,7 +54,7 @@ public class PlantUmlReferenceColorTests
     public void PlantUml_ReferenceColors_MatchPlantUml(string type, string name)
     {
         // Arrange
-        var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", type, name + ".svg"));
+        var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
         var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
 
         // Act

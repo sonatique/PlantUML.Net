@@ -176,7 +176,9 @@ internal sealed partial class DescriptionParser
             case "set":
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
-            case "skin" or "url" or "newpage" or "mainframe":
+            case "url" when SvekSyntax.TryReadUrl(statement, name => PlaceOf(name.Text, reuse: true, statement.Location).Data is not null):
+                return index;
+            case "skin" or "newpage" or "mainframe":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
         }
 
@@ -231,14 +233,14 @@ internal sealed partial class DescriptionParser
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
-        SvekSyntax.ReadStereotypes(text, ref i);
+        Stereotype.ReadNames(text, ref i);
         return SvekSyntax.TryKeyword(text, ref i, "as");
     }
 
     /// <summary>
-    ///     Reads a declaration: <c>[keyword] name [&lt;&lt;S&gt;&gt;] [as name] [&lt;&lt;S&gt;&gt;] [[[url]]] [#color]</c>,
-    ///     followed by nothing, a block opener <c>{</c> (a container), or the opener of a multi-line description
-    ///     (<c>[</c>, or <c>as "</c>).
+    ///     Reads a declaration: <c>[keyword] name [&lt;&lt;S&gt;&gt;] [as name] [$tag] [&lt;&lt;S&gt;&gt;] [$tag] [[[url]]]
+    ///     [#color]</c>, followed by nothing, a block opener <c>{</c> (a container), or the opener of a multi-line
+    ///     description (<c>[</c>, or <c>as "</c>).
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <param name="start">The index after the keyword, or 0 without one.</param>
@@ -289,14 +291,13 @@ internal sealed partial class DescriptionParser
                 : Declare(NextAnonymousName(), anonymous, string.Empty, statement, container: true);
             i = named ? end : i;
             SvekSyntax.SkipSpaces(text, ref i);
-            ReadAttributes(statement, ref i, group);
+            ReadAttributes(statement, ref i, group, []);
             ReadOpener(statement, i, group, groupPlace, anonymous);
             return index;
         }
 
         // The names: a code, a display with 'as', and the symbol their shape gives
         var (code, display, symbol, multiline, early) = ReadNames(statement, ref i, keyword);
-        var stereotypes = early.Concat(SvekSyntax.ReadStereotypes(text, ref i)).ToList();
         var rest = text[i..].TrimEnd();
         var container = rest.EndsWith('{') && !rest.EndsWith("[{", StringComparison.Ordinal);
         if (multiline)
@@ -304,7 +305,7 @@ internal sealed partial class DescriptionParser
             // component C as " ... " over several lines
             var (lines, last) = ReadMultiline(index, display ?? string.Empty, '"');
             var (element, _) = Declare(code, symbol, lines, statement, container: false);
-            AddStereotypes(element, stereotypes, statement);
+            SetStereotypes(element, early, statement);
             return last;
         }
 
@@ -314,8 +315,7 @@ internal sealed partial class DescriptionParser
         }
 
         var (declared, place) = Declare(code, symbol, display, statement, container);
-        AddStereotypes(declared, stereotypes, statement);
-        ReadAttributes(statement, ref i, declared);
+        ReadAttributes(statement, ref i, declared, early);
         rest = text[i..].Trim();
         if (rest.StartsWith('[') && keyword is not null && !rest.EndsWith(']'))
         {
@@ -358,7 +358,7 @@ internal sealed partial class DescriptionParser
 
         SvekSyntax.SkipSpaces(text, ref i);
         var at = i;
-        var early = SvekSyntax.ReadStereotypes(text, ref at);
+        var early = Stereotype.ReadNames(text, ref at);
         var (code, display) = (first, (SvekName?)null);
         var multiline = false;
         if (!SvekSyntax.TryKeyword(text, ref at, "as"))
@@ -541,47 +541,44 @@ internal sealed partial class DescriptionParser
     }
 
     /// <summary>
-    ///     Adds the stereotypes of a declaration to an element.
+    ///     Gives an element the stereotypes of a declaration, which replace those of an earlier one, as in PlantUML. An
+    ///     element that holds none shows no spot (<c>&lt;&lt;(C,red) x&gt;&gt;</c> is «x»); a container shows the text as
+    ///     written.
     /// </summary>
     /// <param name="element">The element.</param>
-    /// <param name="stereotypes">The stereotypes.</param>
+    /// <param name="names">The stereotypes.</param>
     /// <param name="statement">The statement.</param>
-    private void AddStereotypes(DescriptionElement element, IReadOnlyList<string> stereotypes, SourceStatement statement)
+    private void SetStereotypes(DescriptionElement element, IReadOnlyList<string> names, SourceStatement statement)
     {
-        foreach (var stereotype in stereotypes)
+        foreach (var name in names)
         {
-            CheckLabel(stereotype, statement.Location);
-            element.Stereotypes.Add(stereotype);
+            CheckLabel(name, statement.Location);
+        }
+
+        if (names.Count > 0)
+        {
+            element.Stereotypes = element.IsContainer ? names : Stereotype.From(names, statement.Location).Labels;
         }
     }
 
     /// <summary>
-    ///     Reads what may follow the names of a declaration: stereotypes, a URL (not drawn), and colors.
+    ///     Reads what may follow the names of a declaration: tags, stereotypes, an address (neither tags nor the address
+    ///     are drawn), and colors.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past what was read.</param>
     /// <param name="element">The element that receives it.</param>
-    private void ReadAttributes(SourceStatement statement, ref int i, DescriptionElement element)
+    /// <param name="early">The stereotypes written before <c>as</c>.</param>
+    private void ReadAttributes(SourceStatement statement, ref int i, DescriptionElement element, IReadOnlyList<string> early)
     {
         var text = statement.Text;
-        AddStereotypes(element, SvekSyntax.ReadStereotypes(text, ref i), statement);
-        RefuseUrl(statement, i);
+        SvekSyntax.SkipTags(text, ref i);
+        var names = early.Concat(Stereotype.ReadNames(text, ref i)).ToList();
+        SvekSyntax.SkipTags(text, ref i);
+        SvekSyntax.SkipAddress(text, ref i);
         ReadColors(statement, ref i, element);
-        AddStereotypes(element, SvekSyntax.ReadStereotypes(text, ref i), statement);
-    }
-
-    /// <summary>
-    ///     Refuses a URL (<c>[[...]]</c>) of a declaration.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    /// <param name="i">The index where a URL may start.</param>
-    /// <exception cref="PlantUmlException">Thrown when a URL starts there.</exception>
-    private static void RefuseUrl(SourceStatement statement, int i)
-    {
-        if (string.CompareOrdinal(statement.Text, i, "[[", 0, 2) == 0 && statement.Text.IndexOf("]]", i + 2, StringComparison.Ordinal) > 0)
-        {
-            throw Unsupported("URLs ('[[...]]') are not drawn", statement.Locate(i));
-        }
+        names.AddRange(Stereotype.ReadNames(text, ref i));
+        SetStereotypes(element, names, statement);
     }
 
     /// <summary>
@@ -753,11 +750,6 @@ internal sealed partial class DescriptionParser
         if (arrow.NoRank)
         {
             throw Unsupported("'norank' is not supported", location);
-        }
-
-        if (read.Stereotypes.Count > 0)
-        {
-            throw Unsupported("stereotypes of a link are not drawn", location);
         }
 
         foreach (var label in new[] { read.Label, read.TailLabel, read.HeadLabel })

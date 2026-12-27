@@ -143,14 +143,11 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
     /// </summary>
     public bool HasColorParts { get; init; }
 
-    /// <summary>Gets the stereotypes written after the second end.</summary>
-    public IReadOnlyList<string> Stereotypes { get; init; } = [];
+    /// <summary>Gets everything after the colon as written, or null when there is no colon.</summary>
+    public string? LabelText { get; init; }
 
     /// <summary>Gets the weight written before the first end (<c>@2</c>), or null.</summary>
     public double? Weight { get; init; }
-
-    /// <summary>Gets a value indicating whether a URL (<c>[[...]]</c>) is written after the second end; read, not drawn.</summary>
-    public bool HasUrl { get; init; }
 }
 
 /// <summary>
@@ -523,8 +520,7 @@ internal static partial class SvekSyntax
                         Color = colors?.Line,
                         TextColor = colors?.Text,
                         HasColorParts = colors is not null && text.AsSpan(tail.ColorStart, colorStart - tail.ColorStart).IndexOfAny(':', ';', '.') >= 0,
-                        Stereotypes = tail.Stereotypes,
-                        HasUrl = tail.HasUrl,
+                        LabelText = tail.Label,
                     };
                     return true;
                 }
@@ -566,13 +562,11 @@ internal static partial class SvekSyntax
     ///     The part of a link statement after its second end.
     /// </summary>
     /// <param name="ColorStart">The index of the color's hash, or -1.</param>
-    /// <param name="HasUrl">Whether a URL is written.</param>
-    /// <param name="Stereotypes">The stereotypes.</param>
     /// <param name="Label">The text after the colon, or null.</param>
-    private readonly record struct LinkTail(int ColorStart, bool HasUrl, IReadOnlyList<string> Stereotypes, string? Label);
+    private readonly record struct LinkTail(int ColorStart, string? Label);
 
     /// <summary>
-    ///     Reads what may follow the second end: a color, a URL, stereotypes, and a label after a colon, up to the end of
+    ///     Reads what may follow the second end: a color, an address, stereotypes, and a label after a colon, up to the end of
     ///     the statement.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -593,23 +587,9 @@ internal static partial class SvekSyntax
             SkipSpaces(text, ref i);
         }
 
-        // A URL in double brackets
-        var hasUrl = false;
-        if (string.CompareOrdinal(text, i, "[[", 0, 2) == 0)
-        {
-            var close = text.IndexOf("]]", i + 2, StringComparison.Ordinal);
-            if (close < 0)
-            {
-                tail = default;
-                return false;
-            }
-
-            hasUrl = true;
-            i = close + 2;
-            SkipSpaces(text, ref i);
-        }
-
-        var stereotypes = ReadStereotypes(text, ref i);
+        // Neither changes the drawing
+        SkipAddress(text, ref i);
+        Stereotype.ReadNames(text, ref i);
         string? label = null;
         if (i < text.Length && text[i] == ':')
         {
@@ -617,7 +597,7 @@ internal static partial class SvekSyntax
             i = text.Length;
         }
 
-        tail = new LinkTail(colorStart, hasUrl, stereotypes, label);
+        tail = new LinkTail(colorStart, label);
         return i == text.Length;
     }
 
