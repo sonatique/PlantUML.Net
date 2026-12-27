@@ -152,7 +152,8 @@ public class PlantUmlReferenceLayoutTests
 
     /// <summary>
     ///     Validates that the layout of a page of a sequence fixture matches PlantUML's: size, texts, participants, life
-    ///     lines, messages and notes.
+    ///     lines, messages and notes. The colors of participants are not compared: <c>53-create</c> gives a color to one
+    ///     that a message creates, which PlantUML loses and this library draws.
     /// </summary>
     /// <param name="name">The name of the page.</param>
     [Theory]

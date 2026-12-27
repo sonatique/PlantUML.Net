@@ -80,24 +80,22 @@ public class SequenceParserTests
     [InlineData("A -> B as \"Long\" : x", 4, 11, "'B' is in use since line 2, so its text cannot change")]
     [InlineData("& A <- \"Long\" as B : x", 4, 8, "'B' is in use since line 2, so its text cannot change")]
     [InlineData("actor A", 4, 1, "'A' is in use since line 2, so its kind cannot change")]
-    [InlineData("database C", 4, 1, "'C' is in use since line 3, so its kind cannot change")]
+    [InlineData("database C", 4, 1, "'C' is declared in line 3, so its kind cannot change")]
     [InlineData("participant A  <<x>>", 4, 16, "'A' is in use since line 2, so its stereotype cannot change")]
-    [InlineData("actor C <<x>> <<y>>", 4, 9, "'C' is in use since line 3, so its stereotype cannot change")]
-    [InlineData("actor C <<(S,red) x>>", 4, 9, "'C' is in use since line 3, so its stereotype cannot change")]
+    [InlineData("actor C <<x>> <<y>>", 4, 9, "'C' is declared in line 3, so its stereotype cannot change")]
+    [InlineData("actor C <<(S,red) x>>", 4, 9, "'C' is declared in line 3, so its stereotype cannot change")]
     [InlineData("participant A order -5", 4, 15, "'A' is in use since line 2, so its order cannot change")]
-    [InlineData("actor C order 3", 4, 9, "'C' is in use since line 3, so its order cannot change")]
+    [InlineData("actor C order 3", 4, 9, "'C' is declared in line 3, so its order cannot change")]
     [InlineData("participant A order 5 [\nA\n]", 4, 15, "'A' is in use since line 2, so its order cannot change")]
     [InlineData("participant A [[http://a.b]]", 4, 15, "'A' is in use since line 2, so its address cannot change")]
-    [InlineData("actor C [[http://a.c]] #red", 4, 9, "'C' is in use since line 3, so its address cannot change")]
+    [InlineData("actor C [[http://a.c]] #red", 4, 9, "'C' is declared in line 3, so its address cannot change")]
     [InlineData("participant A #red", 4, 15, "'A' is in use since line 2, so its color cannot change")]
-    [InlineData("actor C order 2 #blue", 4, 17, "'C' is in use since line 3, so its color cannot change")]
+    [InlineData("actor C order 2 #blue", 4, 17, "'C' is declared in line 3, so its color cannot change")]
     [InlineData("participant A #red [\nA\n]", 4, 15, "'A' is in use since line 2, so its color cannot change")]
-    [InlineData("create A #red", 4, 10, "'A' is in use since line 2, so its color cannot change")]
-    [InlineData("create C #blue", 4, 10, "'C' is in use since line 3, so its color cannot change")]
-    [InlineData("B -> A ** #red", 4, 11, "'A' is in use since line 2, so its color cannot change")]
-    [InlineData("B -> C **  #blue : m", 4, 12, "'C' is in use since line 3, so its color cannot change")]
+    [InlineData("create C #blue", 4, 10, "'C' is declared in line 3, so its color cannot change")]
+    [InlineData("B -> C **  #blue : m", 4, 12, "'C' is declared in line 3, so its color cannot change")]
     [InlineData("create participant A", 4, 1, "'A' is in use since line 2, so this creates nothing")]
-    [InlineData("create actor C", 4, 1, "'C' is in use since line 3, so this creates nothing")]
+    [InlineData("create actor C", 4, 1, "'C' is declared in line 3, so this creates nothing")]
     public void PlantUmlSequenceParser_ParticipantDeclaredAgainWithAnotherLook_IsRefused(string again, int line, int column, string reason)
     {
         // Act
@@ -106,6 +104,33 @@ public class SequenceParserTests
         // Assert
         Assert.Equal((line, column), (ex.Line, ex.Column));
         Assert.EndsWith(reason, ex.Message);
+    }
+
+    /// <summary>
+    ///     Validates that a participant without a color takes the one of its creation (PlantUML loses it), and keeps its
+    ///     place, its text, its kind and its box.
+    /// </summary>
+    /// <param name="before">The statements that make the participant C.</param>
+    [Theory]
+    [InlineData("participant C\nparticipant D")]
+    [InlineData("actor C")]
+    [InlineData("participant \"Long C\" as C")]
+    [InlineData("box one #blue\nparticipant C\nend box")]
+    [InlineData("create C")]
+    [InlineData("A -> C\nD -> A")]
+    public void PlantUmlSequenceParser_CreatedParticipantWithoutAColor_TakesTheOneOfItsCreation(string before)
+    {
+        foreach (var creation in new[] { "A -> C **{0}", "create C{0}\nA -> C" })
+        {
+            // Act
+            var plain = SequenceTestHelpers.Parse(before + "\n" + creation.Replace("{0}", string.Empty, StringComparison.Ordinal));
+            var colored = SequenceTestHelpers.Parse(before + "\n" + creation.Replace("{0}", " #gold", StringComparison.Ordinal));
+
+            // Assert
+            Assert.Equal(plain.Participants.Select(p => p.Code == "C" ? p with { Fill = new Rgba32(0xFF, 0xD7, 0, 255) } : p), colored.Participants);
+            Assert.Equal(plain.Boxes.Count, colored.Boxes.Count);
+            Assert.Equal(plain.Events.OfType<SequenceMessage>().Select(m => m.Creates), colored.Events.OfType<SequenceMessage>().Select(m => m.Creates));
+        }
     }
 
     /// <summary>

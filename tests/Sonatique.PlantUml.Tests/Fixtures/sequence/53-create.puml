@@ -23,7 +23,7 @@ Web -> Mail ** : now and then
 Mail -> Web : sent
 end
 Web -> Mail !! : no longer
-Web -> Mail ** : again\nand again\nand again\nand again
+Web -> Mail ** #gold : again\nand again\nand again\nand again
 Mail --> Web : back
 Shop -> Basket !! : thrown away
 @enduml

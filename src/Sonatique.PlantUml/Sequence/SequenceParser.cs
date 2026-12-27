@@ -66,6 +66,9 @@ internal sealed partial class SequenceParser
     /// <summary>The participants by code.</summary>
     private readonly Dictionary<string, int> _byCode = new(StringComparer.Ordinal);
 
+    /// <summary>The participants that a declaration made, not a use.</summary>
+    private readonly HashSet<int> _declared = [];
+
     /// <summary>The place of every participant among those with the same <c>order</c>.</summary>
     private readonly List<int> _places = [];
 
@@ -599,7 +602,9 @@ internal sealed partial class SequenceParser
     {
         if (!_byCode.TryGetValue(participant.Code, out var index))
         {
-            return Declare(participant);
+            index = Declare(participant);
+            _declared.Add(index);
+            return index;
         }
 
         _places[index] = _nextPlace++;
@@ -626,6 +631,30 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
+    ///     Gives a participant the color of the statement that creates it. PlantUML loses this color; it is refused only
+    ///     when the participant has another one.
+    /// </summary>
+    /// <param name="index">The declared index of the participant.</param>
+    /// <param name="fill">The color, or null.</param>
+    /// <param name="location">The location of the color.</param>
+    /// <exception cref="PlantUmlException">Thrown when the participant has another color.</exception>
+    private void ColorCreated(int index, Rgba32? fill, PlantUmlLocation location)
+    {
+        if (fill is null)
+        {
+            return;
+        }
+
+        var colored = _participants[index] with { Fill = fill };
+        if (_participants[index].Fill is not null)
+        {
+            RefuseChange(colored, p => p.Fill, "color", location);
+        }
+
+        _participants[index] = colored;
+    }
+
+    /// <summary>
     ///     Creates the exception of a statement that comes too late for a participant.
     /// </summary>
     /// <param name="index">The declared index of the participant.</param>
@@ -636,9 +665,10 @@ internal sealed partial class SequenceParser
     private PlantUmlException InUse(int index, string consequence, PlantUmlLocation location, string hint)
     {
         var participant = _participants[index];
+        var since = _declared.Contains(index) ? "declared in" : "in use since";
         return new PlantUmlException(
             PlantUmlDiagnosticCodes.StatementUnsupported,
-            string.Create(CultureInfo.InvariantCulture, $"the participant '{Shorten(participant.Code)}' is in use since line {participant.Location.Line}, {consequence}"),
+            string.Create(CultureInfo.InvariantCulture, $"the participant '{Shorten(participant.Code)}' is {since} line {participant.Location.Line}, {consequence}"),
             location,
             hint);
     }

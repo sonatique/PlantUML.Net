@@ -245,12 +245,9 @@ internal sealed partial class SequenceParser
             };
             if (reader.AtEnd)
             {
-                if (participant.Fill is not null)
-                {
-                    RefuseChange(participant, p => p.Fill, "color", place);
-                }
-
-                AddCreate(_byCode.TryGetValue(name.Text, out var index) ? index : Declare(participant), statement.Location);
+                var index = _byCode.TryGetValue(name.Text, out var known) ? known : DeclareOrMove(participant);
+                ColorCreated(index, participant.Fill, place);
+                AddCreate(index, statement.Location);
                 return;
             }
         }
@@ -302,7 +299,6 @@ internal sealed partial class SequenceParser
             reader.Location,
             "write the label after a colon: 'A -> B : label'");
         CheckLabel(label, statement.Location);
-        var known = _participants.Count;
         var left = syntax.Left is null ? -1 : Participant(syntax.Left, statement);
         var right = syntax.Right is null ? left : Participant(syntax.Right, statement);
         SequenceArrow message;
@@ -329,17 +325,7 @@ internal sealed partial class SequenceParser
                 throw Error("'**' does not stand with another shorthand", statement.Location, "write 'A -> B **', and 'activate B' on the next line");
             }
 
-            // PlantUML loses the color, as after 'create'
-            if (fill is not null)
-            {
-                var colored = _participants[receiver] with { Fill = fill };
-                if (receiver < known)
-                {
-                    RefuseChange(colored, p => p.Fill, "color", colorAt);
-                }
-
-                _participants[receiver] = colored;
-            }
+            ColorCreated(receiver, fill, colorAt);
 
             // (as in PlantUML, it creates nothing right after a delay)
             if (!_delayed)
