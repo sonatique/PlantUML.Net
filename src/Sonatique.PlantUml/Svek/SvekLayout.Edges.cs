@@ -582,13 +582,11 @@ internal sealed partial class SvekLayout
         var routed = work.Edges.Where(e => e.Placed is not null).ToList();
         var lines = routed.Select(e => DrawnLines(e.Link, e.Placed!.Route, _diagram.LineType)).ToList();
         var labels = routed.Select(e => IsFree(e) ? null : LabelBox(e, e.Placed!.Route)).ToList();
-        var ends = routed.SelectMany(e => new[] { e.Placed!.Tail?.Box, e.Placed.Head?.Box, e.Placed.TailRole?.Box, e.Placed.HeadRole?.Box, e.Placed.TailQualifier?.Box, e.Placed.HeadQualifier?.Box }).OfType<SceneRect>().ToList();
+        var ends = PlacedLabels(work);
         foreach (var k in Enumerable.Range(0, routed.Count).OrderBy(k => IsFree(routed[k])))
         {
             _meter.Charge(routed.Count);
-            List<List<SvekPoint>> others = routed[k].Slot is not { } slot || (slot.Text is null && !IsFree(routed[k]) && !IsNoteWithoutPlace(routed[k]))
-                ? []
-                : [.. routed.Select((e, i) => (e, i)).Where(p => p.i != k && p.e.Placed!.Drawn).SelectMany(p => lines[p.i])];
+            List<List<SvekPoint>> others = routed[k].Slot is null ? [] : [.. routed.Select((e, i) => (e, i)).Where(p => p.i != k && p.e.Placed!.Drawn).SelectMany(p => lines[p.i])];
             List<SceneRect> blocked = [.. ends, .. labels.Where((_, i) => i != k).OfType<SceneRect>()];
             labels[k] = PlaceLabel(work, routed[k], lines[k], others, blocked);
         }
@@ -1526,7 +1524,8 @@ internal sealed partial class SvekLayout
     ///     Places the label slot of a link: at the center dagre gave it, or above the middle of the route of a link in one
     ///     rank (which dagre gives no label place), then moved away from the drawn curve of the route until the label
     ///     keeps <see cref="LabelClearance"/> from the lines of every drawn link and overlaps no unit and no other label;
-    ///     the note on the link is placed in the slot.
+    ///     the note on the link is placed in the slot. A label or a note that something is still in the way of goes with
+    ///     its slot to the best place along the line.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge, with its placed link.</param>
@@ -1542,25 +1541,24 @@ internal sealed partial class SvekLayout
             return null;
         }
 
-        // A note on a link that dagre keeps no place for stays beside the middle of the line only where nothing is
+        // (dagre placed the label beside its own route, which the drawn curve no longer follows exactly.) A note on a link
+        // that dagre keeps no place for stays beside the middle of the line only where nothing is
         var center = edge.LabelCenter ?? BesideMiddle(placed.Route, slot);
-        var search = IsFree(edge) || IsNoteWithoutPlace(edge);
-        if (search)
+        SceneRect At(SceneRect part) => part with { X = center.X - (slot.Width / 2) + part.X, Y = center.Y - (slot.Height / 2) + part.Y };
+        List<SceneRect> taken = [.. blocked, .. work.LinkNotes.Select(n => n.Box), .. FrameBoxes(work, edge, whole: false)];
+        var isNote = IsNoteWithoutPlace(edge);
+        var shift = IsFree(edge) || (slot.Text is null && !isNote) ? null
+            : ClearOfLink(work, own, others, isNote ? taken : blocked, At(isNote ? new SceneRect(0, 0, slot.Width, slot.Height) : slot.TextBox));
+        center = Shifted(center, shift ?? default);
+        if (IsFree(edge) || (isNote && shift is null) || (placed.Drawn && (IsHidden(slot.TextBox) || IsHidden(slot.NoteBox))))
         {
-            List<SceneRect> taken = [.. blocked, .. work.LinkNotes.Select(n => n.Box), .. FrameBoxes(work, edge, whole: false)];
-            center = !IsFree(edge) && ClearOfLink(work, own, others, taken, new SceneRect(center.X - (slot.Width / 2), center.Y - (slot.Height / 2), slot.Width, slot.Height)) is { } move
-                ? new SvekPoint(center.X + move.X, center.Y + move.Y)
-                : FreePlace(work, slot, placed.Route, own, others, taken, double.PositiveInfinity).Center;
+            center = FreePlace(work, slot, placed.Route, own, others, taken, double.PositiveInfinity).Center;
         }
 
-        var (x, y) = (center.X - (slot.Width / 2), center.Y - (slot.Height / 2));
         SceneRect? placedBox = null;
         if (slot.Text is { } text)
         {
-            // (dagre placed the label beside its own route, which the drawn curve no longer follows exactly)
-            var shift = search ? null : ClearOfLink(work, own, others, blocked, new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height));
-            (x, y) = (x + (shift?.X ?? 0), y + (shift?.Y ?? 0));
-            var box = new SceneRect(x + slot.TextBox.X, y + slot.TextBox.Y, slot.TextBox.Width, slot.TextBox.Height);
+            var box = At(slot.TextBox);
             double? angle = null;
             if (slot.ArrowSize > 0)
             {
@@ -1574,14 +1572,31 @@ internal sealed partial class SvekLayout
 
         if (slot.Note is { } note)
         {
-            work.LinkNotes.Add(new WNote(note, slot.NoteText!, new SceneRect(x + slot.NoteBox.X, y + slot.NoteBox.Y, slot.NoteBox.Width, slot.NoteBox.Height)));
+            work.LinkNotes.Add(new WNote(note, slot.NoteText!, At(slot.NoteBox)));
         }
 
         return placedBox;
+
+        bool IsHidden(SceneRect part)
+        {
+            _meter.Charge(((own.Sum(l => l.Count) + others.Sum(l => l.Count)) / 4) + work.Units.Count + taken.Count);
+            var inner = Grow(At(part), -LabelMargin);
+            return part.Width > 0
+                && (own.Concat(others).Any(l => Crosses(l, inner)) || work.Units.Exists(u => Overlaps(u.Box, inner) || (u.NameBox is { } name && Overlaps(name, inner)))
+                    || PlacedLabels(work).Concat(work.LinkNotes.Select(n => n.Box)).Any(b => Overlaps(b, inner)));
+        }
     }
 
     /// <summary>
-    ///     Finds a place for the label slot of a link without a rank: right beside its line, on either side, as near to its
+    ///     Gets the boxes of the labels on links that have their place.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <returns>The boxes.</returns>
+    private static List<SceneRect> PlacedLabels(ScopeWork work) => work.Edges.Select(e => e.Placed).OfType<WLink>()
+        .SelectMany(p => new[] { p.Tail, p.Head, p.TailRole, p.HeadRole, p.TailQualifier, p.HeadQualifier, p.Label }).OfType<WLabel>().Select(l => l.Box).ToList();
+
+    /// <summary>
+    ///     Finds a place for the label slot of a link anywhere along it: right beside its line, on either side, as near to its
     ///     middle as it is clear. There it is on no node and no other label, and no other line is nearer to it than its
     ///     own. Where no place is clear, it is the one with the least in its way.
     /// </summary>
@@ -1708,7 +1723,7 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Gets how far a label must move, away from the lines its link draws, to keep <see cref="LabelClearance"/> from
     ///     them and from the lines of the other drawn links and overlap no unit and no other label: one pixel at a time;
-    ///     a label with no clear place within its reach stays where it was placed.
+    ///     at most <see cref="LabelClearSteps"/>.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="lines">The lines of the link (<see cref="DrawnLines"/>); the first is its curve.</param>

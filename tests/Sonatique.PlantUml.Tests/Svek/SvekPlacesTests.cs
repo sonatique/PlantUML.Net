@@ -1,0 +1,70 @@
+using Sonatique.PlantUml.Class;
+using Sonatique.PlantUml.Description;
+using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.State;
+using Sonatique.PlantUml.Svek;
+using static Sonatique.PlantUml.Tests.Svek.SvekTestHelpers;
+
+namespace Sonatique.PlantUml.Tests.Svek;
+
+/// <summary>
+///     Measures drawings whose texts and lines could be on each other, for all diagrams of elements and links.
+/// </summary>
+public class SvekPlacesTests
+{
+    /// <summary>
+    ///     Validates that the label of a link and the note on it go to a free place beside the line, wherever that is, when
+    ///     nothing is free next to the place that they were made for: under each text a line, an element, a label or a note
+    ///     was in the way.
+    /// </summary>
+    /// <param name="body">The diagram.</param>
+    [Theory]
+    [InlineData("class C0\nclass C1\nC1 \"0..*\" --> C0\nC0 --> C1 : 0..1 per day\nC1 --> C0")]
+    [InlineData("state S1\nstate S2\nS1 --> S2 : previous\nS2 --> S1 : a label\nnote right of S1 : a note")]
+    [InlineData("rectangle \"a longer name\" as D1\n[D2]\nactor D3\nD3 -left-> D1\nD2 -> D1 : previous\nD3 --> D1 : uses")]
+    [InlineData("class C0\nclass C1\nclass C2\nclass C3\nC0 [key] -> \"many\" C3 : previous\nC3 -> C1 : uses\nC3 -> C3 : a label\nC1 --> C1")]
+    [InlineData("interface D1\nnode D2\nD2 -[norank]-> D1 : go\nD1 -> \"1\" D2\nD2 --> D1 : sends a message")]
+    [InlineData("[D1]\nusecase D2\nD1 ..> D2\nnote on link : on it\nD2 --> D1 : sends a message")]
+    [InlineData("skinparam linetype ortho\nrectangle \"a longer name\" as D1\ninterface D2\nD1 -> D2\nD1 \"0..*\" --> D1 : 0..1 per day")]
+    [InlineData("skinparam linetype polyline\ninterface D1\ncomponent D2\nD1 ---> D2\nD1 ---> D1 : go\nD1 -- D1\nnote on link : on it")]
+    public void PlantUmlSvekLayout_Run_LabelsAndNotesOfLinks_AreClear(string body) => Assert.Empty(HiddenTexts(Placed(body)));
+
+    /// <summary>
+    ///     Lays the diagram of a text out.
+    /// </summary>
+    /// <param name="body">The lines between the first and the last.</param>
+    /// <returns>The placement.</returns>
+    private static SvekPlacement Placed(string body) => Place(PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml").Diagram switch
+    {
+        ClassModel model => model.Lower(Context()),
+        DescriptionModel model => model.Lower(Context()),
+        var model => ((StateModel)model).Lower(Context()),
+    });
+
+    /// <summary>
+    ///     Finds the texts and notes on links with something on them.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <returns>What is on what.</returns>
+    private static List<string> HiddenTexts(SvekPlacement placement)
+    {
+        var drawn = placement.Links.Where(l => l.Drawn).ToList();
+        var texts = drawn.SelectMany(l => new[] { l.Label, l.TailLabel, l.HeadLabel, l.TailRole, l.HeadRole }.Where(t => t is not null).Select(t => (Name: $"a text of {NameOf(l)}", t!.Box)))
+            .Concat(placement.Notes.Where(n => n.Note.Link is not null).Select(n => (Name: "a note on a link", n.Box))).ToList();
+        var boxes = placement.Entities.Select(e => (Name: e.Entity.Id, e.Box)).Concat(placement.Notes.Where(n => n.Note.Link is null).Select(n => (Name: n.Note.Id, n.Box))).ToList();
+        return
+        [
+            .. from line in drawn from text in texts where Samples(line).Any(p => IsInside(text.Box, p)) select $"the line {NameOf(line)} runs through {text.Name}",
+            .. from box in boxes.Concat(texts) from text in texts where box != text && Overlap(box.Box, Smaller(text.Box)) select $"{text.Name} is on {box.Name}",
+        ];
+
+        static SceneRect Smaller(SceneRect box) => new(box.X + 1, box.Y + 1, box.Width - 2, box.Height - 2);
+    }
+
+    /// <summary>
+    ///     Names a link in a message.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    /// <returns>Its two ends.</returns>
+    private static string NameOf(PlacedLink link) => $"{link.Link.From.Id} to {link.Link.To.Id}";
+}

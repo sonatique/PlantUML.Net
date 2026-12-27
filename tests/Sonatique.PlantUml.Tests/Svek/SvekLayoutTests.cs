@@ -555,11 +555,10 @@ public class SvekLayoutTests
 
     /// <summary>
     ///     Validates that a label with no clear place within 32 pixels (the label of a loop on a small entity, right of
-    ///     which stands a large entity of its row) stays where it was placed: right of the loop, at the middle of the
-    ///     entity.
+    ///     which stands a large entity of its row) goes to a clear place elsewhere along its line.
     /// </summary>
     [Fact]
-    public void PlantUmlSvekLayout_Run_LabelWithNoClearPlace_StaysWhereItWasPlaced()
+    public void PlantUmlSvekLayout_Run_LabelWithNoClearPlaceNearby_GoesAlongItsLine()
     {
         // Arrange
         var (a, b) = (Entity("A", 40, 40), Entity("B", 200, 200));
@@ -573,10 +572,9 @@ public class SvekLayoutTests
         var placement = Place(diagram);
 
         // Assert
-        var boxA = BoxOf(placement, "A");
         var label = LinkOf(placement, "loop").Label!.Box;
-        Assert.Equal(boxA.Right + 18 + 8 + SvekLayout.LabelOffset, label.X, 6);
-        Assert.Equal(boxA.Y + (boxA.Height / 2), label.Y + (label.Height / 2), 6);
+        Assert.All(placement.Entities, e => Assert.False(Overlap(e.Box, label)));
+        Assert.All(placement.Links, l => Assert.DoesNotContain(Samples(l), p => IsInside(label, p)));
     }
 
     /// <summary>
