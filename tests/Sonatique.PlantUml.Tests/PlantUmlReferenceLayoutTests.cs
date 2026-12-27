@@ -428,10 +428,48 @@ public class PlantUmlReferenceLayoutTests
         foreach (var box in expected)
         {
             Assert.True(
-                ours.Exists(b => Math.Abs(b.X - box.X) <= Tolerance && Math.Abs(b.Y - box.Y) <= Tolerance && Math.Abs(b.Right - box.Right) <= Tolerance && Math.Abs(b.Bottom - box.Bottom) <= Tolerance),
+                ours.Exists(b => IsNear(b, box)),
                 string.Create(CultureInfo.InvariantCulture, $"no shape at ({box.X}, {box.Y}) of {box.Width} x {box.Height}"));
         }
+
+        AssertActivityArrows(golden, scene);
     }
+
+    /// <summary>
+    ///     Asserts that every line and every arrow head of PlantUML's picture has one of ours at its place and in its
+    ///     color. The arrows of several colors are two pixels apart, which is more than the tolerance.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">Our scene.</param>
+    private static void AssertActivityArrows(XDocument golden, Scene scene)
+    {
+        var ours = scene.Items.OfType<ScenePath>().Where(p => p.Stroke is not null)
+            .Select(p => (Box: Scene.BoundsOf([p])!.Value, Color: $"#{p.Stroke!.Color.R:X2}{p.Stroke.Color.G:X2}{p.Stroke.Color.B:X2}")).ToList();
+        foreach (var shape in golden.Descendants().Where(e => e.Name == Svg + "line" || e.Name == Svg + "polygon"))
+        {
+            var numbers = shape.Name == Svg + "line"
+                ? new[] { "x1", "y1", "x2", "y2" }.Select(name => Number(shape.Attribute(name)!.Value)).ToList()
+                : shape.Attribute("points")!.Value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(Number).ToList();
+            var xs = numbers.Where((_, i) => i % 2 == 0).ToList();
+            var ys = numbers.Where((_, i) => i % 2 == 1).ToList();
+            var box = new SceneRect(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
+            var style = shape.Attribute("style")!.Value;
+            var color = style[(style.IndexOf("stroke:", StringComparison.Ordinal) + 7)..].Split(';')[0].ToUpperInvariant();
+            color = color.Length == 4 ? "#" + string.Concat(color[1..].Select(c => new string(c, 2))) : color;
+            Assert.True(
+                ours.Exists(o => o.Color == color && IsNear(o.Box, box)),
+                string.Create(CultureInfo.InvariantCulture, $"no {shape.Name.LocalName} in {color} at ({box.X}, {box.Y}) of {box.Width} x {box.Height}"));
+        }
+    }
+
+    /// <summary>
+    ///     Decides whether two boxes are the same within the tolerance.
+    /// </summary>
+    /// <param name="a">The first box.</param>
+    /// <param name="b">The second box.</param>
+    /// <returns>True when each side is.</returns>
+    private static bool IsNear(SceneRect a, SceneRect b) =>
+        Math.Abs(a.X - b.X) <= Tolerance && Math.Abs(a.Y - b.Y) <= Tolerance && Math.Abs(a.Right - b.Right) <= Tolerance && Math.Abs(a.Bottom - b.Bottom) <= Tolerance;
 
     /// <summary>
     ///     Gets the groups of the golden with a class.
