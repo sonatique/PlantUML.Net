@@ -336,10 +336,10 @@ public class SvekGeometryTests
     }
 
     /// <summary>
-    ///     Validates the crow's feet and the triangles with a bar or dots against the numbers of PlantUML's
+    ///     Validates the crow's feet, the triangles with a bar or dots, and the circled cross against the numbers of PlantUML's
     ///     <c>svek/extremity</c> classes (<c>ExtremityCrowfoot</c>, <c>ExtremityCircleCrowfoot</c>,
     ///     <c>ExtremityLineCrowfoot</c>, <c>ExtremityCircleLine</c>, <c>ExtremityDoubleLine</c>,
-    ///     <c>ExtremityExtendsLike</c>): how far the line stops before the entity, and the box and the fill of every shape
+    ///     <c>ExtremityExtendsLike</c>, <c>ExtremityCircleCross</c>): how far the line stops before the entity, and the box and the fill of every shape
     ///     of an end at the origin that arrives from the left.
     /// </summary>
     /// <param name="decor">The decoration.</param>
@@ -353,6 +353,7 @@ public class SvekGeometryTests
     [InlineData("DoubleLine", 8, "None -4 -4 -4 4|None -7 -4 -7 4|None -8 0 0 0")]
     [InlineData("Redefines", 18, "Background -19 -7 0 7|None -22.8 -7 -22.8 7")]
     [InlineData("DefinedBy", 18, "Background -19 -7 0 7|Line -26.7 -7 -22.7 -3|Line -26.7 3 -22.7 7")]
+    [InlineData("CircleCross", 8, "Background -7 -7 7 7|None -4.95 -4.95 4.95 4.95|None -4.95 -4.95 4.95 4.95")]
     public void PlantUmlSvekGeometry_Extremity_FeetAndTriangles_HavePlantUmlNumbers(string decor, double contact, string shapes)
     {
         // Act

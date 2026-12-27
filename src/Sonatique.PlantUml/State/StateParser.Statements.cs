@@ -106,6 +106,12 @@ internal sealed partial class StateParser
             throw SvekSyntax.VisibilityError(statement);
         }
 
+        var circle = text.IndexOf(">o ", StringComparison.Ordinal);
+        if (circle > 0 && text.AsSpan(0, circle) is var arrow && arrow.Contains('-') && !arrow.Contains(':'))
+        {
+            throw Unsupported("the circle at the end of a transition is not drawn", statement.Location);
+        }
+
         throw CommonStatements.Mistake(statement) ?? Error(
             $"'{Shorten(text)}' is not a state diagram statement",
             statement.Location,
@@ -555,7 +561,7 @@ internal sealed partial class StateParser
         var tail = arrow.TailDecor;
         var head = arrow.HeadDecor;
         var forward = tail is LinkDecor.None or LinkDecor.NotNavigable && head == LinkDecor.Arrow;
-        var backward = tail == LinkDecor.Arrow && head == LinkDecor.None;
+        var backward = tail == LinkDecor.Arrow && head is LinkDecor.None or LinkDecor.NotNavigable;
         if ((!forward && !backward) || arrow.Dotted || arrow.Doubled || arrow.Middle != LinkMiddle.None || read.TailRole is not null
             || read.HeadRole is not null || read.TailQualifier is not null || read.HeadQualifier is not null)
         {
@@ -565,18 +571,14 @@ internal sealed partial class StateParser
                 "write a transition as 'A --> B' (or 'A -> B', 'A -down-> B', 'A -[dashed]-> B', 'B <-- A')");
         }
 
-        if (tail == LinkDecor.NotNavigable)
-        {
-            throw Unsupported("the cross at the start of a transition is not drawn", location);
-        }
-
         var label = RawLabel(read);
         CheckLabel(label, location);
         _readAfterDeclarations.Add((_position, () => AddTransition(statement, read, label, CurrentPlace)));
     }
 
     /// <summary>
-    ///     Finds the ends of a transition and adds it.
+    ///     Finds the ends of a transition and adds it. As in PlantUML, <c>A &lt;-- B</c> goes from B to A; A stands first
+    ///     when no direction is written.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="read">The link statement.</param>
@@ -587,9 +589,10 @@ internal sealed partial class StateParser
     {
         var arrow = read.Arrow;
         var location = read.Location;
-        var from = ResolveEnd(read.From, source: true, statement, current);
+        var backward = arrow.HeadDecor != LinkDecor.Arrow;
+        var from = ResolveEnd(backward ? read.To : read.From, source: true, statement, current);
         _position++;
-        var to = ResolveEnd(read.To, source: false, statement, current);
+        var to = ResolveEnd(backward ? read.From : read.To, source: false, statement, current);
         if (_transitions.Count >= _limits.MaxEdges)
         {
             throw new PlantUmlException(
@@ -601,15 +604,15 @@ internal sealed partial class StateParser
 
         var transition = new StateTransition("link#" + (_transitions.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), from, to, location)
         {
-            TailDecor = arrow.TailDecor,
-            HeadDecor = arrow.HeadDecor,
+            TailDecor = (backward ? arrow.HeadDecor : arrow.TailDecor) == LinkDecor.None ? LinkDecor.None : LinkDecor.CircleCross,
+            HeadDecor = LinkDecor.Arrow,
             Style = arrow.ResolveStyle(doubledIsBold: false),
             Thickness = arrow.Thickness,
             Color = arrow.Color ?? read.Color,
             Colors = arrow.Colors,
             TextColor = read.TextColor,
             Length = arrow.Length,
-            Direction = arrow.Direction,
+            Direction = backward && arrow.Direction == LinkDirection.None ? LinkDirection.Up : arrow.Direction,
             NoRank = arrow.NoRank,
             Label = label,
         };

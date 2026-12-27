@@ -70,6 +70,9 @@ internal enum LinkDecor
     /// <summary>The circled plus of a nested element (<c>+</c>).</summary>
     Plus,
 
+    /// <summary>The circled cross at the start of a transition (<c>x</c> in a state diagram).</summary>
+    CircleCross,
+
     /// <summary>The upper half arrow (<c>\\</c>).</summary>
     HalfArrowUp,
 

@@ -65,7 +65,7 @@ internal static partial class SvekGeometry
     ///     before the tip. The sizes are PlantUML's: the arrow head 9 long and 8 wide with its line stopping 5 before the
     ///     tip, the extension triangle 18 long and 12 wide, the diamonds 12 long and 8 wide, the circles of radius 6
     ///     (stroke 1.5), the socket arc of radius 9 over 140 degrees, the square of 10, the circled plus of radius 8, the
-    ///     cross 8 by 8 at 5 from the tip, the half arrows 9 long, the crow's foot 8 long and 16 wide (12 with a bar or a
+    ///     circled cross of radius 7 around the tip, the cross 8 by 8 at 5 from the tip, the half arrows 9 long, the crow's foot 8 long and 16 wide (12 with a bar or a
     ///     circle, whose radius is 4), and the triangles of a redefinition and a definition 19 long and 14 wide, with a bar
     ///     or two dots behind them.
     /// </remarks>
@@ -94,6 +94,7 @@ internal static partial class SvekGeometry
         ExtremityPart Dot(double c) => new(Circle(At(-24.7, c).X, At(-24.7, c).Y, 2), ExtremityFill.Line, null);
 
         var back = angle + Math.PI;
+        var diagonal = 7 * Math.Sqrt(0.5);
         return decor switch
         {
             LinkDecor.Arrow => new SvekExtremity(decor, [new(Polygon((0, 0), (-9, -4), (-5, 0), (-9, 4)), ExtremityFill.Line, null)], 5),
@@ -109,6 +110,14 @@ internal static partial class SvekGeometry
                 decor,
                 [new(Circle(At(-6, 0).X, At(-6, 0).Y, 6), decor == LinkDecor.CircleFill ? ExtremityFill.Line : ExtremityFill.Background, 1.5)],
                 12),
+            LinkDecor.CircleCross => new SvekExtremity(
+                decor,
+                [
+                    new(Circle(tip.X, tip.Y, 7), ExtremityFill.Background, 1.5),
+                    new(SceneShapes.Line(tip.X + diagonal, tip.Y + diagonal, tip.X - diagonal, tip.Y - diagonal), ExtremityFill.None, null),
+                    new(SceneShapes.Line(tip.X + diagonal, tip.Y - diagonal, tip.X - diagonal, tip.Y + diagonal), ExtremityFill.None, null),
+                ],
+                8),
             LinkDecor.CircleConnect => new SvekExtremity(
                 decor,
                 [

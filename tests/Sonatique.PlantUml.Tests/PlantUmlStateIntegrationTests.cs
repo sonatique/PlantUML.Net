@@ -129,12 +129,40 @@ public class PlantUmlStateIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that the cross at the start of a transition stands in a circle on the border of its state, in the
+    ///     color of the line, and that the line begins 8 away from the border, as in PlantUML.
+    /// </summary>
+    /// <param name="transition">The transition from A to B.</param>
+    [Theory]
+    [InlineData("A x-[#FF0000]-> B")]
+    [InlineData("B <-[#FF0000]-x A")]
+    public void PlantUml_State_CrossAtTheStart_StandsInACircle(string transition)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\ntop to bottom direction\nstate A\nstate B\n{transition}\n@enduml\n").LayoutScene();
+
+        // Assert
+        var parts = scene.Items.Where(i => i.Role == "link-tail").Cast<ScenePath>().ToList();
+        Assert.Equal([1.5, 1, 1], parts.Select(p => p.Stroke!.Width));
+        Assert.All(parts, p => Assert.Equal(new Rgba32(255, 0, 0, 255), p.Stroke!.Color));
+        Assert.Equal(SkinTheme.White, parts[0].Fill);
+        static SceneRect BoxOf(IEnumerable<SceneItem> items) => Scene.BoundsOf(items.OfType<ScenePath>().Select(p => p with { Stroke = null }))!.Value;
+        var circle = BoxOf([parts[0]]);
+        var line = BoxOf(scene.Items.Where(i => i.Role == "link"));
+        Assert.Equal((14.0, 14.0), (Math.Round(circle.Width, 3), Math.Round(circle.Height, 3)));
+        var state = BoxOf(scene.Items.Where(i => i is { Role: "state", Id: "A" }));
+        var center = circle.Y + 7;
+        Assert.Equal(0, Math.Min(Math.Abs(state.Bottom - center), Math.Abs(state.Y - center)), 0.5);
+        Assert.Equal(8, Math.Max(line.Y - center, center - line.Bottom), 3);
+    }
+
+    /// <summary>
     ///     Validates that a diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
     /// <param name="body">The statements.</param>
     /// <param name="line">The line of the refusal.</param>
     [Theory]
-    [InlineData("[*] --> A\nA x--> C", 3)]
+    [InlineData("[*] --> A\nA -->o C", 3)]
     public void PlantUml_State_UnsupportedStatement_IsRefused(string body, int line)
     {
         // Act

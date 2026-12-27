@@ -29,25 +29,50 @@ public class StateParserTests
 
     /// <summary>
     ///     Validates that a transition creates its states, reads its length, direction, style, color, and label as
-    ///     written, and that a reverse arrow puts the head at its first end.
+    ///     written.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_Transitions_ReadTheirArrows()
     {
         // Act
-        var model = Parse("A -> B : one dash\nB ---> C\nC -up-> A : \"quoted\" >\nA -[dashed]-> C\nB -[#red,thickness=2]-> A\nC <-- D");
+        var model = Parse("A -> B : one dash\nB ---> C\nC -up-> A : \"quoted\" >\nA -[dashed]-> C\nB -[#red,thickness=2]-> A");
 
         // Assert
         var t = model.Transitions;
-        Assert.Equal(["A", "B", "C", "D"], model.Elements.Select(e => e.Id));
+        Assert.Equal(["A", "B", "C"], model.Elements.Select(e => e.Id));
         Assert.Equal((1, "one dash"), (t[0].Length, t[0].Label));
         Assert.Equal(3, t[1].Length);
         Assert.Null(t[1].Label);
         Assert.Equal((LinkDirection.Up, "\"quoted\" >"), (t[2].Direction, t[2].Label));
         Assert.Equal(LinkStyle.Dashed, t[3].Style);
         Assert.Equal((new Rgba32(0xFF, 0, 0, 255), 2.0), (t[4].Color!.Value, t[4].Thickness!.Value));
-        Assert.Equal((LinkDecor.Arrow, LinkDecor.None), (t[5].TailDecor, t[5].HeadDecor));
-        Assert.All(t.Take(5), x => Assert.Equal((LinkDecor.None, LinkDecor.Arrow), (x.TailDecor, x.HeadDecor)));
+        Assert.All(t, x => Assert.Equal((LinkDecor.None, LinkDecor.Arrow), (x.TailDecor, x.HeadDecor)));
+    }
+
+    /// <summary>
+    ///     Validates that a reverse arrow is a transition from its second end, as in PlantUML: <c>[*]</c> before it is the
+    ///     end, a direction word says where the first end stands, and the second state is there first.
+    /// </summary>
+    /// <param name="transition">The transition.</param>
+    /// <param name="expected">The two ends, the direction, and the length.</param>
+    [Theory]
+    [InlineData("A <-- B", "B>A Up 2")]
+    [InlineData("A <- B : go", "B>A Up 1")]
+    [InlineData("A <---up- B", "B>A Up 4")]
+    [InlineData("A <-right- B", "B>A Right 1")]
+    [InlineData("A <-[#red]- B", "B>A Up 2")]
+    [InlineData("[*] <-- A", "A>.end. Up 2")]
+    [InlineData("A <-- [*]", ".start.>A Up 2")]
+    public void PlantUmlStateParser_Parse_ReverseArrow_GoesToTheFirstEnd(string transition, string expected)
+    {
+        // Act
+        var model = Parse(transition);
+
+        // Assert
+        var read = model.Transitions.Single();
+        Assert.Equal(expected, $"{read.From.Id}>{read.To.Id} {read.Direction} {read.Length}");
+        Assert.Equal((LinkDecor.None, LinkDecor.Arrow), (read.TailDecor, read.HeadDecor));
+        Assert.Same(read.From, model.Elements[0]);
     }
 
     /// <summary>
@@ -168,7 +193,7 @@ public class StateParserTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("state P [[http://a.example]] #zz", "'zz' is not a color")]
-    [InlineData("Order x--> Paid", "the cross at the start of a transition is not drawn")]
+    [InlineData("Order x..> Paid", "'x..>' is not a transition arrow")]
     [InlineData("note right of Nobody : memo", "the note is on 'Nobody', but nothing has this name")]
     [InlineData("scale two", "'scale two' is not a size")]
     public void PlantUmlStateParser_Parse_RefusalOfEveryReading_HasItsLine(string statement, string reason)
@@ -678,7 +703,31 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates that a statement that is not drawn is refused at its line: a cross at the start of a transition, a
+    ///     Validates that a transition may start with a cross, on both sides of the arrow, with a style, a direction, a
+    ///     label and a pseudo-state, as in PlantUML: the cross stands in a circle.
+    /// </summary>
+    /// <param name="transition">The transition.</param>
+    /// <param name="expected">Its two ends.</param>
+    /// <param name="label">The label.</param>
+    [Theory]
+    [InlineData("A x-> B", "A>B", null)]
+    [InlineData("A x-left[bold]-> B : go", "A>B", "go")]
+    [InlineData("A x-->B", "A>B", null)]
+    [InlineData("[*] x-[#red]-> A", ".start.>A", null)]
+    [InlineData("A <-x B", "B>A", null)]
+    [InlineData("A <--x [*] : x", ".start.>A", "x")]
+    public void PlantUmlStateParser_Parse_CrossAtTheStart_StandsInACircle(string transition, string expected, string? label)
+    {
+        // Act
+        var read = Parse($"state A\n{transition}").Transitions.Single();
+
+        // Assert
+        Assert.Equal((expected, label), ($"{read.From.Id}>{read.To.Id}", read.Label));
+        Assert.Equal((LinkDecor.CircleCross, LinkDecor.Arrow), (read.TailDecor, read.HeadDecor));
+    }
+
+    /// <summary>
+    ///     Validates that a statement that is not drawn is refused at its line: a circle at the end of a transition, a
     ///     <c>json</c> block, a <c>remove</c> with a regular expression, and what PlantUML leaves out: a description of a
     ///     frame, and every text of a symbol that shows none, in a declaration, before it, after it, or in a name.
     /// </summary>
@@ -686,7 +735,7 @@ public class StateParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("A x--> B", 3, "the cross at the start of a transition is not drawn")]
+    [InlineData("A -->o B", 3, "the circle at the end of a transition is not drawn")]
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a state diagram")]
     [InlineData("state J <<join>>\nJ : text", 4, "the text of the fork or join 'J' is not drawn; this symbol shows no text")]
     [InlineData("state C <<choice>> : text\nC : more", 3, "the text of the choice 'C' is not drawn; this symbol shows no text")]
