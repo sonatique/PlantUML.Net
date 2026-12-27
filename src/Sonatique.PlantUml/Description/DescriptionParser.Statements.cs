@@ -56,6 +56,14 @@ internal sealed partial class DescriptionParser
         DescriptionSymbol.Stack,
     ];
 
+    /// <summary>
+    ///     Gets the symbol of a keyword that opens a container, for the frames of a class diagram.
+    /// </summary>
+    /// <param name="keyword">The keyword.</param>
+    /// <returns>The symbol, or null for another word.</returns>
+    internal static DescriptionSymbol? ContainerSymbol(string keyword) =>
+        SymbolKeywords.TryGetValue(keyword, out var symbol) && ContainerSymbols.Contains(symbol) ? symbol : null;
+
     /// <summary>The keywords of the statements of other diagram types, which a description diagram refuses.</summary>
     private static readonly HashSet<string> MixingKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -152,8 +160,9 @@ internal sealed partial class DescriptionParser
             case "scale":
                 _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
                 return index;
-            case "together" when text.TrimEnd().EndsWith('{'):
-                throw Unsupported("'together' groups are not drawn", statement.Location);
+            case "together" when SvekSyntax.OpensTogether(text):
+                Open(new OpenBlock(CurrentContainer, CurrentPlace, new SvekTogether(CurrentTogether), statement.Location, "together group"));
+                return index;
             case "json" or "map" when text.TrimEnd().EndsWith('{'):
                 throw Unsupported($"'{word}' blocks are not drawn in a {_type} diagram", statement.Location);
             case "hide" or "show":
@@ -240,17 +249,32 @@ internal sealed partial class DescriptionParser
                 throw Error($"the {SymbolKeyword(anonymous)} symbol cannot hold elements", statement.Locate(i), "hold elements in a container symbol such as node, package, or rectangle");
             }
 
-            // PlantUML reads a first stereotype without white space as the name, which is then the title
+            // PlantUML reads a first stereotype without white space, quotes, and braces as the name, which is then the
+            // title, also before 'as' and another name
             var end = i;
-            while (!char.IsWhiteSpace(text[end]) && text[end] is not ('#' or '{'))
+            while (!char.IsWhiteSpace(text[end]) && text[end] is not ('#' or '{' or '}') && !SvekSyntax.IsQuote(text[end]))
             {
                 end++;
             }
 
             var name = text[i..end];
             var named = name.StartsWith("<<", StringComparison.Ordinal) && name.EndsWith(">>", StringComparison.Ordinal);
+            var groupTitle = SvekSyntax.Guillemets(name);
+            var at = end;
+            SvekSyntax.SkipSpaces(text, ref at);
+            if (named && SvekSyntax.TryKeyword(text, ref at, "as"))
+            {
+                SvekSyntax.SkipSpaces(text, ref at);
+                if (SvekSyntax.TryReadName(text, ref at, out var second) && second.Kind is SvekNameKind.Plain or SvekNameKind.Quoted)
+                {
+                    (name, groupTitle) = second.Kind == SvekNameKind.Plain ? (second.Text, groupTitle) : (name, second.Text);
+                    CheckLabel(second.Text, statement.Location);
+                    end = at;
+                }
+            }
+
             var (group, groupPlace) = named
-                ? Declare(name, anonymous, SvekSyntax.Guillemets(name), statement, container: true)
+                ? Declare(name, anonymous, groupTitle, statement, container: true)
                 : Declare(NextAnonymousName(), anonymous, string.Empty, statement, container: true);
             i = named ? end : i;
             SvekSyntax.SkipSpaces(text, ref i);
@@ -440,7 +464,8 @@ internal sealed partial class DescriptionParser
 
     /// <summary>
     ///     Declares an element, or finds the one the name already declares (PlantUML refuses a declaration that changes
-    ///     its symbol: "This element is already defined").
+    ///     its symbol: "This element is already defined"). The opener of a container makes the element that has the name
+    ///     already a container of its symbol, which keeps its text.
     /// </summary>
     /// <param name="code">The name.</param>
     /// <param name="symbol">The symbol.</param>
@@ -468,11 +493,12 @@ internal sealed partial class DescriptionParser
             element = Create(place, symbol, statement.Location);
             element.IsContainer = container;
         }
-        else if (container && _implied.Remove(element))
+        else if (container)
         {
-            element.Symbol = symbol;
+            (element.IsContainer, element.Symbol) = (true, symbol);
+            display = _implied.Remove(element) ? display : element.Display;
         }
-        else if (element.Symbol != symbol || element.IsContainer != container)
+        else if (element.Symbol != symbol || element.IsContainer)
         {
             throw Error(
                 $"the element '{Shorten(code)}' is already defined as {Article(element)}",
@@ -565,7 +591,7 @@ internal sealed partial class DescriptionParser
 
         if (rest == "{" && element.IsContainer)
         {
-            Open(new OpenBlock(element, place, statement.Location, SymbolKeyword(symbol)));
+            Open(new OpenBlock(element, place, null, statement.Location, SymbolKeyword(symbol)));
             return;
         }
 
@@ -767,8 +793,7 @@ internal sealed partial class DescriptionParser
     }
 
     /// <summary>
-    ///     Reads a note statement and attaches the note to its element, to the last link, or keeps it floating; a note
-    ///     on a container is refused, as the engine attaches notes to leaf elements only.
+    ///     Reads a note statement and attaches the note to its element, to the last link, or keeps it floating.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
@@ -792,7 +817,7 @@ internal sealed partial class DescriptionParser
             }
 
             var container = place is null ? CurrentContainer : EnsureContainer(place.Parent!, statement.Location);
-            var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container };
+            var floating = new DescriptionNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Container = container, Together = CurrentTogether };
             _notes.Add(floating);
             if (place is not null)
             {
@@ -802,7 +827,13 @@ internal sealed partial class DescriptionParser
             return index;
         }
 
-        var note = new DescriptionNote(NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Position = read.Position ?? NotePosition.Right };
+        // (a note on a link lies beside the link, not in the block)
+        var note = new DescriptionNote(NextNoteId(), read.Text, read.Location)
+        {
+            Colors = read.Colors,
+            Position = read.Position ?? NotePosition.Right,
+            Container = read.OnLink ? null : CurrentContainer,
+        };
         if (read.OnLink)
         {
             note.OnLink = _lastLink ?? throw Error("'note on link' needs a link before it", statement.Location, "write the note after the link it describes");
@@ -811,8 +842,6 @@ internal sealed partial class DescriptionParser
         {
             switch (ResolveEnd(target, statement.Location))
             {
-                case DescriptionElement { IsContainer: true } container:
-                    throw Unsupported($"a note on {Called("container", container)} is not supported", statement.Location);
                 case DescriptionElement element:
                     note.Target = element;
                     break;

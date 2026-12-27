@@ -1,0 +1,84 @@
+@startuml
+' Frames with nothing in them
+node Hollow {
+}
+package Bag <<bag>> {
+}
+rectangle "Long name" as Rect #yellow {
+}
+archimate #Business "Sales" as Sales {
+}
+queue Line {
+}
+
+' A name of a link and elements that become frames later
+card Client
+Client --> Server
+Hollow --> Server
+node Server {
+  file Service
+}
+artifact Store as "Main store" #lime
+Client --> Store
+database "Other name" as Store <<sql>> #pink {
+  card Table
+}
+agent Entry
+Entry --> Client
+cloud Entry {
+  file Gate
+}
+Gate --> Tool
+archimate #Technology "Tool set" as Tool {
+  file Hammer
+}
+
+' A frame is the same one everywhere
+package place {
+  node Machine {
+    file First
+  }
+}
+package elsewhere {
+  frame Machine as "Not this name" {
+    file Second
+  }
+  file Third
+}
+
+' A first stereotype without blanks is the name
+node <<blade>> as Blade {
+  file Slot
+}
+node <<"quoted">> {
+  file Fourth
+}
+node <<a}b>> {
+  file Fifth
+}
+node <<rack>> {
+  file Sixth
+}
+frame <<rack>> {
+  file Seventh
+}
+
+together {
+  artifact One
+  artifact Two
+  together {
+    artifact Three
+    folder Group {
+      artifact Four
+    }
+  }
+}
+node together {
+  together {
+    file Five
+  }
+}
+One --> Six
+Six --> Two
+together --> Six
+@enduml

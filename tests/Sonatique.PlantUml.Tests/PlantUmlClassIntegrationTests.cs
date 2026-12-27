@@ -131,7 +131,6 @@ public class PlantUmlClassIntegrationTests
     [Theory]
     [InlineData("class A\nclass B\nA }o-- B", 4)]
     [InlineData("class A\nclass B\nA \"r\" --> /role B", 4)]
-    [InlineData("class A\ntogether {\nclass C\n}", 3)]
     public void PlantUml_Class_UnsupportedStatement_IsRefused(string body, int line)
     {
         // Act

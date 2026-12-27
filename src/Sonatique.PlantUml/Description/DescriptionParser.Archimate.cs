@@ -100,14 +100,19 @@ internal sealed partial class DescriptionParser
         }
 
         var element = place.Data as DescriptionElement;
-        if (element is not null && (multiline || (container && !element.IsContainer)))
+        if (element is not null && multiline)
         {
             throw Error($"the element '{Shorten(code)}' is already defined as {Article(element)}", statement.Location, "give this one another name");
         }
 
         // The form over several lines has the look of a rectangle in PlantUML, also for the skin parameters
         element ??= Create(place, multiline ? DescriptionSymbol.Rectangle : DescriptionSymbol.Archimate, statement.Location);
-        element.IsContainer |= container;
+        if (container)
+        {
+            (element.IsContainer, element.Symbol) = (true, DescriptionSymbol.Archimate);
+        }
+
+        _implied.Remove(element);
         element.Display = display;
         element.Colors = colors.Colors;
         if (stereotypes.Count > 0)

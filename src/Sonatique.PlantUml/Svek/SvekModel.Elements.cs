@@ -172,7 +172,7 @@ internal enum ClipShape
 /// </summary>
 internal enum ClusterSymbol
 {
-    /// <summary>No outline (a region of a composite state, or a cluster that the diagram draws itself).</summary>
+    /// <summary>Nothing is drawn: a cluster that only keeps its members side by side (<c>together</c>).</summary>
     None,
 
     /// <summary>A folder with a title tab (a <c>package</c> and a <c>folder</c>).</summary>

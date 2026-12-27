@@ -1,0 +1,81 @@
+@startuml
+title Frames around classes
+
+node "Web server" as web <<machine>> {
+  class Page
+  rectangle Cache {
+    class Entry
+  }
+  package templates {
+    class Template
+  }
+}
+database Store #back:pink;line:red {
+  interface Reader
+}
+cloud Mail {
+  class Letter
+}
+folder Files {
+  class Folder
+}
+frame <<screen>> {
+  class Window
+}
+component Login $internal <<part>> $old [[http://a.example/login]] #lightblue {
+  entity User
+}
+storage Disk <<raid>> {
+  class Block
+}
+artifact Setup {
+  class Installer
+}
+file Settings {
+  class Option
+}
+card Ticket {
+  class Seat
+}
+queue Jobs {
+  class Job
+}
+stack Layers {
+  class Layer
+}
+hexagon Core {
+  class Port
+}
+action Pay {
+  class Bill
+}
+process Ship as "Send the\nparcel" {
+  class Parcel
+}
+rectangle {
+  class Loose
+}
+
+' A tag and an address change nothing
+package plain $x {
+  class P1
+}
+package linked <<module>> [[http://a.example]] #lightyellow {
+  class P2
+}
+namespace spaced [[http://a.example{tip} label]] {
+  class P3
+}
+
+' Opened again: the first title, the last shape and the last colors
+node Again as "First title" #pink {
+  class R1
+}
+cloud Again as "Second title" {
+  class R2
+}
+
+Page --> Store
+web --> Mail
+Page --> Entry
+@enduml

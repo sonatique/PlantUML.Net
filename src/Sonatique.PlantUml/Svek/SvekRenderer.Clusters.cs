@@ -22,12 +22,6 @@ internal sealed class SvekClusterImage : ISvekClusterImage
     /// <summary>The id the items carry.</summary>
     private readonly string _id;
 
-    /// <summary>The title, or null.</summary>
-    private readonly TextBlock? _title;
-
-    /// <summary>The stereotypes, or null.</summary>
-    private readonly TextBlock? _stereotype;
-
     /// <summary>The fill, or null.</summary>
     private readonly Rgba32? _fill;
 
@@ -49,7 +43,7 @@ internal sealed class SvekClusterImage : ISvekClusterImage
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(style);
-        (_symbol, _id, _title, _stereotype) = (symbol, id, title, stereotype);
+        (_symbol, _id, Title, Stereotype) = (symbol, id, title, stereotype);
         _fill = style.Fill;
         _stroke = style.Stroke;
         _roundCorner = style.RoundCorner;
@@ -72,6 +66,12 @@ internal sealed class SvekClusterImage : ISvekClusterImage
         MinWidth = labeled ? Math.Floor(Math.Max(titleW, stereoW)) + suppW + 16 : 0;
     }
 
+    /// <summary>Gets the laid-out title, or null.</summary>
+    public TextBlock? Title { get; }
+
+    /// <summary>Gets the laid-out stereotypes, or null.</summary>
+    public TextBlock? Stereotype { get; }
+
     /// <inheritdoc/>
     public double HeaderHeight { get; }
 
@@ -91,8 +91,8 @@ internal sealed class SvekClusterImage : ISvekClusterImage
         }
 
         var (x, y, w, h) = (box.X, box.Y, box.Width, box.Height);
-        var (titleW, titleH) = (_title?.Width ?? 0, _title?.Height ?? 0);
-        var (stereoW, stereoH) = (_stereotype?.Width ?? 0, _stereotype?.Height ?? 0);
+        var (titleW, titleH) = (Title?.Width ?? 0, Title?.Height ?? 0);
+        var (stereoW, stereoH) = (Stereotype?.Width ?? 0, Stereotype?.Height ?? 0);
         void Shape(IReadOnlyList<SceneSegment> segments, bool filled = true) => items.Add(new ScenePath(segments)
         {
             Role = "cluster",
@@ -174,14 +174,14 @@ internal sealed class SvekClusterImage : ISvekClusterImage
                 break;
         }
 
-        if (_stereotype is not null)
+        if (Stereotype is not null)
         {
-            items.AddRange(_stereotype.Draw(x + stereo.X, y + stereo.Y, TextAlign.Center, "cluster-stereotype").Select(t => t with { Id = _id }));
+            items.AddRange(Stereotype.Draw(x + stereo.X, y + stereo.Y, TextAlign.Center, "cluster-stereotype").Select(t => t with { Id = _id }));
         }
 
-        if (_title is not null)
+        if (Title is not null)
         {
-            items.AddRange(_title.Draw(x + title.X, y + title.Y, TextAlign.Center, "cluster-title", line: _stroke, fill: _fill).Select(t => t with { Id = _id }));
+            items.AddRange(Title.Draw(x + title.X, y + title.Y, TextAlign.Center, "cluster-title", line: _stroke, fill: _fill).Select(t => t with { Id = _id }));
         }
 
         return items;
@@ -202,8 +202,8 @@ internal static partial class SvekRenderer
     /// <remarks>
     ///     A <see cref="ClusterSymbol.Folder"/> (a package) uses the theme's <see cref="SkinElement.Package"/> style
     ///     (black, 1.5 wide, corners of 5, bold title); the other symbols use <see cref="SkinElement.Container"/>
-    ///     (<c>#181818</c>, 1 wide, corners of 5, bold title). Stereotypes are written <c>«name»</c> in italic (12 by
-    ///     default, 14 in description diagrams), one per line, above the title (below it for a folder and a frame).
+    ///     (<c>#181818</c>, 1 wide, corners of 5, bold title). Stereotypes are written <c>«name»</c> in italic 14, one per
+    ///     line, above the title (below it for a folder and a frame).
     /// </remarks>
     /// <param name="symbol">The symbol.</param>
     /// <param name="id">The id of the cluster.</param>
@@ -213,7 +213,6 @@ internal static partial class SvekRenderer
     /// <param name="text">The text layout of the call.</param>
     /// <param name="location">The location of the cluster.</param>
     /// <param name="colors">The colors and the line style of the cluster, or null for the style's.</param>
-    /// <param name="stereotypeSize">The font size of the stereotypes: 12 in class and object diagrams, 14 in description diagrams.</param>
     /// <returns>The image.</returns>
     public static SvekClusterImage ClusterImage(
         ClusterSymbol symbol,
@@ -223,8 +222,7 @@ internal static partial class SvekRenderer
         SkinTheme theme,
         TextLayout text,
         PlantUmlLocation location,
-        ElementColors? colors = null,
-        double stereotypeSize = 12)
+        ElementColors? colors = null)
     {
         ArgumentNullException.ThrowIfNull(stereotypes);
         ArgumentNullException.ThrowIfNull(theme);
@@ -236,7 +234,7 @@ internal static partial class SvekRenderer
             : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
         var stereoBlock = stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), (skin with { Fill = style.Fill }).FontColor, 0, location);
+            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, 14, false, true), (skin with { Fill = style.Fill }).FontColor, 0, location);
         return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style);
     }
 

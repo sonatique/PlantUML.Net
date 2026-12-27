@@ -1,4 +1,5 @@
 using Sonatique.PlantUml.Class;
+using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -274,24 +275,164 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates packages and namespaces: nested, with a title, a symbol chosen by a stereotype, other stereotypes,
-    ///     and a color.
+    ///     Validates packages and namespaces: nested, with a title, stereotypes, a symbol that a stereotype alone
+    ///     chooses, and a color.
     /// </summary>
     [Fact]
     public void PlantUmlClassParser_Packages_ReadSymbolsStereotypesAndColors()
     {
         // Act
-        var model = Parse("package \"Data Layer\" as data <<Node>> <<tier>> #EEEEEE {\n  namespace store {\n    class Row\n  }\n}\npackage empty\npackage folder <<Rectangle>> {\n}");
+        var model = Parse("package \"Data Layer\" as data <<Node>> <<tier>> #EEEEEE {\n  namespace store {\n    class Row\n  }\n}\npackage empty\npackage folder <<Rectangle>> {\n}\npackage part <<Component>> {\n}");
 
         // Assert
         var data = model.Packages[0];
-        Assert.Equal(("data", "Data Layer", ClusterSymbol.Node), (data.Id, data.Title, data.Symbol));
-        Assert.Equal(["tier"], data.Stereotypes);
+        Assert.Equal(("data", "Data Layer", (DescriptionSymbol?)null), (data.Id, data.Title, data.Symbol));
+        Assert.Equal(["Node", "tier"], data.Stereotypes);
         Assert.Equal(new Rgba32(0xEE, 0xEE, 0xEE, 255), data.Colors!.Back);
         Assert.Equal(("data.store", data), (model.Packages[1].Id, model.Packages[1].Package));
         Assert.Equal("data.store.Row", model.Entities.Single().Id);
-        Assert.Equal(ClusterSymbol.Rectangle, model.Packages.Single(p => p.Id == "folder").Symbol);
+        var folder = model.Packages.Single(p => p.Id == "folder");
+        Assert.Equal(DescriptionSymbol.Rectangle, folder.Symbol);
+        Assert.Empty(folder.Stereotypes);
         Assert.Contains(model.Packages, p => p.Id == "empty");
+        Assert.Equal(["Component"], model.Packages.Single(p => p.Id == "part").Stereotypes);
+    }
+
+    /// <summary>
+    ///     Validates the forms of a frame in the shape of an element: its name, its title, and its stereotypes, with
+    ///     tags and an address passed over.
+    /// </summary>
+    /// <param name="statement">The opening statement, without its brace.</param>
+    /// <param name="id">The expected id.</param>
+    /// <param name="title">The expected title.</param>
+    /// <param name="stereotypes">The expected stereotypes, joined with commas.</param>
+    [Theory]
+    [InlineData("node N", "N", "N", "")]
+    [InlineData("NODE N <<a>> <<b>> #red", "N", "N", "a,b")]
+    [InlineData("node \"Long name\" as N <<a>>", "N", "Long name", "a")]
+    [InlineData("node \"Long name\" <<a>> as N <<b>>", "N", "Long name", "a")]
+    [InlineData("node N as \"Long name\"", "N", "Long name", "")]
+    [InlineData("node Title as N", "N", "Title", "")]
+    [InlineData("node \"Long name\"", "Long name", "Long name", "")]
+    [InlineData("node [N]", "N", "N", "")]
+    [InlineData("node :N:", "N", "N", "")]
+    [InlineData("node as", "as", "as", "")]
+    [InlineData("node N $t <<a>> $u [[http://a.b]] #red", "N", "N", "a")]
+    [InlineData("node <<a>>", "<<a>>", "\u00ABa\u00BB", "")]
+    [InlineData("node <<a>> <<b>>", "<<a>>", "\u00ABa\u00BB", "b")]
+    [InlineData("node <<two words>>", "frame\n1", "", "two words")]
+    [InlineData("node", "frame\n1", "", "")]
+    [InlineData("node #red", "frame\n1", "", "")]
+    public void PlantUmlClassParser_Frame_HasNameTitleAndStereotypes(string statement, string id, string title, string stereotypes)
+    {
+        // Act
+        var model = Parse(statement + " {\nclass A\n}");
+
+        // Assert
+        var frame = model.Packages.Single();
+        Assert.Equal((id, title, DescriptionSymbol.Node), (frame.Id, frame.Title, frame.Symbol));
+        Assert.Equal(stereotypes, string.Join(',', frame.Stereotypes));
+        Assert.Equal(statement.Contains("#red", StringComparison.Ordinal), frame.Colors is not null);
+        Assert.Same(frame, model.Entities.Single().Package);
+    }
+
+    /// <summary>
+    ///     Validates that a frame that is opened again takes the new symbol and the new color, also none, and keeps its
+    ///     first title and, when no other are written, its stereotypes.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_FrameOpenedAgain_KeepsTitleAndStereotypes()
+    {
+        // Act
+        var model = Parse("node \"First\" as N <<a>> #red {\nclass A\n}\ncloud \"Second\" as N {\nclass B\n}\nclass p.C\npackage \"Late\" as p {\n}\nnode q.r {\n}\npackage \"In time\" as q {\n}");
+
+        // Assert
+        var frame = model.Packages[0];
+        Assert.Equal(("First", DescriptionSymbol.Cloud, (ElementColors?)null), (frame.Title, frame.Symbol, frame.Colors));
+        Assert.Equal(["a"], frame.Stereotypes);
+        Assert.Equal(["N.A", "N.B", "p.C"], model.Entities.Select(e => e.Id));
+        Assert.Equal(["First", "p", "In time", "r"], model.Packages.Select(p => p.Title));
+    }
+
+    /// <summary>
+    ///     Validates that a block with the name of a class makes this class the package, as in PlantUML: with its links,
+    ///     its place, its text, and its stereotypes, and with the colors of the block, also none.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_BlockWithTheNameOfAClass_MakesItThePackage()
+    {
+        // Act
+        var model = Parse("A --> B\nB --> C\npackage B {\nclass X\n}\nclass \"Shown\" as N <<s>> #red\nnode \"Other\" as N {\nclass Y\n}\nCar --> shop\nnamespace shop {\nclass Z\n}\npackage p {\ntogether {\nclass Q\nclass R\n}\n}\npackage p {\ncloud Q {\n}\n}");
+
+        // Assert
+        Assert.Equal(["A", "C", "B.X", "N.Y", "Car", "shop.Z", "p.R"], model.Entities.Select(e => e.Id));
+        Assert.Equal(
+            [("B", "B", null), ("N", "Shown", DescriptionSymbol.Node), ("shop", "shop", null), ("p", "p", null), ("p.Q", "Q", DescriptionSymbol.Cloud)],
+            model.Packages.Select(p => (p.Id, p.Title, p.Symbol)));
+        Assert.Equal(["s"], model.Packages[1].Stereotypes);
+        Assert.Null(model.Packages[1].Colors);
+        Assert.Equal([model.Packages[0], model.Packages[0], model.Packages[2]], new[] { model.Links[0].To, model.Links[1].From, model.Links[2].To });
+        Assert.Same(model.Packages[3], model.Packages[4].Package);
+        Assert.NotNull(model.Packages[4].Together);
+        Assert.Same(model.Entities[^1].Together, model.Packages[4].Together);
+    }
+
+    /// <summary>
+    ///     Validates where a name leads in a frame, as in PlantUML: a name of one part is an element of the frame, also
+    ///     the name of the frame, unless exactly one other place has it.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="ids">The expected ids of the classes, joined with commas.</param>
+    /// <param name="links">The expected ends of the links, joined with commas.</param>
+    [Theory]
+    [InlineData("node N {\nclass A\nA --> N\n}\nN --> B", "N.A,N.N,B", "N.A N.N,N B")]
+    [InlineData("package F {\nclass F\n}", "F.F", "")]
+    [InlineData("node F {\nnode F {\nclass X\n}\n}", "F.F.X", "")]
+    [InlineData("class A\npackage p {\nclass B extends A\n}", "A,p.B,p.A", "p.A p.B")]
+    [InlineData("class A\npackage p {\nclass B\nB --> A\n}", "A,p.B", "p.B A")]
+    [InlineData("node \"a.b\" {\nclass X\n}\nb --> X", "a.b.X", "a.b a.b.X")]
+    [InlineData("A --> Z\nnode O.N {\nclass q.C\nq.C --> A\n}\ntogether {\nclass r.D\nD --> C\n}\nC --> r.D\nD --> N", "A,Z,O.N.q.C,r.D", "A Z,O.N.q.C A,r.D O.N.q.C,O.N.q.C r.D,r.D O.N")]
+    public void PlantUmlClassParser_NameInAFrame_IsFound(string body, string ids, string links)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(ids, string.Join(',', model.Entities.Select(e => e.Id)));
+        Assert.Equal(links, string.Join(',', model.Links.Select(l => $"{l.From.Id} {l.To.Id}")));
+    }
+
+    /// <summary>
+    ///     Validates that a <c>together</c> block belongs to what is made directly in it: not to what was there before,
+    ///     not to the members of a package in it, and not to a package that only a qualified name makes.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_Together_HoldsWhatIsMadeInIt()
+    {
+        // Act
+        var model = Parse("class Before\ntogether {\nclass Before\nclass A\nA --> B\nnote \"n\" as N\npackage P {\nclass C\n}\nclass q.D\nTogether{\nclass E\n}\n}\nclass After\nclass together\ntogether --> After");
+
+        // Assert
+        var together = model.Entities.Concat<ClassNode>(model.Packages).Concat(model.Notes).ToDictionary(n => n.Id, n => n.Together);
+        var block = together["A"];
+        Assert.Equal(1, block!.Depth);
+        Assert.All(["B", "N", "P", "q.D"], id => Assert.Same(block, together[id]));
+        Assert.All(["Before", "P.C", "q", "After", "together"], id => Assert.Null(together[id]));
+        Assert.Same(block, together["E"]!.Parent);
+    }
+
+    /// <summary>
+    ///     Validates that a link finds a frame in another frame by its short name when no other element has it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_Link_FindsAFrameByItsShortName()
+    {
+        // Act
+        var model = Parse("node N {\nfolder In {\n}\nfolder Two {\n}\n}\nnode M {\nfolder Two {\n}\n}\nIn --> Two");
+
+        // Assert
+        Assert.Equal(("N.In", "Two"), (model.Links.Single().From.Id, model.Links.Single().To.Id));
+        Assert.Equal(["Two"], model.Entities.Select(e => e.Id));
     }
 
     /// <summary>
@@ -565,13 +706,11 @@ public class ClassParserTests
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
     [Theory]
-    [InlineData("together {\nclass X\n}", 3, "'together' groups are not drawn")]
     [InlineData("remove A", 3, "'remove' is not drawn")]
     [InlineData("allowmixing", 3, "'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps")]
     [InlineData("skin rose", 3, "'skin' is not drawn")]
     [InlineData("scale max 200 width", 3, "this 'scale' form is not drawn")]
     [InlineData("A -() B", 3, "the circle '() B' at the end of a link is not drawn")]
-    [InlineData("node N {\nclass X\n}", 3, "'node' frames of a class diagram are not drawn")]
     [InlineData("-package V {\n}", 3, "the visibility of a package is not drawn")]
     [InlineData("hide @unlinked", 3, "'hide @unlinked' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
     [InlineData("hide private members", 3, "'hide private members' is not supported; only the members, fields, methods, circle, and stereotype of kinds, names, and stereotypes are hidden or shown")]
@@ -627,6 +766,19 @@ public class ClassParserTests
     [Theory]
     [InlineData("class A {\n+ x", 1, "}")]
     [InlineData("package P {\nclass A", 1, "}")]
+    [InlineData("together {\nclass A", 1, "}")]
+    [InlineData("together N {\nclass A\n}", 1, "class")]
+    [InlineData("node N {\nclass A", 1, "}")]
+    [InlineData("node \"\" {\n}", 1, "name")]
+    [InlineData("node N as {\n}", 1, "name")]
+    [InlineData("node \"Long name\" $t as N {\n}", 1, "{")]
+    [InlineData("node N ##red {\n}", 1, "{")]
+    [InlineData("node N #pink##red {\n}", 1, "{")]
+    [InlineData("node N [[http://a.b]] <<s>> {\n}", 1, "{")]
+    [InlineData("node N", 1, "allowmixing")]
+    [InlineData("node{\n}", 1, "allowmixing")]
+    [InlineData("actor N {\n}", 1, "allowmixing")]
+    [InlineData("namespace N $t {\n}", 1, "{")]
     [InlineData("class A\n}", 2, "package")]
     [InlineData("class A\nactor B", 2, "allowmixing")]
     [InlineData("class A\nA --> (B)", 2, "allowmixing")]
@@ -697,6 +849,12 @@ public class ClassParserTests
     [InlineData("MaxNestingDepth", 2, "set separator none\npackage p {\npackage q {\n}\n}\npackage q {\npackage r {\n}\n}", 7)]
     [InlineData("MaxLabelLength", 5, "class A\nA --> longer", 2)]
     [InlineData("MaxLabelLength", 5, "class A\nA <<longer>>", 2)]
+    [InlineData("MaxNestingDepth", 2, "together {\ntogether {\ntogether {\n}\n}\n}", 3)]
+    [InlineData("MaxNestingDepth", 2, "together {\nnode N {\n}\n}\nnode N {\ntogether {\n}\n}", 6)]
+    [InlineData("MaxNestingDepth", 2, "together {\nnode N {\nnode M {\n}\n}\n}", 3)]
+    [InlineData("MaxNodes", 2, "package p {\n}\nnode q {\n}\npackage r {\nclass A\n}", 3)]
+    [InlineData("MaxLabelLength", 5, "node \"Long name\" as N {\n}", 1)]
+    [InlineData("MaxLabelLength", 5, "node N <<long name>> {\n}", 1)]
     public void PlantUmlClassParser_Limits_FailClosedAtTheLine(string limit, int value, string body, int line)
     {
         // Arrange

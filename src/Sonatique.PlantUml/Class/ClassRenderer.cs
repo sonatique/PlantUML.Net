@@ -59,6 +59,11 @@ internal sealed class ClassImage(double width, double height, Func<double, doubl
 ///         an activity diamond (<c>EntityImageAssociation</c>), with the role <c>class-diamond</c>.
 ///     </para>
 ///     <para>
+///         <b>Package.</b> A package around its members is a folder, or a container of a description diagram when it has
+///         the shape of one. One without members is a small gray folder with the roles <c>class-package</c>,
+///         <c>class-package-title</c>, and <c>class-package-stereotype</c>, or the element whose shape it has.
+///     </para>
+///     <para>
 ///         Every item carries the entity's id and one of the roles
 ///         <c>class</c>, <c>class-spot</c>, <c>class-spot-text</c>, <c>class-stereotype</c>, <c>class-name</c>,
 ///         <c>class-generic</c>, <c>class-generic-text</c>, <c>class-separator</c>, <c>class-separator-title</c>,
@@ -107,6 +112,80 @@ internal static partial class ClassRenderer
             ClassKind.Json => JsonImage(context, portions),
             _ => ClassBoxImage(context, portions),
         };
+    }
+
+    /// <summary>
+    ///     Builds the image of a package around its members.
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The image.</returns>
+    public static ISvekClusterImage PackageImage(ClassPackage package, SkinTheme theme, TextLayout text)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        return package.Symbol is { } symbol
+            ? DescriptionRenderer.ContainerImage(FrameOf(package, symbol), theme, text)
+            : FolderImage(package, theme, text);
+    }
+
+    /// <summary>
+    ///     Builds the image of a package without members: a small folder with the title in its tab
+    ///     (<c>EntityImageEmptyPackage</c>), or the element whose shape it has.
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The image.</returns>
+    public static ISvekEntityImage EmptyPackageImage(ClassPackage package, SkinTheme theme, TextLayout text)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(theme);
+        if (package.Symbol is { } symbol)
+        {
+            return DescriptionRenderer.Image(FrameOf(package, symbol), theme, text);
+        }
+
+        // The look of an element, where no skin parameter changes the one of a package
+        var usual = SkinTheme.Default[SkinElement.Package];
+        var folder = FolderImage(
+            package,
+            theme.With(SkinElement.Package, s => s with
+            {
+                Fill = s.Fill ?? SkinTheme.CommonBackground,
+                Line = s.Line == usual.Line ? SkinTheme.LineColor : s.Line,
+                LineWidth = s.LineWidth == usual.LineWidth ? 0.5 : s.LineWidth,
+            }),
+            text);
+        var (title, stereotype) = (folder.Title, folder.Stereotype);
+        var width = Math.Max(title?.Width ?? 0, stereotype is null ? 0 : stereotype.Width + 2) + 20;
+        var titleHeight = title?.Height ?? 0;
+        var height = Math.Max(titleHeight + (stereotype?.Height ?? 0), 2 * titleHeight) + 20;
+        return new ClassImage(width, height, (x, y) =>
+            [.. folder.Draw(new SceneRect(x, y, width, height)).Select(i => i with { Role = i.Role!.Replace("cluster", "class-package", StringComparison.Ordinal) })]);
+    }
+
+    /// <summary>
+    ///     Builds the folder of a package.
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <param name="theme">The look.</param>
+    /// <param name="text">The text layout of the call.</param>
+    /// <returns>The image.</returns>
+    private static SvekClusterImage FolderImage(ClassPackage package, SkinTheme theme, TextLayout text) =>
+        SvekRenderer.ClusterImage(ClusterSymbol.Folder, package.Id, package.Title, package.Stereotypes, theme, text, package.Location, package.Colors);
+
+    /// <summary>
+    ///     Gets the element of a description diagram that a frame looks like.
+    /// </summary>
+    /// <param name="package">The frame.</param>
+    /// <param name="symbol">Its symbol.</param>
+    /// <returns>The element.</returns>
+    private static DescriptionElement FrameOf(ClassPackage package, DescriptionSymbol symbol)
+    {
+        var element = new DescriptionElement(package.Id, package.Title, symbol, package.Location) { Colors = package.Colors };
+        element.Stereotypes.AddRange(package.Stereotypes);
+        return element;
     }
 
     /// <summary>

@@ -509,6 +509,52 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
+    ///     Validates that tags and an address are passed over with the white space around them, and that a dollar sign
+    ///     alone is no tag.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="rest">What is left.</param>
+    [Theory]
+    [InlineData("$a $b_c #red", "#red")]
+    [InlineData("$a<<s>>", "<<s>>")]
+    [InlineData("$ x", "$ x")]
+    [InlineData("$$ x", "$$ x")]
+    [InlineData("$a", "")]
+    [InlineData("[[http://a.b{tip} label]] {", "{")]
+    [InlineData("$a [[http://a.b]] {", "{")]
+    [InlineData("[[[http://a.b]]] {", "[[[http://a.b]]] {")]
+    [InlineData("{", "{")]
+    public void PlantUmlSvekSyntax_SkipTagsAndAddress_LeaveTheRest(string text, string rest)
+    {
+        // Arrange
+        var i = 0;
+
+        // Act
+        SvekSyntax.SkipTags(text, ref i);
+        SvekSyntax.SkipAddress(text, ref i);
+
+        // Assert
+        Assert.Equal(rest, text[i..]);
+    }
+
+    /// <summary>
+    ///     Validates that only the word and the brace alone open a <c>together</c> block; the rest is a name.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="opens">Whether it opens a block.</param>
+    [Theory]
+    [InlineData("together {", true)]
+    [InlineData("TOGETHER\t{", true)]
+    [InlineData("Together{", true)]
+    [InlineData("together", false)]
+    [InlineData("together N {", false)]
+    [InlineData("together \"x\" {", false)]
+    [InlineData("together : x {", false)]
+    [InlineData("together {}", false)]
+    public void PlantUmlSvekSyntax_OpensTogether_IsTheWordAndTheBrace(string text, bool opens) =>
+        Assert.Equal(opens, SvekSyntax.OpensTogether(text));
+
+    /// <summary>
     ///     Validates that a hash that is not followed by a color is a located syntax error.
     /// </summary>
     [Fact]

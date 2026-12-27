@@ -202,7 +202,7 @@ internal static partial class DescriptionRenderer
             DescriptionSymbol.Card => ClusterSymbol.Card,
             _ => ClusterSymbol.Rectangle,
         };
-        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, element.Colors, stereotypeSize: 14);
+        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, element.Colors);
     }
 
     /// <summary>
@@ -352,7 +352,9 @@ internal static partial class DescriptionRenderer
             RuleStroke = _stroke is null ? null : _stroke with { Width = skin.LineWidth };
             Radius = Style.RoundCorner / 2;
             Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
-            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
+
+            // A container without a name has only an id, which PlantUML shows ('##1') and this library does not
+            Bold = text.Layout(element.Text.Length == 0 ? string.Empty : element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), _around.FontColor, 0, element.Location, TextMode.Body);
 
             // (PlantUML does not color the stereotypes)
             Stereotypes = element.Stereotypes.Count == 0

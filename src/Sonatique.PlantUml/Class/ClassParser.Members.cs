@@ -1,4 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using System.Globalization;
+using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -31,18 +33,6 @@ internal sealed partial class ClassParser
         ["static"] = ClassKind.Class,
         ["circle"] = ClassKind.Circle,
         ["diamond"] = ClassKind.Diamond,
-    };
-
-    /// <summary>The stereotypes that choose the outline of a package instead of being drawn.</summary>
-    private static readonly Dictionary<string, ClusterSymbol> PackageSymbols = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Folder"] = ClusterSymbol.Folder,
-        ["Rectangle"] = ClusterSymbol.Rectangle,
-        ["Frame"] = ClusterSymbol.Frame,
-        ["Node"] = ClusterSymbol.Node,
-        ["Cloud"] = ClusterSymbol.Cloud,
-        ["Database"] = ClusterSymbol.Database,
-        ["Card"] = ClusterSymbol.Card,
     };
 
     /// <summary>
@@ -513,8 +503,7 @@ internal sealed partial class ClassParser
                 entity.Stereotypes.AddRange(stereotypes);
                 break;
             case ClassPackage package:
-                package.Stereotypes.Clear();
-                package.Stereotypes.AddRange(stereotypes);
+                package.Stereotypes = stereotypes;
                 break;
             case null:
                 throw Error($"there is no class '{Shorten(name.Text)}' to give a stereotype to", statement.Location, "declare the class before this statement");
@@ -570,9 +559,10 @@ internal sealed partial class ClassParser
         entity.Colors = ElementColors.Read(statement.Text, ref i, statement.Locate(i));
 
     /// <summary>
-    ///     Reads a package or namespace declaration: <c>package Name [as Alias] [&lt;&lt;S&gt;&gt;] [#color] [{]</c> (the
-    ///     brace of a package also alone on the next line); a stereotype that names a symbol
-    ///     (<c>&lt;&lt;Rectangle&gt;&gt;</c>, <c>&lt;&lt;Node&gt;&gt;</c>, ...) chooses the outline.
+    ///     Reads a package or namespace declaration: <c>package Name [as Alias] [$tag] [&lt;&lt;S&gt;&gt;] [$tag]
+    ///     [[[address]]] [#color] [{]</c> (a namespace without tags; the brace of a package also alone on the next line).
+    ///     Tags and the address are not drawn. One stereotype that names a symbol (<c>&lt;&lt;Rectangle&gt;&gt;</c>,
+    ///     <c>&lt;&lt;Node&gt;&gt;</c>, ...) chooses the outline.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <param name="keyword">The keyword (<c>package</c> or <c>namespace</c>).</param>
@@ -585,32 +575,33 @@ internal sealed partial class ClassParser
         SvekSyntax.SkipSpaces(text, ref i);
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
         var place = PlaceOf(name, reuse: false, statement);
-        var package = EnsurePackage(place, statement.Location)!;
-        if (display is not null)
+        var package = DeclarePackage(place, display, statement.Location);
+        if (keyword == "package")
         {
-            CheckLabel(display, statement.Location);
-            package.Title = display;
+            SvekSyntax.SkipTags(text, ref i);
         }
 
-        foreach (var stereotype in SvekSyntax.ReadStereotypes(text, ref i))
+        var stereotypes = SvekSyntax.ReadStereotypes(text, ref i);
+        if (stereotypes.Count > 0)
         {
-            CheckLabel(stereotype, statement.Location);
-            if (PackageSymbols.TryGetValue(stereotype, out var symbol))
-            {
-                package.Symbol = symbol;
-            }
-            else
-            {
-                package.Stereotypes.Add(stereotype);
-            }
+            CheckLabels(stereotypes, statement.Location);
+            var symbol = stereotypes.Count == 1 ? PackageSymbol(stereotypes[0]) : null;
+            package.Symbol = symbol ?? package.Symbol;
+            package.Stereotypes = symbol is null ? stereotypes : [];
         }
 
+        if (keyword == "package")
+        {
+            SvekSyntax.SkipTags(text, ref i);
+        }
+
+        SvekSyntax.SkipAddress(text, ref i);
         package.Colors = ElementColors.Read(text, ref i, statement.Locate(i));
         var rest = text[i..].Trim();
         var onNextLine = rest.Length == 0 && BraceIsOnNextLine(index);
         if (rest == "{" || onNextLine)
         {
-            Open(new OpenBlock(package, place, statement.Location, keyword));
+            Open(new OpenBlock(package, place, null, statement.Location, keyword));
         }
         else if (rest.Length > 0 && rest.Replace(" ", string.Empty, StringComparison.Ordinal) != "{}")
         {
@@ -618,6 +609,135 @@ internal sealed partial class ClassParser
         }
 
         return onNextLine ? index + 1 : index;
+    }
+
+    /// <summary>
+    ///     Gets the symbol that a stereotype gives a package. PlantUML shows <c>&lt;&lt;Component&gt;&gt;</c> as text.
+    /// </summary>
+    /// <param name="stereotype">The stereotype.</param>
+    /// <returns>The symbol, or null for a stereotype that is drawn.</returns>
+    private static DescriptionSymbol? PackageSymbol(string stereotype) =>
+        stereotype.Equals("agent", StringComparison.OrdinalIgnoreCase)
+            ? DescriptionSymbol.Agent
+            : DescriptionParser.ContainerSymbol(stereotype) is { } symbol and not DescriptionSymbol.Component ? symbol : null;
+
+    /// <summary>
+    ///     Decides whether a statement that starts with the keyword of a symbol is a frame: white space follows, and no
+    ///     colon that stands alone (<c>node : text {</c> is a member of the class <c>node</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <param name="word">The keyword.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsFrame(string text, string word)
+    {
+        var i = word.Length;
+        SvekSyntax.SkipSpaces(text, ref i);
+        return i > word.Length && (text[i] != ':' || !char.IsWhiteSpace(text[i + 1]));
+    }
+
+    /// <summary>
+    ///     Reads the opener of a frame in the shape of an element (PlantUML's <c>CommandPackageWithUSymbol</c>):
+    ///     <c>node [Name] [$tag] [&lt;&lt;S&gt;&gt;] [$tag] [[[address]]] [#color] {</c>, with <c>"Title" as Name</c>,
+    ///     <c>Name as "Title"</c>, or <c>Title as Name</c> for the name. Tags and the address are not drawn.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="keyword">The keyword of the symbol.</param>
+    /// <param name="symbol">The symbol.</param>
+    /// <exception cref="PlantUmlException">Thrown when the statement cannot be read or a limit is exceeded.</exception>
+    private void ReadFrame(SourceStatement statement, string keyword, DescriptionSymbol symbol)
+    {
+        var text = statement.Text;
+        var i = keyword.Length;
+        SvekSyntax.SkipSpaces(text, ref i);
+        var start = i;
+        var name = ReadFrameName(statement, ref i);
+        string? title = null;
+        IReadOnlyList<string> stereotypes = [];
+        if (name.Text.Length == 0 || (name.Text.StartsWith("<<", StringComparison.Ordinal) && !name.Text.EndsWith(">>", StringComparison.Ordinal)))
+        {
+            // No name, or a stereotype with white space, which is no name
+            i = start;
+            title = string.Empty;
+        }
+        else
+        {
+            var at = i;
+            stereotypes = SvekSyntax.ReadStereotypes(text, ref at);
+            SvekSyntax.SkipSpaces(text, ref at);
+            if (SvekSyntax.TryKeyword(text, ref at, "as"))
+            {
+                SvekSyntax.SkipSpaces(text, ref at);
+                var second = ReadFrameName(statement, ref at);
+                if (second.Text.Length == 0)
+                {
+                    throw Error("'as' needs a name", statement.Locate(at), $"write for example '{keyword} \"Long name\" as L {{'");
+                }
+
+                (name, title) = second.Kind == SvekNameKind.Quoted && name.Kind == SvekNameKind.Plain ? (name, second.Text) : (second, name.Text);
+                i = at;
+            }
+            else
+            {
+                stereotypes = [];
+            }
+        }
+
+        var place = title is { Length: 0 }
+            ? _names.Child(CurrentPlace, "frame\n" + (++_anonymousCount).ToString(CultureInfo.InvariantCulture))
+            : PlaceOf(name with { Text = SvekSyntax.CleanName(name.Text) }, reuse: false, statement);
+        var frame = DeclarePackage(place, title, statement.Location);
+        SvekSyntax.SkipSpaces(text, ref i);
+        SvekSyntax.SkipTags(text, ref i);
+        var after = SvekSyntax.ReadStereotypes(text, ref i);
+        SvekSyntax.SkipTags(text, ref i);
+        SvekSyntax.SkipAddress(text, ref i);
+        frame.Symbol = symbol;
+        var colorsAt = i;
+        frame.Colors = ElementColors.Read(text, ref i, statement.Locate(i));
+
+        // PlantUML refuses the older form '##line' here: it is then what cannot follow
+        var older = text.IndexOf("##", colorsAt, i - colorsAt, StringComparison.Ordinal);
+        i = older < 0 ? i : older;
+        stereotypes = stereotypes.Count > 0 ? stereotypes : after;
+        if (stereotypes.Count > 0)
+        {
+            CheckLabels(stereotypes, statement.Location);
+            frame.Stereotypes = stereotypes;
+        }
+
+        if (text[i..] != "{")
+        {
+            throw Error($"'{Shorten(text[i..])}' cannot follow the {keyword} '{Shorten(frame.Title)}'", statement.Locate(i), $"open the {keyword} with '{{' at the end of the line, and close it with '}}'");
+        }
+
+        Open(new OpenBlock(frame, place, null, statement.Location, keyword));
+    }
+
+    /// <summary>
+    ///     Reads a name of a frame: a quoted text, or the characters up to white space, a color, or a brace, without
+    ///     the brackets, parentheses, or colons around them.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="i">The index of the name; advanced past it.</param>
+    /// <returns>The name; empty when none stands there.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a quoted text is empty or not closed.</exception>
+    private static SvekName ReadFrameName(SourceStatement statement, ref int i)
+    {
+        var text = statement.Text;
+        if (SvekSyntax.IsQuote(text[i]))
+        {
+            return SvekSyntax.TryReadName(text, ref i, out var quoted)
+                ? quoted
+                : throw Error("the frame needs a name", statement.Locate(i), "write for example 'node \"Long name\" as N {'");
+        }
+
+        var start = i;
+        while (!char.IsWhiteSpace(text[i]) && text[i] is not ('#' or '{' or '}') && !SvekSyntax.IsQuote(text[i]))
+        {
+            i++;
+        }
+
+        return new SvekName(SvekSyntax.CleanName(text[start..i]), SvekNameKind.Plain);
     }
 
     /// <summary>
@@ -644,7 +764,7 @@ internal sealed partial class ClassParser
             }
 
             var package = place is null ? CurrentPackage : EnsurePackage(place.Parent!, statement.Location);
-            var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package };
+            var floating = new ClassNote(place?.Id ?? NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Package = package, Together = CurrentTogether };
             _notes.Add(floating);
             if (place is not null)
             {
@@ -654,7 +774,13 @@ internal sealed partial class ClassParser
             return index;
         }
 
-        var note = new ClassNote(NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Position = read.Position ?? NotePosition.Right };
+        // (a note on a link lies beside the link, not in the block)
+        var note = new ClassNote(NextNoteId(), read.Text, read.Location)
+        {
+            Colors = read.Colors,
+            Position = read.Position ?? NotePosition.Right,
+            Package = read.OnLink ? null : CurrentPackage,
+        };
         if (read.OnLink)
         {
             note.OnLink = _lastLink ?? throw Error("'note on link' needs a link before it", statement.Location, "write the note after the link it describes");

@@ -163,7 +163,7 @@ public class DescriptionParserTests
 
         // Assert
         Assert.Equal(["a", "a.c"], model.Elements.Select(e => e.Id));
-        Assert.Equal((DescriptionSymbol.Node, "a", new Rgba32(0xC9, 0xFF, 0xC9, 255)), (model.Elements[0].Symbol, model.Elements[0].Text, model.Elements[0].Colors!.Back!.Value));
+        Assert.Equal((DescriptionSymbol.Archimate, "a", new Rgba32(0xC9, 0xFF, 0xC9, 255)), (model.Elements[0].Symbol, model.Elements[0].Text, model.Elements[0].Colors!.Back!.Value));
     }
 
     /// <summary>
@@ -198,6 +198,143 @@ public class DescriptionParserTests
         // Assert
         Assert.Equal(["a", "a.b", "a.c", "a.c.d"], model.Elements.Select(e => e.Id));
         Assert.All(["a.b", "a.c"], id => Assert.Equal(new Rgba32(0x97, 0xFF, 0x97, 255), ElementOf(model, id).Colors!.Back!.Value));
+    }
+
+    /// <summary>
+    ///     Validates that a block with the name of an element makes this element the container, as in PlantUML: one of a
+    ///     link, a component with a text, an interface, a use case, and a container of another symbol, wherever it is.
+    ///     It keeps its text and its place, and takes the colors of the block, also none.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_BlockWithTheNameOfAnElement_MakesItTheContainer()
+    {
+        // Act
+        var model = Parse("[A] --> B\nnode \"Second\" as B {\n[C]\n}\ncomponent K as \"Long name\" <<s>> #red\ncloud K {\n[D]\n}\n() I\nframe I #red {\n}\npackage p {\n(U)\nnode N\n}\nstorage U {\n[E]\n}\nfolder \"New\" as N {\n[F]\n}\narchimate #Business \"Arch\" as A {\n[G]\n}");
+
+        // Assert
+        Assert.Equal(["A", "B", "B.C", "K", "K.D", "I", "p", "p.U", "p.N", "p.U.E", "p.N.F", "A.G"], model.Elements.Select(e => e.Id));
+        Assert.Equal(
+            [("A", "Arch", DescriptionSymbol.Archimate), ("B", "B", DescriptionSymbol.Node), ("K", "Long name", DescriptionSymbol.Cloud), ("I", "I", DescriptionSymbol.Frame),
+                ("p", "p", DescriptionSymbol.Package), ("p.U", "U", DescriptionSymbol.Storage), ("p.N", "N", DescriptionSymbol.Folder)],
+            model.Elements.Where(e => e.IsContainer).Select(e => (e.Id, e.Text, e.Symbol)));
+        Assert.Equal(["s"], ElementOf(model, "K").Stereotypes);
+        Assert.Null(ElementOf(model, "K").Colors);
+        Assert.Equal(new Rgba32(0xFF, 0, 0, 255), ElementOf(model, "I").Colors!.Back);
+        Assert.Same(ElementOf(model, "B"), model.Links.Single().To);
+    }
+
+    /// <summary>
+    ///     Validates that one container is made of an element that a statement outside a block names first, and of
+    ///     containers of one name in several blocks: at the first place of the name, with the last symbol.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="ids">The expected ids, joined with commas.</param>
+    /// <param name="containers">The expected containers, each with its symbol, joined with commas.</param>
+    [Theory]
+    [InlineData("[Client] --> Server\npackage Cloud {\nnode Server {\n[Api]\n}\n}", "Client,Server,Cloud,Server.Api", "Server Node,Cloud Package")]
+    [InlineData("package Shop {\ncomponent Shop {\n[Cart]\n}\n}", "Shop,Shop.Cart", "Shop Component")]
+    [InlineData("package One {\nnode Web {\n[A]\n}\n}\npackage Two {\nrectangle Web {\n[B]\n}\n}", "One,One.Web,One.Web.A,Two,One.Web.B", "One Package,One.Web Rectangle,Two Package")]
+    [InlineData("node Db\npackage P {\nnode Db {\n[T]\n}\n}", "Db,P,Db.T", "Db Node,P Package")]
+    [InlineData("set separator .\nnode N {\nnode A\n}\narchimate #Business N.A {\n[T]\n}", "N,N.A,N.A.T", "N Node,N.A Archimate")]
+    [InlineData("set separator .\npackage Shop {\ncomponent Shop {\n[Cart]\n}\n}", "Shop,Shop.Shop,Shop.Shop.Cart", "Shop Package,Shop.Shop Component")]
+    public void PlantUmlDescriptionParser_Parse_ContainersOfOneName_AreOne(string body, string ids, string containers)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        Assert.Equal(ids, string.Join(',', model.Elements.Select(e => e.Id)));
+        Assert.Equal(containers, string.Join(',', model.Elements.Where(e => e.IsContainer).Select(e => $"{e.Id} {e.Symbol}")));
+        Assert.All(model.Links, l => Assert.Contains(l.To, model.Elements));
+    }
+
+    /// <summary>
+    ///     Validates that the first statement that names a container gives it its title, also when a dotted name made it.
+    /// </summary>
+    /// <param name="first">The statement.</param>
+    [Theory]
+    [InlineData("node \"T\" as a.b {\n}")]
+    [InlineData("archimate #Business \"T\" as a.b {\n}")]
+    [InlineData("archimate #Business \"T\" as a.b")]
+    public void PlantUmlDescriptionParser_Parse_ContainerOfADottedName_TakesTheFirstTitle(string first) =>
+        Assert.Equal("T", ElementOf(Parse($"set separator .\n[a.b.X]\n{first}\nnode \"Late\" as a.b {{\n[Y]\n}}"), "a.b").Text);
+
+    /// <summary>
+    ///     Validates that an element of a frame or of a <c>together</c> block is the same one in a link before the block,
+    ///     in it, and after it, also with a dotted name.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_ElementOfABlock_IsTheSameOutside()
+    {
+        // Act
+        var model = Parse("set separator .\n[A] --> [Z]\nnode O.N {\ncomponent q.C\n[q.C] --> [A]\n}\ntogether {\ncomponent r.D\n[r.D] --> [C]\n}\n[C] --> [r.D]\n[D] --> O.N");
+
+        // Assert
+        Assert.Equal(
+            [("A", "Z"), ("O.N.q.C", "A"), ("r.D", "O.N.q.C"), ("O.N.q.C", "r.D"), ("r.D", "O.N")],
+            model.Links.Select(l => (l.From.Id, l.To.Id)));
+        Assert.NotNull(ElementOf(model, "r.D").Together);
+        Assert.Null(ElementOf(model, "r").Together);
+    }
+
+    /// <summary>
+    ///     Validates the names of a container that starts with a stereotype, as in PlantUML: the stereotype is the title
+    ///     before <c>as</c> and a name, and one with a quote or a brace is no name.
+    /// </summary>
+    /// <param name="statement">The opening statement, without its brace.</param>
+    /// <param name="id">The expected id.</param>
+    /// <param name="title">The expected title.</param>
+    /// <param name="stereotypes">The expected stereotypes, joined with commas.</param>
+    [Theory]
+    [InlineData("node <<n>> as x", "x", "\u00ABn\u00BB", "")]
+    [InlineData("node <<n>> as x <<s>>", "x", "\u00ABn\u00BB", "s")]
+    [InlineData("node <<n>> as \"Long\"", "<<n>>", "Long", "")]
+    [InlineData("node <<n>> as as", "as", "\u00ABn\u00BB", "")]
+    [InlineData("node <<\"x\">>", "group\n1", "", "\"x\"")]
+    [InlineData("node <<a}b>>", "group\n1", "", "a}b")]
+    public void PlantUmlDescriptionParser_Parse_StereotypeBeforeTheName_IsTheTitle(string statement, string id, string title, string stereotypes)
+    {
+        // Act
+        var model = Parse(statement + " {\n[A]\n}");
+
+        // Assert
+        var container = model.Elements[0];
+        Assert.Equal((id, title, stereotypes), (container.Id, container.Text, string.Join(',', container.Stereotypes)));
+        Assert.Same(container, model.Elements[1].Container);
+    }
+
+    /// <summary>
+    ///     Validates that a container named by a stereotype alone takes the symbol of the block that opens it again.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_ContainerWithStereotypeOnly_TakesTheLastSymbol()
+    {
+        // Act
+        var model = Parse("node <<n>> {\n[A]\n}\nframe <<n>> {\n[B]\n}");
+
+        // Assert
+        Assert.Equal(["<<n>>", "<<n>>.A", "<<n>>.B"], model.Elements.Select(e => e.Id));
+        Assert.Equal(DescriptionSymbol.Frame, model.Elements[0].Symbol);
+    }
+
+    /// <summary>
+    ///     Validates that a <c>together</c> block belongs to what is made directly in it, not to the members of a
+    ///     container in it, and that the depth counts the blocks.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionParser_Parse_Together_HoldsWhatIsMadeInIt()
+    {
+        // Act
+        var model = Parse("[Before]\ntogether {\n[Before] --> [A]\nnote \"n\" as T\nnode N {\n[B]\n}\nTogether{\n[C]\n}\n}\nnode N {\n[D]\n}\nactor together\ntogether --> [Before]");
+
+        // Assert
+        var block = ElementOf(model, "A").Together;
+        Assert.Equal(1, block!.Depth);
+        Assert.Same(block, model.Notes.Single().Together);
+        Assert.Same(block, ElementOf(model, "N").Together);
+        Assert.Same(block, ElementOf(model, "C").Together!.Parent);
+        Assert.All(["Before", "N.B", "N.D", "together"], id => Assert.Null(ElementOf(model, id).Together));
+        Assert.Equal([0, 1, 1, 2, 2, 2, 0], new[] { "Before", "A", "N", "N.B", "C", "N.D", "together" }.Select(id => ElementOf(model, id).Depth));
     }
 
     /// <summary>
@@ -386,8 +523,9 @@ public class DescriptionParserTests
 
     /// <summary>
     ///     Validates that a statement that is not drawn is refused at its line: a port, a middle decoration,
-    ///     <c>together</c>, <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its
-    ///     brackets, which PlantUML leaves out, a json block, a stereotype of a link, and a note on a container.
+    ///     <c>hide</c>, <c>remove</c>, an archimate element with an icon, or with a text beside its brackets, which
+    ///     PlantUML leaves out, a json block, a stereotype of a link, and a note on a container that holds something,
+    ///     also when it became one later.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -395,7 +533,6 @@ public class DescriptionParserTests
     [Theory]
     [InlineData("node N {\nport p1\n}", 4, "ports are not drawn")]
     [InlineData("[A] -(0)- [B]", 3, "the middle decoration of a link is not drawn")]
-    [InlineData("together {\n[T]\n}", 3, "'together' groups are not drawn")]
     [InlineData("hide stereotype", 3, "'hide stereotype' is not supported")]
     [InlineData("remove [A]", 3, "'remove' is not supported")]
     [InlineData("archimate #Business \"Biz\" as biz <<business-role>>", 3, "the icon 'business-role' of an archimate element is not drawn")]
@@ -406,6 +543,7 @@ public class DescriptionParserTests
     [InlineData("json J {\n\"a\": 1\n}", 3, "'json' blocks are not drawn in a component diagram")]
     [InlineData("[A] --> [B] <<uses>>", 3, "stereotypes of a link are not drawn")]
     [InlineData("node Box {\n[In]\n}\nnote top of Box : box", 6, "a note on the container 'Box' is not supported")]
+    [InlineData("node Box {\n}\nnote top of Box : box\nnode Box {\n[In]\n}", 5, "a note on the container 'Box' is not supported")]
     [InlineData("node {\nnode Box {\n[In]\n}\nnote top of Box : box\n}", 7, "a note on the container 'Box' is not supported")]
     [InlineData("node {\nnote right : box\n}", 4, "a note on a container without a name is not supported")]
     [InlineData("[A] }o--|| [B]", 3, "the '}o' end of a link is not drawn")]
@@ -474,7 +612,8 @@ public class DescriptionParserTests
     [InlineData("node A {\n[B]\n}\nnote \"x\" as A", 5)]
     [InlineData("[B]\nnote \"x\" as A\nnode A {\n}", 4)]
     [InlineData("[A]\nwhat is this", 3)]
-    [InlineData("[A]\nnode A {\n}", 3)]
+    [InlineData("[A]\ntogether N {\n[B]\n}", 3)]
+    [InlineData("[A]\ntogether {\n[B]", 3)]
     [InlineData("[A]\narchimate \"One space\" as a", 3)]
     [InlineData("[A]\narchimate #Business", 3)]
     [InlineData("[A]\narchimate #Business {\n}", 3)]
@@ -488,10 +627,8 @@ public class DescriptionParserTests
     [InlineData("[A]\narchimate #Business \"Name\" as a [\ntext\n]", 3)]
     [InlineData("[A]\narchimate #Business a [text]", 3)]
     [InlineData("[A]\narchimate #Business A [\ntext\n]", 3)]
-    [InlineData("[A]\narchimate #Business A {\n}", 3)]
     [InlineData("node N {\nnode A\n}\narchimate #Business A [\ntext\n]", 5)]
     [InlineData("set separator .\nnode N {\nnode A\n}\narchimate #Business N.A [\ntext\n]", 6)]
-    [InlineData("set separator .\nnode N {\nnode A\n}\narchimate #Business N.A {\n}", 6)]
     [InlineData("archimate #Business a\nnode a", 3)]
     [InlineData("note \"x\" as N\narchimate #Business N", 3)]
     public void PlantUmlDescriptionParser_Parse_Errors_AreLocated(string body, int line)

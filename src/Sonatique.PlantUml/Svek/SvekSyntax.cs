@@ -406,6 +406,63 @@ internal static partial class SvekSyntax
     }
 
     /// <summary>
+    ///     Passes over an address after a statement (<c>[[http://a.b{tip} label]]</c>), which changes nothing in the
+    ///     drawing, with the white space around it.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index; advanced past the address when there is one.</param>
+    /// <returns>True when there is one. The form with three brackets belongs to a member of a class and is none.</returns>
+    public static bool SkipAddress(string text, ref int index)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var i = index;
+        SkipSpaces(text, ref i);
+        if (string.CompareOrdinal(text, i, "[[[", 0, 3) == 0 || !AddressReader.TryRead(text, ref i, out _, out _))
+        {
+            return false;
+        }
+
+        SkipSpaces(text, ref i);
+        index = i;
+        return true;
+    }
+
+    /// <summary>
+    ///     Passes over tags (<c>$one $two</c>), which only <c>hide</c> and <c>remove</c> use.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index; advanced past the tags and the white space after them.</param>
+    public static void SkipTags(string text, ref int index)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        while (index + 1 < text.Length && text[index] == '$' && !IsTagEnd(text[index + 1]))
+        {
+            index++;
+            while (index < text.Length && !IsTagEnd(text[index]))
+            {
+                index++;
+            }
+
+            SkipSpaces(text, ref index);
+        }
+
+        static bool IsTagEnd(char c) => char.IsWhiteSpace(c) || c is '{' or '}' or '%' or '"' or '<' or '>' or '$';
+    }
+
+    /// <summary>
+    ///     Decides whether a statement opens a <c>together</c> block: the word, in any case, and the brace alone, as
+    ///     PlantUML's <c>CommandTogether</c> reads it (anything else is an element of that name).
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <returns>True when it does.</returns>
+    public static bool OpensTogether(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        const string Keyword = "together";
+        return text.StartsWith(Keyword, StringComparison.OrdinalIgnoreCase) && text.AsSpan(Keyword.Length).Trim().SequenceEqual("{");
+    }
+
+    /// <summary>
     ///     Reads the stereotypes at an index (<c>&lt;&lt;a&gt;&gt; &lt;&lt;b&gt;&gt;</c>), with the white space around them.
     /// </summary>
     /// <param name="text">The text.</param>

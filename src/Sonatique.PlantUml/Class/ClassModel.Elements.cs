@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
@@ -384,7 +385,23 @@ internal abstract class ClassNode(string id, PlantUmlLocation location)
     /// <summary>
     ///     Gets or sets the package that contains the node, or null at the top of the diagram.
     /// </summary>
-    public ClassPackage? Package { get; set; }
+    public ClassPackage? Package
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is not null)
+            {
+                value.HasMembers = true;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the <c>together</c> block that created the node, or null.
+    /// </summary>
+    public SvekTogether? Together { get; init; }
 }
 
 /// <summary>
@@ -461,10 +478,16 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     ///     Gets a value indicating whether the entity is a small shape (a circle or a diamond).
     /// </summary>
     public bool IsShape => Kind is ClassKind.Circle or ClassKind.Diamond;
+
+    /// <summary>
+    ///     Gets or sets the package that a later block with its name made of it, or null.
+    /// </summary>
+    public ClassPackage? OpenedAs { get; set; }
 }
 
 /// <summary>
-///     A package or a namespace: a cluster drawn as a folder (or another symbol chosen by its stereotype).
+///     A package, a namespace, or a frame in the shape of an element (<c>node N {</c>): a cluster around its members, or
+///     a box when it has none.
 /// </summary>
 /// <param name="id">The qualified name.</param>
 /// <param name="title">The title drawn in the tab.</param>
@@ -477,14 +500,19 @@ internal sealed class ClassPackage(string id, string title, PlantUmlLocation loc
     public string Title { get; set; } = title ?? throw new ArgumentNullException(nameof(title));
 
     /// <summary>
-    ///     Gets the stereotype labels that are drawn (a stereotype that names a symbol chooses the outline instead).
+    ///     Gets or sets the stereotype labels that are drawn (a stereotype that names a symbol chooses the outline instead).
     /// </summary>
-    public List<string> Stereotypes { get; } = [];
+    public IReadOnlyList<string> Stereotypes { get; set; } = [];
 
     /// <summary>
-    ///     Gets or sets the outline; a folder by default.
+    ///     Gets or sets the symbol whose shape it has, or null for a package without one.
     /// </summary>
-    public ClusterSymbol Symbol { get; set; } = ClusterSymbol.Folder;
+    public DescriptionSymbol? Symbol { get; set; }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether it holds something.
+    /// </summary>
+    public bool HasMembers { get; set; }
 
     /// <summary>
     ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
@@ -543,11 +571,11 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
     /// <summary>Gets the id.</summary>
     public string Id { get; } = id ?? throw new ArgumentNullException(nameof(id));
 
-    /// <summary>Gets the first end.</summary>
-    public ClassNode From { get; } = from ?? throw new ArgumentNullException(nameof(from));
+    /// <summary>Gets the first end; the package when a later block made one of the element.</summary>
+    public ClassNode From { get => (field as ClassEntity)?.OpenedAs ?? field; } = from ?? throw new ArgumentNullException(nameof(from));
 
-    /// <summary>Gets the second end.</summary>
-    public ClassNode To { get; } = to ?? throw new ArgumentNullException(nameof(to));
+    /// <summary>Gets the second end; the package when a later block made one of the element.</summary>
+    public ClassNode To { get => (field as ClassEntity)?.OpenedAs ?? field; } = to ?? throw new ArgumentNullException(nameof(to));
 
     /// <summary>Gets the location of the statement.</summary>
     public PlantUmlLocation Location { get; } = location;

@@ -12,8 +12,8 @@ namespace Sonatique.PlantUml.Tests.Class;
 public class ClassModelTests
 {
     /// <summary>
-    ///     Validates the facts: the entities (notes not counted), the links that do not touch a note (hidden links
-    ///     counted), and the packages that hold something.
+    ///     Validates the facts: the entities and the package that holds nothing (notes not counted), the links that do
+    ///     not touch a note (hidden links counted), and the packages that hold something.
     /// </summary>
     [Fact]
     public void PlantUmlClassModel_Facts_CountEntitiesLinksAndPackages()
@@ -22,7 +22,7 @@ public class ClassModelTests
         var model = Parse("package p {\n  class A\n}\npackage empty\nclass B\nA --> B\nA -[hidden]- B\nnote \"n\" as N\nN .. A\nnote left of B : x\ntitle Facts");
 
         // Assert
-        Assert.Equal((2, 2, 1, "Facts"), (model.NodeCount, model.EdgeCount, model.SubgraphCount, model.Title));
+        Assert.Equal((3, 2, 1, "Facts"), (model.NodeCount, model.EdgeCount, model.SubgraphCount, model.Title));
     }
 
     /// <summary>
@@ -70,6 +70,52 @@ public class ClassModelTests
         Assert.Same(diagram.Notes[2], diagram.Links[1].From);
         Assert.Equal((SvekRankDir.LeftToRight, 40.0), (diagram.RankDir, diagram.NodeSep!.Value));
         diagram.Validate();
+    }
+
+    /// <summary>
+    ///     Validates that a package or a frame that holds nothing is an element in its package, which a link may end at,
+    ///     and that one with only a note in it stays a frame.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassModel_Lower_EmptyPackagesAreElements()
+    {
+        // Arrange
+        var model = Parse("package p {\npackage empty <<s>> {\n}\nnode N {\n}\n}\nclass A\nfolder F {\nnote right of A : x\n}\nA --> N\nempty --> F");
+
+        // Act
+        var diagram = model.Lower(Context());
+
+        // Assert
+        Assert.Equal((3, 2), (model.NodeCount, model.SubgraphCount));
+        Assert.Equal(["p", "F"], diagram.Clusters.Select(c => c.Id));
+        Assert.Equal(["p.empty", "p.N", "A"], diagram.Entities.Select(e => e.Id));
+        Assert.All(diagram.Entities.Take(2), e => Assert.Same(diagram.Clusters[0], e.Parent));
+        Assert.Same(diagram.Entities[1], diagram.Links[0].To);
+        diagram.Validate();
+    }
+
+    /// <summary>
+    ///     Validates that the layout keeps the elements of a <c>together</c> block side by side, also when links to
+    ///     others pull them apart, and that the block draws nothing.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassModel_Layout_TogetherIsSideBySide()
+    {
+        // Arrange
+        const string Links = "\nRoot --> A\nRoot --> B\nRoot --> C\nRoot --> D\nRoot --> E";
+        var plain = Parse("class A\nclass B\nclass C\nclass D\nclass E" + Links);
+        var model = Parse("together {\nclass A\nclass E\n}\nclass B\nclass C\nclass D" + Links);
+        static string Order(ClassModel m) =>
+            string.Concat(SvekLayout.Run(m.Lower(Context()), Context()).Entities.Where(e => e.Entity.Id != "Root").OrderBy(e => e.Box.X).Select(e => e.Entity.Id));
+
+        // Act
+        var order = Order(model);
+        var scene = model.Layout(Context());
+
+        // Assert
+        Assert.Equal("ABCDE", Order(plain));
+        Assert.Equal(1, Math.Abs(order.IndexOf('A', StringComparison.Ordinal) - order.IndexOf('E', StringComparison.Ordinal)));
+        Assert.DoesNotContain(scene.Items, i => i.Role?.StartsWith("cluster", StringComparison.Ordinal) == true);
     }
 
     /// <summary>

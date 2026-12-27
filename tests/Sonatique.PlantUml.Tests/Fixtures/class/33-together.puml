@@ -1,0 +1,42 @@
+@startuml
+class Root
+together {
+  class Left
+  class Right
+  together {
+    class Inner1
+    class Inner2
+  }
+}
+class Other1
+class Other2
+package p {
+  together {
+    class A
+    interface B
+    note "beside A and B" as N
+  }
+  class C
+}
+TOGETHER{
+  node Machine {
+    class Part
+  }
+  package Hollow {
+  }
+}
+class together {
+  together : int
+}
+
+Root --> Left
+Root --> Other1
+Root --> Right
+Root --> Other2
+Root --> Inner1
+Root --> Inner2
+Root --> A
+Root --> C
+Root --> B
+together --> Root
+@enduml

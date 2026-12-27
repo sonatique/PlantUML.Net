@@ -18,10 +18,10 @@ namespace Sonatique.PlantUml.Class;
 ///         it.
 ///     </para>
 ///     <para>
-///         For the document's facts, the nodes are the entities (classes and their kin, objects, and maps; notes are
-///         not counted), the edges are the links that do not touch a note (hidden links counted), and the subgraphs are
-///         the packages and namespaces that hold something. The model is not changed after parsing and is safe for
-///         concurrent use.
+///         For the document's facts, the nodes are the entities (classes and their kin, objects, and maps) and the
+///         packages that hold nothing (notes are not counted), the edges are the links that do not touch a note (hidden
+///         links counted), and the subgraphs are the packages and namespaces that hold something. The model is not
+///         changed after parsing and is safe for concurrent use.
 ///     </para>
 /// </remarks>
 internal sealed class ClassModel : IPlantUmlDiagram
@@ -56,10 +56,9 @@ internal sealed class ClassModel : IPlantUmlDiagram
         ArgumentNullException.ThrowIfNull(theme);
         (Entities, Packages, Notes, Links, Rules) = (entities, packages, notes, links, rules);
         (Page, Theme, KeywordLocation) = (page, theme, keywordLocation);
-        NodeCount = entities.Count;
+        SubgraphCount = packages.Count(p => p.HasMembers);
+        NodeCount = entities.Count + packages.Count - SubgraphCount;
         EdgeCount = links.Count(l => !l.TouchesNote);
-        SubgraphCount = packages.Count(p =>
-            entities.Any(e => e.Package == p) || packages.Any(c => c.Package == p) || notes.Any(n => n.IsFloating && n.Package == p));
     }
 
     /// <summary>Gets the entities in order of declaration.</summary>
@@ -169,25 +168,42 @@ internal sealed class ClassModel : IPlantUmlDiagram
         ArgumentNullException.ThrowIfNull(context);
         var nodes = new Dictionary<ClassNode, SvekNode>(ReferenceEqualityComparer.Instance);
         var clusters = new List<SvekCluster>();
+        var together = new SvekTogetherClusters();
+        foreach (var node in Packages.Concat<ClassNode>(Entities).Concat(Notes))
+        {
+            together.Count(node.Together, node.Package);
+        }
+
+        SvekCluster? ParentOf(ClassNode node) =>
+            together.ParentOf(node.Together, node.Package, node.Package is null ? null : (SvekCluster)nodes[node.Package], clusters);
+
+        var entities = new List<SvekEntity>();
         foreach (var package in Packages)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
+            if (!package.HasMembers)
+            {
+                var box = new SvekEntity(package.Id, ClassRenderer.EmptyPackageImage(package, Theme, context.Text)) { Parent = ParentOf(package) };
+                nodes[package] = box;
+                entities.Add(box);
+                continue;
+            }
+
             var cluster = new SvekCluster(package.Id)
             {
-                Parent = package.Package is null ? null : (SvekCluster)nodes[package.Package],
-                Image = SvekRenderer.ClusterImage(package.Symbol, package.Id, package.Title, package.Stereotypes, Theme, context.Text, package.Location, package.Colors),
+                Parent = ParentOf(package),
+                Image = ClassRenderer.PackageImage(package, Theme, context.Text),
             };
             nodes[package] = cluster;
             clusters.Add(cluster);
         }
 
-        var entities = new List<SvekEntity>();
         foreach (var entity in Entities)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var svek = new SvekEntity(entity.Id, ClassRenderer.Image(entity, PortionsOf(entity), Theme, context.Text))
             {
-                Parent = ClusterOf(entity, nodes),
+                Parent = ParentOf(entity),
             };
             nodes[entity] = svek;
             entities.Add(svek);
@@ -197,7 +213,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var notes = new List<SvekNote>();
         foreach (var note in Notes.Where(n => n.IsFloating))
         {
-            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ClusterOf(note, nodes), Location = note.Location };
+            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ParentOf(note), Location = note.Location };
             nodes[note] = svek;
             notes.Add(svek);
         }
@@ -291,13 +307,4 @@ internal sealed class ClassModel : IPlantUmlDiagram
             _ => gender == entity.Id || gender == entity.Display,
         };
     }
-
-    /// <summary>
-    ///     Gets the cluster of the package of a node.
-    /// </summary>
-    /// <param name="node">The node.</param>
-    /// <param name="nodes">The lowered nodes.</param>
-    /// <returns>The cluster, or null at the top.</returns>
-    private static SvekCluster? ClusterOf(ClassNode node, Dictionary<ClassNode, SvekNode> nodes) =>
-        node.Package is null ? null : (SvekCluster)nodes[node.Package];
 }

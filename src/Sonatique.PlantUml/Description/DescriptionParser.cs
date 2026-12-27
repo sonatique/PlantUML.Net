@@ -19,9 +19,9 @@ namespace Sonatique.PlantUml.Description;
 ///         <c>database</c>, ...) with display names (<c>"Long" as L</c>, <c>L as "Long"</c>), stereotypes, colors, and
 ///         multi-line descriptions (<c>component C [</c> ... <c>]</c>); the shorthands <c>[C]</c>, <c>() I</c>,
 ///         <c>(U)</c>, <c>(U)/</c>, <c>:A:</c>, and <c>:A:/</c>; containers (an element of a container symbol declared with
-///         <c>{</c> ... <c>}</c>, nested); links (<c>A --&gt; B : label</c>, with every decoration, lengths, direction
-///         hints, styles in brackets, and end labels); notes; page texts; the direction; <c>scale</c>; and
-///         <c>skinparam</c>.
+///         <c>{</c> ... <c>}</c>, nested) and <c>together</c>; links (<c>A --&gt; B : label</c>, with every decoration,
+///         lengths, direction hints, styles in brackets, and end labels); notes; page texts; the direction;
+///         <c>scale</c>; and <c>skinparam</c>.
 ///     </para>
 ///     <para>
 ///         Names are resolved as PlantUML resolves them (see <see cref="NameTree{T}.Find"/>): a name is one element in
@@ -30,11 +30,12 @@ namespace Sonatique.PlantUml.Description;
 ///         <c>Server.DB</c>), and the parts before the last one are packages. A link to a new name creates an element in
 ///         the current container, whose symbol the way it is written gives (<c>[x]</c> a component, <c>() x</c> an
 ///         interface, <c>(x)</c> a use case, <c>:x:</c> an actor). A name only written in links becomes an actor when the
-///         diagram has a use case or an actor, and an interface otherwise. Declaring an element again with another
-///         symbol, a port outside a container, and a statement of another diagram type are located
+///         diagram has a use case or an actor, and an interface otherwise. A block with the name of an element, wherever
+///         it is, makes this element the container. Declaring an element again with another symbol, a port outside a
+///         container, and a statement of another diagram type are located
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>s. A statement PlantUML accepts but this version does not
-///         draw (ports, the middle decoration of a link, roles, <c>together</c>, <c>hide</c>, <c>remove</c>, an
-///         <c>archimate</c> element with an icon, ...) is refused as
+///         draw (ports, the middle decoration of a link, roles, <c>hide</c>, <c>remove</c>, an <c>archimate</c> element
+///         with an icon, ...) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>.
 ///         The elements and notes, the links, the label lengths, and the container nesting are bounded
 ///         by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
@@ -75,7 +76,7 @@ internal sealed partial class DescriptionParser
     /// <summary>The links in order.</summary>
     private readonly List<DescriptionLink> _links = [];
 
-    /// <summary>The open containers, innermost last.</summary>
+    /// <summary>The open containers and <c>together</c> blocks, innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
 
     /// <summary>The page texts read so far.</summary>
@@ -122,6 +123,12 @@ internal sealed partial class DescriptionParser
     ///     Gets the place of the innermost open container, or the top of the diagram.
     /// </summary>
     private NamePlace<DescriptionNode> CurrentPlace => _open.LastOrDefault()?.Place ?? _names.Root;
+
+    /// <summary>
+    ///     Gets the <c>together</c> block that receives the elements being read, or null when the innermost block is
+    ///     another one.
+    /// </summary>
+    private SvekTogether? CurrentTogether => _open.LastOrDefault()?.Together;
 
     /// <summary>
     ///     Reads a description diagram.
@@ -173,8 +180,15 @@ internal sealed partial class DescriptionParser
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a note is on a container that holds something.</exception>
     private DescriptionModel Build(PlantUmlLocation keywordLocation)
     {
+        // The engine attaches notes to elements; an element can become a container after its note
+        if (_notes.Find(n => n.Target is { HasMembers: true }) is { } note)
+        {
+            throw Unsupported($"a note on {Called("container", note.Target!)} is not supported", note.Location);
+        }
+
         // A name only written in links is an actor in a diagram with a use case or an actor, else an interface
         var usecase = _elements.Any(e => e.Symbol is DescriptionSymbol.UseCase or DescriptionSymbol.Actor);
         foreach (var element in _elements.Where(e => e.Symbol == DescriptionSymbol.Unknown))
@@ -275,12 +289,13 @@ internal sealed partial class DescriptionParser
     /// <param name="place">The place, which holds nothing.</param>
     /// <param name="symbol">The symbol.</param>
     /// <param name="location">The location of the statement.</param>
+    /// <param name="implied">Whether no statement declares it; it is then in no <c>together</c> block.</param>
     /// <returns>The element.</returns>
-    private DescriptionElement Create(NamePlace<DescriptionNode> place, DescriptionSymbol symbol, PlantUmlLocation location)
+    private DescriptionElement Create(NamePlace<DescriptionNode> place, DescriptionSymbol symbol, PlantUmlLocation location, bool implied = false)
     {
         var container = EnsureContainer(place.Parent!, location);
         CountNode(location);
-        var element = new DescriptionElement(place.Id, place.Name, symbol, location) { Container = container };
+        var element = new DescriptionElement(place.Id, place.Name, symbol, location) { Container = container, Together = implied ? null : CurrentTogether };
         _elements.Add(element);
         place.Data = element;
         return element;
@@ -310,7 +325,7 @@ internal sealed partial class DescriptionParser
             throw NestingError(location);
         }
 
-        var package = Create(place, DescriptionSymbol.Package, location);
+        var package = Create(place, DescriptionSymbol.Package, location, implied: true);
         package.IsContainer = true;
         _implied.Add(package);
         return package;
@@ -334,8 +349,11 @@ internal sealed partial class DescriptionParser
     /// <exception cref="PlantUmlException">Thrown when the blocks nest too deeply.</exception>
     private void Open(OpenBlock block)
     {
-        // A block that opens a container again may lie deeper than the open blocks
-        if (Math.Max(_open.Count, block.Container.Depth) >= _limits.MaxNestingDepth)
+        // A block that opens a container again, or stands in one, may lie deeper than the open blocks
+        var around = block.Together is { } together
+            ? together.Depth + (block.Container is { } container ? container.Depth + 1 : 0) - 1
+            : block.Container!.Depth;
+        if (Math.Max(_open.Count, around) >= _limits.MaxNestingDepth)
         {
             throw NestingError(block.Location);
         }
@@ -389,11 +407,12 @@ internal sealed partial class DescriptionParser
     private string NextLinkId() => "link#" + (_links.Count + 1).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    ///     An open container.
+    ///     An open container or <c>together</c> group.
     /// </summary>
-    /// <param name="Container">The container.</param>
+    /// <param name="Container">The container, or for a group the container it stands in (null at the top).</param>
     /// <param name="Place">The place of its name.</param>
+    /// <param name="Together">The <c>together</c> group, or null for a container.</param>
     /// <param name="Location">The location of the opening statement.</param>
     /// <param name="Keyword">What the block is, for the error of an unclosed block.</param>
-    private sealed record OpenBlock(DescriptionElement Container, NamePlace<DescriptionNode> Place, PlantUmlLocation Location, string Keyword);
+    private sealed record OpenBlock(DescriptionElement? Container, NamePlace<DescriptionNode> Place, SvekTogether? Together, PlantUmlLocation Location, string Keyword);
 }

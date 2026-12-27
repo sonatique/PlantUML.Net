@@ -1,0 +1,53 @@
+@startuml
+package Empty {
+}
+package "Long name" as L <<module>> #pink {
+}
+namespace One <<a>> <<b>> {}
+package outer {
+  package inner {
+  }
+}
+package Shaped <<Node>> {
+}
+package Tagged $x [[http://a.example]] {
+}
+package Dashed #line:red;line.dashed;text:blue {
+}
+node N {
+}
+node "Long node" as M <<machine>> #lightgreen {
+}
+rectangle R {
+}
+database D {
+}
+cloud C {
+}
+folder F {
+}
+frame G {
+}
+component K {
+}
+storage S {
+}
+artifact A {
+}
+file I {
+}
+card E <<c>> {
+}
+queue Q {
+}
+stack T {
+}
+action X {
+}
+process Y {
+}
+class Z
+
+Z --> Empty
+N --> M
+@enduml

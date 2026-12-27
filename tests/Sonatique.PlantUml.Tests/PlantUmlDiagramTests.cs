@@ -17,9 +17,12 @@ public class PlantUmlDiagramTests
 
     private const string Symbols = "@startuml\nskinparam ARCHIMATEFontColor NAVY\nACTION Ice [\none\ntwo\n]\nPROCESS I {\nARCHIMATE #PHYSICAL Ida [\none\ntwo\n]\nARCHIMATE #IMPLEMENTATION \"I\" as i\n}\n@enduml";
 
+    private const string Frames = "@startuml\nTOGETHER {\nCLASS I\nINTERFACE i\n}\nARTIFACT Ice <<I>> {\nCLASS A\n}\npackage P <<FILE>> {\nCLASS B\n}\nFILE Empty {\n}\nI --> i\n@enduml";
+
     [Theory]
     [InlineData(Source)]
     [InlineData(Symbols)]
+    [InlineData(Frames)]
     public void ToSvg_WindowsLineEnds_SameDrawing(string source) =>
         Assert.Equal(PlantUmlDiagram.ToSvg(source), PlantUmlDiagram.ToSvg(source.Replace("\n", "\r\n")));
 
@@ -28,6 +31,7 @@ public class PlantUmlDiagramTests
     [InlineData("de-DE", Source)]
     [InlineData("tr-TR", Source)]
     [InlineData("tr-TR", Symbols)]
+    [InlineData("tr-TR", Frames)]
     public void ToSvg_OtherLanguageOfTheComputer_SameDrawing(string culture, string source)
     {
         var before = CultureInfo.CurrentCulture;
@@ -64,7 +68,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(145, sources.Length);
+        Assert.Equal(149, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -220,7 +224,8 @@ public class PlantUmlDiagramTests
     [InlineData("start\n#LONG:a;")]
     [InlineData("|#LONG|lane|\nstart\n:a;")]
     [InlineData("start\n-[LONG]->\n:a;")]
-    [InlineData("class LONG\npackage LONG {\n}")]
+    [InlineData("class LONG {\nx\n}\npackage LONG {\n}")]
+    [InlineData("class LONG\nclass LONG.A")]
     [InlineData("package LONG {\n}\nclass LONG")]
     [InlineData("class A\nA --> LONG::m")]
     [InlineData("class A\nA --> [LONG]")]
@@ -302,7 +307,7 @@ public class PlantUmlDiagramTests
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("component A\ncomponent B\nA /x --> B", 4, "roles of a link ('/role') are not drawn")]
     [InlineData("class A #red;shadowing:true", 2, "'shadowing:true' is not drawn")]
-    [InlineData("node N {\nA --> B\n}", 2, "'node' frames of a class diagram are not drawn")]
+    [InlineData("node N {\nA --> B", 2, "the node is not closed")]
     [InlineData("Loop -> Bob", 2, "'Loop' is a keyword; a participant of this name needs quotes")]
     [InlineData("Note -> Bob : x", 2, "'Note' is a keyword; a participant of this name needs quotes")]
     [InlineData("End ->", 2, "'End' is a keyword; a participant of this name needs quotes")]
@@ -313,7 +318,12 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nloop -> \"the end\"", 3, "'loop' is a keyword; a participant of this name needs quotes")]
     [InlineData("A -> B\nbox->B", 3, "'box' is a keyword; a participant of this name needs quotes")]
     [InlineData("class A\nnote \"x\" as N\npackage N {\n}", 4, "the name 'N' is already used by a note; a package cannot have it")]
-    [InlineData("class N\npackage N {\n}", 3, "the name 'N' is already used by an element; a package cannot have it")]
+    [InlineData("class N\nclass N.A", 3, "the name 'N' is already used by an element; a package cannot have it")]
+    [InlineData("class N {\nx\n}\npackage N {\n}", 5, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
+    [InlineData("enum N<T>\nnode N {\n}", 3, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
+    [InlineData("class A\n-class N\nnamespace N {\n}", 4, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
+    [InlineData("map N {\na => 1\n}\npackage N {\n}", 5, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
+    [InlineData("class N\nnote left : x\npackage N {\n}", 3, "a note on a package is not supported")]
     public void ToSvg_Reason_IsTrue(string body, int line, string message)
     {
         var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));

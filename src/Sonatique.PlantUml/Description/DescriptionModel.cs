@@ -49,9 +49,9 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(theme);
         (Elements, Notes, Links, Page, Theme, KeywordLocation) = (elements, notes, links, page, theme, keywordLocation);
-        NodeCount = elements.Count(e => !e.IsContainer);
+        NodeCount = elements.Count(e => !e.HasMembers);
         EdgeCount = links.Count(l => !l.TouchesNote);
-        SubgraphCount = elements.Count(e => e.IsContainer);
+        SubgraphCount = elements.Count(e => e.HasMembers);
     }
 
     /// <summary>Gets the elements (leaves and containers) in order of creation.</summary>
@@ -116,11 +116,18 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
     {
         ArgumentNullException.ThrowIfNull(context);
         var nodes = new Dictionary<DescriptionNode, SvekNode>(ReferenceEqualityComparer.Instance);
-        SvekCluster? ClusterOf(DescriptionNode node) => node.Container is { } container ? (SvekCluster)nodes[container] : null;
+        var clusters = new List<SvekCluster>();
+        var together = new SvekTogetherClusters();
+        foreach (var node in Elements.Concat<DescriptionNode>(Notes))
+        {
+            together.Count(node.Together, node.Container);
+        }
+
+        SvekCluster? ClusterOf(DescriptionNode node) =>
+            together.ParentOf(node.Together, node.Container, node.Container is null ? null : (SvekCluster)nodes[node.Container], clusters);
 
         // The containers, parents first
-        var clusters = new List<SvekCluster>();
-        foreach (var container in Elements.Where(e => e.IsContainer).OrderBy(e => e.Depth))
+        foreach (var container in Elements.Where(e => e.HasMembers).OrderBy(e => e.Depth))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var cluster = new SvekCluster(container.Id)
@@ -133,7 +140,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         }
 
         var entities = new List<SvekEntity>();
-        foreach (var element in Elements.Where(e => !e.IsContainer))
+        foreach (var element in Elements.Where(e => !e.HasMembers))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var entity = new SvekEntity(element.Id, DescriptionRenderer.Image(element, Theme, context.Text))

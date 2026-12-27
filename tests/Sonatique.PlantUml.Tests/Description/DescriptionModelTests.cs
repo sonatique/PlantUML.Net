@@ -55,6 +55,50 @@ public class DescriptionModelTests
     }
 
     /// <summary>
+    ///     Validates that a container that holds nothing is an element, which may have a note, and that one with only a
+    ///     note on another element in it stays a container.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionModel_Lower_EmptyContainersAreElements()
+    {
+        // Arrange
+        var model = Parse("[A] --> N\npackage P {\nnode N {\n}\n}\nnode N {\n}\npackage {\n}\nnote right of N : x\nfolder F {\nnote left of A : y\n}");
+
+        // Act
+        var diagram = model.Lower(Context());
+
+        // Assert
+        Assert.Equal((4, 1), (model.NodeCount, model.SubgraphCount));
+        Assert.Equal(["F"], diagram.Clusters.Select(c => c.Id));
+        Assert.Equal(["A", "N", "P", "group\n1"], diagram.Entities.Select(e => e.Id));
+        Assert.Same(diagram.Entities[1], diagram.Notes[0].Target);
+        Assert.DoesNotContain(diagram.Entities[3].Image.Draw(0, 0), i => i is SceneText);
+        diagram.Validate();
+    }
+
+    /// <summary>
+    ///     Validates that the layout keeps the elements of <c>together</c> blocks side by side, also of one in another
+    ///     and with a container among them, and that the blocks draw nothing.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDescriptionModel_Layout_TogetherIsSideBySide()
+    {
+        // Arrange
+        const string Links = "\nRoot --> A\nRoot --> B\nRoot --> C\nRoot --> D\nRoot --> E\nRoot --> F";
+        var model = Parse("[Root]\n[B]\n[C]\ntogether {\n[A]\ntogether {\n[E]\nnode N {\n[F]\n}\n}\n}\n[D]" + Links);
+
+        // Act
+        var order = string.Concat(SvekLayout.Run(model.Lower(Context()), Context()).Entities.Where(e => e.Entity.Id != "Root").OrderBy(e => e.Box.X).Select(e => e.Entity.Id[^1]));
+        var scene = model.Layout(Context());
+
+        // Assert
+        var block = order.Substring(new[] { 'A', 'E', 'F' }.Min(order.IndexOf), 3);
+        Assert.Equal("AEF", string.Concat(block.Order()));
+        Assert.Contains(block, new[] { "AEF", "AFE", "EFA", "FEA" });
+        Assert.Equal(["N"], scene.Items.Where(i => i.Role == "cluster").Select(i => i.Id!).Distinct());
+    }
+
+    /// <summary>
     ///     Validates that the ids the parser generates (of the notes without an alias and of the containers without a
     ///     name) never take the id of an element, even of one whose name in brackets holds a quote.
     /// </summary>

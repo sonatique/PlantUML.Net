@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Sonatique.PlantUml.Class;
 using Sonatique.PlantUml.Scenegraph;
@@ -20,7 +21,8 @@ namespace Sonatique.PlantUml.Tests;
 ///     and notes; the size of every entity box (within 1.5 pixels or 3 %), its fill, outline color and width; the
 ///     offset of every text from the box's top-left corner (within 1.5 pixels, matched by content in document order);
 ///     the number of spots and separator lines; the size, the fill, and the offset of every visibility icon; the offset
-///     of every cluster title from the cluster's outline, and whether the title of a composite state is bold; the size, the colors, and the texts of every circle and diamond of a class diagram; and, per
+///     of every cluster title and stereotype from the cluster's outline, and whether the title of a composite state is
+///     bold; the size, the colors, and the texts of every circle and diamond of a class diagram; and, per
 ///     link, its line style, color, and width, its decorations (congruent polygons within 0.5 pixels), and its labels.
 /// </remarks>
 public partial class PlantUmlReferenceShapeTests
@@ -95,7 +97,8 @@ public partial class PlantUmlReferenceShapeTests
 
     /// <summary>
     ///     Validates that the entities, clusters, and notes of a fixture are PlantUML's, and that every entity box has
-    ///     PlantUML's size, colors, texts, spots, icons, and separators.
+    ///     PlantUML's size, colors, texts, spots, icons, and separators; and that a package without members is
+    ///     PlantUML's small folder or the element with its shape.
     /// </summary>
     /// <param name="type">The type folder.</param>
     /// <param name="name">The fixture name.</param>
@@ -104,9 +107,11 @@ public partial class PlantUmlReferenceShapeTests
     public void PlantUml_Graph_ReferenceEntities_MatchPlantUml(string type, string name)
     {
         // Arrange
-        var (golden, scene, _) = Load(type, name);
-        var entities = Groups(golden, "entity").Where(g => FirstShape(g)?.Name.LocalName == "rect").ToList();
-        var notes = Groups(golden, "entity").Where(g => FirstShape(g)?.Name.LocalName == "path").SelectMany(n => n.Elements(Svg + "text"))
+        var (golden, scene, model) = Load(type, name);
+        var empty = model.Packages.Where(p => !p.HasMembers).ToList();
+        var frames = Groups(golden, "entity").Where(g => empty.Exists(p => p.Id == QualifiedName(g))).ToList();
+        var entities = Groups(golden, "entity").Except(frames).Where(g => FirstShape(g)?.Name.LocalName == "rect").ToList();
+        var notes = Groups(golden, "entity").Except(frames).Where(g => FirstShape(g)?.Name.LocalName == "path").SelectMany(n => n.Elements(Svg + "text"))
             .Concat(Groups(golden, "link").SelectMany(LinkNoteTexts))
             .Select(t => t.Value)
             .Order(StringComparer.Ordinal)
@@ -123,6 +128,12 @@ public partial class PlantUmlReferenceShapeTests
         {
             AssertEntity(group, scene, QualifiedName(group));
         }
+
+        // The packages without members: PlantUML writes the folders without a group
+        var folders = golden.Descendants(Svg + "path").Where(p => p.Parent!.Attribute("font-family") is not null).ToList();
+        Assert.Equal(empty.Count, frames.Count + folders.Count);
+        Assert.All(frames, group => AssertDescriptionElement(group, scene, QualifiedName(group)));
+        Assert.All(folders, folder => AssertEmptyPackage(folder, scene, empty.Single(p => p.Title == folder.ElementsAfterSelf(Svg + "text").First().Value).Id));
     }
 
     /// <summary>
@@ -138,9 +149,10 @@ public partial class PlantUmlReferenceShapeTests
     {
         // Arrange
         var (golden, scene, model) = Load(type, name);
+        var frames = model.Packages.Where(p => !p.HasMembers).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var circles = Groups(golden, "entity").Where(g => FirstShape(g) is null && g.Element(Svg + "ellipse") is not null).ToList();
         var diamonds = golden.Descendants(Svg + "polygon")
-            .Where(p => (string?)p.Parent!.Attribute("class") == "entity" ? FirstShape(p.Parent!) == p : p.Parent!.Attribute("class") is null && p.Parent!.Attribute("data-visibility-modifier") is null)
+            .Where(p => (string?)p.Parent!.Attribute("class") == "entity" ? FirstShape(p.Parent!) == p && !frames.Contains(QualifiedName(p.Parent!)) : p.Parent!.Attribute("class") is null && p.Parent!.Attribute("data-visibility-modifier") is null)
             .ToList();
 
         // Act
@@ -161,8 +173,8 @@ public partial class PlantUmlReferenceShapeTests
     }
 
     /// <summary>
-    ///     Validates that the clusters of a fixture are PlantUML's and that every cluster title is where PlantUML puts
-    ///     it relative to the cluster's outline.
+    ///     Validates that the clusters of a fixture are PlantUML's, with its outline and colors, and that every title and
+    ///     stereotype is where PlantUML puts it relative to the cluster's outline.
     /// </summary>
     /// <param name="type">The type folder.</param>
     /// <param name="name">The fixture name.</param>
@@ -172,24 +184,9 @@ public partial class PlantUmlReferenceShapeTests
     {
         // Arrange
         var (golden, scene, _) = Load(type, name);
-        var clusters = Groups(golden, "cluster").ToList();
 
-        // Act
-        var ids = scene.Items.Where(i => i.Role == "cluster").Select(i => i.Id!).Distinct().Order(StringComparer.Ordinal).ToList();
-
-        // Assert
-        Assert.Equal(clusters.Select(QualifiedName).Order(StringComparer.Ordinal), ids);
-        foreach (var group in clusters)
-        {
-            var id = QualifiedName(group);
-            var (left, top) = OutlineCorner(group);
-            var outline = Scene.BoundsOf(scene.Items.Where(i => i.Role == "cluster" && i.Id == id).ToList())!.Value;
-            var title = group.Elements(Svg + "text").Single();
-            var drawn = Texts(scene.Items).Single(t => t.Role == "cluster-title" && t.Id == id);
-            Assert.Equal(title.Value, TextOf(drawn));
-            AssertTitleX(Number(title, "x") - left, OutlineWidth(group), drawn, outline, id);
-            AssertClose(Number(title, "y") - top, drawn.Baseline - outline.Y, $"{id} title y");
-        }
+        // Act / Assert
+        AssertClusters(golden, scene);
     }
 
     /// <summary>
@@ -207,9 +204,10 @@ public partial class PlantUmlReferenceShapeTests
         var names = Groups(golden, "entity").Concat(Groups(golden, "cluster")).ToDictionary(g => (string)g.Attribute("id")!, QualifiedName, StringComparer.Ordinal);
         var links = Groups(golden, "link").ToList();
 
-        // (PlantUML writes no group for a diamond '<> A', so a link names an end that no group has)
+        // (PlantUML writes no group for a diamond '<> A' and for the folder of a package without members, so a link names
+        // an end that no group has; a linked one is the first of its fixture)
         string NameOf(XElement link, string end) => names.GetValueOrDefault((string)link.Attribute(end)!)
-            ?? model.Entities.Single(e => e.Kind == ClassKind.Diamond && !names.ContainsValue(e.Id)).Id;
+            ?? (model.Entities.Where(e => e.Kind == ClassKind.Diamond).Concat<ClassNode>(model.Packages.Where(p => !p.HasMembers)).First(n => !names.ContainsValue(n.Id)).Id);
 
         // Act
         var drawn = model.Links.Where(l => scene.Items.Any(i => i.Role == "link" && i.Id == l.Id)).ToList();
@@ -528,6 +526,7 @@ public partial class PlantUmlReferenceShapeTests
         var document = PlantUmlDocument.Parse(text);
         var scene = document.LayoutScene();
         var model = Assert.IsType<ClassModel>(document.Diagram);
+        RestoreNames(golden, "frame\n");
         UseOurIds(golden, model.Entities.Select(e => e.Id).Concat(model.Packages.Select(p => p.Id)));
         return (golden, scene, model);
     }
@@ -545,6 +544,67 @@ public partial class PlantUmlReferenceShapeTests
         {
             name.Value = written[name.Value].FirstOrDefault() ?? name.Value;
         }
+    }
+
+    /// <summary>
+    ///     Gives the frames without a name in a golden the ids that the library has for them: PlantUML names one by its
+    ///     stereotype, with dots for the angles (<c>..screen..</c>), or by a number of its own (<c>..35</c>).
+    /// </summary>
+    /// <param name="golden">The golden, changed in place.</param>
+    /// <param name="prefix">What the library writes before the number of a frame without a name.</param>
+    private static void RestoreNames(XDocument golden, string prefix)
+    {
+        var numbers = new List<string>();
+        foreach (var name in golden.Descendants().Attributes("data-qualified-name"))
+        {
+            name.Value = Regex.Replace(name.Value, @"^\.\.(?:(\d+)|(\w+)\.\.)(?=\.|$)", match =>
+            {
+                if (match.Groups[2].Success)
+                {
+                    return $"<<{match.Groups[2].Value}>>";
+                }
+
+                if (!numbers.Contains(match.Value))
+                {
+                    numbers.Add(match.Value);
+                }
+
+                return prefix + (numbers.IndexOf(match.Value) + 1).ToString(CultureInfo.InvariantCulture);
+            });
+        }
+    }
+
+    /// <summary>
+    ///     Compares the folder of a package without members with PlantUML's, which has no group: its size, colors and
+    ///     line, the line under the tab, and the offset of the title and of every stereotype.
+    /// </summary>
+    /// <param name="folder">The golden outline; its line and its texts follow it.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="id">The package id.</param>
+    private static void AssertEmptyPackage(XElement folder, Scene scene, string id)
+    {
+        var items = scene.Items.Where(i => i.Id == id).ToList();
+        var shapes = items.OfType<ScenePath>().ToList();
+        Assert.Equal(["class-package", "class-package"], shapes.Select(s => s.Role));
+        var (expected, actual) = (ShapeBounds(folder), Bounds(shapes[0]));
+        AssertSize(expected.Width, actual.Width, $"{id} width");
+        AssertSize(expected.Height, actual.Height, $"{id} height");
+        AssertOutline(folder, shapes[0], id);
+        Assert.Equal(StyleOf(folder, "stroke-dasharray") is not null, shapes[0].Stroke!.Dash is not null);
+        var line = folder.ElementsAfterSelf().First();
+        AssertClose(Number(line, "y1") - expected.Y, Bounds(shapes[1]).Y - actual.Y, $"{id} line y");
+        AssertClose(Number(line, "x2") - expected.X, Bounds(shapes[1]).X + Bounds(shapes[1]).Width - actual.X, $"{id} line right");
+        var texts = Texts(items).ToList();
+        foreach (var text in folder.ElementsAfterSelf().Skip(1).TakeWhile(e => e.Name.LocalName == "text"))
+        {
+            var match = texts.FirstOrDefault(t => TextOf(t) == text.Value);
+            Assert.True(match is not null, $"{id}: no text '{text.Value}'");
+            texts.Remove(match);
+            AssertClose(Number(text, "x") - expected.X, match.X - actual.X, $"{id} '{text.Value}' x");
+            AssertClose(Number(text, "y") - expected.Y, match.Baseline - actual.Y, $"{id} '{text.Value}' y");
+        }
+
+        Assert.Empty(texts);
     }
 
     /// <summary>
@@ -702,11 +762,12 @@ public partial class PlantUmlReferenceShapeTests
     /// <param name="drawn">Our title.</param>
     /// <param name="outline">Our outline bounds.</param>
     /// <param name="id">The cluster id.</param>
-    private static void AssertTitleX(double left, double width, SceneText drawn, SceneRect outline, string id)
+    /// <param name="tolerance">The tolerance.</param>
+    private static void AssertTitleX(double left, double width, SceneText drawn, SceneRect outline, string id, double tolerance = Tolerance)
     {
         var fromLeft = Math.Abs(left - (drawn.X - outline.X));
         var fromMiddle = Math.Abs((left - (width / 2)) - (drawn.X - outline.X - (outline.Width / 2)));
-        Assert.True(Math.Min(fromLeft, fromMiddle) <= Tolerance, $"{id} title x: ours {drawn.X - outline.X:0.###} of {outline.Width:0.###}, PlantUML {left:0.###} of {width:0.###}");
+        Assert.True(Math.Min(fromLeft, fromMiddle) <= tolerance, $"{id} title x: ours {drawn.X - outline.X:0.###} of {outline.Width:0.###}, PlantUML {left:0.###} of {width:0.###}");
     }
 
     /// <summary>

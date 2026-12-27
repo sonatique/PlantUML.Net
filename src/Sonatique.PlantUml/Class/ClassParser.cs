@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
+using Sonatique.PlantUml.Description;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -20,15 +21,15 @@ namespace Sonatique.PlantUml.Class;
 ///         <c>implements</c>, and bodies; objects and maps; members added with <c>Name : text</c> and stereotypes added
 ///         with <c>Name &lt;&lt;S&gt;&gt;</c>; relationships; packages and namespaces (nested, the names with parts
 ///         making implicit packages, <c>set separator</c> choosing what separates the parts, stereotypes choosing their
-///         outline); JSON tables; notes; <c>hide</c> and <c>show</c>; page texts; the direction; <c>scale</c>; and
-///         <c>skinparam</c>.
+///         outline), frames in the shape of an element (<c>node N {</c>), and <c>together</c>; JSON tables; notes;
+///         <c>hide</c> and <c>show</c>; page texts; the direction; <c>scale</c>; and <c>skinparam</c>.
 ///     </para>
 ///     <para>
 ///         A statement PlantUML accepts but this version does not draw (a role or a qualifier, a crow's foot, an
-///         association class, <c>together</c>, <c>remove</c>, hiding single elements, ...) is refused as
-///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element
-///         of a description diagram (an actor, a use case, a component, ...) is a located
-///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML refuses to mix them without <c>allowmixing</c>.
+///         association class, <c>remove</c>, hiding single elements, ...) is refused as
+///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>. An element of a description diagram (an actor, a
+///         use case, a component, ...) is a located <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>, as PlantUML
+///         refuses to mix them without <c>allowmixing</c>.
 ///         The entities and notes, the links, the label lengths, and the package nesting are bounded by
 ///         <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).
 ///     </para>
@@ -67,6 +68,9 @@ internal sealed partial class ClassParser
     /// <summary>The packages in order of declaration.</summary>
     private readonly List<ClassPackage> _packages = [];
 
+    /// <summary>The packages that qualified names made since the last element or note.</summary>
+    private readonly HashSet<ClassPackage> _untitled = [];
+
     /// <summary>The notes in order.</summary>
     private readonly List<ClassNote> _notes = [];
 
@@ -76,7 +80,7 @@ internal sealed partial class ClassParser
     /// <summary>The hide and show rules in order.</summary>
     private readonly List<ClassHideRule> _rules = [];
 
-    /// <summary>The open blocks (packages and namespaces), innermost last.</summary>
+    /// <summary>The open blocks (packages, namespaces, frames, and <c>together</c>), innermost last.</summary>
     private readonly List<OpenBlock> _open = [];
 
     /// <summary>The page texts read so far.</summary>
@@ -100,6 +104,9 @@ internal sealed partial class ClassParser
     /// <summary>The number of notes without an alias created.</summary>
     private int _noteCount;
 
+    /// <summary>The number of frames without a name created.</summary>
+    private int _anonymousCount;
+
     /// <summary>
     ///     Initializes a parser.
     /// </summary>
@@ -121,6 +128,12 @@ internal sealed partial class ClassParser
     ///     Gets the place of the innermost open package, or the top of the diagram.
     /// </summary>
     private NamePlace<ClassNode> CurrentPlace => _open.LastOrDefault()?.Place ?? _names.Root;
+
+    /// <summary>
+    ///     Gets the <c>together</c> block that receives the elements being read, or null when the innermost block is
+    ///     another one.
+    /// </summary>
+    private SvekTogether? CurrentTogether => _open.LastOrDefault()?.Together;
 
     /// <summary>
     ///     Reads a class or object diagram.
@@ -171,10 +184,24 @@ internal sealed partial class ClassParser
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the packages without members make too many elements.</exception>
     private ClassModel Build(PlantUmlLocation keywordLocation)
     {
+        _entities.RemoveAll(e => e.OpenedAs is not null);
+        if (_notes.Find(n => n.Target is { OpenedAs: not null }) is { } note)
+        {
+            throw Unsupported("a note on a package is not supported", note.Location);
+        }
+
+        // Only here it is known which packages are drawn as elements
+        var room = _limits.MaxNodes - _entities.Count - _notes.Count;
+        if (_packages.Where(p => !p.HasMembers).Skip(room).FirstOrDefault() is { } tooMany)
+        {
+            throw NodesError(tooMany.Location);
+        }
+
         var (nodeSep, rankSep) = SvekSyntax.ReadLayoutSettings(_skin);
-        var theme = SkinParams.Apply(SkinTheme.Default, _skin, graph: true);
+        var theme = SkinParams.Apply(SkinTheme.Description, _skin, graph: true);
         return new ClassModel(_entities, _packages, _notes, _links, _rules, _page, theme, keywordLocation)
         {
             RankDir = _rankDir,
@@ -263,9 +290,7 @@ internal sealed partial class ClassParser
         var word = SvekSyntax.FirstWord(text);
         if (MixingKeywords.Contains(word))
         {
-            throw text.EndsWith('{')
-                ? Unsupported($"'{word}' frames of a class diagram are not drawn", statement.Location)
-                : Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint);
+            throw Error($"'{word}' is not an element of a class diagram", statement.Location, MixingHint);
         }
 
         throw Error(
@@ -304,8 +329,9 @@ internal sealed partial class ClassParser
             case "scale":
                 _scale = SvekSyntax.ReadScale(text) ?? throw Unsupported("this 'scale' form is not drawn", statement.Location);
                 return index;
-            case "together" when text.TrimEnd().EndsWith('{'):
-                throw Unsupported("'together' groups are not drawn", statement.Location);
+            case "together" when SvekSyntax.OpensTogether(text):
+                Open(new OpenBlock(CurrentPackage, CurrentPlace, new SvekTogether(CurrentTogether), statement.Location, "together group"));
+                return index;
             case "set":
                 _names.Separator = NameSeparator.Read(statement);
                 return index;
@@ -315,6 +341,12 @@ internal sealed partial class ClassParser
                 throw Unsupported("'allowmixing' is not drawn; a class diagram draws only classes, objects, and maps", statement.Location);
             case "remove" or "restore" or "skin" or "url" or "newpage" or "mainframe":
                 throw Unsupported($"'{word}' is not drawn", statement.Location);
+        }
+
+        if (text.EndsWith('{') && word != "package" && DescriptionParser.ContainerSymbol(word) is { } symbol && IsFrame(text, word))
+        {
+            ReadFrame(statement, word, symbol);
+            return index;
         }
 
         // A declaration after a visibility character (+class A)
@@ -343,7 +375,8 @@ internal sealed partial class ClassParser
     /// <exception cref="PlantUmlException">Thrown when the blocks nest too deeply.</exception>
     private void Open(OpenBlock block)
     {
-        if (_open.Count >= _limits.MaxNestingDepth)
+        // (a package that is not at its first opening may lie deeper than the open blocks, but was checked there)
+        if (_open.Count >= _limits.MaxNestingDepth || (block.Together is { } together && DepthIn(block.Package, together) > _limits.MaxNestingDepth))
         {
             throw NestingError(block.Location);
         }
@@ -382,6 +415,19 @@ internal sealed partial class ClassParser
     private void CheckLabel(string? text, PlantUmlLocation location) => SvekSyntax.CheckLabel(text, location, _limits);
 
     /// <summary>
+    ///     Checks texts against <see cref="PlantUmlLimits.MaxLabelLength"/>.
+    /// </summary>
+    /// <param name="texts">The texts.</param>
+    /// <param name="location">The location.</param>
+    private void CheckLabels(IReadOnlyList<string> texts, PlantUmlLocation location)
+    {
+        foreach (var text in texts)
+        {
+            CheckLabel(text, location);
+        }
+    }
+
+    /// <summary>
     ///     Counts a node (an entity or a note) against <see cref="PlantUmlLimits.MaxNodes"/>.
     /// </summary>
     /// <param name="location">The location of the statement.</param>
@@ -390,12 +436,40 @@ internal sealed partial class ClassParser
     {
         if (_entities.Count + _notes.Count >= _limits.MaxNodes)
         {
-            throw new PlantUmlException(
-                PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes"),
-                location,
-                "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
+            throw NodesError(location);
         }
+
+        // As in PlantUML, a package that only a qualified name made keeps this name once an element follows
+        _untitled.Clear();
+    }
+
+    /// <summary>
+    ///     Creates the error of too many elements and notes.
+    /// </summary>
+    /// <param name="location">The location.</param>
+    /// <returns>The exception.</returns>
+    private PlantUmlException NodesError(PlantUmlLocation location) =>
+        new(
+            PlantUmlDiagnosticCodes.LimitExceeded,
+            string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxNodes} elements and notes"),
+            location,
+            "split the diagram, or raise PlantUmlLimits.MaxNodes when the source is trusted");
+
+    /// <summary>
+    ///     Gets the number of blocks around a member of a package that a <c>together</c> block creates.
+    /// </summary>
+    /// <param name="package">The package, or null for the top.</param>
+    /// <param name="together">The block, or null.</param>
+    /// <returns>The packages and the <c>together</c> blocks around the member.</returns>
+    private static int DepthIn(ClassPackage? package, SvekTogether? together)
+    {
+        var depth = together?.Depth ?? 0;
+        for (; package is not null; package = package.Package)
+        {
+            depth += 1 + (package.Together?.Depth ?? 0);
+        }
+
+        return depth;
     }
 
     /// <summary>
@@ -521,7 +595,7 @@ internal sealed partial class ClassParser
     {
         var package = EnsurePackage(place.Parent!, location);
         CountNode(location);
-        var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package };
+        var entity = new ClassEntity(place.Id, place.Name, kind, location) { Package = package, Together = CurrentTogether };
         _entities.Add(entity);
         place.Data = entity;
         _lastEntity = entity;
@@ -529,33 +603,74 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
+    ///     Declares the package at a place in the current block. As in PlantUML, the statement that creates it gives it the
+    ///     title, and an element that has the name already becomes the package.
+    /// </summary>
+    /// <param name="place">The place.</param>
+    /// <param name="title">The title, or null for the name.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <returns>The package.</returns>
+    private ClassPackage DeclarePackage(NamePlace<ClassNode> place, string? title, PlantUmlLocation location)
+    {
+        CheckLabel(title, location);
+        return EnsurePackage(place, location, SvekSyntax.Guillemets(title ?? place.Name))!;
+    }
+
+    /// <summary>
     ///     Gets the package at a place, creating it and the packages around it when they do not exist.
     /// </summary>
     /// <param name="place">The place.</param>
     /// <param name="location">The location of the statement.</param>
+    /// <param name="title">The title that the statement gives the package, or null when it only names it.</param>
     /// <returns>The package, or null at the top of the diagram.</returns>
     /// <exception cref="PlantUmlException">Thrown when the name is a class or a note, or the packages nest too deeply.</exception>
-    private ClassPackage? EnsurePackage(NamePlace<ClassNode> place, PlantUmlLocation location)
+    private ClassPackage? EnsurePackage(NamePlace<ClassNode> place, PlantUmlLocation location, string? title = null)
     {
         if (place.Parent is null || place.Data is ClassPackage)
         {
+            if (title is not null && place.Data is ClassPackage existing && _untitled.Remove(existing))
+            {
+                existing.Title = title;
+            }
+
             return place.Data as ClassPackage;
         }
 
-        if (place.Data is { } other)
+        var leaf = title is null ? null : place.Data as ClassEntity;
+        if (leaf is { Body.Count: > 0 } or { Entries.Count: > 0 } or { Json: not null } or { Generic: not null } or { Visibility: not MemberVisibility.None })
+        {
+            throw Unsupported($"'{Shorten(place.Id)}' becomes a package here, and the members, type parameters, or visibility it has are not drawn", location);
+        }
+
+        if (leaf is null && place.Data is { } other)
         {
             throw Error($"the name '{Shorten(place.Id)}' is already used by {(other is ClassNote ? "a note" : "an element")}; a package cannot have it", location, "give the package another name");
         }
 
         var parent = EnsurePackage(place.Parent, location);
-        if (place.Depth > _limits.MaxNestingDepth)
+        var together = title is null ? null : leaf is null ? CurrentTogether : leaf.Together;
+        if (DepthIn(parent, together) >= _limits.MaxNestingDepth)
         {
             throw NestingError(location);
         }
 
-        var package = new ClassPackage(place.Id, place.Name, location) { Package = parent };
+        var package = new ClassPackage(place.Id, leaf?.Display ?? title ?? place.Name, location)
+        {
+            Package = parent,
+            Together = together,
+            Stereotypes = leaf?.Stereotypes ?? [],
+        };
         _packages.Add(package);
         place.Data = package;
+        if (leaf is not null)
+        {
+            leaf.OpenedAs = package;
+        }
+        else if (title is null)
+        {
+            _untitled.Add(package);
+        }
+
         return package;
     }
 
@@ -591,11 +706,12 @@ internal sealed partial class ClassParser
     private string NextNoteId() => "note\"" + (++_noteCount).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    ///     An open block: a package or namespace.
+    ///     An open block: a package, a namespace, a frame, or a <c>together</c> group.
     /// </summary>
-    /// <param name="Package">The package.</param>
+    /// <param name="Package">The package, or for a group the package it stands in (null at the top).</param>
     /// <param name="Place">The place of its name.</param>
+    /// <param name="Together">The <c>together</c> group, or null for another block.</param>
     /// <param name="Location">The location of the opening statement.</param>
     /// <param name="Keyword">What the block is, for the error of an unclosed block.</param>
-    private sealed record OpenBlock(ClassPackage Package, NamePlace<ClassNode> Place, PlantUmlLocation Location, string Keyword);
+    private sealed record OpenBlock(ClassPackage? Package, NamePlace<ClassNode> Place, SvekTogether? Together, PlantUmlLocation Location, string Keyword);
 }

@@ -127,7 +127,23 @@ internal abstract class DescriptionNode(string id, PlantUmlLocation location)
     /// <summary>
     ///     Gets or sets the container the node is in, or null at the top of the diagram.
     /// </summary>
-    public DescriptionElement? Container { get; set; }
+    public DescriptionElement? Container
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is not null)
+            {
+                value.HasMembers = true;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the <c>together</c> block that created the node, or null.
+    /// </summary>
+    public SvekTogether? Together { get; init; }
 }
 
 /// <summary>
@@ -172,21 +188,26 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     public bool IsContainer { get; set; }
 
     /// <summary>
+    ///     Gets or sets a value indicating whether it holds something; a container that does not is drawn as an element.
+    /// </summary>
+    public bool HasMembers { get; set; }
+
+    /// <summary>
     ///     Gets the text that is drawn: the display, or the name.
     /// </summary>
     public string Text => Display ?? Name;
 
     /// <summary>
-    ///     Gets the nesting depth: zero at the top of the diagram, one inside a container, and so on.
+    ///     Gets the nesting depth: the number of containers and <c>together</c> blocks around the element.
     /// </summary>
     public int Depth
     {
         get
         {
-            var depth = 0;
+            var depth = Together?.Depth ?? 0;
             for (var container = Container; container is not null; container = container.Container)
             {
-                depth++;
+                depth += 1 + (container.Together?.Depth ?? 0);
             }
 
             return depth;

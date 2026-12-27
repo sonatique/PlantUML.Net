@@ -69,10 +69,10 @@ public partial class PlantUmlReferenceShapeTests
         var noteTexts = Texts(scene.Items).Where(t => t.Role == "note-text").Select(TextOf).Order(StringComparer.Ordinal).ToList();
 
         // Assert: the same elements and notes, each with PlantUML's shape (a hexagon with its outline, a label without)
-        var hexagons = model.Elements.Where(e => e.Symbol == DescriptionSymbol.Hexagon && !e.IsContainer).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        var hexagons = model.Elements.Where(e => e.Symbol == DescriptionSymbol.Hexagon && !e.HasMembers).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         var shaped = elements.Where(g => FirstShape(g) is not null || g.Element(Svg + "ellipse") is not null).Select(QualifiedName);
         Assert.Equal(shaped.Concat(hexagons).Order(StringComparer.Ordinal), outlines.Select(o => o.Id!).Order(StringComparer.Ordinal));
-        Assert.Equal(model.Elements.Count(e => !e.IsContainer && e.Symbol != DescriptionSymbol.Label), outlines.Count);
+        Assert.Equal(model.Elements.Count(e => !e.HasMembers && e.Symbol != DescriptionSymbol.Label), outlines.Count);
         Assert.True(notes.SequenceEqual(noteTexts), $"notes: PlantUML {string.Join(" | ", notes)}, ours {string.Join(" | ", noteTexts)}");
         foreach (var group in elements)
         {
@@ -100,12 +100,21 @@ public partial class PlantUmlReferenceShapeTests
     {
         // Arrange
         var (golden, scene, _) = LoadDescription(type, name);
+
+        // Act / Assert
+        AssertClusters(golden, scene);
+    }
+
+    /// <summary>
+    ///     Compares the clusters of a scene with PlantUML's: the same ones, each with PlantUML's outline and colors, and
+    ///     with every title and stereotype at the same place relative to the outline.
+    /// </summary>
+    /// <param name="golden">The golden.</param>
+    /// <param name="scene">The scene.</param>
+    private static void AssertClusters(XDocument golden, Scene scene)
+    {
         var clusters = Groups(golden, "cluster").ToList();
-
-        // Act
         var ids = scene.Items.Where(i => i.Role == "cluster").Select(i => i.Id!).Distinct().Order(StringComparer.Ordinal).ToList();
-
-        // Assert
         Assert.Equal(clusters.Select(QualifiedName).Order(StringComparer.Ordinal), ids);
         foreach (var group in clusters)
         {
@@ -114,13 +123,17 @@ public partial class PlantUmlReferenceShapeTests
             var path = scene.Items.OfType<ScenePath>().First(i => i.Role == "cluster" && i.Id == id);
             var outline = Bounds(path);
             AssertOutline(FirstShape(group)!, path, id);
+
+            // (the bubbles of a cloud, the only outline of so many parts, end some pixels beside its box, elsewhere for
+            // every size of the box)
+            var tolerance = path.Segments.Count > 20 ? 4 : Tolerance;
             var drawn = Texts(scene.Items).Where(t => t.Role is "cluster-title" or "cluster-stereotype" && t.Id == id).ToList();
             foreach (var expected in group.Elements(Svg + "text"))
             {
                 var match = drawn.FirstOrDefault(t => TextOf(t) == expected.Value);
                 Assert.True(match is not null, $"{id}: no text '{expected.Value}'");
                 drawn.Remove(match);
-                AssertTitleX(Number(expected, "x") - left, OutlineWidth(group), match, outline, id);
+                AssertTitleX(Number(expected, "x") - left, OutlineWidth(group), match, outline, id, tolerance);
                 AssertClose(Number(expected, "y") - top, match.Baseline - outline.Y, $"{id} '{expected.Value}' y");
             }
 
@@ -173,6 +186,7 @@ public partial class PlantUmlReferenceShapeTests
         var document = PlantUmlDocument.Parse(text);
         var scene = document.LayoutScene();
         var model = Assert.IsType<DescriptionModel>(document.Diagram);
+        RestoreNames(golden, "group\n");
         UseOurIds(golden, model.Elements.Select(e => e.Id));
         return (golden, scene, model);
     }
