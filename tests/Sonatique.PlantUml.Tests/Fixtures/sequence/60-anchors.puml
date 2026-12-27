@@ -1,0 +1,15 @@
+@startuml
+' Arrows between the rows of two messages
+{start} Alice -> Bob : start doing things
+Bob -> Carol : something
+Carol -> Bob : something else
+{end} Bob -> Alice : finish
+{start} <-> {end} : some time
+{a} [-> Alice : in
+note right : with a note
+{b} Bob -> Bob : a loop
+& {c} Carol -> Dave : beside
+{d} Dave ->] : out
+{a} <-> {b} : 10 ms\nor less
+{c}<->{d}
+@enduml

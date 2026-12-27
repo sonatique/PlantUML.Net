@@ -255,6 +255,23 @@ internal sealed record PlacedDivider(TextBlock? Text, double X1, double X2, doub
 internal sealed record PlacedDelay(TextBlock Text, double X, double Top) : PlacedItem;
 
 /// <summary>
+///     A placed vertical arrow between the rows of two messages.
+/// </summary>
+/// <param name="Measure">The event.</param>
+/// <param name="X">The x of the arrow.</param>
+/// <param name="Y1">The tip of its upper head.</param>
+/// <param name="Y2">The tip of its lower head (above the other one when both messages stand on one row).</param>
+/// <param name="Text">The text on its right, or null.</param>
+internal sealed record PlacedMeasure(SequenceMeasure Measure, double X, double Y1, double Y2, TextBlock? Text) : PlacedItem
+{
+    /// <summary>Gets the left of the text.</summary>
+    public double TextX => X + 4;
+
+    /// <summary>Gets the top of the text, which has the middle of the arrow.</summary>
+    public double TextTop => ((Y1 + Y2) / 2) - ((Text?.Height ?? 0) / 2);
+}
+
+/// <summary>
 ///     The cross that ends a destroyed life line.
 /// </summary>
 /// <param name="X">The x of the center.</param>
@@ -661,6 +678,9 @@ internal sealed partial class SequenceLayout
             case SequenceSpace space:
                 info.Height = space.Height;
                 break;
+            case SequenceMeasure measure:
+                info.Text = measure.Text.Length == 0 ? null : Text(measure.Text, Theme[SkinElement.Arrow], item.Location);
+                break;
         }
 
         return info;
@@ -907,6 +927,9 @@ internal sealed partial class SequenceLayout
 
         /// <summary>Gets or sets how far below the top of its row the line is that rows side by side have in common.</summary>
         public double Line { get; set; }
+
+        /// <summary>Gets or sets where a message was placed with the notes at it: its line, its left, and its right.</summary>
+        public (double Y, double Left, double Right) Place { get; set; }
 
         /// <summary>Gets or sets the activation level of the sender, beside a note on the right, or after a life change.</summary>
         public int LevelFrom { get; set; }

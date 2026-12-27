@@ -113,18 +113,86 @@ internal sealed class SequenceMessageSyntax
     }
 
     /// <summary>
-    ///     Reads what may stand before a statement: an <c>&amp;</c>, which puts it beside the one before it.
+    ///     Reads what may stand before a statement: an <c>&amp;</c>, which puts it beside the one before it, and before a
+    ///     message its name for a measure (<c>{start} A -&gt; B</c>).
     /// </summary>
     /// <param name="text">The text.</param>
-    /// <returns>Whether it stands beside the one before it, and the index where the statement itself starts.</returns>
-    public static (bool WithPrevious, int Start) ReadPrefix(string text)
+    /// <returns>Whether it stands beside the one before it, the name or null, and the index where the statement itself starts.</returns>
+    public static (bool WithPrevious, string? Anchor, int Start) ReadPrefix(string text)
     {
-        if (!text.StartsWith('&') || text.Length == 1)
+        var start = text.StartsWith('&') && text.Length > 1 ? SkipSpace(text, 1) : 0;
+        var end = start;
+        return ReadAnchor(text, ref end) is { } anchor && SkipSpace(text, end) is var message && message > end && IsMessage(text[message..])
+            ? (start > 0, anchor, message)
+            : (start > 0, null, start);
+    }
+
+    /// <summary>
+    ///     Reads a measure between the rows of two messages (<c>{start} &lt;-&gt; {end} : 10 s</c>).
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <returns>The names of both messages, the index of the second one, and the text, possibly empty; or null for another statement.</returns>
+    public static (string From, string To, int ToStart, string Label)? ReadMeasure(string text)
+    {
+        var i = 0;
+        if (ReadAnchor(text, ref i) is not { } from || !text.AsSpan(i = SkipSpace(text, i)).StartsWith("<->", StringComparison.Ordinal))
         {
-            return (false, 0);
+            return null;
         }
 
-        return (true, text.Length - text.AsSpan(1).TrimStart().Length);
+        var toStart = i = SkipSpace(text, i + 3);
+        if (ReadAnchor(text, ref i) is not { } to)
+        {
+            return null;
+        }
+
+        i = SkipSpace(text, i);
+        return i == text.Length ? (from, to, toStart, "") : text[i] == ':' ? (from, to, toStart, text[(i + 1)..].Trim()) : null;
+    }
+
+    /// <summary>
+    ///     Reads the name of a message in braces.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of the brace; then the index after the other one, when there is a name.</param>
+    /// <returns>The name, or null.</returns>
+    private static string? ReadAnchor(string text, ref int index)
+    {
+        if (index >= text.Length || text[index] != '{')
+        {
+            return null;
+        }
+
+        var end = index + 1;
+        while (end < text.Length && (char.IsLetter(text[end]) || char.IsNumber(text[end]) || text[end] == '_'))
+        {
+            end++;
+        }
+
+        if (end == index + 1 || end == text.Length || text[end] != '}')
+        {
+            return null;
+        }
+
+        var name = text[(index + 1)..end];
+        index = end + 1;
+        return name;
+    }
+
+    /// <summary>
+    ///     Finds the next character that is no white space.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index to start at.</param>
+    /// <returns>Its index, or the length of the text.</returns>
+    private static int SkipSpace(string text, int index)
+    {
+        while (index < text.Length && char.IsWhiteSpace(text[index]))
+        {
+            index++;
+        }
+
+        return index;
     }
 
     /// <summary>

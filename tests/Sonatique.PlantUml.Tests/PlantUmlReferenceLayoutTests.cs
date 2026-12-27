@@ -269,7 +269,7 @@ public class PlantUmlReferenceLayoutTests
     /// <param name="scene">The scene.</param>
     private static void AssertTexts(XDocument golden, Scene scene)
     {
-        // (PlantUML draws the title of a partition twice, at the same place)
+        // (PlantUML draws the title of a partition, and the text of an arrow between two rows, twice at the same place)
         var ours = PlantUmlReferenceShapeTests.Texts(scene.Items).ToList();
         foreach (var text in golden.Descendants(Svg + "text").Where(t => t.Value.Trim().Length > 0).DistinctBy(t => t.ToString()))
         {
@@ -299,7 +299,8 @@ public class PlantUmlReferenceLayoutTests
     /// <param name="scene">The scene.</param>
     private static void AssertLinesAndMarks(XDocument golden, Scene scene)
     {
-        var parts = PlantUmlReferenceMarkTests.PartsOf(golden.Descendants().Except(Bars(golden)));
+        // (PlantUML draws the arrow between two rows twice, at the same place)
+        var parts = PlantUmlReferenceMarkTests.PartsOf(golden.Descendants().Except(Bars(golden)).Where(e => !e.HasElements).DistinctBy(e => e.ToString()));
         parts.RemoveAll(p => p.What.StartsWith("line", StringComparison.Ordinal) && p.Box.Width > 0);
         PlantUmlReferenceMarkTests.AssertParts(parts, PlantUmlReferenceMarkTests.PartsOf(scene.Items), Tolerance, "picture");
         static bool IsMark(SceneRect box) => box.Width is > 0 and <= 5 && box.Height is > 0 and <= 5;
@@ -421,8 +422,8 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks the lines, the heads, the circles and the crosses of the messages, and the rules and marks in their
-    ///     texts, corner by corner: every one of PlantUML's is one of ours, and there are no others.
+    ///     Checks the lines, the heads, the circles and the crosses of the messages and of the arrows between their rows, and
+    ///     the rules and marks in their texts, corner by corner: every one of PlantUML's is one of ours, and there are no others.
     /// </summary>
     /// <param name="text">The text of the fixture.</param>
     /// <param name="golden">The golden.</param>
@@ -437,7 +438,13 @@ public class PlantUmlReferenceLayoutTests
         var paths = scene.Items.OfType<ScenePath>().Where(p => p.Role is "message" or "message-head" or "message-text").ToList();
         var ours = paths.Where((p, i) => HasColor(p) && (i == 0 || HasColor(paths[i - 1]))).SelectMany(Marks).ToList();
         var source = text.Split('\n');
-        foreach (var mark in Groups(golden, "message").SelectMany(MarksOf))
+
+        // (an arrow between two rows is a vertical line and two heads outside every group, all of it drawn twice)
+        var measures = golden.Root!.Elements(Svg + "g").Elements(Svg + "line")
+            .Where(l => l.Attribute("x1")!.Value == l.Attribute("x2")!.Value && l.ElementsAfterSelf().FirstOrDefault()?.Name == Svg + "polygon")
+            .SelectMany(l => l.ElementsAfterSelf().Take(2).Prepend(l))
+            .DistinctBy(e => e.ToString());
+        foreach (var mark in Groups(golden, "message").SelectMany(MarksOf).Concat(measures))
         {
             double At(string name) => Number(mark.Attribute(name)!.Value);
             List<(double X, double Y)> corners = mark.Name.LocalName switch

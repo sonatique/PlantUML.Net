@@ -290,16 +290,7 @@ internal sealed partial class SequenceParser
     /// <param name="message">The message.</param>
     private void AddMessage(SequenceArrow message)
     {
-        _arrowCount += message is SequenceMessage { MoreReceivers.Length: var more } ? 1 + more : 1;
-        if (_arrowCount > _limits.MaxEdges)
-        {
-            throw new PlantUmlException(
-                PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} messages"),
-                message.Location,
-                "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
-        }
-
+        CountArrows(message is SequenceMessage { MoreReceivers.Length: var more } ? 1 + more : 1, message.Location);
         if (_created is { } created)
         {
             var (from, to) = message.Ends;
@@ -319,8 +310,33 @@ internal sealed partial class SequenceParser
 
         _events.Add(message);
         _lastMessage = _previousMessage = _events.Count - 1;
+        if (_anchor is { } anchor)
+        {
+            // (as in PlantUML, the first message with a name has it)
+            _anchors.TryAdd(anchor, _lastMessage);
+        }
+
         _onRow = true;
         _delayed = false;
+    }
+
+    /// <summary>
+    ///     Counts arrows against <see cref="PlantUmlLimits.MaxEdges"/>.
+    /// </summary>
+    /// <param name="count">The number of arrows of the statement.</param>
+    /// <param name="location">The location of the statement.</param>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many.</exception>
+    private void CountArrows(int count, PlantUmlLocation location)
+    {
+        _arrowCount += count;
+        if (_arrowCount > _limits.MaxEdges)
+        {
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(CultureInfo.InvariantCulture, $"the diagram has more than {_limits.MaxEdges} messages"),
+                location,
+                "split the diagram, or raise PlantUmlLimits.MaxEdges when the source is trusted");
+        }
     }
 
     /// <summary>

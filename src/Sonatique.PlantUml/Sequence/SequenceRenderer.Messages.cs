@@ -55,6 +55,25 @@ internal static partial class SequenceRenderer
     }
 
     /// <summary>
+    ///     Draws the arrow between two rows, with a head at both ends, and its text.
+    /// </summary>
+    /// <param name="measure">The placed arrow.</param>
+    /// <param name="theme">The theme.</param>
+    /// <param name="items">The scene items.</param>
+    private static void DrawMeasure(PlacedMeasure measure, SkinTheme theme, List<SceneItem> items)
+    {
+        const double Down = Math.PI / 2;
+        var stroke = StrokeOf(new ArrowStyle(false, ArrowHead.Filled, ArrowHead.Filled), theme);
+        items.Add(new ScenePath(SceneShapes.Line(measure.X, measure.Y1, measure.X, measure.Y2)) { Role = "message", Stroke = stroke });
+        DrawHead((measure.X, measure.Y1), 1, ArrowHead.Filled, Down, stroke, items);
+        DrawHead((measure.X, measure.Y2), -1, ArrowHead.Filled, Down, stroke, items);
+        if (measure.Text is { } text)
+        {
+            items.AddRange(text.Draw(measure.TextX, measure.TextTop, TextAlign.Center, "message-text", line: TextRule.Hidden));
+        }
+    }
+
+    /// <summary>
     ///     Gets the stroke of the line of a message.
     /// </summary>
     /// <param name="arrow">The look of the arrow.</param>

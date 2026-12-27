@@ -101,6 +101,9 @@ internal static partial class SequenceRenderer
             case PlacedDestroy destroy:
                 DrawDestroy(destroy, items);
                 break;
+            case PlacedMeasure measure:
+                DrawMeasure(measure, theme, items);
+                break;
         }
     }
 

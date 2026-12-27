@@ -373,3 +373,12 @@ internal sealed record SequenceDelay(string Text) : SequenceEvent;
 /// </summary>
 /// <param name="Height">The height in pixels.</param>
 internal sealed record SequenceSpace(double Height) : SequenceEvent;
+
+/// <summary>
+///     A vertical arrow with two heads between the rows of two messages (<c>{start} &lt;-&gt; {end} : 10 s</c>). It takes no
+///     row, and all of them stand after the other events.
+/// </summary>
+/// <param name="FromEvent">The event index of the first message.</param>
+/// <param name="ToEvent">The event index of the other message.</param>
+/// <param name="Text">The text (creole allowed), possibly empty.</param>
+internal sealed record SequenceMeasure(int FromEvent, int ToEvent, string Text) : SequenceEvent;

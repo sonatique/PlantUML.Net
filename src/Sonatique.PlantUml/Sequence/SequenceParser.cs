@@ -101,6 +101,15 @@ internal sealed partial class SequenceParser
     /// <summary>Whether the statement that is read has an <c>&amp;</c> before it.</summary>
     private bool _withPrevious;
 
+    /// <summary>The name in braces before the message that is read, or null.</summary>
+    private string? _anchor;
+
+    /// <summary>The event indexes of the messages with a name.</summary>
+    private readonly Dictionary<string, int> _anchors = new(StringComparer.Ordinal);
+
+    /// <summary>The measures between messages: the names, the text, and the locations of both names.</summary>
+    private readonly List<(string From, string To, string Text, PlantUmlLocation FromLocation, PlantUmlLocation ToLocation)> _measures = [];
+
     /// <summary>Whether a delay came after the last message.</summary>
     private bool _delayed;
 
@@ -179,7 +188,25 @@ internal sealed partial class SequenceParser
         {
             throw Error("the box is not closed", _boxes[_openBox].Location, "close the box with 'end box'");
         }
+
+        // (a measure may stand before its messages)
+        foreach (var (from, to, text, fromLocation, toLocation) in _measures)
+        {
+            _events.Add(new SequenceMeasure(FindAnchor(from, fromLocation), FindAnchor(to, toLocation), text) { Location = fromLocation });
+        }
     }
+
+    /// <summary>
+    ///     Finds the message with a name. (PlantUML draws nothing when there is none.)
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="location">Where the measure has it.</param>
+    /// <returns>The event index of the first message with that name.</returns>
+    private int FindAnchor(string name, PlantUmlLocation location) =>
+        _anchors.TryGetValue(name, out var index) ? index : throw Error(
+            $"no message has the name '{{{Shorten(name)}}}'",
+            location,
+            $"write '{{{Shorten(name)}}} ' before a message");
 
     /// <summary>
     ///     Reads one statement (and the lines of its block).
@@ -189,11 +216,11 @@ internal sealed partial class SequenceParser
     private int ReadStatement(int index)
     {
         var statement = _statements[index];
-        (_withPrevious, var start) = SequenceMessageSyntax.ReadPrefix(statement.Text);
-        if (_withPrevious)
+        (_withPrevious, _anchor, var start) = SequenceMessageSyntax.ReadPrefix(statement.Text);
+        if (start > 0)
         {
-            var beside = statement.Slice(start, statement.Text.Length - start);
-            statement = CanStandBeside(beside.Text) ? beside : throw Error(
+            var rest = statement.Slice(start, statement.Text.Length - start);
+            statement = !_withPrevious || CanStandBeside(rest.Text) ? rest : throw Error(
                 $"'{Shorten(statement.Text)}' cannot stand beside the statement before it",
                 statement.Location,
                 "write '&' before a message, a note at a participant, a group, or 'return'");
@@ -205,6 +232,14 @@ internal sealed partial class SequenceParser
         if (SequenceMessageSyntax.IsMessage(text))
         {
             ReadMessage(statement);
+            return index;
+        }
+
+        if (SequenceMessageSyntax.ReadMeasure(text) is var (from, to, toStart, label))
+        {
+            CheckLabel(label, statement.Location);
+            CountArrows(1, statement.Location);
+            _measures.Add((from, to, label, statement.Location, statement.Slice(toStart, to.Length).Location));
             return index;
         }
 

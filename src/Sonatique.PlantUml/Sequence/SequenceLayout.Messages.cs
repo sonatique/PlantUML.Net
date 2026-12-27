@@ -35,8 +35,11 @@ internal sealed partial class SequenceLayout
         state.Extent(0, 0);
         PlaceEvents(positions, state, 0, _info.Length);
 
-        // (a row beside a taller one can end above it)
-        var lifelineEnd = Math.Max(state.Y, state.Items.Select(BottomOf).DefaultIfEmpty(0).Max()) + LastRowGap;
+        // (a row beside a taller one can end above it; as in PlantUML, the text of a measure that starts above the life
+        // lines makes them longer by that)
+        var lowest = state.Items.Select(BottomOf).DefaultIfEmpty(0).Max();
+        var above = state.Items.OfType<PlacedMeasure>().Select(m => m.Text is { Lines: [var line, ..] } ? headBottom - m.TextTop + line.Descent - 1.5 : 0).DefaultIfEmpty(0).Max();
+        var lifelineEnd = Math.Max(state.Y, lowest + Math.Max(0, above)) + LastRowGap;
         FinishDividers(state);
 
         var footbox = Theme.Footbox;
@@ -71,9 +74,9 @@ internal sealed partial class SequenceLayout
         var lifelines = FinishLives(positions, state, headBottom, lifelineEnd);
         var minX = double.IsFinite(state.MinX) ? state.MinX : Margin;
         var maxX = double.IsFinite(state.MaxX) ? state.MaxX : minX;
-        if (_frames.Count > 0)
+        if (_frames.Count > 0 || (_model.Events.Count > 0 && _model.Events[^1] is SequenceMeasure))
         {
-            // What stands out of a frame that was read early is still on the page, without a margin
+            // The text of a measure, and what stands out of a frame that was read early, is still on the page, without a margin
             maxX = Math.Max(maxX, state.Items.Max(RightOf) - Margin);
         }
 
@@ -101,6 +104,7 @@ internal sealed partial class SequenceLayout
             PlacedNote note => note.Y + note.Height - (note.Note.Shape == NoteShape.Box ? 1 : 0),
             PlacedDivider divider => divider.Top + ((divider.Height + divider.RectHeight) / 2) - 1,
             PlacedDelay delay => OfText(delay.Text, delay.Top),
+            PlacedMeasure measure => Math.Max(Math.Max(measure.Y1 + 10, measure.Y2), measure.Text is null ? 0 : OfText(measure.Text, measure.TextTop)),
             PlacedHead head => head.Top + _columns[head.Participant].Height - 2,
             PlacedDestroy destroy => destroy.Y + 9,
             PlacedSelf self => self.BottomY + OfHead(self.Message.Arrow.ToHead, 0),
@@ -131,7 +135,7 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Gets the right of a placed event that can stand out of a group frame.
+    ///     Gets the right of a placed event that can stand out of the diagram.
     /// </summary>
     /// <param name="item">The event.</param>
     /// <returns>The x.</returns>
@@ -142,6 +146,7 @@ internal sealed partial class SequenceLayout
             PlacedGroup group => group.X + group.Width,
             PlacedNote note => note.X + note.Width,
             PlacedSelf self => Math.Max(self.TurnX, OfText(self.TextX, self.Number, self.Label)),
+            PlacedMeasure measure => measure.TextX + (measure.Text?.Width ?? 0),
             PlacedMessage message => Math.Max(message.XRight - 2, message.Label is null ? 0 : OfText(message.TextX, message.Number, message.Label)),
             _ => 0,
         };
@@ -193,6 +198,15 @@ internal sealed partial class SequenceLayout
                     break;
                 case SequenceDelay delay:
                     PlaceDelay(delay, info, state, positions);
+                    break;
+                case SequenceMeasure measure:
+                    var (y1, y2) = (_info[measure.FromEvent].Place.Y, _info[measure.ToEvent].Place.Y);
+                    var placed = new PlacedMeasure(measure, 0, Math.Min(y1, y2) + 2, Math.Max(y1, y2) - 2, info.Text);
+                    state.Items.Add(placed.TextTop >= 0 ? placed : throw new PlantUmlException(
+                        PlantUmlDiagnosticCodes.StatementUnsupported,
+                        "the text of this arrow is so high that it starts above the diagram",
+                        measure.Location,
+                        "write the text in fewer lines"));
                     break;
                 default:
                     // (a space leaves the common line of the rows as it is)
@@ -324,6 +338,7 @@ internal sealed partial class SequenceLayout
             state.Extent(left - reach.Left, left - reach.Left + info.TextWidth + MessageMargin);
         }
 
+        info.Place = (top + info.Line, left - reach.Left, right + reach.Right);
         var changeY = message is SequenceMessage { IsSelf: true } self
             ? PlaceSelf(self, info, reach, top, positions, state)
             : PlaceArrow(message, info, reach, top, positions, state);
@@ -339,12 +354,14 @@ internal sealed partial class SequenceLayout
                 var x = left - reach.NoteLeft - width;
                 PlaceNoteBox(note, noteInfo, top, x, width, state);
                 state.Extent(x, double.NegativeInfinity, x + reach.Left - reach.DrawnLeft);
+                info.Place = info.Place with { Left = x };
             }
             else
             {
                 var x = right + reach.NoteRight;
                 PlaceNoteBox(note, noteInfo, top, x, width, state);
                 state.Extent(double.PositiveInfinity, x + width, frameMax: x + width - (reach.Right - reach.DrawnRight));
+                info.Place = info.Place with { Right = x + width };
             }
         }
 
@@ -413,7 +430,7 @@ internal sealed partial class SequenceLayout
 
     /// <summary>
     ///     Draws the arrows from and to the border, and the partitions, out to the edges of the diagram, which are known at
-    ///     the end only.
+    ///     the end only, and places the measures between the messages.
     /// </summary>
     /// <param name="state">The row state.</param>
     private void FinishBorders(RowState state)
@@ -431,11 +448,30 @@ internal sealed partial class SequenceLayout
                 var missing = Math.Max(0, border.Left ? arrow.XLeft - before.XLeft : before.XRight - arrow.XRight);
                 state.Items[i] = arrow with { TextX = arrow.TextX + AlignText(missing, -missing, 0, default, arrow.ToLeft) - AlignText(0, 0, 0, default, arrow.ToLeft) };
             }
+            else if (state.Items[i] is PlacedMeasure measure)
+            {
+                state.Items[i] = measure with { X = (MiddleOf(measure.Measure.FromEvent, state) + MiddleOf(measure.Measure.ToEvent, state)) / 2 };
+            }
             else if (state.Items[i] is PlacedGroup { Start.IsPartition: true } partition)
             {
                 state.Items[i] = partition with { Outline = (state.MinX, state.MaxX - state.MinX) };
             }
         }
+    }
+
+    /// <summary>
+    ///     Gets the middle of a placed message with the notes at it.
+    /// </summary>
+    /// <param name="index">Its event index.</param>
+    /// <param name="state">The row state.</param>
+    /// <returns>The x.</returns>
+    private double MiddleOf(int index, RowState state)
+    {
+        var (_, left, right) = _info[index].Place;
+
+        // (as in PlantUML, a message at the left border without a note counts with its own length from there)
+        var atBorder = _model.Events[index] is SequenceBorderMessage { Left: true, Short: false } && _model.Events[index + 1] is not SequenceNote { OnMessage: true };
+        return ((left + right) / 2) + (atBorder ? state.MinX - left : 0);
     }
 
     /// <summary>
