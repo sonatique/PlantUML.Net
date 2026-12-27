@@ -39,6 +39,9 @@ internal sealed class JsonReader
     /// <summary>Whether a value of the preprocessor is read, and no table.</summary>
     private readonly bool _isPreprocessor;
 
+    /// <summary>Whether a character was looked for behind the end.</summary>
+    private bool _isEndSeen;
+
     /// <summary>The place of the next character: the index of its statement, and its index in the statement.</summary>
     private (int Statement, int Column) _next;
 
@@ -76,8 +79,8 @@ internal sealed class JsonReader
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="index">
-    ///     The index of the character to start at; advanced to the end, or to the character that is wrong. It is the end
-    ///     of the statement when the value may go on in the next line.
+    ///     The index of the character to start at; advanced to the end, or to the character that is wrong. When the
+    ///     value may go on in the next line, also inside a word or an escape, it is the end of the statement.
     /// </param>
     /// <param name="limits">The limits of the call.</param>
     /// <returns>The value.</returns>
@@ -93,7 +96,7 @@ internal sealed class JsonReader
         }
         finally
         {
-            index = reader.Peek() is null ? statement.Text.Length : reader._next.Column;
+            index = reader._isEndSeen ? statement.Text.Length : reader._next.Column;
         }
     }
 
@@ -418,7 +421,7 @@ internal sealed class JsonReader
     /// <returns>The value.</returns>
     private JsonScalar Scalar(StringBuilder text, bool isString, PlantUmlLocation location)
     {
-        var value = new JsonScalar(text.ToString(), isString, location);
+        var value = new JsonScalar(text.ToString(), isString, _isPreprocessor ? default : location);
         if (!_isPreprocessor)
         {
             SvekSyntax.CheckLabel(value.Text, location, _limits);
@@ -457,7 +460,7 @@ internal sealed class JsonReader
             _next = start;
             if (word.All(c => Peek() == c && Take() == c))
             {
-                return new JsonScalar(word, false, location);
+                return Scalar(new StringBuilder(word), false, location);
             }
         }
 
@@ -481,7 +484,13 @@ internal sealed class JsonReader
             _next = (_next.Statement + 1, 0);
         }
 
-        return _next.Statement < _statements.Count ? _statements[_next.Statement].Text[_next.Column] : null;
+        if (_next.Statement < _statements.Count)
+        {
+            return _statements[_next.Statement].Text[_next.Column];
+        }
+
+        _isEndSeen = true;
+        return null;
     }
 
     /// <summary>

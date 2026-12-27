@@ -7,8 +7,9 @@ namespace Sonatique.PlantUml.Json;
 /// </summary>
 /// <remarks>
 ///     The length and the depth are those of the parts, added when the value is made. So a value that holds another one
-///     many times is known to be too large before anything writes it. The parts have no <c>init</c>, because a copy made
-///     by <c>with</c> would keep the old length.
+///     many times is known to be too large before anything writes it. For that nothing may change later: the parts have
+///     no <c>init</c>, because a copy made by <c>with</c> would keep the old length, and the lists are copied, because
+///     their maker could change them, or put a value into itself.
 /// </remarks>
 /// <param name="Length">The number of characters that <see cref="JsonText.Write"/> gives.</param>
 /// <param name="Depth">The number of objects and arrays inside each other; zero for a single value.</param>
@@ -31,7 +32,7 @@ internal sealed record JsonObject(IReadOnlyList<(JsonScalar Key, JsonValue Value
         1 + Members.Select(m => m.Value.Depth).DefaultIfEmpty().Max())
 {
     /// <summary>Gets the keys with their values.</summary>
-    public IReadOnlyList<(JsonScalar Key, JsonValue Value)> Members { get; } = Members;
+    public IReadOnlyList<(JsonScalar Key, JsonValue Value)> Members { get; } = [.. Members];
 }
 
 /// <summary>
@@ -44,7 +45,7 @@ internal sealed record JsonArray(IReadOnlyList<JsonValue> Items)
         1 + Items.Select(i => i.Depth).DefaultIfEmpty().Max())
 {
     /// <summary>Gets the values.</summary>
-    public IReadOnlyList<JsonValue> Items { get; } = Items;
+    public IReadOnlyList<JsonValue> Items { get; } = [.. Items];
 }
 
 /// <summary>
@@ -52,7 +53,7 @@ internal sealed record JsonArray(IReadOnlyList<JsonValue> Items)
 /// </summary>
 /// <param name="Text">The text with its escapes undone; a number and the three words as written.</param>
 /// <param name="IsString">Whether the value is a text in quotes, which tells <c>"true"</c> from <c>true</c>.</param>
-/// <param name="Location">The location of its first character; <c>default</c> for a value that is not written in the text.</param>
+/// <param name="Location">The location of its first character; <c>default</c> for a value of the preprocessor.</param>
 internal sealed record JsonScalar(string Text, bool IsString, PlantUmlLocation Location)
     : JsonValue(IsString ? JsonText.QuotedLength(Text) : Text.Length, 0)
 {

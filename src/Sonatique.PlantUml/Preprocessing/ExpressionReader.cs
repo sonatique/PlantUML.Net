@@ -22,11 +22,13 @@ internal interface IExpressionNames
 
     /// <summary>
     ///     Replaces the names in a text as in a line of the diagram, where a name counts only as its first assignment
-    ///     wrote it. An expression asks for this in a word with a full stop or a bracket, as in <c>lib.$version</c>.
+    ///     wrote it. An expression asks for this in a word with a full stop or a bracket, as in <c>lib.$version</c>. The
+    ///     method charges its work while it builds the text, and stops at <see cref="PlantUmlLimits.MaxTextSize"/>: a
+    ///     word may hold the name of a long value many times.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with the values.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a path behind a name leads nowhere.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a path behind a name leads nowhere, or the text gets too long.</exception>
     string Replace(SourceStatement text);
 
     /// <summary>
@@ -145,6 +147,21 @@ internal sealed class ExpressionReader(IExpressionNames names)
     }
 
     /// <summary>
+    ///     What ends an expression.
+    /// </summary>
+    private enum End
+    {
+        /// <summary>The end of the statement.</summary>
+        Statement,
+
+        /// <summary>The comma or the parenthesis behind an argument.</summary>
+        Argument,
+
+        /// <summary>A colon, or the end of the statement.</summary>
+        Colon,
+    }
+
+    /// <summary>
     ///     Reads the expression that fills the rest of a statement. One that begins with <c>{</c> or <c>[</c> is a JSON
     ///     value.
     /// </summary>
@@ -155,7 +172,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
     /// </param>
     /// <returns>The value.</returns>
     /// <exception cref="PlantUmlException">Thrown at the character that is wrong, or where a value is too large.</exception>
-    public PreprocessorValue Read(SourceStatement statement, ref int index) => Read(statement, ref index, false);
+    public PreprocessorValue Read(SourceStatement statement, ref int index) => Read(statement, ref index, End.Statement);
 
     /// <summary>
     ///     Reads one argument of a call, up to the <c>,</c> or the <c>)</c> behind it.
@@ -164,19 +181,29 @@ internal sealed class ExpressionReader(IExpressionNames names)
     /// <param name="index">The index to start at; advanced to the <c>,</c> or the <c>)</c>.</param>
     /// <returns>The value.</returns>
     /// <exception cref="PlantUmlException">Thrown at the character that is wrong, or where a value is too large.</exception>
-    public PreprocessorValue ReadArgument(SourceStatement statement, ref int index) => Read(statement, ref index, true);
+    public PreprocessorValue ReadArgument(SourceStatement statement, ref int index) => Read(statement, ref index, End.Argument);
+
+    /// <summary>
+    ///     Reads the condition of an <c>!assert</c>, up to the <c>:</c> before its message or to the end. As in PlantUML, a
+    ///     colon that touches the word before it does not end it.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="index">The index to start at; advanced to the <c>:</c> or to the end.</param>
+    /// <returns>The value.</returns>
+    /// <exception cref="PlantUmlException">Thrown at the character that is wrong, or where a value is too large.</exception>
+    public PreprocessorValue ReadToColon(SourceStatement statement, ref int index) => Read(statement, ref index, End.Colon);
 
     /// <summary>
     ///     Reads an expression.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="index">The index to start at; advanced to the end of the expression.</param>
-    /// <param name="isArgument">Whether it is one argument of a call.</param>
+    /// <param name="end">What ends it.</param>
     /// <returns>The value.</returns>
-    private PreprocessorValue Read(SourceStatement statement, ref int index, bool isArgument)
+    private PreprocessorValue Read(SourceStatement statement, ref int index, End end)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        var expression = new Expression(names, statement, index, isArgument);
+        var expression = new Expression(names, statement, index, end);
         try
         {
             return expression.Read();
@@ -237,8 +264,8 @@ internal sealed class ExpressionReader(IExpressionNames names)
     /// <param name="names">The names.</param>
     /// <param name="statement">The statement.</param>
     /// <param name="start">The index to start at.</param>
-    /// <param name="isArgument">Whether it is one argument of a call.</param>
-    private sealed class Expression(IExpressionNames names, SourceStatement statement, int start, bool isArgument)
+    /// <param name="end">What ends the expression.</param>
+    private sealed class Expression(IExpressionNames names, SourceStatement statement, int start, End end)
     {
         /// <summary>The text of the statement.</summary>
         private readonly string _text = statement.Text;
@@ -269,7 +296,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
         {
             SkipSpaces(true);
             Place = Index;
-            if (!isArgument && Index < _text.Length && _text[Index] is '{' or '[')
+            if (end == End.Statement && CharAt(Index) is '{' or '[')
             {
                 names.Charge(UnitsOfStep * (_text.Length - Index), statement.Locate(Index));
                 var index = Index;
@@ -297,8 +324,8 @@ internal sealed class ExpressionReader(IExpressionNames names)
             var needsValue = true;
             while (true)
             {
-                SkipSpaces(isArgument);
-                if (Index == _text.Length || (isArgument && _brackets == 0 && _text[Index] is ',' or ')'))
+                SkipSpaces(end == End.Argument);
+                if (Index == _text.Length || (end == End.Argument && _brackets == 0 && _text[Index] is ',' or ')') || IsLastColon())
                 {
                     break;
                 }
@@ -320,7 +347,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
                 throw Error($"the '(' {(bracket.Name is null ? "" : $"of '{DiagramDetector.Shorten(bracket.Name)}' ")}is not closed", bracket.Index, "close it with ')'");
             }
 
-            if (isArgument && Index == _text.Length)
+            if (end == End.Argument && Index == _text.Length)
             {
                 throw Error("the ')' of the call is missing", Index, "close the call with ')'");
             }
@@ -335,14 +362,14 @@ internal sealed class ExpressionReader(IExpressionNames names)
             switch (_text[Index])
             {
                 case '"' or '\'':
-                    var end = _text.IndexOf(_text[Index], Index + 1);
-                    if (end < 0)
+                    var close = _text.IndexOf(_text[Index], Index + 1);
+                    if (close < 0)
                     {
                         throw Error("the text is not closed", Index, $"close it with {_text[Index]}");
                     }
 
-                    Add(PreprocessorValue.Of(_text[(Index + 1)..end]));
-                    Index = end + 1;
+                    Add(PreprocessorValue.Of(_text[(Index + 1)..close]));
+                    Index = close + 1;
                     return true;
                 case '-' or (>= '0' and <= '9'):
                     ReadNumber();
@@ -372,7 +399,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
                 throw Error("no number follows the '-'", first, "write -5, or 0 - $name for the opposite of a value");
             }
 
-            if (IsBreak(Index) || CharAt(Index) is '"' or '\'' || char.IsWhiteSpace(CharAt(Index)))
+            if (IsBreak(Index) || CharAt(Index) is '"' or '\'' || char.IsWhiteSpace(CharAt(Index)) || IsLastColon())
             {
                 Add(int.TryParse(_text.AsSpan(first, Index - first), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
                     ? PreprocessorValue.Of(number)
@@ -405,11 +432,20 @@ internal sealed class ExpressionReader(IExpressionNames names)
         private bool ReadWord()
         {
             var first = Index;
-            var end = Index = EndOfWord(first);
-            var word = _text[first..end];
-            SkipSpaces(isArgument);
+            Index = EndOfWord(first);
+            var word = _text[first..Index];
+            SkipSpaces(end == End.Argument);
             if (CharAt(Index) != '(')
             {
+                if (Index < _text.Length && SignAt(Index).Sign == Sign.Name && _open.TryPeek(out var open) && open.Sign == Sign.Call && names.Variable(word) is not null)
+                {
+                    // PlantUML takes the value of the variable for the name, and leaves the argument out in silence
+                    throw Error(
+                        $"the argument '{DiagramDetector.Shorten(word)}' cannot be given by its name: '{DiagramDetector.Shorten(word)}' is a variable here",
+                        first,
+                        "give the argument by its place, or give the variable another name");
+                }
+
                 Add(word.AsSpan().ContainsAny('.', '[') ? ValueOfPath(first, word) : ValueOfWord(first, word));
                 return true;
             }
@@ -470,6 +506,11 @@ internal sealed class ExpressionReader(IExpressionNames names)
             else
             {
                 var found = JsonText.Follow(root.Json, slice, 0, ref index, names.Replace);
+                if (root.Json is not JsonScalar && word.AsSpan(index).StartsWith(".."))
+                {
+                    throw JsonText.NoKey(slice, index);
+                }
+
                 if (index == word.Length && found is JsonObject or JsonArray)
                 {
                     return PreprocessorValue.Of(found);
@@ -715,6 +756,12 @@ internal sealed class ExpressionReader(IExpressionNames names)
                 }
             }
         }
+
+        /// <summary>
+        ///     Checks whether the next character is the colon that ends the expression.
+        /// </summary>
+        /// <returns>True when it is.</returns>
+        private bool IsLastColon() => end == End.Colon && CharAt(Index) == ':';
 
         /// <summary>
         ///     Finds the end of a word.

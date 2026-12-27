@@ -224,13 +224,16 @@ public class ExpressionReaderTests
     [InlineData("!%not(1)", 1, "no function '!%not'")]
     [InlineData("$f(1,)", 6, "a value is missing")]
     [InlineData("$f(,1)", 4, "a value is missing")]
-    // Named arguments whose values PlantUML mixes up
+    // Named arguments whose values PlantUML mixes up, or does not use
+    [InlineData("$f(1, $k=2)", 7, "'$k' is a variable here")]
+    [InlineData("$f(1, com = 2)", 7, "'com' is a variable here")]
     [InlineData("$f($a=1, $b=$g(2))", 13, "a call cannot follow")]
     [InlineData("$f(1, $b=1 == 1)", 12, "'='")]
     [InlineData("$f(1, $b=2, $b=3)", 15, "twice")]
     // JSON
     [InlineData("{\"a\": $com}", 7, "a value is missing")]
     [InlineData("[1] + 2", 5, "cannot follow")]
+    [InlineData("[tr", 2, "a value is missing before 'tr'")]
     [InlineData("$l[5]", 3, "'[5]' leads nowhere")]
     [InlineData("$l[x]", 3, "'[x]' leads nowhere")]
     [InlineData("$l[-1]", 3, "not closed")]
@@ -240,6 +243,11 @@ public class ExpressionReaderTests
     [InlineData("$o.none.x", 8, "'.x' leads nowhere")]
     [InlineData("$l.x", 3, "'.x' leads nowhere")]
     [InlineData("\"\" + $true.x", 6, "'true' cannot stand alone")]
+    [InlineData("$o.a.[b] == \"x\"", 5, "'.[' leads nowhere")]
+    [InlineData("$l.[0] == 10", 3, "'.[' leads nowhere")]
+    [InlineData("1 + x$o.a.[b]", 10, "'.[' leads nowhere")]
+    [InlineData("$o..n == 5", 3, "'..' leads nowhere")]
+    [InlineData("$o.a.b..", 7, "'..' leads nowhere")]
     public void ExpressionReader_Read_Mistake_IsRefusedAtItsPlace(string text, int column, string word)
     {
         var error = Assert.Throws<PlantUmlException>(() => Read(text));
@@ -322,6 +330,71 @@ public class ExpressionReaderTests
     }
 
     /// <summary>
+    ///     Validates that the condition of an <c>!assert</c> ends before its colon. As in PlantUML, a colon in a text in
+    ///     quotes or inside a word does not end it.
+    /// </summary>
+    /// <param name="text">The condition and what follows it.</param>
+    /// <param name="expected">The text of its value.</param>
+    /// <param name="end">The index behind it.</param>
+    [Theory]
+    [InlineData("$com == 5 : \"t\"", "1", 10)]
+    [InlineData("$com == 6:\"t\"", "0", 9)]
+    [InlineData("\"a:b\" == \"a\":x", "0", 12)]
+    [InlineData("$f(\"a:b\") : 1", "f(a:b,7)", 10)]
+    [InlineData("[1] : \"t\"", "[1]", 4)]
+    [InlineData("$o.a.b:x", "x:x", 8)]
+    [InlineData("1 + 2", "3", 5)]
+    public void ExpressionReader_ReadToColon_EndsAtTheColon(string text, string expected, int end)
+    {
+        var index = 0;
+        var value = new ExpressionReader(new ExpressionTestNames(Variables)).ReadToColon(Statement(text), ref index);
+        Assert.Equal((expected, end), (value.ToString(), index));
+    }
+
+    /// <summary>
+    ///     Validates that a condition without a value, or with a colon where none can stand, is refused.
+    /// </summary>
+    /// <param name="text">The condition and what follows it.</param>
+    /// <param name="column">The column of the refusal.</param>
+    /// <param name="word">A part of the reason.</param>
+    [Theory]
+    [InlineData(": \"t\"", 1, "missing")]
+    [InlineData("1 + : \"t\"", 5, "a value is missing")]
+    [InlineData("(1 : 2)", 1, "not closed")]
+    [InlineData("$com:\"t\"", 5, "':'")]
+    public void ExpressionReader_ReadToColon_Mistake_IsRefusedAtItsPlace(string text, int column, string word)
+    {
+        var index = 0;
+        var error = Assert.Throws<PlantUmlException>(() => new ExpressionReader(new ExpressionTestNames(Variables)).ReadToColon(Statement(text), ref index));
+
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, column), (error.Code, error.Column));
+        Assert.Contains(word, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Validates that a refusal has the place in the text of the diagram, in a statement of two lines and in one
+    ///     with an inserted value, where the places are not those of the statement.
+    /// </summary>
+    /// <param name="source">The text of the diagram.</param>
+    /// <param name="text">The statement.</param>
+    /// <param name="origins">The index in the text of the diagram for each character, and for the end.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="column">The column of the refusal.</param>
+    [Theory]
+    [InlineData("1 + \\\n  1 / 0", "1 +   1 / 0", new[] { 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13 }, 2, 5)]
+    [InlineData("1 + \\\n  $l[7]", "1 +   $l[7]", new[] { 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13 }, 2, 5)]
+    [InlineData("\nV + 1 / 0", "\"ab\" + 1 / 0", new[] { 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 2, 7)]
+    [InlineData("\n1 + V", "1 + [1 2]", new[] { 1, 2, 3, 4, 5, 5, 5, 5, 5, 6 }, 2, 5)]
+    public void ExpressionReader_Read_OtherOrigins_GiveThePlaceInTheText(string source, string text, int[] origins, int line, int column)
+    {
+        var index = 0;
+        var error = Assert.Throws<PlantUmlException>(() =>
+            new ExpressionReader(new ExpressionTestNames(Variables)).Read(new SourceStatement(text, origins, new SourceLines(source)), ref index));
+
+        Assert.Equal((line, column), (error.Line, error.Column));
+    }
+
+    /// <summary>
     ///     Validates that after the refusal of a JSON value the index tells whether the value may go on in the next line:
     ///     it is the end then, and the place of the mistake else.
     /// </summary>
@@ -331,6 +404,11 @@ public class ExpressionReaderTests
     [InlineData("{", 1)]
     [InlineData("{\"a\": [1, ", 10)]
     [InlineData("{\"a\": \"x", 8)]
+    [InlineData("[tr", 3)]
+    [InlineData("[\"\\u00", 6)]
+    [InlineData("[\"\\", 3)]
+    [InlineData("[tx", 1)]
+    [InlineData("[\"\\u0x", 2)]
     [InlineData("{\"a\" 1", 5)]
     [InlineData("[1] x", 4)]
     public void ExpressionReader_Read_JsonWithoutItsEnd_LeavesTheIndexAtTheMistake(string text, int expected)

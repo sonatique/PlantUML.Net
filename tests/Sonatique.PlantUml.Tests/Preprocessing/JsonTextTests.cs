@@ -1,5 +1,6 @@
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Preprocessing;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Tests.Preprocessing;
 
@@ -60,6 +61,53 @@ public class JsonTextTests
         Assert.All(
             [JsonText.Member(o, "A"), JsonText.Member(a, "a"), JsonText.Item(a, 2), JsonText.Item(a, -1), JsonText.Item(o, 0)],
             Assert.Null);
+    }
+
+    /// <summary>
+    ///     Validates that a list and an object do not change with the list that they were made from.
+    /// </summary>
+    [Fact]
+    public void JsonValue_ListThatChangesLater_ChangesNothing()
+    {
+        var items = new List<JsonValue>();
+        var array = new JsonArray(items);
+        items.Add(array);
+        var members = new List<(JsonScalar, JsonValue)>();
+        var o = new JsonObject(members);
+        members.Add((new JsonScalar("a", true, default), o));
+
+        Assert.Equal(("[]", "{}"), (JsonText.Write(array), JsonText.Write(o)));
+    }
+
+    /// <summary>
+    ///     Validates that a value that is not written in the text of the diagram has no place in it.
+    /// </summary>
+    [Fact]
+    public void JsonText_Read_Values_HaveNoPlace()
+    {
+        var o = Assert.IsType<JsonObject>(JsonText.Read("{\"a\": 1, \"b\": true}", default));
+        Assert.All(o.Members, m => Assert.Equal((default, default), (m.Key.Location, ((JsonScalar)m.Value).Location)));
+    }
+
+    /// <summary>
+    ///     Validates that in a line, too, a full stop before a bracket is refused, and that other full stops are text.
+    /// </summary>
+    [Fact]
+    public void JsonText_Follow_FullStop_EndsThePath()
+    {
+        var value = JsonText.Read("{\"a\": {\"b\": \"x\"}}", default)!;
+        foreach (var (text, end) in new[] { ("$o.a. Then", 4), ("$o.a...", 4), ("$o.a..b", 4), ("$o.", 2) })
+        {
+            var index = 2;
+            JsonText.Follow(value, Statement(text), 0, ref index, s => s.Text);
+            Assert.Equal(end, index);
+        }
+
+        var start = 2;
+        var error = Assert.Throws<PlantUmlException>(() => JsonText.Follow(value, Statement("$o.a.[b]"), 0, ref start, s => s.Text));
+        Assert.Equal((1, 5), (error.Line, error.Column));
+
+        static SourceStatement Statement(string text) => new(text, [.. Enumerable.Range(0, text.Length + 1)], new SourceLines(text));
     }
 
     /// <summary>

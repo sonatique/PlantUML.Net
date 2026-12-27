@@ -99,7 +99,8 @@ internal static class JsonText
     /// </summary>
     /// <remarks>
     ///     A path has parts <c>.key</c> and <c>[word]</c>, where the word is a number, a key, or a text with names in it. A
-    ///     full stop that no key follows ends the path. A text and a number have no path: what follows them is text.
+    ///     full stop that no key follows ends the path, where PlantUML fails; before a <c>[</c> it is refused, because a
+    ///     path was meant. A text and a number have no path: what follows them is text.
     /// </remarks>
     /// <param name="value">The value of the name.</param>
     /// <param name="text">The text.</param>
@@ -167,12 +168,23 @@ internal static class JsonText
             }
             else
             {
-                break;
+                return line.AsSpan(index).StartsWith(".[") ? throw NoKey(text, index) : found;
             }
         }
 
         return found;
     }
+
+    /// <summary>
+    ///     Creates the error of a full stop in a path that no key follows.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of the full stop.</param>
+    /// <returns>The error.</returns>
+    public static PlantUmlException NoKey(SourceStatement text, int index) => SvekSyntax.Error(
+        $"'{text.Text.Substring(index, 2)}' leads nowhere: no key follows the full stop",
+        text.Locate(index),
+        "write .key or [0] directly behind the value");
 
     /// <summary>
     ///     Finds the bracket that closes a part of a path.
