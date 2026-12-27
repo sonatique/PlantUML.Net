@@ -489,6 +489,34 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
+    ///     Leads a link between two entities on one side of a cluster past the names there. In a left to right diagram they
+    ///     are between the entities, so the line leaves the border at a right angle and turns behind them.
+    /// </summary>
+    /// <param name="work">The scope's work.</param>
+    /// <param name="edge">The edge of the link.</param>
+    /// <param name="points">Its route: two points, or the ends with the control point of an arc.</param>
+    /// <returns>The same route when no name is in its way, or the one round the names.</returns>
+    private List<SvekPoint> RoundNames(ScopeWork work, EdgeWork edge, List<SvekPoint> points)
+    {
+        _meter.Charge(work.Units.Count);
+        var curve = PointsAlong(points);
+        var names = work.Units.Where(u => u.NameBox is { } name && Crosses(curve, name)).ToList();
+        var (from, to) = (work.UnitsByNode.GetValueOrDefault(edge.RepFrom), work.UnitsByNode.GetValueOrDefault(edge.RepTo));
+        if (names.Count == 0 || from?.Port is not { } port || to?.Port?.Border != port.Border || to?.Parent != from.Parent || _diagram.RankDir != SvekRankDir.LeftToRight)
+        {
+            return points;
+        }
+
+        // Outside the cluster, where no element of it is, and as much farther out than the arc as the names need
+        var (a, b, side) = (points[0], points[^1], port.Border == BorderSide.Out ? 1 : -1);
+        var (crossed, normal) = (Crossed(work, edge, a, b), new SvekPoint(side, 0));
+        var x = a.X + (side * (Math.Abs(points[^2].X - a.X) + Clearance([.. crossed, .. names], a, normal) - Clearance(crossed, a, normal)));
+        List<SvekPoint> route = [a, new(x, a.Y), new(x, b.Y), b];
+        edge.LabelCenter = edge.Slot is { } slot ? BesideMiddle(PointsAlong(route), slot) : null;
+        return route;
+    }
+
+    /// <summary>
     ///     Decides whether a link with corners goes round the cluster of a port: when it would come to the port from the
     ///     wrong side otherwise.
     /// </summary>

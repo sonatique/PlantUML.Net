@@ -73,6 +73,30 @@ public class SvekPlacesTests
     }
 
     /// <summary>
+    ///     Validates that a link between two ports on one side of a frame goes round the names between them, in a left to
+    ///     right diagram, and that its label is on no port and no name.
+    /// </summary>
+    /// <param name="side">The kind of the ports.</param>
+    /// <param name="links">The links.</param>
+    [Theory]
+    [InlineData("portin", "p0 --> p3 : a label")]
+    [InlineData("portin", "p0 --> p1\np0 --> p2 : a label")]
+    [InlineData("portout", "p0 --> p3\np1 --> p2 : go\np3 --> p0")]
+    public void PlantUmlSvekLayout_Run_LinksBetweenPortsOfOneSide_AreClearOfNames(string side, string links)
+    {
+        // Act
+        var ports = string.Concat(new[] { "first", "second", "third", "fourth" }.Select((name, i) => $"{side} \"{name} name\" as p{i}\n"));
+        var placement = Placed($"left to right direction\ncomponent C {{\n{ports}component X\n}}\n{links}");
+
+        // Assert
+        var names = placement.Entities.Where(e => e.Name is not null).Select(e => e.Name!.Value).ToList();
+        Assert.Equal(4, names.Count);
+        Assert.All(placement.Links, l => Assert.DoesNotContain(Samples(l), p => names.Exists(n => IsInside(n, p))));
+        Assert.All(placement.Links.Where(l => l.Label is not null), l => Assert.DoesNotContain(names, n => Overlap(n, l.Label!.Box)));
+        Assert.Empty(HiddenTexts(placement));
+    }
+
+    /// <summary>
     ///     Lays the diagram of a text out.
     /// </summary>
     /// <param name="body">The lines between the first and the last.</param>

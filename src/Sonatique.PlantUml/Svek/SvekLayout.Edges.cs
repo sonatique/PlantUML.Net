@@ -639,7 +639,7 @@ internal sealed partial class SvekLayout
             points = points.Count == 2 ? AvoidUnits(work, edge, points) : points;
             if (edge.Straight)
             {
-                points = SpreadParallel(work, edge, points);
+                points = RoundNames(work, edge, SpreadParallel(work, edge, points));
             }
             else
             {
