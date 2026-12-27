@@ -1,3 +1,4 @@
+// Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Collections.Frozen;
 using System.Globalization;
 
@@ -12,7 +13,7 @@ namespace Sonatique.PlantUml.Styling;
 internal static class CssColor
 {
     /// <summary>
-    ///     The CSS named colors as PascalCase names and <c>0xRRGGBB</c> values.
+    ///     The CSS named colors and PlantUML's own names, with <c>0xRRGGBB</c> values.
     ///     The lookup table is case-insensitive.
     /// </summary>
     private static readonly (string Name, int Rgb)[] NamedColors =
@@ -165,6 +166,15 @@ internal static class CssColor
         ("WhiteSmoke", 0xF5F5F5),
         ("Yellow", 0xFFFF00),
         ("YellowGreen", 0x9ACD32),
+
+        // PlantUML's names for the layers of an ArchiMate diagram
+        ("BUSINESS", 0xFFFFCC),
+        ("APPLICATION", 0xC2F0FF),
+        ("MOTIVATION", 0xCCCCFF),
+        ("STRATEGY", 0xF8E7C0),
+        ("TECHNOLOGY", 0xC9FFC9),
+        ("PHYSICAL", 0x97FF97),
+        ("IMPLEMENTATION", 0xFFE0E0),
     ];
 
     /// <summary>The named colors by case-insensitive name, <c>transparent</c> included; built once and never changed.</summary>
@@ -220,7 +230,7 @@ internal static class CssColor
     /// </summary>
     /// <param name="name">The name, in any letter case, without surrounding white space.</param>
     /// <param name="color">The color when the name is known; otherwise the default value.</param>
-    /// <returns><see langword="true"/> for one of the 148 CSS color names or <c>transparent</c>; otherwise <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> for one of the 148 CSS color names, a layer name of PlantUML, or <c>transparent</c>; otherwise <see langword="false"/>.</returns>
     public static bool TryGetNamedColor(string? name, out Rgba32 color)
     {
         if (name is not null && Named.TryGetValue(name, out color))

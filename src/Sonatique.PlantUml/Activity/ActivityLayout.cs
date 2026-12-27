@@ -167,13 +167,25 @@ internal sealed partial class ActivityLayout
     /// <returns>The block.</returns>
     public TextBlock Text(string text, SkinElement element, PlantUmlLocation location, TextMode mode = TextMode.Full)
     {
-        Tick(1 + (text.Length / 64));
-        var style = Theme[element];
-        var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        var block = Context.Text.Layout(text, font, style.FontColor, 0, location, mode);
+        var block = Text(text, Theme[element], location, mode);
 
         // \l and \r align the lines of labels and titles only
-        return element is SkinElement.Activity or SkinElement.ActivityDiamond or SkinElement.Note ? block with { Natural = null } : block;
+        return element == SkinElement.ActivityDiamond ? block with { Natural = null } : block;
+    }
+
+    /// <summary>
+    ///     Lays out a text in a style.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="style">The style.</param>
+    /// <param name="location">The location for the exception.</param>
+    /// <param name="mode">The markup that the text has.</param>
+    /// <returns>The block.</returns>
+    public TextBlock Text(string text, ElementStyle style, PlantUmlLocation location, TextMode mode = TextMode.Full)
+    {
+        Tick(1 + (text.Length / 64));
+        var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
+        return Context.Text.Layout(text, font, style.FontColor, 0, location, mode);
     }
 
     /// <summary>

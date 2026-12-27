@@ -195,7 +195,7 @@ internal static partial class DiagramDetector
             || !MessageDecor(arrow.HeadDecor) || !MessageName(link.From) || !MessageName(link.To)
             || (Headless(arrow.TailDecor) && Headless(arrow.HeadDecor) && !halfHead)
             || arrow.HasSeveralStyles || arrow.Thickness is not null || arrow.NoRank || HasGraphStyle(arrow.Text)
-            || link.HasLabelAtArrow || link.TailRole is not null || (link.HeadRole is not null && !halfHead)
+            || link.HasColorParts || link.HasLabelAtArrow || link.TailRole is not null || (link.HeadRole is not null && !halfHead)
             || link.TailQualifier is not null || link.HeadQualifier is not null || link.Weight is not null;
     }
 

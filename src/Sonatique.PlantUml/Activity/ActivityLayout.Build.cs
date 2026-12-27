@@ -56,7 +56,7 @@ internal sealed partial class ActivityLayout
         switch (instruction)
         {
             case ActivityAction action:
-                var box = WithNotes(new BoxTile(this, action.Text, action.Fill, action.Lane, action.InLink, action.Location), action);
+                var box = WithNotes(new BoxTile(this, action.Text, action.Colors, action.Lane, action.InLink, action.Location), action);
                 return action.Killed ? new KilledTile(box) : box;
             case ActivityStart start:
                 return WithNotes(new CircleTile(this, CircleKind.Start, start.Lane, start.InLink, start.Location), start);

@@ -45,16 +45,13 @@ internal sealed class SvekClusterImage : ISvekClusterImage
     /// <param name="title">The laid-out title, or null.</param>
     /// <param name="stereotype">The laid-out stereotypes, or null.</param>
     /// <param name="style">The style of the outline.</param>
-    /// <param name="fill">The fill, or null for the style's.</param>
-    /// <param name="line">The line color, or null for the style's.</param>
-    public SvekClusterImage(ClusterSymbol symbol, string id, TextBlock? title, TextBlock? stereotype, ElementStyle style, Rgba32? fill, Rgba32? line)
+    public SvekClusterImage(ClusterSymbol symbol, string id, TextBlock? title, TextBlock? stereotype, ElementStyle style)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(style);
         (_symbol, _id, _title, _stereotype) = (symbol, id, title, stereotype);
-        _fill = fill ?? style.Fill;
-        var color = line ?? style.Line;
-        _stroke = color is { } c && style.LineWidth > 0 ? new SceneStroke(c, style.LineWidth) : null;
+        _fill = style.Fill;
+        _stroke = SvekRenderer.StrokeOf(style);
         _roundCorner = style.RoundCorner;
         var (titleW, titleH) = (title?.Width ?? 0, title?.Height ?? 0);
         var (stereoW, stereoH) = (stereotype?.Width ?? 0, stereotype?.Height ?? 0);
@@ -215,8 +212,7 @@ internal static partial class SvekRenderer
     /// <param name="theme">The theme.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <param name="location">The location of the cluster.</param>
-    /// <param name="fill">The fill (<c>#color</c> of the cluster), or null for none.</param>
-    /// <param name="line">The line color, or null for the style's.</param>
+    /// <param name="colors">The colors and the line style of the cluster, or null for the style's.</param>
     /// <param name="stereotypeSize">The font size of the stereotypes: 12 in class and object diagrams, 14 in description diagrams.</param>
     /// <returns>The image.</returns>
     public static SvekClusterImage ClusterImage(
@@ -227,21 +223,21 @@ internal static partial class SvekRenderer
         SkinTheme theme,
         TextLayout text,
         PlantUmlLocation location,
-        Rgba32? fill = null,
-        Rgba32? line = null,
+        ElementColors? colors = null,
         double stereotypeSize = 12)
     {
         ArgumentNullException.ThrowIfNull(stereotypes);
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
-        var style = theme[symbol == ClusterSymbol.Folder ? SkinElement.Package : SkinElement.Container];
+        var skin = theme[symbol == ClusterSymbol.Folder ? SkinElement.Package : SkinElement.Container];
+        var style = colors?.Over(skin) ?? skin;
         var titleBlock = string.IsNullOrEmpty(title)
             ? null
             : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
         var stereoBlock = stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), style.FontColor, 0, location);
-        return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style, fill, line);
+            : text.Layout(string.Join("\n", stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, stereotypeSize, false, true), skin.FontColor, 0, location);
+        return new SvekClusterImage(symbol, id, titleBlock, stereoBlock, style);
     }
 
     /// <summary>

@@ -403,9 +403,9 @@ internal sealed class SvekNote(string id, string text) : SvekNode(id)
     public string Text { get; } = text ?? throw new ArgumentNullException(nameof(text));
 
     /// <summary>
-    ///     Gets the fill, or null for the theme's note background.
+    ///     Gets the colors that are drawn, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; init; }
+    public ElementColors? Colors { get; init; }
 
     /// <summary>
     ///     Gets the entity the note is attached to, or null.
@@ -475,6 +475,16 @@ internal sealed class SvekLink(string id, SvekNode from, SvekNode to)
     ///     Gets the line color, or null for the theme's arrow color.
     /// </summary>
     public Rgba32? Color { get; init; }
+
+    /// <summary>
+    ///     Gets the colors of the lines drawn beside the link, one for each; none by default.
+    /// </summary>
+    public IReadOnlyList<Rgba32> Colors { get; init; } = [];
+
+    /// <summary>
+    ///     Gets the color of the label, or null for the theme's.
+    /// </summary>
+    public Rgba32? TextColor { get; init; }
 
     /// <summary>
     ///     Gets the length of the arrow body (the number of <c>-</c>, <c>.</c>, and <c>=</c>): a length of 1 keeps both ends

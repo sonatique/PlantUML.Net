@@ -1,0 +1,82 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Styling;
+
+namespace Sonatique.PlantUml.Tests;
+
+/// <summary>
+///     Reference color tests: the looks of the shapes (fill, line color, line width and dashes) and the colors of the
+///     words in our drawing of a fixture are those of PlantUML's picture in <c>Fixtures/reference</c>.
+/// </summary>
+/// <remarks>
+///     The looks are compared for the whole picture, each once, so nothing depends on how the shapes are cut into paths
+///     or on where they are.
+/// </remarks>
+public class PlantUmlReferenceColorTests
+{
+    /// <summary>The SVG namespace.</summary>
+    private static readonly XNamespace Svg = "http://www.w3.org/2000/svg";
+
+    /// <summary>
+    ///     Validates that a picture with colors holds the looks and the word colors of PlantUML's picture, and no others.
+    /// </summary>
+    /// <param name="type">The type folder.</param>
+    /// <param name="name">The fixture name.</param>
+    [Theory]
+    [InlineData("class", "22-colors")]
+    [InlineData("state", "20-colors")]
+    [InlineData("component", "21-colors")]
+    [InlineData("sequence", "41-note-colors")]
+    [InlineData("activity", "30-colors")]
+    public void PlantUml_ReferenceColors_MatchPlantUml(string type, string name)
+    {
+        // Arrange
+        var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", type, name + ".svg"));
+        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
+
+        // Act
+        var scene = PlantUmlDocument.Parse(text).LayoutScene();
+
+        // Assert
+        var looks = golden.Descendants().Where(e => e.Name.Namespace == Svg && e.Name.LocalName is "rect" or "ellipse" or "polygon" or "path" or "line").Select(LookOf).Where(IsSeen).ToList();
+        var ours = scene.Items.OfType<ScenePath>().Select(LookOf).Where(IsSeen).ToList();
+        Assert.Empty(looks.Except(ours));
+        Assert.Empty(ours.Except(looks));
+        var words = golden.Descendants(Svg + "text").SelectMany(t => Words(t.Value, Hex((string?)t.Attribute("fill")))).ToList();
+        var ourWords = scene.Items.OfType<SceneText>().Where(t => t.Role != "class-spot-text").SelectMany(t => t.Runs).SelectMany(r => Words(r.Text, Hex(r.Color))).ToList();
+        Assert.Empty(words.Except(ourWords));
+        Assert.Empty(ourWords.Except(words));
+    }
+
+    // (the letter of a spot is a black shape in PlantUML's picture, and a text in ours)
+    private static bool IsSeen(string look) => look is not ("none none" or "000000 none");
+
+    private static IEnumerable<string> Words(string text, string color) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => w + " " + color);
+
+    private static string LookOf(ScenePath path) =>
+        Hex(path.Fill) + " " + (path.Stroke is { } s ? Look(Hex(s.Color), s.Width, s.Dash) : "none");
+
+    private static string LookOf(XElement shape)
+    {
+        var style = ((string?)shape.Attribute("style") ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split(':'))
+            .ToDictionary(p => p[0].Trim(), p => p[1].Trim(), StringComparer.Ordinal);
+        var stroke = Hex(style.GetValueOrDefault("stroke"));
+        return Hex((string?)shape.Attribute("fill")) + " " + (stroke == "none"
+            ? stroke
+            : Look(stroke, Number(style.GetValueOrDefault("stroke-width", "1")), style.GetValueOrDefault("stroke-dasharray")?.Split(',').Select(Number).ToList()));
+    }
+
+    private static string Look(string color, double width, IReadOnlyList<double>? dash) =>
+        string.Create(CultureInfo.InvariantCulture, $"{color} {width}{(dash is null ? string.Empty : " " + string.Join(',', dash))}");
+
+    private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+
+    private static string Hex(Rgba32? color) => color is { A: > 0 } c ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : "none";
+
+    private static string Hex(string? color) => color is null or "none" || color.EndsWith("00", StringComparison.Ordinal) && color.Length == 9
+        ? "none"
+        : color.Length == 4 ? string.Concat(color[1..].Select(c => new string(c, 2))).ToUpperInvariant() : color[1..].ToUpperInvariant();
+}

@@ -357,12 +357,13 @@ public partial class PlantUmlReferenceShapeTests
         golden.Descendants(Svg + "g").Where(g => (string?)g.Attribute("class") is "entity" or "cluster" or "start_entity" or "end_entity");
 
     /// <summary>
-    ///     Decides whether a golden group is a note (its outline is filled with the note color).
+    ///     Decides whether a golden group is a note (its outline is filled with the note color, or with the color that
+    ///     only a note has in the fixtures).
     /// </summary>
     /// <param name="group">The group.</param>
     /// <returns>True when it is.</returns>
     private static bool IsNote(XElement group) =>
-        FirstShape(group) is { Name.LocalName: "path" } path && string.Equals((string?)path.Attribute("fill"), "#FEFFDD", StringComparison.OrdinalIgnoreCase);
+        FirstShape(group) is { Name.LocalName: "path" } path && ((string?)path.Attribute("fill"))?.ToUpperInvariant() is "#FEFFDD" or "#0FF";
 
     /// <summary>
     ///     Compares a state box with PlantUML's: size, colors, the line under the name, and the text offsets.

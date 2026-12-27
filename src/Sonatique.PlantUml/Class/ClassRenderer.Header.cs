@@ -30,10 +30,20 @@ internal static partial class ClassRenderer
         var height = header.Height + body.Sum(c => c.Height);
         return new ClassImage(width, height, (x, y) =>
         {
-            var items = new List<SceneItem>
+            var (radius, stroke) = (painter.Style.RoundCorner / 2, painter.Stroke(painter.Style.LineWidth, painter.Style.Dash));
+            var items = new List<SceneItem> { painter.Path(SceneShapes.Rect(x, y, width, height, radius), "class", painter.Fill, stroke) };
+            if (painter.Entity.Colors?.Header is { } color && color != painter.Fill)
             {
-                painter.Path(SceneShapes.Rect(x, y, width, height, painter.Style.RoundCorner / 2), "class", painter.Fill, painter.Stroke(painter.Style.LineWidth)),
-            };
+                // The header in its own color, square at its bottom, and the outline over it
+                var ownStroke = stroke is not null && radius > 0 ? stroke with { Color = color } : stroke;
+                items.Add(painter.Path(SceneShapes.Rect(x, y, width, header.Height, radius), "class-header", color, ownStroke));
+                if (radius > 0)
+                {
+                    items.Add(painter.Path(SceneShapes.Rect(x, y + header.Height - radius, width, radius), "class-header", color, ownStroke));
+                    items.Add(painter.Path(SceneShapes.Rect(x, y, width, height, radius), "class-header", null, stroke));
+                }
+            }
+
             items.AddRange(DrawHeader(painter, header, x, y, width));
             var top = y + header.Height;
             foreach (var compartment in body)
@@ -92,7 +102,7 @@ internal static partial class ClassRenderer
             var cy = y + ((header.Height - header.CircleHeight) / 2) + 5 + spot.Radius;
             yield return painter.Path(SceneShapes.Ellipse(cx, cy, spot.Radius, spot.Radius), "class-spot", spot.Color, new SceneStroke(SkinTheme.LineColor, 1));
             var font = new SceneFont(SpotFontFamily, SpotFontSize, true, false);
-            var letter = painter.Text.Layout(spot.Character.ToString(), font, painter.Style.FontColor, 0, painter.Location);
+            var letter = painter.Text.Layout(spot.Character.ToString(), font, painter.Skin.FontColor, 0, painter.Location);
             if (letter.Lines.Count == 1)
             {
                 var line = letter.Lines[0];

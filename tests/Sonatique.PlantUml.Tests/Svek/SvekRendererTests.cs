@@ -145,6 +145,33 @@ public class SvekRendererTests
     }
 
     /// <summary>
+    ///     Validates that each further color of a link is one more line, 2 right of and 2 below the one before it, with
+    ///     the style of the link and without a decoration, and that the label takes the text color.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekRenderer_DrawLink_SeveralColors()
+    {
+        // Arrange
+        var (red, green, blue) = (new Rgba32(255, 0, 0, 255), new Rgba32(0, 128, 0, 255), new Rgba32(0, 0, 255, 255));
+        var (a, b) = (Entity("A"), Entity("B"));
+        var link = new SvekLink("l", a, b) { HeadDecor = LinkDecor.Arrow, Style = LinkStyle.Dashed, Color = red, Colors = [green, blue], TextColor = blue, Label = "uses", LabelArrow = LinkLabelArrow.Forward };
+        var placed = LinkOf(Place(new SvekDiagram { Entities = [a, b], Links = [link] }), "l");
+
+        // Act
+        var items = SvekRenderer.DrawLink(placed, SkinTheme.Default, 0, 0);
+
+        // Assert
+        var lines = items.OfType<ScenePath>().Where(i => i.Role == "link").ToList();
+        Assert.Equal([red, green, blue], lines.Select(l => l.Stroke!.Color));
+        Assert.All(lines, l => Assert.Equal([7, 7], l.Stroke!.Dash!));
+        var boxes = lines.Select(l => Scene.BoundsOf([l with { Stroke = null }])!.Value).ToList();
+        Assert.Equal((boxes[0].X + 2, boxes[0].Y + 2), (boxes[1].X, boxes[1].Y));
+        Assert.Equal((boxes[0].X + 4, boxes[0].Y + 4), (boxes[2].X, boxes[2].Y));
+        Assert.Equal(blue, ((SceneText)items.Single(i => i.Role == "link-label")).Runs[0].Color);
+        Assert.Equal(blue, ((ScenePath)items.Single(i => i.Role == "link-label-arrow")).Fill);
+    }
+
+    /// <summary>
     ///     Validates the folder of a package: the header band of its title, the tab as wide as the title plus 6 with its
     ///     slope of 7, and the bold title 4 from the left.
     /// </summary>

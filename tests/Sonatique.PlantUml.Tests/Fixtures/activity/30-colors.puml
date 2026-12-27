@@ -1,0 +1,15 @@
+@startuml
+start
+:plain;
+note right <<remark>> : not colored
+:with a note;
+note right #back:red;line:blue : red with a blue line
+:all parts; <<#back:yellow;line:red;text:blue>>
+:back only; <<#pink>>
+note left #aqua;text:green
+two lines
+of text
+end note
+:line only; <<#line:green>>
+stop
+@enduml

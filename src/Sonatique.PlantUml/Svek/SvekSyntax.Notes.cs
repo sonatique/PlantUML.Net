@@ -34,9 +34,9 @@ internal sealed record SvekNoteStatement(string Text, PlantUmlLocation Location)
     public string? Alias { get; init; }
 
     /// <summary>
-    ///     Gets the fill (<c>#color</c>), or null.
+    ///     Gets the colors that PlantUML draws: the background, and the line of a note on a link; or null.
     /// </summary>
-    public Rgba32? Fill { get; init; }
+    public ElementColors? Colors { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the note is floating (neither attached to an entity nor on a link).
@@ -90,9 +90,9 @@ internal static partial class SvekSyntax
             }
 
             SkipSpaces(text, ref i);
-            var fill = ReadColor(text, ref i, statement.Locate(i));
+            var single = ReadColor(text, ref i, statement.Locate(i));
             var (block, last) = ReadBlock(statements, index, "end note", "the note");
-            note = new SvekNoteStatement(block, statement.Location) { Alias = alias.Text, Fill = fill };
+            note = new SvekNoteStatement(block, statement.Location) { Alias = alias.Text, Colors = Background(single) };
             index = last;
             return true;
         }
@@ -132,9 +132,8 @@ internal static partial class SvekSyntax
                 "write 'note left of A : text', 'note on link : text', or 'note \"text\" as N'");
         }
 
-        // An optional color, then the text after a colon or a block
-        var color = ReadColor(text, ref i, statement.Locate(i));
-        SkipSpaces(text, ref i);
+        // Optional colors, then the text after a colon or a block
+        var colors = ElementColors.Read(text, ref i, statement.Locate(i));
         string value;
         var end = index;
         if (i < text.Length && text[i] == ':')
@@ -159,7 +158,7 @@ internal static partial class SvekSyntax
             Position = onLink ? position ?? NotePosition.Bottom : position,
             Target = target,
             OnLink = onLink,
-            Fill = color,
+            Colors = onLink ? colors is null ? null : colors with { Text = null, Pattern = null } : Background(colors?.Back),
         };
         index = end;
         return true;
@@ -189,15 +188,22 @@ internal static partial class SvekSyntax
             throw Error("a floating note needs a name", statement.Locate(close + 1), "write for example 'note \"text\" as N1'");
         }
 
-        var fill = ReadColor(text, ref i, statement.Locate(i));
+        var color = ReadColor(text, ref i, statement.Locate(i));
         if (i < text.Length)
         {
             throw Error($"'{Shorten(text)}' is not a note", statement.Locate(i), "write for example 'note \"text\" as N1'");
         }
 
-        note = new SvekNoteStatement(value, statement.Location) { Alias = alias, Fill = fill };
+        note = new SvekNoteStatement(value, statement.Location) { Alias = alias, Colors = Background(color) };
         return true;
     }
+
+    /// <summary>
+    ///     Gets the colors of a note that has a background alone.
+    /// </summary>
+    /// <param name="color">The background, or null.</param>
+    /// <returns>The colors, or null without a background.</returns>
+    private static ElementColors? Background(Rgba32? color) => color is null ? null : new(color, null, null, null, null);
 
     /// <summary>
     ///     Reads the side of a note.

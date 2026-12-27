@@ -375,6 +375,23 @@ public class DiagramDetectorTests
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
     /// <summary>
+    ///     Validates that colors of several parts, which no message and no participant has, make another kind of diagram,
+    ///     and that a hash in a quoted name does not.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="type">The type.</param>
+    [Theory]
+    [InlineData("A -> B #red : x", "sequence")]
+    [InlineData("A -> B #red;text:blue : x", "class")]
+    [InlineData("A -> B #line:red", "class")]
+    [InlineData("A -> B #line.dashed : x", "class")]
+    [InlineData("actor A #red\nA -> B", "sequence")]
+    [InlineData("queue A #red;line:blue\nnode B\nA -> B", "deployment")]
+    [InlineData("actor \"x #b;c\"\nA -> B", "sequence")]
+    public void PlantUmlDiagramDetector_Detect_ColorsOfSeveralParts_AreNoMessage(string text, string type) =>
+        Assert.Equal(type, Detect(text).DiagramType);
+
+    /// <summary>
     ///     Validates the kinds of texts with circles, diamonds, and frames: with classes or plain names they are class
     ///     diagrams, with a component, a node, or an actor description diagrams.
     /// </summary>

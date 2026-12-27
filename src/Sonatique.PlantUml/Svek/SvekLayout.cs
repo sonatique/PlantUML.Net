@@ -421,12 +421,13 @@ internal sealed partial class SvekLayout
     /// <param name="element">The element whose style is used.</param>
     /// <param name="location">The location for the exception.</param>
     /// <param name="mode">The markup that the text has.</param>
+    /// <param name="color">The color of the text, or null for the style's.</param>
     /// <returns>The laid-out text.</returns>
-    private TextBlock Measure(string text, SkinElement element, PlantUmlLocation location, TextMode mode)
+    private TextBlock Measure(string text, SkinElement element, PlantUmlLocation location, TextMode mode, Rgba32? color = null)
     {
         var style = _diagram.Theme[element];
         var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic);
-        return _context.Text.Layout(text, font, style.FontColor, 0, location, mode);
+        return _context.Text.Layout(text, font, color ?? style.FontColor, 0, location, mode);
     }
 
     /// <summary>

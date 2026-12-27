@@ -41,7 +41,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(125, sources.Length);
+        Assert.Equal(130, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -178,6 +178,7 @@ public class PlantUmlDiagramTests
     [InlineData("class A\nlegend #red\nx\nendlegend", 3, "'#red' is not a position of the legend")]
     [InlineData("A -[#zz]> B : x", 2, "'#zz' is not a color")]
     [InlineData("A -> B\nalt #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
+    [InlineData("participant A #aqua;line:red", 2, "'#aqua;line:red' is not a color")]
     [InlineData("A -> B\nalt#Gold #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
     [InlineData("A -> B\ngroup #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
     [InlineData("A -> B\nalt x\nA -> B\nelse #zz y\nA -> B\nend", 5, "'#zz' is not a color")]
@@ -260,7 +261,6 @@ public class PlantUmlDiagramTests
     [InlineData("start\npartition A <<x>> {\n:a;\n}", 3, "stereotypes of groups are not drawn")]
     [InlineData("start\n-[#red,#blue]->\n:a;", 3, "arrows with several colors are not supported")]
     [InlineData("start\n-[wavy]->\n:a;", 3, "the arrow option 'wavy' is not drawn")]
-    [InlineData("start\n:a;\nnote right <<x>> : t", 4, "stereotypes of notes are not drawn")]
     [InlineData("start\n:a;\nscale max 100", 4, "'scale max 100' is not drawn; only 'scale N' from 0 to 100 is")]
     [InlineData("class A\nset foo bar", 3, "'set foo bar' is not drawn")]
     [InlineData("class A #foo:red", 2, "'foo:red' is not drawn")]
@@ -269,7 +269,7 @@ public class PlantUmlDiagramTests
     [InlineData("component A\nskin rose", 3, "'skin' is not drawn")]
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("component A\ncomponent B\nA /x --> B", 4, "roles of a link ('/role') are not drawn")]
-    [InlineData("state A #red;text:blue", 2, "'text:blue' is not drawn")]
+    [InlineData("class A #red;shadowing:true", 2, "'shadowing:true' is not drawn")]
     [InlineData("node N {\nA --> B\n}", 2, "'node' frames of a class diagram are not drawn")]
     [InlineData("Loop -> Bob", 2, "'Loop' is a keyword; a participant of this name needs quotes")]
     [InlineData("Note -> Bob : x", 2, "'Note' is a keyword; a participant of this name needs quotes")]
@@ -301,6 +301,11 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nalt #1 x\nA -> B\nelse 5 #times\nA -> B\nend")]
     [InlineData("A -> B\nreturn #5 items")]
     [InlineData("A -[#red,dashed]> B\nautonumber stop")]
+    [InlineData("start\n:a;\nnote right <<x>> : t")]
+    [InlineData("state A #red;text:blue")]
+    [InlineData("class A\nA -[#red;#green]-> B")]
+    [InlineData("database D #red;line:blue\nD --> A")]
+    [InlineData("partition p #1: x {\n:a;\n}")]
     public void ToSvg_WhatIsNearIt_IsDrawn(string body) => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
 
     [Theory]

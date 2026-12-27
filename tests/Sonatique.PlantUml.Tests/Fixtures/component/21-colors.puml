@@ -1,0 +1,26 @@
+@startuml
+component Reader #line:red;line.bold
+component Writer #line.dashed
+component Parser <<core>> #back:yellow;line:blue;text:red;line.dotted
+database Archive #pink;line:green;line.dashed
+agent Clerk #line:blue;text:green
+interface Port #aqua;line:red
+queue Jobs #line:orange;line.bold
+node Host #red;line:blue;text:green {
+  [Agent] #lightblue
+}
+package Tools #back:lightyellow;line.dashed {
+  [Hammer]
+}
+rectangle Yard #line:green;line.bold {
+  [Gate]
+}
+[Reader] --> [Writer] #line:green;line.bold
+[Reader] --> [Parser] #red;line.dashed
+[Writer] --> Archive #blue;line.dotted
+[Parser] -[#orange,dashed]-> Port
+Clerk --> Jobs
+Jobs --> Agent
+Agent --> Hammer
+Hammer --> Gate
+@enduml

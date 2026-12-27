@@ -153,24 +153,23 @@ public class StateParserTests
     }
 
     /// <summary>
-    ///     Validates the colors of a declaration: a fill, and a line color with <c>##</c> or <c>line:</c>; a line style is
-    ///     refused at the style.
+    ///     Validates the colors of a declaration: a fill, a line color with <c>##</c> or <c>line:</c>, and a line style;
+    ///     a later declaration replaces them, but not those of a composite state.
     /// </summary>
     [Fact]
     public void PlantUmlStateParser_Parse_Colors_AreRead()
     {
         // Act
-        var model = Parse("state A #FFDDDD\nstate B ##blue\nstate C #lightgreen;line:red {\n}\nstate D #pink : text");
-        var style = Assert.Throws<PlantUmlException>(() => Parse("state B ##[dashed]blue"));
+        var model = Parse("state A #FFDDDD\nstate B ##blue\nstate C #lightgreen;line:red {\n}\nstate D #pink : text\nstate E ##[dashed]blue\nstate A\nstate C : more");
 
         // Assert
-        Assert.Equal(new Rgba32(0xFF, 0xDD, 0xDD, 255), ElementOf(model, "A").Fill);
-        Assert.Equal(new Rgba32(0, 0, 0xFF, 255), ElementOf(model, "B").Line);
-        Assert.Equal(new Rgba32(0xFF, 0, 0, 255), ElementOf(model, "C").Line);
+        Assert.Null(ElementOf(model, "A").Colors);
+        Assert.Equal(new Rgba32(0, 0, 0xFF, 255), ElementOf(model, "B").Colors!.Line);
+        Assert.Equal(new Rgba32(0xFF, 0, 0, 255), ElementOf(model, "C").Colors!.Line);
         Assert.True(ElementOf(model, "C").IsComposite);
         Assert.Equal(["text"], ElementOf(model, "D").Descriptions);
-        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, 9), (style.Code, style.Line, style.Column));
-        Assert.Equal("the line style of a state is not drawn", style.Message);
+        Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), ElementOf(model, "D").Colors!.Back);
+        Assert.Equal((new Rgba32(0, 0, 0xFF, 255), LinePattern.Dashed), (ElementOf(model, "E").Colors!.Line!.Value, ElementOf(model, "E").Colors!.Pattern!.Value));
     }
 
     /// <summary>

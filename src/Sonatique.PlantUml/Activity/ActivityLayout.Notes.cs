@@ -41,8 +41,8 @@ internal sealed class NoteShape
     public NoteShape(ActivityLayout layout, ActivityNote note)
     {
         _note = note;
-        _style = layout.Theme[SkinElement.Note];
-        _text = layout.Text(note.Text, SkinElement.Note, note.Location);
+        _style = note.Colors?.Over(layout.Theme[SkinElement.Note]) ?? layout.Theme[SkinElement.Note];
+        _text = layout.Text(note.Text, _style, note.Location) with { Natural = null };
     }
 
     /// <summary>
@@ -86,7 +86,7 @@ internal sealed class NoteShape
             outline = [(0, 0), (0, height), (width, height), (width, y1 + (2 * Delta)), tip, (width, y1), (width, CornerSize), (width - CornerSize, 0), (0, 0)];
         }
 
-        var fill = _note.Fill ?? _style.Fill;
+        var fill = _style.Fill;
         var stroke = ActivityLayout.StrokeOf(_style);
         canvas.Polygon("note", x, y, outline, fill, stroke);
         canvas.Polygon("note", x, y, [(width - CornerSize, 0), (width - CornerSize, CornerSize), (width, CornerSize), (width - CornerSize, 0)], fill, stroke);

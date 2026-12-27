@@ -51,14 +51,8 @@ internal sealed class StateCompositeImage : ISvekClusterImage
     /// <summary>The laid-out descriptions.</summary>
     private readonly TextBlock _description;
 
-    /// <summary>The fill of the header (and of the whole outline when the state has its own color), or null.</summary>
-    private readonly Rgba32? _headerFill;
-
-    /// <summary>The stroke of the outline, or null.</summary>
-    private readonly SceneStroke? _stroke;
-
-    /// <summary>The radius of the corners.</summary>
-    private readonly double _radius;
+    /// <summary>The style: its fill is the header's (and the whole outline's when the state has its own color).</summary>
+    private readonly ElementStyle _style;
 
     /// <summary>The height of the name band.</summary>
     private readonly double _nameHeight;
@@ -69,14 +63,10 @@ internal sealed class StateCompositeImage : ISvekClusterImage
     /// <param name="element">The composite state.</param>
     /// <param name="name">The laid-out name.</param>
     /// <param name="description">The laid-out descriptions.</param>
-    /// <param name="style">The style of states.</param>
+    /// <param name="style">The style of the state.</param>
     public StateCompositeImage(StateElement element, TextBlock name, TextBlock description, ElementStyle style)
     {
-        (_element, _name, _description) = (element, name, description);
-        _headerFill = element.Fill ?? style.Fill;
-        var line = element.Line ?? style.Line ?? SkinTheme.LineColor;
-        _stroke = style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) : null;
-        _radius = style.RoundCorner / 2;
+        (_element, _name, _description, _style) = (element, name, description, style);
         _nameHeight = name.Height + (2 * StateRenderer.Margin);
         HeaderHeight = _nameHeight + (description.Height > 0 ? description.Height + StateRenderer.Margin : 0);
         MinWidth = Math.Max(name.Width, description.Width) + (4 * StateRenderer.Margin);
@@ -95,18 +85,19 @@ internal sealed class StateCompositeImage : ISvekClusterImage
     public IReadOnlyList<SceneItem> Draw(SceneRect box)
     {
         var (x, y, w, h) = (box.X, box.Y, box.Width, box.Height);
+        var (radius, outline) = (_style.RoundCorner / 2, StateRenderer.StrokeOf(_style));
         var items = new List<SceneItem>();
         ScenePath Shape(IReadOnlyList<SceneSegment> segments, Rgba32? fill, SceneStroke? stroke) =>
             new(segments) { Role = "cluster", Id = _element.Id, Fill = fill, Stroke = stroke };
 
         // The header band filled, the outline (filled whole only when the state has its own color), the line under the
         // name and under the descriptions
-        items.Add(Shape(StateRenderer.RoundedTop(x, y, w, Math.Min(HeaderHeight, h), _radius), _headerFill, null));
-        items.Add(Shape(SceneShapes.Rect(x, y, w, h, _radius), _element.Fill, _stroke));
-        items.Add(Shape(SceneShapes.Line(x, y + _nameHeight, x + w, y + _nameHeight), null, _stroke));
+        items.Add(Shape(StateRenderer.RoundedTop(x, y, w, Math.Min(HeaderHeight, h), radius), _style.Fill, null));
+        items.Add(Shape(SceneShapes.Rect(x, y, w, h, radius), _element.Colors?.Back, outline));
+        items.Add(Shape(SceneShapes.Line(x, y + _nameHeight, x + w, y + _nameHeight), null, outline));
         if (_description.Height > 0)
         {
-            items.Add(Shape(SceneShapes.Line(x, y + HeaderHeight, x + w, y + HeaderHeight), null, _stroke));
+            items.Add(Shape(SceneShapes.Line(x, y + HeaderHeight, x + w, y + HeaderHeight), null, outline));
         }
 
         // The name centered 5 below the top, the descriptions 5 from the left below the name band
@@ -203,12 +194,13 @@ internal static class StateRenderer
         ArgumentNullException.ThrowIfNull(text);
         return element.Kind switch
         {
-            StateKind.Start => Circle(element, theme[SkinElement.StateStart], StartSize, "state-start"),
-            StateKind.Junction => Circle(element, theme[SkinElement.StateStart], JunctionSize, "state-junction"),
-            StateKind.End => EndImage(element, theme[SkinElement.StateEnd]),
+            // As in PlantUML, a line style is not drawn at a start, a junction or an end, and no color at a choice or a bar
+            StateKind.Start => Circle(element, StyleOf(element, theme[SkinElement.StateStart], withPattern: false), StartSize, "state-start"),
+            StateKind.Junction => Circle(element, StyleOf(element, theme[SkinElement.StateStart], withPattern: false), JunctionSize, "state-junction"),
+            StateKind.End => EndImage(element, StyleOf(element, theme[SkinElement.StateEnd], withPattern: false)),
             StateKind.Choice => ChoiceImage(element, theme[SkinElement.StatePseudo]),
             StateKind.ForkJoin => BarImage(element, theme[SkinElement.ActivityBar], rankDir),
-            StateKind.History or StateKind.DeepHistory => HistoryImage(element, theme[SkinElement.StatePseudo], text),
+            StateKind.History or StateKind.DeepHistory => HistoryImage(element, StyleOf(element, theme[SkinElement.StatePseudo]), text),
             _ => BoxImage(element, hideEmptyDescription, theme, text),
         };
     }
@@ -225,7 +217,7 @@ internal static class StateRenderer
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
-        var style = theme[SkinElement.State];
+        var style = StyleOf(element, theme[SkinElement.State]);
         var name = Layout(text, element.Display, style, element.Location);
         var description = Describe(element, theme, text);
         return new StateCompositeImage(element, name, description, style);
@@ -292,12 +284,10 @@ internal static class StateRenderer
     /// <returns>The image.</returns>
     private static StateImage BoxImage(StateElement element, bool hideEmptyDescription, SkinTheme theme, TextLayout text)
     {
-        var style = theme[SkinElement.State];
+        var style = StyleOf(element, theme[SkinElement.State]);
         var name = Layout(text, element.Display, style, element.Location);
         var description = Describe(element, theme, text);
-        var fill = element.Fill ?? style.Fill;
-        var line = element.Line ?? style.Line ?? SkinTheme.LineColor;
-        var stroke = style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) : null;
+        var stroke = StrokeOf(style);
         var radius = style.RoundCorner / 2;
         ScenePath Path(IReadOnlyList<SceneSegment> segments, string role, Rgba32? pathFill) =>
             new(segments) { Role = role, Id = element.Id, Fill = pathFill, Stroke = stroke };
@@ -308,7 +298,7 @@ internal static class StateRenderer
             var (ew, eh) = (Math.Max(name.Width + (2 * Margin), MinWidth), Math.Max(name.Height + (2 * Margin), EmptyMinHeight));
             return new StateImage(ew, eh, ClipShape.Rectangle, (x, y) =>
             {
-                var items = new List<SceneItem> { Path(SceneShapes.Rect(x, y, ew, eh, radius), "state", fill) };
+                var items = new List<SceneItem> { Path(SceneShapes.Rect(x, y, ew, eh, radius), "state", style.Fill) };
                 items.AddRange(Name(x + ((ew - name.Width) / 2), y + ((eh - name.Height) / 2)));
                 return items;
             });
@@ -321,7 +311,7 @@ internal static class StateRenderer
         {
             var items = new List<SceneItem>
             {
-                Path(SceneShapes.Rect(x, y, width, height, radius), "state", fill),
+                Path(SceneShapes.Rect(x, y, width, height, radius), "state", style.Fill),
                 Path(SceneShapes.Line(x, y + lineY, x + width, y + lineY), "state-separator", null),
             };
             items.AddRange(Name(x + ((width - name.Width) / 2), y + Margin));
@@ -340,13 +330,12 @@ internal static class StateRenderer
     /// <returns>The image.</returns>
     private static StateImage Circle(StateElement element, ElementStyle style, double size, string role)
     {
-        var fill = element.Fill ?? style.Fill;
-        var stroke = StrokeOf(element.Line ?? style.Line, style.LineWidth);
+        var stroke = style.Line is null ? null : StrokeOf(style);
         return new StateImage(size, size, ClipShape.Ellipse, (x, y) =>
         [
             new ScenePath(SceneShapes.Ellipse(x + (size / 2), y + (size / 2), size / 2, size / 2))
             {
-                Role = role, Id = element.Id, Fill = fill, Stroke = stroke,
+                Role = role, Id = element.Id, Fill = style.Fill, Stroke = stroke,
             },
         ]);
     }
@@ -359,8 +348,7 @@ internal static class StateRenderer
     /// <returns>The image.</returns>
     private static StateImage EndImage(StateElement element, ElementStyle style)
     {
-        var fill = element.Fill ?? style.Fill;
-        var stroke = StrokeOf(element.Line ?? style.Line, style.LineWidth);
+        var stroke = style.Line is null ? null : StrokeOf(style);
         const double Half = EndSize / 2;
         return new StateImage(EndSize, EndSize, ClipShape.Ellipse, (x, y) =>
         [
@@ -370,7 +358,7 @@ internal static class StateRenderer
             },
             new ScenePath(SceneShapes.Ellipse(x + Half, y + Half, Half - EndInset, Half - EndInset))
             {
-                Role = "state-end", Id = element.Id, Fill = fill, Stroke = stroke,
+                Role = "state-end", Id = element.Id, Fill = style.Fill, Stroke = stroke,
             },
         ]);
     }
@@ -383,14 +371,13 @@ internal static class StateRenderer
     /// <returns>The image.</returns>
     private static StateImage ChoiceImage(StateElement element, ElementStyle style)
     {
-        var fill = element.Fill ?? style.Fill;
-        var stroke = StrokeOf(element.Line ?? style.Line ?? SkinTheme.LineColor, style.LineWidth);
+        var stroke = StrokeOf(style);
         const double Half = ChoiceSize / 2;
         return new StateImage(ChoiceSize, ChoiceSize, ClipShape.Diamond, (x, y) =>
         [
             new ScenePath(SceneShapes.Polygon((x + Half, y), (x + ChoiceSize, y + Half), (x + Half, y + ChoiceSize), (x, y + Half)))
             {
-                Role = "state-choice", Id = element.Id, Fill = fill, Stroke = stroke,
+                Role = "state-choice", Id = element.Id, Fill = style.Fill, Stroke = stroke,
             },
         ]);
     }
@@ -404,11 +391,10 @@ internal static class StateRenderer
     /// <returns>The image.</returns>
     private static StateImage BarImage(StateElement element, ElementStyle style, SvekRankDir rankDir)
     {
-        var fill = element.Fill ?? style.Fill;
         var (w, h) = rankDir == SvekRankDir.LeftToRight ? (BarThickness, BarLength) : (BarLength, BarThickness);
         return new StateImage(w, h, ClipShape.Rectangle, (x, y) =>
         [
-            new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "state-bar", Id = element.Id, Fill = fill },
+            new ScenePath(SceneShapes.Rect(x, y, w, h)) { Role = "state-bar", Id = element.Id, Fill = style.Fill },
         ]);
     }
 
@@ -421,8 +407,7 @@ internal static class StateRenderer
     /// <returns>The image.</returns>
     private static StateImage HistoryImage(StateElement element, ElementStyle style, TextLayout text)
     {
-        var fill = element.Fill ?? style.Fill;
-        var stroke = StrokeOf(element.Line ?? style.Line ?? SkinTheme.LineColor, style.LineWidth);
+        var stroke = StrokeOf(style);
         var mark = Layout(text, element.Kind == StateKind.DeepHistory ? "H*" : "H", style, element.Location);
         const double Half = HistorySize / 2;
         return new StateImage(HistorySize, HistorySize, ClipShape.Ellipse, (x, y) =>
@@ -431,7 +416,7 @@ internal static class StateRenderer
             {
                 new ScenePath(SceneShapes.Ellipse(x + Half, y + Half, Half, Half))
                 {
-                    Role = "state-history", Id = element.Id, Fill = fill, Stroke = stroke,
+                    Role = "state-history", Id = element.Id, Fill = style.Fill, Stroke = stroke,
                 },
             };
             items.AddRange(mark.Draw(x + ((HistorySize - mark.Width) / 2), y + ((HistorySize - mark.Height) / 2), TextAlign.Center, "state-history-text")
@@ -452,11 +437,20 @@ internal static class StateRenderer
         text.Layout(value, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, location);
 
     /// <summary>
-    ///     Creates a stroke, or null for no line.
+    ///     Applies the colors of an element to the style of its kind.
     /// </summary>
-    /// <param name="color">The color, or null.</param>
-    /// <param name="width">The width.</param>
+    /// <param name="element">The element.</param>
+    /// <param name="style">The style of its kind.</param>
+    /// <param name="withPattern">Whether its line style is drawn.</param>
+    /// <returns>The style of the element.</returns>
+    private static ElementStyle StyleOf(StateElement element, ElementStyle style, bool withPattern = true) =>
+        element.Colors is { } colors ? (withPattern ? colors : colors with { Pattern = null }).Over(style) : style;
+
+    /// <summary>
+    ///     Creates the stroke of a style, or null for no line.
+    /// </summary>
+    /// <param name="style">The style.</param>
     /// <returns>The stroke.</returns>
-    private static SceneStroke? StrokeOf(Rgba32? color, double width) =>
-        color is { } c && width > 0 ? new SceneStroke(c, width) : null;
+    internal static SceneStroke? StrokeOf(ElementStyle style) =>
+        style.LineWidth > 0 ? new SceneStroke(style.Line ?? SkinTheme.LineColor, style.LineWidth) { Dash = style.Dash } : null;
 }

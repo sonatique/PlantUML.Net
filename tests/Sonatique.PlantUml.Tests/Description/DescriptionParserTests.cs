@@ -108,12 +108,12 @@ public class DescriptionParserTests
 
         // Assert
         Assert.Equal(["s1", "s2"], ElementOf(model, "A").Stereotypes);
-        Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), ElementOf(model, "A").Fill);
+        Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), ElementOf(model, "A").Colors!.Back);
         Assert.Equal(
             (SkinTheme.White, new Rgba32(0, 0, 0xFF, 255), new Rgba32(0, 0x80, 0, 255)),
-            (ElementOf(model, "B").Fill!.Value, ElementOf(model, "B").Line!.Value, ElementOf(model, "B").TextColor!.Value));
-        Assert.Equal(new Rgba32(0xFF, 0, 0, 255), ElementOf(model, "N").Line);
-        Assert.Equal(new Rgba32(0xAD, 0xD8, 0xE6, 255), ElementOf(model, "C").Fill);
+            (ElementOf(model, "B").Colors!.Back!.Value, ElementOf(model, "B").Colors!.Line!.Value, ElementOf(model, "B").Colors!.Text!.Value));
+        Assert.Equal(new Rgba32(0xFF, 0, 0, 255), ElementOf(model, "N").Colors!.Line);
+        Assert.Equal(new Rgba32(0xAD, 0xD8, 0xE6, 255), ElementOf(model, "C").Colors!.Back);
     }
 
     /// <summary>

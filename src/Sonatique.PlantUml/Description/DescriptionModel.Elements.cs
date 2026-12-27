@@ -159,19 +159,9 @@ internal sealed class DescriptionElement(string id, string name, DescriptionSymb
     public List<string> Stereotypes { get; } = [];
 
     /// <summary>
-    ///     Gets or sets the fill (<c>#color</c>), or null for the theme's.
+    ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the line color (<c>#line:color</c>, <c>#back;line:color</c>), or null for the theme's.
-    /// </summary>
-    public Rgba32? Line { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the text color (<c>#back;text:color</c>), or null for the theme's.
-    /// </summary>
-    public Rgba32? TextColor { get; set; }
+    public ElementColors? Colors { get; set; }
 
     /// <summary>
     ///     Gets or sets a value indicating whether the element is a container (declared with a block).
@@ -215,9 +205,9 @@ internal sealed class DescriptionNote(string id, string text, PlantUmlLocation l
     public string Text { get; } = text;
 
     /// <summary>
-    ///     Gets or sets the fill, or null for the theme's.
+    ///     Gets or sets the colors that are drawn, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; set; }
+    public ElementColors? Colors { get; set; }
 
     /// <summary>
     ///     Gets or sets the leaf element the note is attached to, or null.
@@ -275,6 +265,12 @@ internal sealed class DescriptionLink(string id, DescriptionNode from, Descripti
 
     /// <summary>Gets the line color, or null.</summary>
     public Rgba32? Color { get; init; }
+
+    /// <summary>Gets the colors of the lines beside the link, one for each (<c>-[#red;#green]-&gt;</c>).</summary>
+    public IReadOnlyList<Rgba32> Colors { get; init; } = [];
+
+    /// <summary>Gets the color of the label, or null.</summary>
+    public Rgba32? TextColor { get; init; }
 
     /// <summary>Gets the length of the arrow body.</summary>
     public int Length { get; init; } = 2;

@@ -132,6 +132,14 @@ internal static partial class SvekRenderer
                 Stroke = width > 0 ? new SceneStroke(color, width) { Dash = dash } : null,
             },
         };
+
+        // Each further color is one more line, 2 right of and 2 below the last one, without decorations
+        items.AddRange(model.Colors.Select((further, i) => new ScenePath(SvekGeometry.Spline(line.Select(p => new SvekPoint(p.X + (2 * (i + 1)), p.Y + (2 * (i + 1)))).ToList()))
+        {
+            Role = "link",
+            Id = model.Id,
+            Stroke = width > 0 ? new SceneStroke(further, width) { Dash = dash } : null,
+        }));
         var background = theme.Background ?? SkinTheme.White;
         foreach (var (extremity, role) in new[] { (tail, "link-tail"), (head, "link-head") })
         {
@@ -157,7 +165,7 @@ internal static partial class SvekRenderer
         // The labels: the middle one with its triangle, then the end labels
         if (link.Label is { } label)
         {
-            items.AddRange(DrawLabel(label, model, style, color, "link-label", dx, dy));
+            items.AddRange(DrawLabel(label, model, style with { FontColor = model.TextColor ?? style.FontColor }, color, "link-label", dx, dy));
         }
 
         if (link.TailLabel is { } tailLabel)
@@ -224,11 +232,10 @@ internal static partial class SvekRenderer
     private static SceneRect Shift(SceneRect box, double dx, double dy) => box with { X = box.X + dx, Y = box.Y + dy };
 
     /// <summary>
-    ///     Creates a stroke, or null for no line.
+    ///     Creates the stroke of a style, or null for no line.
     /// </summary>
-    /// <param name="color">The color, or null.</param>
-    /// <param name="width">The width.</param>
+    /// <param name="style">The style.</param>
     /// <returns>The stroke.</returns>
-    private static SceneStroke? StrokeOf(Rgba32? color, double width) =>
-        color is { } c && width > 0 ? new SceneStroke(c, width) : null;
+    internal static SceneStroke? StrokeOf(ElementStyle style) =>
+        style.Line is { } line && style.LineWidth > 0 ? new SceneStroke(line, style.LineWidth) { Dash = style.Dash } : null;
 }

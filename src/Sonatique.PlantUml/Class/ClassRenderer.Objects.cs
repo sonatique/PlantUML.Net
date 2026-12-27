@@ -1,5 +1,6 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.State;
 
 namespace Sonatique.PlantUml.Class;
 
@@ -50,13 +51,13 @@ internal static partial class ClassRenderer
         {
             var items = new List<SceneItem>
             {
-                painter.Path(SceneShapes.Rect(x, y, width, height, painter.Style.RoundCorner / 2), "class", painter.Fill, painter.Stroke(painter.Style.LineWidth)),
+                painter.Path(SceneShapes.Rect(x, y, width, height, painter.Style.RoundCorner / 2), "class", painter.Fill, painter.Stroke(painter.Style.LineWidth, painter.Style.Dash)),
             };
             items.AddRange(DrawObjectTitle(painter, name, stereotype, x, y, width));
             var top = y + titleHeight;
             if (emptyFields)
             {
-                items.Add(painter.Path(SceneShapes.Line(x + 1, top, x + width - 1, top), "class-separator", null, painter.Stroke(painter.Style.LineWidth)));
+                items.Add(painter.Path(SceneShapes.Line(x + 1, top, x + width - 1, top), "class-separator", null, painter.Stroke(painter.Style.LineWidth, painter.Style.Dash)));
             }
 
             foreach (var compartment in fields)
@@ -97,6 +98,11 @@ internal static partial class ClassRenderer
             {
                 painter.Path(SceneShapes.Rect(x, y, width, height, painter.Style.RoundCorner / 2), "class", painter.Fill, painter.Stroke(painter.Style.LineWidth)),
             };
+            if (painter.Entity.Colors?.Header is { } color && color != painter.Fill)
+            {
+                items.Add(painter.Path(StateRenderer.RoundedTop(x, y, width, titleHeight, painter.Style.RoundCorner / 2), "class-header", color, painter.Stroke(painter.Style.LineWidth)));
+            }
+
             items.AddRange(DrawObjectTitle(painter, name, stereotype, x, y, width));
             var top = y + titleHeight;
             for (var i = 0; i < rows.Count; i++)

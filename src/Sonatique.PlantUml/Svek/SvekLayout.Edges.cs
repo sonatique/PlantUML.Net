@@ -359,7 +359,7 @@ internal sealed partial class SvekLayout
     private LabelSlot? MeasureSlot(SvekLink link)
     {
         var style = _diagram.Theme[SkinElement.SvekArrow];
-        TextBlock? text = link.Label is null ? null : Measure(link.Label, SkinElement.SvekArrow, link.Location, TextMode.NoUnderscores);
+        TextBlock? text = link.Label is null ? null : Measure(link.Label, SkinElement.SvekArrow, link.Location, TextMode.NoUnderscores, link.TextColor);
         var arrow = text is not null && link.LabelArrow != LinkLabelArrow.None;
         var arrowSize = arrow ? style.FontSize : 0;
         var (textW, textH) = text is null

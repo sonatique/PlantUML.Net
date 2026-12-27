@@ -1,0 +1,16 @@
+@startuml
+participant Dan #Strategy
+participant Ann #APPLICATION
+participant Bob #technology
+participant Cid #Business
+Ann -> Bob : ask
+note over Ann #line:blue : blue line
+note over Ann #aqua;line:red : red line
+hnote over Bob #back:pink;text:blue : blue text
+rnote over Bob #yellow;line:green;text:red
+two lines
+of text
+end rnote
+note across #lightgreen;line:navy : for all
+Bob --> Ann : answer
+@enduml

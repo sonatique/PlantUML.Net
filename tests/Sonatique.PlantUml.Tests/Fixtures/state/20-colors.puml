@@ -1,0 +1,23 @@
+@startuml
+state Idle ##[dashed]blue
+state Busy #back:yellow;line:red;text:blue
+Busy : works on a job
+state Done #header:red
+state Halted #pink;line.bold
+state Paused #lightgreen ##[dotted]green
+state Outer ##[bold]red {
+  state Inner #line:orange
+}
+state First <<start>> #line:red
+state Last <<end>> #yellow;line:red
+state Pick <<choice>> #red
+First --> Idle
+Idle --> Busy
+Busy --> Done
+Done --> Halted
+Halted --> Paused
+Paused --> Pick
+Pick --> Outer
+Outer --> Last
+note right of Idle #aqua : a note
+@enduml

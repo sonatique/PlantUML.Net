@@ -210,11 +210,11 @@ internal static partial class DescriptionRenderer
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(text);
         var title = element.Text.Length == 0 ? null : element.Text;
-        var (fill, line) = ContainerColors(element, theme);
+        var colors = ContainerColors(element, theme);
         if (element.Symbol is DescriptionSymbol.Component or DescriptionSymbol.Artifact or DescriptionSymbol.Storage or DescriptionSymbol.File
             or DescriptionSymbol.Queue or DescriptionSymbol.Stack or DescriptionSymbol.Hexagon)
         {
-            return new DescriptionContainerImage(element, title, fill, line, theme, text);
+            return new DescriptionContainerImage(element, title, colors, theme, text);
         }
 
         var symbol = element.Symbol switch
@@ -227,26 +227,25 @@ internal static partial class DescriptionRenderer
             DescriptionSymbol.Card => ClusterSymbol.Card,
             _ => ClusterSymbol.Rectangle,
         };
-        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, fill, line, stereotypeSize: 14);
+        return SvekRenderer.ClusterImage(symbol, element.Id, title, element.Stereotypes, theme, text, element.Location, colors, stereotypeSize: 14);
     }
 
     /// <summary>
-    ///     Gets the fill and line color of a container: its own colors, else the colors a skin parameter of its symbol
+    ///     Gets the colors of a container: its own, else the background and the line that a skin parameter of its symbol
     ///     sets (<c>skinparam nodeBackgroundColor</c> colors node containers too, as PlantUML's style of the symbol
     ///     applies to its groups), else none (the cluster style's).
     /// </summary>
     /// <param name="element">The container.</param>
     /// <param name="theme">The look.</param>
-    /// <returns>The fill and the line color, each null for the cluster style's.</returns>
-    public static (Rgba32? Fill, Rgba32? Line) ContainerColors(DescriptionElement element, SkinTheme theme)
+    /// <returns>The colors, each null for the cluster style's.</returns>
+    public static ElementColors ContainerColors(DescriptionElement element, SkinTheme theme)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(theme);
         var styleElement = StyleOf(element.Symbol);
         var (set, defaults) = (theme[styleElement], SkinTheme.Description[styleElement]);
-        var fill = element.Fill ?? (set.Fill != defaults.Fill ? set.Fill : null);
-        var line = element.Line ?? (set.Line != defaults.Line ? set.Line : null);
-        return (fill, line);
+        var skin = new ElementColors(set.Fill != defaults.Fill ? set.Fill : null, set.Line != defaults.Line ? set.Line : null, null, null, null);
+        return skin.With(element.Colors);
     }
 
     /// <summary>
@@ -353,17 +352,19 @@ internal static partial class DescriptionRenderer
         public Painter(DescriptionElement element, SkinTheme theme, TextLayout text)
         {
             _element = element;
-            Style = theme[StyleOf(element.Symbol)];
-            _fill = element.Fill ?? Style.Fill;
-            var line = element.Line ?? Style.Line ?? SkinTheme.LineColor;
-            _stroke = Style.LineWidth > 0 ? new SceneStroke(line, Style.LineWidth) : null;
+            var skin = theme[StyleOf(element.Symbol)];
+            Style = element.Colors?.Over(skin) ?? skin;
+            _fill = Style.Fill;
+            _stroke = Style.LineWidth > 0 ? new SceneStroke(Style.Line ?? SkinTheme.LineColor, Style.LineWidth) { Dash = Style.Dash } : null;
+            RuleStroke = _stroke is null ? null : _stroke with { Width = skin.LineWidth };
             Radius = Style.RoundCorner / 2;
-            var color = element.TextColor ?? Style.FontColor;
-            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), color, 0, element.Location, TextMode.Body);
-            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), color, 0, element.Location, TextMode.Body);
+            Name = text.Layout(element.Text, new SceneFont(Style.FontFamily, Style.FontSize, Style.Bold, Style.Italic), Style.FontColor, 0, element.Location, TextMode.Body);
+            Bold = text.Layout(element.Name, new SceneFont(Style.FontFamily, Style.FontSize, true, Style.Italic), Style.FontColor, 0, element.Location, TextMode.Body);
+
+            // (PlantUML does not color the stereotypes)
             Stereotypes = element.Stereotypes.Count == 0
                 ? null
-                : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), color, 0, element.Location);
+                : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(Style.FontFamily, Style.FontSize, false, true), skin.FontColor, 0, element.Location);
         }
 
         /// <summary>Gets the style.</summary>
@@ -377,6 +378,9 @@ internal static partial class DescriptionRenderer
 
         /// <summary>Gets the stroke, or null.</summary>
         public SceneStroke? Stroke => _stroke;
+
+        /// <summary>Gets the stroke of the rules in the texts, or null: a line style of the element does not change its width.</summary>
+        public SceneStroke? RuleStroke { get; }
 
         /// <summary>Gets the laid-out name or description.</summary>
         public TextBlock Name { get; }
@@ -443,7 +447,7 @@ internal static partial class DescriptionRenderer
         /// <param name="drawRule">Draws a rule at a y, or null for one as wide as the text.</param>
         /// <returns>The items.</returns>
         public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role, Func<TextRule, double, IEnumerable<SceneItem>>? drawRule = null) =>
-            block.Draw(x, y, align, role, _stroke, drawRule ?? ((rule, ruleY) => rule.Draw(x, x + block.Width, ruleY, _stroke, role)))
+            block.Draw(x, y, align, role, _stroke, drawRule ?? ((rule, ruleY) => rule.Draw(x, x + block.Width, ruleY, RuleStroke, role)))
                 .Select(t => t with { Id = _element.Id });
 
         /// <summary>
@@ -456,7 +460,7 @@ internal static partial class DescriptionRenderer
         /// <param name="left">The left of the shape, where a rule starts.</param>
         /// <param name="shapeWidth">The width of the shape.</param>
         public void DrawTexts(List<SceneItem> items, double x, double y, double left, double shapeWidth) =>
-            DrawTexts(items, x, y, (rule, ruleY) => rule.Draw(left, left + shapeWidth, ruleY, _stroke, "description-name"));
+            DrawTexts(items, x, y, (rule, ruleY) => rule.Draw(left, left + shapeWidth, ruleY, RuleStroke, "description-name"));
 
         /// <summary>
         ///     Draws the stereotypes and the label in a shape without straight sides.

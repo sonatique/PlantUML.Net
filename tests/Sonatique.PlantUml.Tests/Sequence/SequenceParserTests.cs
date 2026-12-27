@@ -170,7 +170,7 @@ public class SequenceParserTests
         Assert.True(notes[0].OnMessage);
         Assert.Equal(NotePosition.Right, notes[0].Position);
         Assert.Equal((NotePosition.Left, 0, 0, "left"), (notes[1].Position, notes[1].First, notes[1].Last, notes[1].Text));
-        Assert.NotNull(notes[1].Fill);
+        Assert.NotNull(notes[1].Colors);
         Assert.Equal((NotePosition.Over, 0, 1), (notes[2].Position, notes[2].First, notes[2].Last));
         Assert.Equal(NoteShape.Hexagon, notes[3].Shape);
         Assert.Equal(NoteShape.Box, notes[4].Shape);
@@ -202,7 +202,7 @@ public class SequenceParserTests
         Assert.Equal("yes", model.Events.OfType<SequenceGroupStart>().Single().Label);
         var red = new Rgba32(255, 0, 0, 255);
         Assert.All(model.Boxes, b => Assert.Equal(red, b.Fill));
-        Assert.Equal(red, model.Events.OfType<SequenceNote>().Single().Fill);
+        Assert.Equal(red, model.Events.OfType<SequenceNote>().Single().Colors!.Back);
     }
 
     /// <summary>
@@ -215,7 +215,7 @@ public class SequenceParserTests
     [InlineData("note left of A #red;line:blue", "end note")]
     [InlineData("note over A #red;line:blue", "end note")]
     [InlineData("note over A, B #red;line:blue;line.dashed;Text:green", "endnote")]
-    [InlineData("note across #red;back:yellow", "end note")]
+    [InlineData("note across #yellow;back:red", "end note")]
     [InlineData("hnote over A #red;line:blue", "end hnote")]
     [InlineData("rnote right of B #red;line:blue", "end rnote")]
     public void PlantUmlSequenceParser_LookOfANoteOfSeveralLines_StartsNoText(string opener, string closer)
@@ -225,7 +225,7 @@ public class SequenceParserTests
 
         // Assert
         var note = Assert.Single(model.Events.OfType<SequenceNote>());
-        Assert.Equal(("the text", new Rgba32(255, 0, 0, 255)), (note.Text, note.Fill!.Value));
+        Assert.Equal(("the text", new Rgba32(255, 0, 0, 255)), (note.Text, note.Colors!.Back!.Value));
         Assert.Equal(["x", "y"], model.Events.OfType<SequenceMessage>().Select(m => m.Label));
     }
 

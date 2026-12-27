@@ -101,7 +101,7 @@ internal sealed partial class SequenceParser
         int? order = null;
         while (!reader.AtEnd)
         {
-            if (reader.TryReadColor(out var color))
+            if (reader.TryReadColor(out var color, single: true))
             {
                 fill = color;
             }
@@ -426,12 +426,7 @@ internal sealed partial class SequenceParser
         };
         var reader = new StatementReader(statement, word.Length);
         var (position, first, last, onMessage) = ReadNotePlace(reader, statement);
-        Rgba32? fill = null;
-        if (reader.TryReadColor(out var color))
-        {
-            fill = color;
-        }
-
+        var colors = reader.ReadColors();
         string text;
         var label = reader.ReadLabel();
         if (label is not null && reader.ConsumedColon)
@@ -448,7 +443,9 @@ internal sealed partial class SequenceParser
         }
 
         CheckLabel(text, statement.Location);
-        Add(new SequenceNote(position, first, last, text, shape) { Fill = fill, OnMessage = onMessage, Location = statement.Location });
+
+        // (PlantUML draws no line style at a note)
+        Add(new SequenceNote(position, first, last, text, shape) { Colors = colors is null ? null : colors with { Pattern = null }, OnMessage = onMessage, Location = statement.Location });
         return index;
     }
 
@@ -750,9 +747,9 @@ internal sealed partial class SequenceParser
         Rgba32? fill = null;
         while (!reader.AtEnd)
         {
-            if (reader.TryReadColor(out var color))
+            if (reader.ReadColors() is { } colors)
             {
-                fill = color;
+                fill = colors.Back;
             }
             else if (reader.IsAtQuote && reader.ReadName() is { } quoted)
             {
@@ -1009,13 +1006,25 @@ internal sealed partial class SequenceParser
         }
 
         /// <summary>
+        ///     Reads colors with their names (<c>#red;line:blue</c>) when a <c>#</c> is next.
+        /// </summary>
+        /// <returns>The colors, or null.</returns>
+        /// <exception cref="PlantUmlException">Thrown when a part is no color and no line style.</exception>
+        public ElementColors? ReadColors()
+        {
+            SkipSpace();
+            return ElementColors.Read(_text, ref _pos, Location);
+        }
+
+        /// <summary>
         ///     Reads a <c>#color</c> token when one is next, with the look that may follow it (<c>#red;line:blue</c>),
         ///     which is not drawn.
         /// </summary>
         /// <param name="color">Receives the color.</param>
+        /// <param name="single">Whether a look after the color is refused, as PlantUML does at a participant.</param>
         /// <returns>True when a color was read; false when the next character is no <c>#</c>.</returns>
         /// <exception cref="PlantUmlException">Thrown when the token is not a color.</exception>
-        public bool TryReadColor(out Rgba32 color)
+        public bool TryReadColor(out Rgba32 color, bool single = false)
         {
             color = default;
             SkipSpace();
@@ -1026,7 +1035,7 @@ internal sealed partial class SequenceParser
 
             var end = DiagramDetector.EndOfColor(_text, _pos);
             var token = _text[_pos..end];
-            if (!SkinParams.TryParseColor(token.Split(';')[0], out color))
+            if (!SkinParams.TryParseColor(single ? token : token.Split(';')[0], out color))
             {
                 throw Error($"'{Shorten(token)}' is not a color", Location, "write a color such as #LightBlue or #E0E0FF");
             }

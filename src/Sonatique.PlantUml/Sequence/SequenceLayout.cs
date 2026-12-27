@@ -588,7 +588,8 @@ internal sealed partial class SequenceLayout
     {
         // A note has paddings of 6 and 15 around its text and 5 above and below; a hexagon 12 and a rectangle 4 on
         // every side; every outline is 5 pixels inside its layout box
-        info.Text = Text(note.Text, Theme[SkinElement.Note], note.Location, mode: note.Shape == NoteShape.Note ? TextMode.Body : TextMode.Full) with { Natural = null };
+        var style = note.Colors?.Over(Theme[SkinElement.Note]) ?? Theme[SkinElement.Note];
+        info.Text = Text(note.Text, style, note.Location, mode: note.Shape == NoteShape.Note ? TextMode.Body : TextMode.Full) with { Natural = null };
         var (padX, padY) = note.Shape switch
         {
             NoteShape.Hexagon => (24.0, 8.0),

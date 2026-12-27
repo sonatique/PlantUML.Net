@@ -42,6 +42,12 @@ internal sealed record SvekArrow(
     public Rgba32? Color { get; init; }
 
     /// <summary>
+    ///     Gets the colors after a semicolon in brackets (<c>-[#red;#green]-&gt;</c>), each of one more line beside the
+    ///     link.
+    /// </summary>
+    public IReadOnlyList<Rgba32> Colors { get; init; } = [];
+
+    /// <summary>
     ///     Gets a value indicating whether the brackets ask for the link not to change the ranks (<c>norank</c>).
     /// </summary>
     public bool NoRank { get; init; }
@@ -59,8 +65,8 @@ internal sealed record SvekArrow(
 
     /// <summary>
     ///     Gets the text in brackets as written, before <see cref="SvekSyntax.TryReadLink"/> checks it and applies it to
-    ///     <see cref="Style"/>, <see cref="Thickness"/>, <see cref="Color"/>, and <see cref="NoRank"/>; null when there is
-    ///     none or once it is applied.
+    ///     <see cref="Style"/>, <see cref="Thickness"/>, <see cref="Color"/>, <see cref="Colors"/>, and
+    ///     <see cref="NoRank"/>; null when there is none or once it is applied.
     /// </summary>
     public string? StyleText { get; init; }
 
@@ -125,8 +131,17 @@ internal sealed record SvekLinkStatement(SvekName From, SvekName To, SvekArrow A
     /// <summary>Gets the direction mark of the label.</summary>
     public LinkLabelArrow LabelArrow { get; init; }
 
-    /// <summary>Gets the line color written after the second end (<c>#red</c>), or null.</summary>
+    /// <summary>Gets the line color written after the second end (<c>#red</c>, <c>#line:red</c>), or null.</summary>
     public Rgba32? Color { get; init; }
+
+    /// <summary>Gets the color of the label written after the second end (<c>#text:red</c>), or null.</summary>
+    public Rgba32? TextColor { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the colors after the second end have several parts or a name
+    ///     (<c>#red;text:blue</c>, <c>#line:red</c>), which no message has.
+    /// </summary>
+    public bool HasColorParts { get; init; }
 
     /// <summary>Gets the stereotypes written after the second end.</summary>
     public IReadOnlyList<string> Stereotypes { get; init; } = [];
@@ -487,8 +502,9 @@ internal static partial class SvekSyntax
                     }
 
                     // The whole statement matches: check the style and the color, then split the label
-                    var checkedArrow = CheckStyle(arrow, statement, i);
-                    var color = tail.ColorStart < 0 ? null : ReadColorAt(text, tail.ColorStart, statement);
+                    var colorStart = tail.ColorStart;
+                    var colors = colorStart < 0 ? null : ElementColors.Read(text, ref colorStart, statement.Locate(colorStart));
+                    var checkedArrow = WithPattern(CheckStyle(arrow, statement, i), colors?.Pattern);
                     var atArrow = tailLabel is not null || headLabel is not null;
                     var (label, labelArrow, splitTail, splitHead) = tail.Label is null
                         ? (null, LinkLabelArrow.None, null, null)
@@ -504,7 +520,9 @@ internal static partial class SvekSyntax
                         HeadQualifier = headQualifier,
                         Label = label,
                         LabelArrow = labelArrow,
-                        Color = color,
+                        Color = colors?.Line ?? colors?.Back,
+                        TextColor = colors?.Text,
+                        HasColorParts = colors is not null && text.AsSpan(tail.ColorStart, colorStart - tail.ColorStart).IndexOfAny(':', ';', '.') >= 0,
                         Stereotypes = tail.Stereotypes,
                         HasUrl = tail.HasUrl,
                     };
@@ -583,16 +601,12 @@ internal static partial class SvekSyntax
         var i = index;
         SkipSpaces(text, ref i);
 
-        // A color: #name up to white space or a colon
+        // The colors: #name, or #line:name;line.dashed;text:name
         var colorStart = -1;
         if (i < text.Length && text[i] == '#')
         {
             colorStart = i;
-            while (i < text.Length && !char.IsWhiteSpace(text[i]) && text[i] != ':')
-            {
-                i++;
-            }
-
+            i = DiagramDetector.EndOfColor(text, i);
             SkipSpaces(text, ref i);
         }
 
@@ -715,22 +729,19 @@ internal static partial class SvekSyntax
             return arrow;
         }
 
-        // Several styles with a semicolon between them all apply to the link, but each color draws a line of its own
+        // Several styles with a semicolon between them all apply to the link, but a color after a semicolon draws a line
+        // of its own
         var location = statement.Locate(arrowStart);
         var result = arrow;
-        var several = styleText.IndexOf(';', StringComparison.Ordinal);
-        if (several >= 0 && styleText.IndexOf('#', several) >= 0)
-        {
-            throw Unsupported("a color after ';' in the style of a link is not drawn", location);
-        }
-
-        foreach (var item in styleText.Split(',', ';').Select(raw => raw.Trim()))
+        var parts = styleText.Split(';');
+        var further = new Rgba32?[parts.Length];
+        foreach (var (item, part) in parts.SelectMany((items, k) => items.Split(',').Select(raw => (raw.Trim(), k))))
         {
             var lower = item.ToLowerInvariant();
             if (item.StartsWith('#'))
             {
                 var k = 0;
-                result = result with { Color = ReadColor(item, ref k, location) };
+                further[part] = ReadColor(item, ref k, location);
             }
             else if (lower.StartsWith("thickness=", StringComparison.Ordinal)
                 && double.TryParse(lower.AsSpan(10), NumberStyles.Float, CultureInfo.InvariantCulture, out var thickness)
@@ -756,30 +767,25 @@ internal static partial class SvekSyntax
             }
         }
 
-        return result with { StyleText = null };
+        return result with { StyleText = null, Color = further[0], Colors = further.Skip(1).OfType<Rgba32>().ToList() };
     }
 
     /// <summary>
-    ///     Reads the color after the second end of a matched link.
+    ///     Applies the line style written after the second end, which wins over the one in brackets; a hidden link stays
+    ///     hidden.
     /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="start">The index of the hash.</param>
-    /// <param name="statement">The statement.</param>
-    /// <returns>The color.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the text after the hash is not a color.</exception>
-    private static Rgba32? ReadColorAt(string text, int start, SourceStatement statement)
-    {
-        var end = start;
-        while (end < text.Length && !char.IsWhiteSpace(text[end]) && text[end] != ':')
+    /// <param name="arrow">The arrow.</param>
+    /// <param name="pattern">The line style, or null.</param>
+    /// <returns>The arrow with the line style.</returns>
+    private static SvekArrow WithPattern(SvekArrow arrow, LinePattern? pattern) => arrow.Style == LinkStyle.Hidden
+        ? arrow
+        : pattern switch
         {
-            end++;
-        }
-
-        var token = text[start..end];
-        return SkinParams.TryParseColor(token, out var color)
-            ? color
-            : throw Error($"'{Shorten(token)}' is not a color", statement.Locate(start), "write a color such as #LightBlue or #AABBCC");
-    }
+            LinePattern.Dashed => arrow with { Style = LinkStyle.Dashed, Thickness = 1 },
+            LinePattern.Dotted => arrow with { Style = LinkStyle.Dotted, Thickness = 1 },
+            LinePattern.Bold => arrow with { Style = LinkStyle.Bold, Thickness = 2 },
+            _ => arrow,
+        };
 
     /// <summary>
     ///     Gets the decorations that match at an index, longest first, then no decoration.

@@ -9,19 +9,22 @@ namespace Sonatique.PlantUml.Activity;
 /// </summary>
 /// <param name="layout">The layout.</param>
 /// <param name="text">The text.</param>
-/// <param name="fill">The fill, or null for the theme's.</param>
+/// <param name="colors">The colors, or null for the theme's.</param>
 /// <param name="lane">The swimlane.</param>
 /// <param name="inLink">The arrow that leads into it.</param>
 /// <param name="location">The location.</param>
-internal sealed class BoxTile(ActivityLayout layout, string text, Rgba32? fill, ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location) : Tile(layout)
+internal sealed class BoxTile(ActivityLayout layout, string text, ElementColors? colors, ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location) : Tile(layout)
 {
+    /// <summary>The style, with the colors.</summary>
+    private readonly ElementStyle _style = colors?.Over(layout.Theme[SkinElement.Activity]) ?? layout.Theme[SkinElement.Activity];
+
     /// <summary>The text, laid out on first use.</summary>
     private TextBlock? _block;
 
     /// <summary>
     ///     Gets the laid-out text.
     /// </summary>
-    private TextBlock Block => _block ??= Layout.Text(text, SkinElement.Activity, location);
+    private TextBlock Block => _block ??= Layout.Text(text, _style, location) with { Natural = null };
 
     /// <inheritdoc/>
     public override ActivityLink InLink => inLink;
@@ -32,17 +35,16 @@ internal sealed class BoxTile(ActivityLayout layout, string text, Rgba32? fill, 
     /// <inheritdoc/>
     public override void Draw(TileCanvas canvas, double x, double y)
     {
-        var style = Layout.Theme[SkinElement.Activity];
         var geometry = Geometry;
-        var stroke = ActivityLayout.StrokeOf(style);
-        canvas.Rect("activity", x, y, geometry.Width, geometry.Height, style.RoundCorner / 2, fill ?? style.Fill, stroke);
-        canvas.Text(Block, x + style.Padding, y + style.Padding, TextAlign.Left, "activity-text", geometry.Width, stroke, style.Padding);
+        var stroke = ActivityLayout.StrokeOf(_style);
+        canvas.Rect("activity", x, y, geometry.Width, geometry.Height, _style.RoundCorner / 2, _style.Fill, stroke);
+        canvas.Text(Block, x + _style.Padding, y + _style.Padding, TextAlign.Left, "activity-text", geometry.Width, stroke, _style.Padding);
     }
 
     /// <inheritdoc/>
     protected override TileGeometry ComputeGeometry()
     {
-        var padding = Layout.Theme[SkinElement.Activity].Padding;
+        var padding = _style.Padding;
         var width = Block.Width + (2 * padding);
         var height = Block.Height + (2 * padding);
         return new TileGeometry(width, height, width / 2, 0, height);

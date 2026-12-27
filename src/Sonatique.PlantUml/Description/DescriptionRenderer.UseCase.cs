@@ -75,7 +75,7 @@ internal static partial class DescriptionRenderer
             }
 
             items.AddRange(p.DrawText(name, x + ((w - name.Width) / 2), y + stereoHeight + figureHeight, TextAlign.Left, "description-name", (rule, ruleY) =>
-                rule.Draw(x, x + name.Width, ruleY, p.Stroke, "description-name")));
+                rule.Draw(x, x + name.Width, ruleY, p.RuleStroke, "description-name")));
         });
     }
 
@@ -146,7 +146,7 @@ internal static partial class DescriptionRenderer
             }
 
             items.AddRange(p.DrawText(name, x + dx + nameLeft, y + dy + stereoHeight, TextAlign.Center, "description-name", (rule, ruleY) =>
-                rule.Draw(Sides, ruleY, p.Stroke, "description-name")));
+                rule.Draw(Sides, ruleY, p.RuleStroke, "description-name")));
             return items;
         });
     }

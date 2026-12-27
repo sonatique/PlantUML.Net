@@ -54,25 +54,24 @@ internal sealed class DescriptionContainerImage : ISvekClusterImage
     /// </summary>
     /// <param name="element">The container.</param>
     /// <param name="title">The title, or null.</param>
-    /// <param name="fill">The fill, or null for none.</param>
-    /// <param name="line">The line color, or null for the cluster style's.</param>
+    /// <param name="colors">The colors.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
-    public DescriptionContainerImage(DescriptionElement element, string? title, Rgba32? fill, Rgba32? line, SkinTheme theme, TextLayout text)
+    public DescriptionContainerImage(DescriptionElement element, string? title, ElementColors colors, SkinTheme theme, TextLayout text)
     {
         _element = element;
-        var style = theme[SkinElement.Container];
+        var skin = theme[SkinElement.Container];
+        var style = colors.Over(skin);
         _title = title is null
             ? null
             : text.Layout(title, new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic), style.FontColor, 0, element.Location);
         _stereotype = element.Stereotypes.Count == 0
             ? null
-            : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), style.FontColor, 0, element.Location);
-        _fill = fill ?? style.Fill;
-        var color = line ?? style.Line ?? SkinTheme.LineColor;
-        _stroke = style.LineWidth > 0 ? new SceneStroke(color, style.LineWidth) : null;
+            : text.Layout(string.Join("\n", element.Stereotypes.Select(s => "\u00AB" + s + "\u00BB")), new SceneFont(style.FontFamily, style.FontSize, false, true), skin.FontColor, 0, element.Location);
+        _fill = style.Fill;
+        _stroke = style.LineWidth > 0 ? new SceneStroke(style.Line ?? SkinTheme.LineColor, style.LineWidth) { Dash = style.Dash } : null;
         _radius = style.RoundCorner / 2;
-        _sizes = new SvekClusterImage(ClusterSymbol.Rectangle, element.Id, _title, _stereotype, style, fill, line);
+        _sizes = new SvekClusterImage(ClusterSymbol.Rectangle, element.Id, _title, _stereotype, style);
     }
 
     /// <inheritdoc/>
@@ -167,7 +166,7 @@ internal static partial class DescriptionRenderer
             var right = x + w - 10;
             p.DrawTexts(items, x + 15, y + 20, (rule, ruleY) => rule.Lines(ruleY)
                 .SelectMany(lineY => new[] { SceneShapes.Line(x, lineY, right, lineY), SceneShapes.Line(right, lineY, x + w, lineY - 10) })
-                .Select(line => p.Path(line, "description-name", filled: false) with { Stroke = rule.Stroke(p.Stroke) })
+                .Select(line => p.Path(line, "description-name", filled: false) with { Stroke = rule.Stroke(p.RuleStroke) })
                 .Concat(BoxedTitle(p, rule, x, right, ruleY)));
         });
     }
@@ -189,7 +188,7 @@ internal static partial class DescriptionRenderer
         }
 
         var box = SceneShapes.Rect((left + right - title.Width) / 2, y - (title.Height / 2) - 0.5, title.Width, title.Height);
-        return rule.DrawTitle(left, right, y, p.Stroke, "description-name").Prepend(p.Path(box, "description-name") with { Stroke = rule.Stroke(p.Stroke) });
+        return rule.DrawTitle(left, right, y, p.Stroke, "description-name").Prepend(p.Path(box, "description-name") with { Stroke = rule.Stroke(p.RuleStroke) });
     }
 
     /// <summary>
@@ -284,7 +283,7 @@ internal static partial class DescriptionRenderer
 
             // A rule is a curve like the front of the top
             p.DrawTexts(items, x + 10, y + 24, (rule, ruleY) => rule.Lines(ruleY)
-                .Select(lineY => p.Path(Curve(lineY - 15), "description-name", filled: false) with { Stroke = rule.Stroke(p.Stroke) })
+                .Select(lineY => p.Path(Curve(lineY - 15), "description-name", filled: false) with { Stroke = rule.Stroke(p.RuleStroke) })
                 .Concat(BoxedTitle(p, rule, x, x + w, ruleY)));
         });
     }

@@ -118,9 +118,7 @@ internal static partial class ClassRenderer
     {
         var element = new DescriptionElement(entity.Id, entity.Display, DescriptionSymbol.Interface, entity.Location)
         {
-            Fill = entity.Fill,
-            Line = entity.Line,
-            TextColor = entity.TextColor,
+            Colors = entity.Colors,
         };
         if (portions.Stereotype)
         {
@@ -223,11 +221,14 @@ internal static partial class ClassRenderer
         public Painter(ClassEntity entity, SkinTheme theme, TextLayout text)
         {
             (Entity, Theme, Text) = (entity, theme, text);
-            Style = theme[entity.IsObjectLike ? SkinElement.Object : SkinElement.Class];
+            Skin = theme[entity.IsObjectLike ? SkinElement.Object : SkinElement.Class];
             StereotypeStyle = theme[SkinElement.ClassStereotype];
             MemberStyle = theme[SkinElement.ClassAttribute];
-            Fill = entity.Fill ?? Style.Fill;
-            LineColor = entity.Line ?? Style.Line ?? SkinTheme.LineColor;
+
+            // PlantUML draws no text color and no line style at a map
+            var colors = entity is { Kind: ClassKind.Map, Colors: { } ofMap } ? ofMap with { Text = null, Pattern = null } : entity.Colors;
+            Style = colors?.Over(Skin) ?? Skin;
+            MemberStyle = MemberStyle with { FontColor = colors?.Text ?? MemberStyle.FontColor };
         }
 
         /// <summary>Gets the entity.</summary>
@@ -239,8 +240,11 @@ internal static partial class ClassRenderer
         /// <summary>Gets the text layout.</summary>
         public TextLayout Text { get; }
 
-        /// <summary>Gets the style of the box.</summary>
+        /// <summary>Gets the style of the box, with the colors of the entity.</summary>
         public ElementStyle Style { get; }
+
+        /// <summary>Gets the style of the box without the colors of the entity.</summary>
+        public ElementStyle Skin { get; }
 
         /// <summary>Gets the style of the stereotypes and generic parameters.</summary>
         public ElementStyle StereotypeStyle { get; }
@@ -249,10 +253,7 @@ internal static partial class ClassRenderer
         public ElementStyle MemberStyle { get; }
 
         /// <summary>Gets the fill of the box, or null.</summary>
-        public Rgba32? Fill { get; }
-
-        /// <summary>Gets the line color of the box.</summary>
-        public Rgba32 LineColor { get; }
+        public Rgba32? Fill => Style.Fill;
 
         /// <summary>Gets the id the items carry.</summary>
         public string Id => Entity.Id;
@@ -267,11 +268,11 @@ internal static partial class ClassRenderer
         /// <param name="style">The style of the font.</param>
         /// <param name="italic">Whether the text is italic regardless of the style.</param>
         /// <param name="mode">The markup that the text has.</param>
-        /// <returns>The block, in the entity's text color (<c>#back;text:color</c>) or the style's.</returns>
+        /// <returns>The block.</returns>
         public TextBlock Layout(string value, ElementStyle style, bool italic = false, TextMode mode = TextMode.Full)
         {
             var font = new SceneFont(style.FontFamily, style.FontSize, style.Bold, style.Italic || italic);
-            return Text.Layout(value, font, Entity.TextColor ?? style.FontColor, 0, Location, mode);
+            return Text.Layout(value, font, style.FontColor, 0, Location, mode);
         }
 
         /// <summary>
@@ -284,7 +285,7 @@ internal static partial class ClassRenderer
         /// <param name="role">The role.</param>
         /// <returns>The items.</returns>
         public IEnumerable<SceneItem> DrawText(TextBlock block, double x, double y, TextAlign align, string role) =>
-            block.Draw(x, y, align, role, line: new SceneStroke(LineColor, 1)).Select(t => t with { Id = Id });
+            block.Draw(x, y, align, role, line: new SceneStroke(Style.Line ?? SkinTheme.LineColor, 1)).Select(t => t with { Id = Id });
 
         /// <summary>
         ///     Creates a path item that carries the entity's id.
@@ -304,6 +305,6 @@ internal static partial class ClassRenderer
         /// <param name="dash">The dash pattern, or null.</param>
         /// <returns>The stroke, or null when the width is zero.</returns>
         public SceneStroke? Stroke(double width, IReadOnlyList<double>? dash = null) =>
-            width > 0 ? new SceneStroke(LineColor, width) { Dash = dash } : null;
+            width > 0 ? new SceneStroke(Style.Line ?? SkinTheme.LineColor, width) { Dash = dash } : null;
     }
 }

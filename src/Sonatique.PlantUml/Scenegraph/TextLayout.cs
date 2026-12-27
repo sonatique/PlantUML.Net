@@ -143,7 +143,7 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
     /// <param name="top">The top of the block.</param>
     /// <param name="align">The alignment of the lines.</param>
     /// <param name="role">The role of the items.</param>
-    /// <param name="line">The outline of the box, which gives the branches of a tree their width, or null for 1.</param>
+    /// <param name="line">The outline of the box, which gives the branches of a tree their width and their dashes, or null for solid lines of 1.</param>
     /// <param name="drawRule">Draws a rule at a y.</param>
     /// <returns>The items, as of the other method.</returns>
     public IEnumerable<SceneItem> Draw(double x, double top, TextAlign align, string role, SceneStroke? line, Func<TextRule, double, IEnumerable<SceneItem>> drawRule)
@@ -168,7 +168,7 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
             foreach (var mark in textLine.Marks)
             {
                 var item = ScenePage.Translate(mark, lineX, y) with { Role = role };
-                yield return item is ScenePath { Stroke: { } stroke } path ? path with { Stroke = stroke with { Width = line?.Width ?? 1 } } : item;
+                yield return item is ScenePath { Stroke: { } stroke } path ? path with { Stroke = stroke with { Width = line?.Width ?? 1, Dash = line?.Dash } } : item;
             }
 
             // As in PlantUML, a text starts after the blanks at its start

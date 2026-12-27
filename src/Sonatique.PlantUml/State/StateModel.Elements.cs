@@ -82,14 +82,9 @@ internal sealed class StateElement(string id, string display, StateKind kind, Pl
     public List<string> Descriptions { get; } = [];
 
     /// <summary>
-    ///     Gets or sets the fill (<c>#color</c>), or null for the theme's.
+    ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the line color (<c>##color</c>), or null for the theme's.
-    /// </summary>
-    public Rgba32? Line { get; set; }
+    public ElementColors? Colors { get; set; }
 
     /// <summary>
     ///     Gets the regions of a composite state, in order (empty for a simple state); the first region holds what is
@@ -176,9 +171,9 @@ internal sealed class StateNote(string id, string text, PlantUmlLocation locatio
     public string Text { get; } = text;
 
     /// <summary>
-    ///     Gets or sets the fill, or null for the theme's.
+    ///     Gets or sets the colors that are drawn, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; set; }
+    public ElementColors? Colors { get; set; }
 
     /// <summary>
     ///     Gets or sets the element the note is attached to, or null.
@@ -236,6 +231,12 @@ internal sealed class StateTransition(string id, StateNode from, StateNode to, P
 
     /// <summary>Gets the line color, or null.</summary>
     public Rgba32? Color { get; init; }
+
+    /// <summary>Gets the colors of the lines beside the transition, one for each (<c>-[#red;#green]-&gt;</c>).</summary>
+    public IReadOnlyList<Rgba32> Colors { get; init; } = [];
+
+    /// <summary>Gets the color of the label, or null.</summary>
+    public Rgba32? TextColor { get; init; }
 
     /// <summary>Gets the length of the arrow body.</summary>
     public int Length { get; init; } = 2;

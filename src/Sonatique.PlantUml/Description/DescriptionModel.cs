@@ -148,7 +148,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         var notes = new List<SvekNote>();
         foreach (var note in Notes.Where(n => n.IsFloating))
         {
-            var svek = new SvekNote(note.Id, note.Text) { Fill = note.Fill, Parent = ClusterOf(note), Location = note.Location };
+            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ClusterOf(note), Location = note.Location };
             nodes[note] = svek;
             notes.Add(svek);
         }
@@ -163,6 +163,8 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
                 Style = link.Style,
                 Thickness = link.Thickness,
                 Color = link.Color,
+                Colors = link.Colors,
+                TextColor = link.TextColor,
                 Length = link.Length,
                 Direction = link.Direction,
                 Label = link.Label,
@@ -178,7 +180,7 @@ internal sealed class DescriptionModel : IPlantUmlDiagram
         {
             notes.Add(new SvekNote(note.Id, note.Text)
             {
-                Fill = note.Fill,
+                Colors = note.Colors,
                 Target = note.Target is null ? null : (SvekEntity)nodes[note.Target],
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,

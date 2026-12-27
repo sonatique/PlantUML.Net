@@ -175,7 +175,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             var cluster = new SvekCluster(package.Id)
             {
                 Parent = package.Package is null ? null : (SvekCluster)nodes[package.Package],
-                Image = SvekRenderer.ClusterImage(package.Symbol, package.Id, package.Title, package.Stereotypes, Theme, context.Text, package.Location, package.Fill),
+                Image = SvekRenderer.ClusterImage(package.Symbol, package.Id, package.Title, package.Stereotypes, Theme, context.Text, package.Location, package.Colors),
             };
             nodes[package] = cluster;
             clusters.Add(cluster);
@@ -197,7 +197,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         var notes = new List<SvekNote>();
         foreach (var note in Notes.Where(n => n.IsFloating))
         {
-            var svek = new SvekNote(note.Id, note.Text) { Fill = note.Fill, Parent = ClusterOf(note, nodes), Location = note.Location };
+            var svek = new SvekNote(note.Id, note.Text) { Colors = note.Colors, Parent = ClusterOf(note, nodes), Location = note.Location };
             nodes[note] = svek;
             notes.Add(svek);
         }
@@ -212,6 +212,8 @@ internal sealed class ClassModel : IPlantUmlDiagram
                 Style = link.Style,
                 Thickness = link.Thickness,
                 Color = link.Color,
+                Colors = link.Colors,
+                TextColor = link.TextColor,
                 Length = link.Length,
                 Direction = link.Direction,
                 Label = link.Label,
@@ -227,7 +229,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
         {
             notes.Add(new SvekNote(note.Id, note.Text)
             {
-                Fill = note.Fill,
+                Colors = note.Colors,
                 Target = note.Target is null ? null : (SvekEntity)nodes[note.Target],
                 Link = note.OnLink is null ? null : links[note.OnLink],
                 Position = note.Position,

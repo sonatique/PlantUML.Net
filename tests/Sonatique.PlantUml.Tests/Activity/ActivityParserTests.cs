@@ -24,7 +24,7 @@ public class ActivityParserTests
         Assert.Equal("one", Assert.IsType<ActivityAction>(items[1]).Text);
         var two = Assert.IsType<ActivityAction>(items[2]);
         Assert.Equal("two\nlines", two.Text);
-        Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), two.Fill);
+        Assert.Equal(new Rgba32(0xFF, 0xC0, 0xCB, 255), two.Colors!.Back);
         Assert.IsType<ActivityStop>(items[3]);
         Assert.IsType<ActivityEnd>(items[5]);
         Assert.Equal(4, items[2].Location.Line);

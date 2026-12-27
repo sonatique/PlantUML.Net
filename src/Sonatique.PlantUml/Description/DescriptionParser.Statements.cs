@@ -568,81 +568,25 @@ internal sealed partial class DescriptionParser
     }
 
     /// <summary>
-    ///     Reads the colors of a declaration: <c>#back</c> and <c>#back;line:color;text:color</c>; <c>##line</c> and
-    ///     <c>##[dashed]</c> are refused, as PlantUML refuses them in a description diagram.
+    ///     Reads the colors of a declaration (see <see cref="ElementColors.Read"/>); a declaration without colors takes
+    ///     those of an earlier one away, as in PlantUML. The older form <c>##line</c> is refused, as PlantUML refuses it
+    ///     in a description diagram.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index; advanced past the colors and the white space after them.</param>
     /// <param name="element">The element that receives them.</param>
-    /// <exception cref="PlantUmlException">Thrown when a color cannot be read.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a color or a line style cannot be read.</exception>
     private static void ReadColors(SourceStatement statement, ref int i, DescriptionElement element)
     {
         var text = statement.Text;
-        while (i < text.Length && text[i] == '#')
+        var start = i;
+        element.Colors = ElementColors.Read(text, ref i, statement.Locate(i));
+        var older = text.IndexOf("##", start, i - start, StringComparison.Ordinal);
+        if (older >= 0)
         {
-            var start = i;
-            var end = i;
-            while (end < text.Length && !char.IsWhiteSpace(text[end]) && text[end] is not ('{' or '['))
-            {
-                end++;
-            }
-
-            var token = text[start..end];
-            if (token.StartsWith("##", StringComparison.Ordinal))
-            {
-                // PlantUML's description declarations (CommandCreateElementFull) take no '##line' color or style
-                var wordEnd = start;
-                while (wordEnd < text.Length && !char.IsWhiteSpace(text[wordEnd]) && text[wordEnd] != '{')
-                {
-                    wordEnd++;
-                }
-
-                throw Error($"'{Shorten(text[start..wordEnd])}' is not a color of a description diagram element", statement.Locate(start), "write a line color as '#line:color' or '#back;line:color'");
-            }
-
-            foreach (var part in token[1..].Split(';', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var colon = part.IndexOf(':', StringComparison.Ordinal);
-                var key = colon < 0 ? "back" : part[..colon].ToLowerInvariant();
-                var value = colon < 0 ? part : part[(colon + 1)..];
-                switch (key)
-                {
-                    case "back":
-                        element.Fill = Color(value, statement, start);
-                        break;
-                    case "line":
-                        element.Line = Color(value, statement, start);
-                        break;
-                    case "text":
-                        element.TextColor = Color(value, statement, start);
-                        break;
-                    default:
-                        throw Unsupported($"'{Shorten(part)}' is not drawn", statement.Locate(start));
-                }
-            }
-
-            i = end;
-            SvekSyntax.SkipSpaces(text, ref i);
+            var word = DiagramDetector.Shorten(text[older..i].TrimEnd());
+            throw Error($"'{word}' is not a color of a description diagram element", statement.Locate(older), "write a line color as '#line:color' or '#back;line:color'");
         }
-    }
-
-    /// <summary>
-    ///     Reads one color of a color list.
-    /// </summary>
-    /// <param name="value">The color, with or without its hash.</param>
-    /// <param name="statement">The statement.</param>
-    /// <param name="at">The index of the colors in the statement.</param>
-    /// <returns>The color.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the value is not a color.</exception>
-    private static Rgba32 Color(string value, SourceStatement statement, int at)
-    {
-        var token = value.StartsWith('#') ? value : "#" + value;
-        if (!SkinParams.TryParseColor(token, out var color))
-        {
-            throw Error($"'{Shorten(value)}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
-        }
-
-        return color;
     }
 
     /// <summary>
@@ -757,7 +701,9 @@ internal sealed partial class DescriptionParser
             HeadDecor = arrow.HeadDecor,
             Style = arrow.ResolveStyle(doubledIsBold: true),
             Thickness = arrow.Thickness,
-            Color = read.Color ?? arrow.Color,
+            Color = arrow.Color ?? read.Color,
+            Colors = arrow.Colors,
+            TextColor = read.TextColor,
             Length = arrow.Length,
             Direction = arrow.Direction,
             Label = read.Label,
@@ -799,13 +745,13 @@ internal sealed partial class DescriptionParser
                 throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
             }
 
-            var floating = new DescriptionNote(alias, read.Text, read.Location) { Fill = read.Fill, Container = CurrentContainer };
+            var floating = new DescriptionNote(alias, read.Text, read.Location) { Colors = read.Colors, Container = CurrentContainer };
             _noteByAlias[alias] = floating;
             _notes.Add(floating);
             return index;
         }
 
-        var note = new DescriptionNote(NextNoteId(), read.Text, read.Location) { Fill = read.Fill, Position = read.Position ?? NotePosition.Right };
+        var note = new DescriptionNote(NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Position = read.Position ?? NotePosition.Right };
         if (read.OnLink)
         {
             note.OnLink = _lastLink ?? throw Error("'note on link' needs a link before it", statement.Location, "write the note after the link it describes");

@@ -239,7 +239,7 @@ internal static partial class DiagramDetector
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message)
         bool SequenceRefuses(SourceStatement s) => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph
-            || IsLink(s)
+            || IsLink(s) || IsElementWithColors(s.Text)
             || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
@@ -297,6 +297,20 @@ internal static partial class DiagramDetector
             family == "a sequence"
                 ? "write a message as 'A -> B : text' and declare participants with 'participant', 'actor', ..."
                 : "write an action as ':text;' and use start, stop, if, while, repeat, fork and partition");
+    }
+
+    /// <summary>
+    ///     Decides whether a statement declares an element with several colors (<c>database D #red;line:blue</c>), which
+    ///     a participant cannot have. (Only a sequence diagram has the word <c>participant</c>.)
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True when a sequence diagram refuses it for its colors.</returns>
+    private static bool IsElementWithColors(string text)
+    {
+        var word = FirstWord(text);
+        var hash = text.LastIndexOf(" #", StringComparison.Ordinal) + 1;
+        return hash > 0 && ParticipantKeywords.Contains(word) && !word.Equals("participant", StringComparison.OrdinalIgnoreCase)
+            && !text.EndsWith('"') && EndOfColor(text, hash) == text.Length && text.AsSpan(hash).IndexOfAny(';', ':', '.') >= 0;
     }
 
     /// <summary>
@@ -429,7 +443,8 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Finds the end of a color and of the look that may follow it (<c>#red;line:blue;line.dashed</c>): parts with
-    ///     a semicolon between them, where <c>back</c>, <c>header</c>, <c>line</c> and <c>text</c> take a value.
+    ///     a semicolon between them, where <c>back</c>, <c>header</c>, <c>line</c>, <c>text</c> and a line style take a
+    ///     value.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <param name="hash">The index of the hash.</param>
@@ -440,25 +455,43 @@ internal static partial class DiagramDetector
         do
         {
             var name = ++i;
-            SkipWord(ref i);
+            SkipColorWord(text, ref i);
 
-            // The colon of a value (line:blue), not the one before a text (#red : x)
-            if (i + 1 < text.Length && text[i] == ':' && !char.IsWhiteSpace(text[i + 1])
-                && text[name..i].ToLowerInvariant() is "back" or "header" or "line" or "text")
+            // The colon of a value (line:blue), not the one before a text (#red : x); a line style needs no value, so only
+            // a color is one (line.dashed:blue, but line.dashed:text)
+            if (i + 1 >= text.Length || text[i] != ':' || char.IsWhiteSpace(text[i + 1]))
             {
-                i++;
-                SkipWord(ref i);
+                continue;
+            }
+
+            var part = text[name..i].ToLowerInvariant();
+            var value = i + 1;
+            SkipColorWord(text, ref value);
+            if (part is "back" or "header" or "line" or "text"
+                || (part is "line.dashed" or "line.dotted" or "line.bold" && value > i + 2 && SkinParams.TryParseColor("#" + text[(i + 1)..value].TrimStart('#'), out _)))
+            {
+                i = value;
             }
         }
         while (i < text.Length && text[i] == ';');
         return i;
+    }
 
-        void SkipWord(ref int at)
+    /// <summary>
+    ///     Skips one word of a color, which may start with its own hash (<c>line:#0000FF</c>).
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of the word; advanced past it.</param>
+    internal static void SkipColorWord(string text, ref int index)
+    {
+        if (index < text.Length && text[index] == '#')
         {
-            while (at < text.Length && !char.IsWhiteSpace(text[at]) && text[at] is not (':' or ';'))
-            {
-                at++;
-            }
+            index++;
+        }
+
+        while (index < text.Length && !char.IsWhiteSpace(text[index]) && text[index] is not (':' or ';' or '#' or '(' or ')' or '[' or ']' or '{' or '}' or '<' or '>'))
+        {
+            index++;
         }
     }
 

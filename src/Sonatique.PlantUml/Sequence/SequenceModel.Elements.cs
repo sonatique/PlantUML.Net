@@ -223,9 +223,9 @@ internal enum NoteShape
 internal sealed record SequenceNote(NotePosition Position, int First, int Last, string Text, NoteShape Shape) : SequenceEvent
 {
     /// <summary>
-    ///     Gets the fill, or null for the theme's.
+    ///     Gets the colors, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; init; }
+    public ElementColors? Colors { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the note is drawn on the row of the message before it (<c>note left</c> or

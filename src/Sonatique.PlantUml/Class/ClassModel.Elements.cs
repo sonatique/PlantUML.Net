@@ -420,19 +420,9 @@ internal sealed class ClassEntity(string id, string display, ClassKind kind, Pla
     public List<(string Key, string Value)> Entries { get; } = [];
 
     /// <summary>
-    ///     Gets or sets the fill (<c>#color</c>), or null for the theme's.
+    ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the line color (<c>##color</c>, <c>#back;line:color</c>), or null for the theme's.
-    /// </summary>
-    public Rgba32? Line { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the text color (<c>#back;text:color</c>), or null for the theme's.
-    /// </summary>
-    public Rgba32? TextColor { get; set; }
+    public ElementColors? Colors { get; set; }
 
     /// <summary>
     ///     Gets a value indicating whether the entity is an object or a map (drawn without a spot).
@@ -469,9 +459,9 @@ internal sealed class ClassPackage(string id, string title, PlantUmlLocation loc
     public ClusterSymbol Symbol { get; set; } = ClusterSymbol.Folder;
 
     /// <summary>
-    ///     Gets or sets the fill (<c>#color</c>), or null for none.
+    ///     Gets or sets the colors and the line style of its last declaration, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; set; }
+    public ElementColors? Colors { get; set; }
 }
 
 /// <summary>
@@ -488,9 +478,9 @@ internal sealed class ClassNote(string id, string text, PlantUmlLocation locatio
     public string Text { get; } = text ?? throw new ArgumentNullException(nameof(text));
 
     /// <summary>
-    ///     Gets or sets the fill, or null for the theme's.
+    ///     Gets or sets the colors that are drawn, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; set; }
+    public ElementColors? Colors { get; set; }
 
     /// <summary>
     ///     Gets or sets the entity the note is attached to, or null.
@@ -548,6 +538,12 @@ internal sealed class ClassLink(string id, ClassNode from, ClassNode to, PlantUm
 
     /// <summary>Gets or sets the line color, or null for the theme's.</summary>
     public Rgba32? Color { get; set; }
+
+    /// <summary>Gets or sets the colors of the lines beside the link, one for each (<c>-[#red;#green]-&gt;</c>).</summary>
+    public IReadOnlyList<Rgba32> Colors { get; set; } = [];
+
+    /// <summary>Gets or sets the color of the label, or null for the theme's.</summary>
+    public Rgba32? TextColor { get; set; }
 
     /// <summary>Gets or sets the length of the arrow body; 2 by default.</summary>
     public int Length { get; set; } = 2;

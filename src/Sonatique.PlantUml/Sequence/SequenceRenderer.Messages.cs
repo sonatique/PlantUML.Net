@@ -175,8 +175,8 @@ internal static partial class SequenceRenderer
     /// <param name="items">The scene items.</param>
     private static void DrawNote(PlacedNote note, SkinTheme theme, List<SceneItem> items)
     {
-        var style = theme[SkinElement.Note];
-        var fill = note.Note.Fill ?? style.Fill;
+        var style = note.Note.Colors?.Over(theme[SkinElement.Note]) ?? theme[SkinElement.Note];
+        var fill = style.Fill;
         var stroke = StrokeOf(style);
         var (x, y, w, h) = (note.X, note.Y, note.Width, note.Height);
         switch (note.Note.Shape)

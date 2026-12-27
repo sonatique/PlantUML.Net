@@ -90,7 +90,7 @@ internal static partial class ClassRenderer
     ///     visibility and the icons are drawn) and its optional title.
     /// </summary>
     /// <param name="painter">The painter of the entity.</param>
-    /// <param name="separator">The kind of its line: <c>\0</c> or <c>_</c> plain, <c>-</c>, <c>.</c>, <c>=</c>, or a blank for no line.</param>
+    /// <param name="separator">The kind of its line: <c>\0</c> as the outline, <c>_</c> plain, <c>-</c>, <c>.</c>, <c>=</c>, or a blank for no line.</param>
     /// <param name="title">The title written in the separator, or null.</param>
     /// <param name="lines">The member lines with whether each one is a method.</param>
     /// <returns>The compartment.</returns>
@@ -129,7 +129,8 @@ internal static partial class ClassRenderer
         {
             '-' or '=' => (1.0, (IReadOnlyList<double>?)null),
             '.' => (1.0, [1, 2]),
-            _ => (painter.Style.LineWidth, null),
+            '_' => (painter.Skin.LineWidth, null),
+            _ => (painter.Style.LineWidth, painter.Style.Dash),
         };
         var (start, end) = (x + 1, x + width - 1);
         var spans = new List<(double From, double To)>();

@@ -2,6 +2,7 @@
 using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Activity;
@@ -67,8 +68,8 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads a statement that starts with a color: <c>#color:action;</c>, <c>#color if</c>, <c>#color while</c>,
-    ///     <c>#color repeat</c> or <c>#color (A)</c>.
+    ///     Reads a statement that starts with a color: <c>#color:action;</c> (also <c>#color;line:color:action;</c>),
+    ///     <c>#color if</c>, <c>#color while</c>, <c>#color repeat</c> or <c>#color (A)</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
@@ -77,12 +78,15 @@ internal sealed partial class ActivityParser
         var statement = _statements[index];
         var text = statement.Text;
         var i = 0;
-        var color = ReadLeadingColor(text, ref i, statement.Location);
+        var colors = ElementColors.Read(text, ref i, statement.Location);
         if (i < text.Length && text[i] == ':')
         {
-            return ReadAction(index, i, color);
+            return ReadAction(index, i, colors);
         }
 
+        // Only an action takes several parts
+        i = 0;
+        var color = ReadLeadingColor(text, ref i, statement.Location);
         if (i < text.Length && text[i] == '(')
         {
             ReadSpot(statement, i, color);
@@ -209,14 +213,14 @@ internal sealed partial class ActivityParser
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <param name="colon">The index of the colon in the statement.</param>
-    /// <param name="color">The fill written before it, or null.</param>
+    /// <param name="colors">The colors written before it, or null.</param>
     /// <returns>The index of the last statement read.</returns>
-    private int ReadAction(int index, int colon, Rgba32? color)
+    private int ReadAction(int index, int colon, ElementColors? colors)
     {
         var statement = _statements[index];
         var first = statement.Text[(colon + 1)..];
         string label;
-        if (TryEndAction(first, statement.Location, out var single))
+        if (TryEndAction(first, statement.Location, out var single, out var after))
         {
             label = single;
         }
@@ -231,7 +235,7 @@ internal sealed partial class ActivityParser
                     throw Error("the action is not closed", statement.Location, "end the action with ';'");
                 }
 
-                if (TryEndAction(_statements[i].Text, _statements[i].Location, out last))
+                if (TryEndAction(_statements[i].Text, _statements[i].Location, out last, out after))
                 {
                     break;
                 }
@@ -248,20 +252,28 @@ internal sealed partial class ActivityParser
 
         CheckLabel(label, statement.Location);
         Started();
-        Add(new ActivityAction(label, color, _lane, TakeNext(), statement.Location));
+
+        // (PlantUML draws no line style at an action. It ignores a color before the action, with a warning; here that
+        // color is drawn)
+        colors = colors?.With(after) ?? after;
+        Add(new ActivityAction(label, colors is null ? null : colors with { Pattern = null }, _lane, TakeNext(), statement.Location));
         return index;
     }
 
     /// <summary>
-    ///     Reads the end of an action: the text up to a semicolon followed by nothing. A stereotype or a link after it,
-    ///     or a box style character at the end of the line, is refused.
+    ///     Reads the end of an action: the text up to a semicolon followed by nothing or by colors in a stereotype
+    ///     (<c>&lt;&lt;#yellow;line:red&gt;&gt;</c>). Another stereotype or a link after it, or a box style character at
+    ///     the end of the line, is refused.
     /// </summary>
     /// <param name="text">The text of the line after the colon (or a continuation line).</param>
     /// <param name="location">The location of the line.</param>
     /// <param name="label">Receives the text of the line that belongs to the action.</param>
+    /// <param name="colors">Receives the colors after the semicolon, or null.</param>
     /// <returns>True when the line ends the action.</returns>
-    private static bool TryEndAction(string text, PlantUmlLocation location, out string label)
+    private static bool TryEndAction(string text, PlantUmlLocation location, out string label, out ElementColors? colors)
     {
+        colors = null;
+
         // The first semicolon after which only a stereotype or a link follows ends the action
         for (var i = text.IndexOf(';', StringComparison.Ordinal); i >= 0; i = text.IndexOf(';', i + 1))
         {
@@ -270,7 +282,13 @@ internal sealed partial class ActivityParser
             {
                 if (rest.Length > 0)
                 {
-                    throw Unsupported($"the decoration '{Shorten(rest.ToString())}' of the action is not drawn", location);
+                    var inner = rest[2..^2].Trim().ToString();
+                    var end = 0;
+                    colors = rest[0] == '<' ? ElementColors.Read(inner, ref end, location) : null;
+                    if (colors is null || end < inner.Length)
+                    {
+                        throw Unsupported($"the decoration '{Shorten(rest.ToString())}' of the action is not drawn", location);
+                    }
                 }
 
                 label = text[..i];
@@ -993,18 +1011,20 @@ internal sealed partial class ActivityParser
             name = name[..^1].TrimEnd();
         }
 
-        // A color may be written before or after the name
+        // Colors may be written before or after the name; PlantUML draws the background alone
         Rgba32? fill = null;
-        var space = name.LastIndexOf(' ');
-        if (space > 0 && name[(space + 1)..].StartsWith('#') && SkinParams.TryParseColor(name[(space + 1)..], out var after))
+        var last = name.LastIndexOf(' ') + 1;
+        if (last > 0 && name[last] == '#' && DiagramDetector.EndOfColor(name, last) == name.Length
+            && (name.AsSpan(last).IndexOfAny(':', ';') > 0 || SkinParams.TryParseColor(name[last..], out _)))
         {
-            fill = after;
-            name = name[..space].TrimEnd();
+            var i = last;
+            fill = ElementColors.Read(name, ref i, statement.Location)?.Back;
+            name = name[..last].TrimEnd();
         }
         else if (name.StartsWith('#'))
         {
             var i = 0;
-            fill = ReadLeadingColor(name, ref i, statement.Location);
+            fill = ElementColors.Read(name, ref i, statement.Location)?.Back;
             name = name[i..];
         }
 
@@ -1347,8 +1367,8 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads a note: <c>note left|right [#color] : text</c>, or the same without a colon and the text on the
-    ///     following lines up to <c>end note</c>.
+    ///     Reads a note: <c>note left|right [&lt;&lt;x&gt;&gt;] [#color] : text</c>, or the same without a colon and the
+    ///     text on the following lines up to <c>end note</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <param name="floating">Whether the note is a floating note.</param>
@@ -1371,11 +1391,11 @@ internal sealed partial class ActivityParser
         }
 
         SkipSpace(text, ref i);
-        var fill = ReadLeadingColor(text, ref i, statement.Location);
-        if (text.AsSpan(i).StartsWith("<<", StringComparison.Ordinal) && text.IndexOf(">>", i, StringComparison.Ordinal) > 0)
-        {
-            throw Unsupported("stereotypes of notes are not drawn", statement.Location);
-        }
+
+        // (PlantUML shows no stereotype of a note and draws no line style at it)
+        SvekSyntax.ReadStereotypes(text, ref i);
+        var colors = ElementColors.Read(text, ref i, statement.Location);
+        SvekSyntax.ReadStereotypes(text, ref i);
 
         string note;
         if (i < text.Length && text[i] == ':')
@@ -1392,7 +1412,7 @@ internal sealed partial class ActivityParser
         }
 
         CheckLabel(note, statement.Location);
-        if (!Current.AddNote(new ActivityNote(note, position, floating, fill, _lane, statement.Location)))
+        if (!Current.AddNote(new ActivityNote(note, position, floating, colors is null ? null : colors with { Pattern = null }, _lane, statement.Location)))
         {
             throw Error("a note cannot be added here", statement.Location, "write the note after an action");
         }

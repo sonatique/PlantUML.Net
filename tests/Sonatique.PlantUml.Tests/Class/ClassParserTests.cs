@@ -59,7 +59,7 @@ public class ClassParserTests
         Assert.Equal(("L", "Long name", "K, List<V>"), (entity.Id, entity.Display, entity.Generic));
         Assert.Equal(["special", "other"], entity.Stereotypes);
         Assert.Equal(('S', new Rgba32(0xFF, 0x77, 0x00, 255)), (entity.SpotCharacter, entity.SpotColor));
-        Assert.Equal((new Rgba32(0xFF, 0xC0, 0xCB, 255), new Rgba32(0xFF, 0, 0, 255), new Rgba32(0, 0, 0xFF, 255)), (entity.Fill, entity.Line, entity.TextColor));
+        Assert.Equal((new Rgba32(0xFF, 0xC0, 0xCB, 255), new Rgba32(0xFF, 0, 0, 255), new Rgba32(0, 0, 0xFF, 255)), (entity.Colors!.Back, entity.Colors.Line, entity.Colors.Text));
         Assert.Equal(("R", "Right"), (model.Entities[1].Id, model.Entities[1].Display));
     }
 
@@ -149,7 +149,7 @@ public class ClassParserTests
         var data = model.Packages[0];
         Assert.Equal(("data", "Data Layer", ClusterSymbol.Node), (data.Id, data.Title, data.Symbol));
         Assert.Equal(["tier"], data.Stereotypes);
-        Assert.Equal(new Rgba32(0xEE, 0xEE, 0xEE, 255), data.Fill);
+        Assert.Equal(new Rgba32(0xEE, 0xEE, 0xEE, 255), data.Colors!.Back);
         Assert.Equal(("data.store", data), (model.Packages[1].Id, model.Packages[1].Package));
         Assert.Equal("data.store.Row", model.Entities.Single().Id);
         Assert.Equal(ClusterSymbol.Rectangle, model.Packages.Single(p => p.Id == "folder").Symbol);
@@ -321,9 +321,9 @@ public class ClassParserTests
             [("A", ClassKind.Circle), ("B", ClassKind.Circle), ("C", ClassKind.Circle), ("D", ClassKind.Circle), ("E", ClassKind.Diamond), ("F", ClassKind.Diamond), ("G", ClassKind.Diamond), ("H", ClassKind.Class)],
             model.Entities.Select(e => (e.Id, e.Kind)));
         var red = new Rgba32(255, 0, 0, 255);
-        Assert.Equal(("two words", "s", red), (model.Entities[1].Display, model.Entities[1].Stereotypes.Single(), model.Entities[1].Fill!.Value));
-        Assert.Null(model.Entities[2].Fill);
-        Assert.Equal(("x", red, new Rgba32(0, 0, 255, 255)), (model.Entities[3].Display, model.Entities[3].Fill!.Value, model.Entities[3].Line!.Value));
+        Assert.Equal(("two words", "s", red), (model.Entities[1].Display, model.Entities[1].Stereotypes.Single(), model.Entities[1].Colors!.Back!.Value));
+        Assert.Null(model.Entities[2].Colors);
+        Assert.Equal(("x", red, new Rgba32(0, 0, 255, 255)), (model.Entities[3].Display, model.Entities[3].Colors!.Back!.Value, model.Entities[3].Colors!.Line!.Value));
         Assert.Equal([("H", "A"), ("B", "E"), ("F", "G")], model.Links.Select(l => (l.From.Id, l.To.Id)));
     }
 
@@ -339,7 +339,7 @@ public class ClassParserTests
 
         // Assert
         Assert.Equal([("if (x) {\ny", "B"), ("z", "A")], model.Notes.Select(n => (n.Text, n.Target!.Id)));
-        Assert.NotNull(model.Notes[1].Fill);
+        Assert.NotNull(model.Notes[1].Colors);
         Assert.Equal(2, model.Links.Count);
     }
 
@@ -361,7 +361,7 @@ public class ClassParserTests
         Assert.Equal(("N", true), (notes[3].Id, notes[3].IsFloating));
         Assert.Same(notes[3], model.Links[1].From);
         Assert.Equal(("M", "block"), (notes[4].Id, notes[4].Text));
-        Assert.NotNull(notes[4].Fill);
+        Assert.NotNull(notes[4].Colors);
     }
 
     /// <summary>
@@ -449,17 +449,36 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a line style in a declaration is refused at the style.
+    ///     Validates the colors of notes that PlantUML draws: the background alone of a note at an entity, and also the
+    ///     line of a note on a link.
     /// </summary>
     [Fact]
-    public void PlantUmlClassParser_LineStyle_IsRefusedAtItsColumn()
+    public void PlantUmlClassParser_NoteColors_AreTheOnesPlantUmlDraws()
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => Parse("class W ##[dashed]blue"));
+        var model = Parse("A --> B\nnote on link #red;line:blue;text:green;line.dashed : l\nnote right of A #red;line:blue;text:green : e");
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 2, 9), (ex.Code, ex.Line, ex.Column));
-        Assert.Equal("the line style of a class is not drawn", ex.Message);
+        var (red, blue) = (new Rgba32(255, 0, 0, 255), new Rgba32(0, 0, 255, 255));
+        Assert.Equal([new(red, blue, null, null, null), new(red, null, null, null, null)], model.Notes.Select(n => n.Colors));
+    }
+
+    /// <summary>
+    ///     Validates that a later declaration replaces the colors of an earlier one, also with none, and that a member
+    ///     line and a link do not.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassParser_SecondDeclaration_ReplacesTheColors()
+    {
+        // Act
+        var model = Parse("class A #red\nclass B #red;line:blue\nclass C #red\npackage p #red {\n}\nclass A\nclass B ##[dashed]blue\nC : x\nC --> A\npackage p {\n}");
+
+        // Assert
+        var colors = model.Entities.ToDictionary(e => e.Id, e => e.Colors);
+        Assert.Null(colors["A"]);
+        Assert.Equal(new ElementColors(null, new Rgba32(0, 0, 255, 255), null, null, LinePattern.Dashed), colors["B"]);
+        Assert.Equal(new Rgba32(255, 0, 0, 255), colors["C"]!.Back);
+        Assert.Null(model.Packages.Single().Colors);
     }
 
     /// <summary>

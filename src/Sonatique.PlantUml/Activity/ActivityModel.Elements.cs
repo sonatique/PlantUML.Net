@@ -113,10 +113,10 @@ internal enum ActivityNotePosition
 /// <param name="Text">The text (creole markup and line feeds allowed).</param>
 /// <param name="Position">The side it is drawn on.</param>
 /// <param name="Floating">Whether it is a floating note (drawn without a link to its instruction).</param>
-/// <param name="Fill">The fill, or null for the theme's.</param>
+/// <param name="Colors">The colors, or null for the theme's.</param>
 /// <param name="Lane">The swimlane the note was written in, or null.</param>
 /// <param name="Location">The location of the note statement.</param>
-internal sealed record ActivityNote(string Text, ActivityNotePosition Position, bool Floating, Rgba32? Fill, ActivityLane? Lane, PlantUmlLocation Location);
+internal sealed record ActivityNote(string Text, ActivityNotePosition Position, bool Floating, ElementColors? Colors, ActivityLane? Lane, PlantUmlLocation Location);
 
 /// <summary>
 ///     An instruction of an activity diagram: an element of the flow, with the arrow that leads into it and its notes
@@ -256,11 +256,11 @@ internal sealed class ActivityList(ActivityLane? lane) : ActivityInstruction(lan
 ///     An action <c>:text;</c>, drawn as a box with rounded corners (PlantUML's <c>InstructionSimple</c>).
 /// </summary>
 /// <param name="text">The text.</param>
-/// <param name="fill">The fill, or null for the theme's.</param>
+/// <param name="colors">The colors, or null for the theme's.</param>
 /// <param name="lane">The swimlane.</param>
 /// <param name="inLink">The arrow that leads into it.</param>
 /// <param name="location">The location.</param>
-internal sealed class ActivityAction(string text, Rgba32? fill, ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location)
+internal sealed class ActivityAction(string text, ElementColors? colors, ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location)
     : ActivityInstruction(lane, inLink, location)
 {
     /// <summary>
@@ -269,9 +269,9 @@ internal sealed class ActivityAction(string text, Rgba32? fill, ActivityLane? la
     public string Text { get; } = text;
 
     /// <summary>
-    ///     Gets the fill, or null for the theme's.
+    ///     Gets the colors, or null for the theme's.
     /// </summary>
-    public Rgba32? Fill { get; } = fill;
+    public ElementColors? Colors { get; } = colors;
 
     /// <summary>
     ///     Gets a value indicating whether the flow ends after the action.

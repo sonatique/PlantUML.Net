@@ -55,7 +55,7 @@ internal sealed partial class ActivityLayout
 
         var fill = repeat.Color ?? DiamondFill;
         Tile entry = repeat.StartLabel is { } label
-            ? new BoxTile(this, label, repeat.Color ?? Theme[SkinElement.Activity].Fill, repeat.Lane, ActivityLink.None, repeat.Location)
+            ? new BoxTile(this, label, new ElementColors(repeat.Color, null, null, null, null), repeat.Lane, ActivityLink.None, repeat.Location)
             : new DiamondTile(this, fill, repeat.Lane);
         var test = repeat.Test is not { } value || value.Trim().Length == 0 ? TextBlock.Empty : Text(value, SkinElement.ActivityDiamond, repeat.Location);
         Tile exit;

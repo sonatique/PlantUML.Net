@@ -1,0 +1,27 @@
+@startuml
+class Draft ##[dashed]green
+class Alarm #line:red;line.bold;text:blue {
+  +level : int
+  ring()
+}
+class Report #back:yellow;header:red {
+  title
+  --
+  print()
+}
+abstract Shelf <<store>> #pink ##[dotted]blue
+class Crate<T> #lightgreen;line:navy;header:orange;line.dashed
+package Store #red;line:blue;text:green {
+  class Item
+}
+map Codes #back:lightyellow;line:blue;header:pink {
+  one => 1
+}
+() Port #aqua;line:red;line.bold;text:green
+Draft --> Alarm #red;line.dashed
+Draft --> Report #line:green;line.bold
+Alarm --> Shelf #blue;line.dotted
+Report --> Item #orange
+Shelf --> Crate
+note right of Draft #aqua : a note
+@enduml

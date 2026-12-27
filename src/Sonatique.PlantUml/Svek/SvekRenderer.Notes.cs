@@ -28,7 +28,7 @@ internal static partial class SvekRenderer
     {
         ArgumentNullException.ThrowIfNull(note);
         ArgumentNullException.ThrowIfNull(theme);
-        var style = theme[SkinElement.Note];
+        var style = note.Note.Colors?.Over(theme[SkinElement.Note]) ?? theme[SkinElement.Note];
         var box = Shift(note.Box, dx, dy);
         var (x, y, w, h) = (box.X, box.Y, box.Width, box.Height);
         var pointerBase = new SvekPoint(note.PointerBase.X + dx - x, note.PointerBase.Y + dy - y);
@@ -71,22 +71,21 @@ internal static partial class SvekRenderer
                 break;
         }
 
-        var fill = note.Note.Fill ?? style.Fill;
-        var stroke = StrokeOf(style.Line, style.LineWidth);
+        var stroke = StrokeOf(style);
         var items = new List<SceneItem>
         {
             new ScenePath(SceneShapes.Polygon(outline.Select(p => (x + p.X, y + p.Y)).ToArray()))
             {
                 Role = "note",
                 Id = note.Note.Id,
-                Fill = fill,
+                Fill = style.Fill,
                 Stroke = stroke,
             },
             new ScenePath(SceneShapes.Polygon((x + w - NoteCorner, y), (x + w - NoteCorner, y + NoteCorner), (x + w, y + NoteCorner)))
             {
                 Role = "note",
                 Id = note.Note.Id,
-                Fill = fill,
+                Fill = style.Fill,
                 Stroke = stroke,
             },
         };

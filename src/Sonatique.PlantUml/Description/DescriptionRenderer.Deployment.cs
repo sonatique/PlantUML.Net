@@ -201,7 +201,7 @@ internal static partial class DescriptionRenderer
             // A rule goes to the curve at the right
             var middle = h / 2;
             p.DrawTexts(items, x + 5, y + 5, (rule, ruleY) =>
-                rule.Draw(lineY => (x, x + w - 10 + (5 * Math.Abs(1 - ((lineY - y) / middle)))), ruleY, p.Stroke, "description-name"));
+                rule.Draw(lineY => (x, x + w - 10 + (5 * Math.Abs(1 - ((lineY - y) / middle)))), ruleY, p.RuleStroke, "description-name"));
         });
     }
 
@@ -338,7 +338,7 @@ internal static partial class DescriptionRenderer
             }
 
             items.AddRange(p.DrawText(name, x + ((w - name.Width) / 2), y + stereoHeight + symbolHeight, TextAlign.Left, "description-name", (rule, ruleY) =>
-                rule.Draw(x, x + name.Width, ruleY, p.Stroke, "description-name")));
+                rule.Draw(x, x + name.Width, ruleY, p.RuleStroke, "description-name")));
         });
     }
 

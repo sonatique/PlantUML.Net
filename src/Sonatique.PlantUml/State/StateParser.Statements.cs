@@ -221,7 +221,12 @@ internal sealed partial class StateParser
             ApplyStereotype(element, stereotypes[0], statement);
         }
 
-        ReadStateColors(statement, ref i, element);
+        // (as in PlantUML, a later declaration takes the colors of an earlier one away, but not those of a composite state)
+        var colors = ElementColors.Read(text, ref i, statement.Locate(i));
+        if (colors is not null || !element.IsComposite)
+        {
+            element.Colors = colors;
+        }
 
         // What follows: nothing, a block opener, or a description
         var rest = text[i..].Trim();
@@ -310,88 +315,6 @@ internal sealed partial class StateParser
         {
             throw Unsupported($"the <<{stereotype}>> symbol is not drawn", statement.Location);
         }
-    }
-
-    /// <summary>
-    ///     Reads the colors of a declaration: <c>#back</c> (or <c>#back;line:color</c>) and <c>##line</c>.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    /// <param name="i">The index; advanced past the colors and the white space after them.</param>
-    /// <param name="element">The element that receives them.</param>
-    /// <exception cref="PlantUmlException">
-    ///     Thrown when a color cannot be read, or when a line style (<c>##[dashed]</c>) or another look is given, which
-    ///     is not drawn.
-    /// </exception>
-    private static void ReadStateColors(SourceStatement statement, ref int i, StateElement element)
-    {
-        var text = statement.Text;
-        while (i < text.Length && text[i] == '#')
-        {
-            var start = i;
-            var end = i;
-            while (end < text.Length && !char.IsWhiteSpace(text[end]) && text[end] != '{'
-                && (text[end] != ':' || text.IndexOf(';', start, end - start) >= 0))
-            {
-                end++;
-            }
-
-            var token = text[start..end];
-            if (token.StartsWith("##", StringComparison.Ordinal))
-            {
-                var line = token[2..];
-                if (line.StartsWith('['))
-                {
-                    throw Unsupported("the line style of a state is not drawn", statement.Locate(start));
-                }
-
-                if (line.Length > 0)
-                {
-                    element.Line = Color(line, statement, start);
-                }
-            }
-            else
-            {
-                foreach (var part in token[1..].Split(';', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var colon = part.IndexOf(':', StringComparison.Ordinal);
-                    var key = colon < 0 ? "back" : part[..colon].ToLowerInvariant();
-                    var value = colon < 0 ? part : part[(colon + 1)..];
-                    switch (key)
-                    {
-                        case "back":
-                            element.Fill = Color(value, statement, start);
-                            break;
-                        case "line":
-                            element.Line = Color(value, statement, start);
-                            break;
-                        default:
-                            throw Unsupported($"'{Shorten(part)}' is not drawn", statement.Locate(start));
-                    }
-                }
-            }
-
-            i = end;
-            SvekSyntax.SkipSpaces(text, ref i);
-        }
-    }
-
-    /// <summary>
-    ///     Reads one color of a color list.
-    /// </summary>
-    /// <param name="value">The color, with or without its hash.</param>
-    /// <param name="statement">The statement.</param>
-    /// <param name="at">The index of the colors in the statement.</param>
-    /// <returns>The color.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the value is not a color.</exception>
-    private static Rgba32 Color(string value, SourceStatement statement, int at)
-    {
-        var token = value.StartsWith('#') ? value : "#" + value;
-        if (!SkinParams.TryParseColor(token, out var color))
-        {
-            throw Error($"'{Shorten(value)}' is not a color", statement.Locate(at), "write a color such as #LightBlue or #AABBCC");
-        }
-
-        return color;
     }
 
     /// <summary>
@@ -497,7 +420,9 @@ internal sealed partial class StateParser
             HeadDecor = head,
             Style = arrow.ResolveStyle(doubledIsBold: false),
             Thickness = arrow.Thickness,
-            Color = read.Color ?? arrow.Color,
+            Color = arrow.Color ?? read.Color,
+            Colors = arrow.Colors,
+            TextColor = read.TextColor,
             Length = arrow.Length,
             Direction = arrow.Direction,
             Label = label,
@@ -606,13 +531,13 @@ internal sealed partial class StateParser
                 throw Error($"the name '{Shorten(alias)}' is already used", statement.Location, "give the note another name");
             }
 
-            var floating = new StateNote(alias, read.Text, read.Location) { Fill = read.Fill, Region = CurrentRegion };
+            var floating = new StateNote(alias, read.Text, read.Location) { Colors = read.Colors, Region = CurrentRegion };
             _noteByAlias[alias] = floating;
             _notes.Add(floating);
             return index;
         }
 
-        var note = new StateNote(NextNoteId(), read.Text, read.Location) { Fill = read.Fill, Position = read.Position ?? NotePosition.Right };
+        var note = new StateNote(NextNoteId(), read.Text, read.Location) { Colors = read.Colors, Position = read.Position ?? NotePosition.Right };
         if (read.OnLink)
         {
             note.OnLink = _lastTransition ?? throw Error("'note on link' needs a transition before it", statement.Location, "write the note after the transition it describes");

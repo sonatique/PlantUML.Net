@@ -274,6 +274,36 @@ public class SvekSyntaxTests
     }
 
     /// <summary>
+    ///     Validates the colors after a semicolon in brackets, each of one more line, and the colors after the second
+    ///     end: the line, the label, and a line style that wins over the one in brackets, but not over a hidden link.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSvekSyntax_TryReadLink_SeveralColors_AreRead()
+    {
+        // Arrange
+        Assert.True(SkinParams.TryParseColor("#red", out var red));
+        Assert.True(SkinParams.TryParseColor("#green", out var green));
+        Assert.True(SkinParams.TryParseColor("#blue", out var blue));
+
+        // Act
+        SvekSyntax.TryReadLink(Statement("A -[#red;#green;dashed;#blue]-> B"), out var several);
+        SvekSyntax.TryReadLink(Statement("A -[bold;#red]-> B"), out var second);
+        SvekSyntax.TryReadLink(Statement("A -[bold]-> B #red;line.dotted;text:blue : x"), out var after);
+        SvekSyntax.TryReadLink(Statement("A -[hidden]-> B #line:green;line.bold"), out var hidden);
+        SvekSyntax.TryReadLink(Statement("A --> B #line.dashed:done"), out var label);
+
+        // Assert
+        Assert.Equal(((LinkStyle?)LinkStyle.Dashed, (Rgba32?)red), (several.Arrow.Style, several.Arrow.Color));
+        Assert.Equal([green, blue], several.Arrow.Colors);
+        Assert.Null(second.Arrow.Color);
+        Assert.Equal([red], second.Arrow.Colors);
+        Assert.Equal(((LinkStyle?)LinkStyle.Dotted, (double?)1), (after.Arrow.Style, after.Arrow.Thickness));
+        Assert.Equal((red, blue, "x"), (after.Color!.Value, after.TextColor!.Value, after.Label));
+        Assert.Equal(((LinkStyle?)LinkStyle.Hidden, (Rgba32?)green), (hidden.Arrow.Style, hidden.Color));
+        Assert.Equal(((LinkStyle?)LinkStyle.Dashed, "done"), (label.Arrow.Style, label.Label));
+    }
+
+    /// <summary>
     ///     Validates the line style of a body without brackets: dashed for a dotted body, bold for a doubled body when
     ///     the diagram draws it bold, and solid otherwise.
     /// </summary>
@@ -532,7 +562,7 @@ public class SvekSyntaxTests
         Assert.Equal(7, notes.Count);
         Assert.Equal(((NotePosition?)NotePosition.Left, "A", "a note"), (notes[0].Position, notes[0].Target?.Text, notes[0].Text));
         Assert.Equal(((NotePosition?)NotePosition.Bottom, "B c", "line 1\nline 2"), (notes[1].Position, notes[1].Target?.Text, notes[1].Text));
-        Assert.NotNull(notes[1].Fill);
+        Assert.NotNull(notes[1].Colors);
         Assert.Equal(((NotePosition?)NotePosition.Right, "last"), (notes[2].Position, notes[2].Text));
         Assert.Null(notes[2].Target);
         Assert.Equal(("N1", "floating", true), (notes[3].Alias, notes[3].Text, notes[3].IsFloating));

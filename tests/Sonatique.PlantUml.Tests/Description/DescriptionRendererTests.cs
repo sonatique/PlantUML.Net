@@ -346,6 +346,32 @@ public class DescriptionRendererTests
     }
 
     /// <summary>
+    ///     Validates the texts of an element with a line style: the branches of a tree have its width and dashes, and a rule
+    ///     <c>____</c> stays as wide as the outline of the skin.
+    /// </summary>
+    /// <param name="keyword">The keyword, one for every way a rule is drawn.</param>
+    [Theory]
+    [InlineData("component")]
+    [InlineData("node")]
+    [InlineData("database")]
+    [InlineData("queue")]
+    [InlineData("actor")]
+    [InlineData("boundary")]
+    [InlineData("usecase")]
+    public void PlantUmlDescriptionRenderer_Image_LineStyle_ChangesTreesAndNoRules(string keyword)
+    {
+        // Act
+        var (_, items) = Draw(Parse(keyword + " \"a\\n|_ b\\n____\\nc\" as A #line:red;line.dashed"), "A");
+
+        // Assert
+        var strokes = items.OfType<ScenePath>().Where(p => p.Role == "description-name").Select(p => p.Stroke!).ToLookup(s => s.Color == SkinColors.Black);
+        Assert.Equal(3, strokes[true].Count());
+        Assert.All(strokes[true], s => Assert.Equal((1.0, "7 7"), (s.Width, string.Join(' ', s.Dash ?? []))));
+        Assert.NotEmpty(strokes[false]);
+        Assert.All(strokes[false], s => Assert.Equal((0.5, null), (s.Width, s.Dash)));
+    }
+
+    /// <summary>
     ///     Validates the component container: a rectangle cluster's header and padding, an outline without fill one
     ///     pixel wide with the component icon, the stereotypes 13 from the top, and the bold title below them.
     /// </summary>
@@ -392,8 +418,8 @@ public class DescriptionRendererTests
         Assert.IsType<SvekClusterImage>(node);
         Assert.Equal(14, items.OfType<SceneText>().Single(t => t.Role == "cluster-stereotype").Runs[0].Font.Size);
         Assert.Equal(new Rgba32(0xFF, 0xEE, 0xDD, 255), items.OfType<ScenePath>().First().Fill);
-        Assert.Equal((new Rgba32(0xFF, 0xC0, 0xCB, 255), (Rgba32?)null), DescriptionRenderer.ContainerColors(ElementOf(model, "K"), model.Theme));
-        Assert.Equal(((Rgba32?)null, (Rgba32?)null), DescriptionRenderer.ContainerColors(ElementOf(model, "C"), model.Theme));
+        Assert.Equal(new ElementColors(new Rgba32(0xFF, 0xC0, 0xCB, 255), null, null, null, null), DescriptionRenderer.ContainerColors(ElementOf(model, "K"), model.Theme));
+        Assert.Equal(new ElementColors(null, null, null, null, null), DescriptionRenderer.ContainerColors(ElementOf(model, "C"), model.Theme));
     }
 
     /// <summary>
