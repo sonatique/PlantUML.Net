@@ -85,8 +85,11 @@ internal sealed partial class StateParser
     /// <summary>The place of the current region at the top of the diagram.</summary>
     private NamePlace<StateNode> _top;
 
-    /// <summary>The regions at the top of the diagram after a separator, each with its <see cref="_position"/>.</summary>
-    private readonly List<(NamePlace<StateNode> Place, StateRegion Region, PlantUmlLocation Location, int Position)> _topRegions = [];
+    /// <summary>The regions after a concurrent separator in order, each with the <see cref="_position"/> of the separator.</summary>
+    private readonly List<(NamePlace<StateNode> Place, StateRegion Region, PlantUmlLocation Location, int Position)> _separated = [];
+
+    /// <summary>The number of regions at the top of the diagram after a separator.</summary>
+    private int _topRegionCount;
 
     /// <summary>The composite states whose blocks are open, innermost last, each with the place of its current region.</summary>
     private readonly List<(StateElement Composite, NamePlace<StateNode> Place, PlantUmlLocation Location)> _open = [];
@@ -262,13 +265,14 @@ internal sealed partial class StateParser
     }
 
     /// <summary>
-    ///     Gives each region at the top of the diagram without elements a composite state without a name and members, as
-    ///     PlantUML draws it.
+    ///     Gives each region after a separator without elements a composite state without a name and members, as PlantUML
+    ///     draws it. (The part before the first separator has no box there.)
     /// </summary>
+    /// <exception cref="PlantUmlException">Thrown when the diagram has too many states then.</exception>
     private void FillEmptyRegions()
     {
         var filled = _elements.Concat<StateNode>(_notes).Select(n => n.Region).ToHashSet();
-        foreach (var (place, region, location, position) in _topRegions.Where(r => !filled.Contains(r.Region)))
+        foreach (var (place, region, location, position) in _separated.Where(r => !filled.Contains(r.Region)))
         {
             CountNode(location);
             var empty = new StateElement(place.Id, " ", StateKind.State, location) { Region = region };

@@ -225,13 +225,10 @@ internal sealed partial class StateParser
         // (no name has a line feed)
         var name = "CONC" + _concurrentCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         place = _names.Child(_concurrentRegions.ContainsKey(place) ? place.Parent! : place, name + "\n", name);
-        var region = new StateRegion(composite, composite?.Regions.Count ?? _topRegions.Count + 1) { KnownName = place.KnownName };
+        var region = new StateRegion(composite, composite?.Regions.Count ?? ++_topRegionCount) { KnownName = place.KnownName };
         composite?.Regions.Add(region);
         _concurrentRegions.Add(place, region);
-        if (composite is null)
-        {
-            _topRegions.Add((place, region, statement.Location, _position));
-        }
+        _separated.Add((place, region, statement.Location, _position));
 
         void Enter()
         {

@@ -893,6 +893,51 @@ public class StateParserTests
     }
 
     /// <summary>
+    ///     Validates that a region after a separator without states is a box without a name, as in PlantUML, also in a
+    ///     frame, in a state in a state, and when another state's name or a note on a link is all that is written in it.
+    ///     The part before the first separator has no box.
+    /// </summary>
+    /// <param name="body">The diagram body.</param>
+    /// <param name="boxes">The ids of the boxes without a name, in order.</param>
+    [Theory]
+    [InlineData("state O {\nstate I\n--\n}", "O.CONC1")]
+    [InlineData("state O {\nstate I\n||\n}", "O.CONC1")]
+    [InlineData("state O {\n--\nstate I\n}", "")]
+    [InlineData("state O {\n--\n}", "O.CONC1")]
+    [InlineData("state O {\n--\n--\n}", "O.CONC1 O.CONC2")]
+    [InlineData("state O {\nstate I\n--\n--\nstate J\n--\n}", "O.CONC1 O.CONC3")]
+    [InlineData("state O {\nstate I\n--\nnote \"x\" as N\n}", "")]
+    [InlineData("state O {\nstate I\n--\nstate M {\n--\n}\n}", "O.CONC1.M.CONC2")]
+    [InlineData("state O {\nstate I\nstate J\nI --> J\n--\nnote on link : x\n}", "O.CONC1")]
+    [InlineData("state O {\nstate I\n--\n}\nstate O {\nstate J\n--\n}\nI --> P", "O.CONC1 O.CONC2")]
+    [InlineData("frame F {\nstate I\n--\n}", "F.CONC1")]
+    [InlineData("state I\n--\nstate O {\nstate J\n--\n}\n--", "CONC1.O.CONC2 CONC3")]
+    public void PlantUmlStateParser_Parse_RegionWithoutStates_IsABoxWithoutAName(string body, string boxes)
+    {
+        // Act
+        var model = Parse(body);
+
+        // Assert
+        var ids = boxes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(ids, model.Elements.Where(e => e.Display == " ").Select(e => e.Id));
+        var items = model.Layout(Context()).Items;
+        Assert.All(ids, id => Assert.Contains(items, i => i.Id == id && i.Role == "state-separator"));
+    }
+
+    /// <summary>
+    ///     Validates that the box of a region without states counts as a state of the diagram.
+    /// </summary>
+    [Fact]
+    public void PlantUmlStateParser_Parse_TooManyRegionsWithoutStates_AreRefused()
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Parse("state O {\n--\n--\n--\n}", new PlantUmlLimits { MaxNodes = 3 }));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 5), (ex.Code, ex.Line));
+    }
+
+    /// <summary>
     ///     Validates that a pseudo-state or a symbol becomes a state when a later block, a history or a frame opens it,
     ///     as in PlantUML, and shows its text then.
     /// </summary>
