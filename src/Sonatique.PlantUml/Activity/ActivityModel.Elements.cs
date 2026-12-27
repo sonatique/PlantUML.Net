@@ -253,7 +253,49 @@ internal sealed class ActivityList(ActivityLane? lane) : ActivityInstruction(lan
 }
 
 /// <summary>
-///     An action <c>:text;</c>, drawn as a box with rounded corners (PlantUML's <c>InstructionSimple</c>).
+///     The outline of an action, which a stereotype after it chooses (PlantUML's <c>BoxStyle</c>).
+/// </summary>
+internal enum ActionShape
+{
+    /// <summary>A box with rounded corners.</summary>
+    Box,
+
+    /// <summary>A box with a notch in its right side.</summary>
+    Input,
+
+    /// <summary>A box with a point at its right side.</summary>
+    Output,
+
+    /// <summary>A box with a second line inside its left and its right side.</summary>
+    Procedure,
+
+    /// <summary>A box whose sides lean to the left.</summary>
+    Load,
+
+    /// <summary>A box whose sides lean to the right.</summary>
+    Save,
+
+    /// <summary>An angle bracket on either side.</summary>
+    Continuous,
+
+    /// <summary>A box with square corners.</summary>
+    Task,
+
+    /// <summary>A box with a notch in its left side and a point at its right side.</summary>
+    ObjectSignal,
+
+    /// <summary>A box with a notch in its left side.</summary>
+    AcceptEvent,
+
+    /// <summary>An hourglass behind the text.</summary>
+    TimeEvent,
+
+    /// <summary>The text alone, unless the action has a color.</summary>
+    Icon,
+}
+
+/// <summary>
+///     An action <c>:text;</c>, drawn as a box (PlantUML's <c>InstructionSimple</c>).
 /// </summary>
 /// <param name="text">The text.</param>
 /// <param name="colors">The colors, or null for the theme's.</param>
@@ -272,6 +314,11 @@ internal sealed class ActivityAction(string text, ElementColors? colors, Activit
     ///     Gets the colors, or null for the theme's.
     /// </summary>
     public ElementColors? Colors { get; } = colors;
+
+    /// <summary>
+    ///     Gets the outline.
+    /// </summary>
+    public ActionShape Shape { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether the flow ends after the action.

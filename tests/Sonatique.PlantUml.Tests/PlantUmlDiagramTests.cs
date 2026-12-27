@@ -76,7 +76,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(154, sources.Length);
+        Assert.Equal(155, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -301,7 +301,7 @@ public class PlantUmlDiagramTests
     }
 
     [Theory]
-    [InlineData("start\n:a; <<input>>", 3, "the decoration '<<input>>' of the action is not drawn")]
+    [InlineData("start\n:a; <<LineColor:blue;FontColor:red>>", 3, "'<<LineColor:blue;FontColor:red>>' is not drawn")]
     [InlineData("start\npartition A <<x>> {\n:a;\n}", 3, "stereotypes of groups are not drawn")]
     [InlineData("start\n-[#red,#blue]->\n:a;", 3, "arrows with several colors are not supported")]
     [InlineData("start\n-[wavy]->\n:a;", 3, "the arrow option 'wavy' is not drawn")]
@@ -410,6 +410,10 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nnote <<s>> right <<t:u>> #red [[http://a.b x:y]] : a : b", "A -> B\nnote right #red : a : b")]
     [InlineData("A -> B\nnote left [[http://a.b x:y]]\ntext\nend note", "A -> B\nnote left\ntext\nend note")]
     [InlineData("A -> B\nhnote over A, B <<s:t>> #red\ntext\nend note\nrnote <<s>> across [[http://a.b]] : x", "A -> B\nhnote over A, B #red\ntext\nend note\nrnote across : x")]
+    [InlineData(":a; [[http://a.b]]\n:b\nc; <<x:y>> [[http://a.b{c;d} e;f]]", ":a;\n:b\nc;")]
+    [InlineData(":a; <<abc>>\n<<abc>> :b;\n:c\nd; <<abc>><<(C,red) $e>>", ":a;\n:b;\n:c\nd;")]
+    [InlineData("#red <<abc>> <<def>>:b;\nstop", "#red:b;\nstop")]
+    [InlineData("(A)\n<<abc>> :b;", "(A)\n:b;")]
     public void ToSvg_WhatPlantUmlDoesNotShow_ChangesNothing(string body, string without) =>
         Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{without}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
 
@@ -422,6 +426,12 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B <<s : x", 2, 8, "'<<s : x' is not expected after the receiver")]
     [InlineData("note over A [[]] : x", 2, 13, "'[[]] : x' is not expected in a note")]
     [InlineData("note over A [[http://a.b]] #red : x", 2, 28, "'#red : x' is not expected in a note")]
+    [InlineData("start\n:a; [[http://a.b]] <<s>>", 3, 1, "'[[http://a.b]] <<s>>' is not expected after an action")]
+    [InlineData("start\n:a\nb; [[]]", 4, 1, "'[[]]' is not expected after an action")]
+    [InlineData("start\n:a; <<>>", 3, 1, "'<<>>' is not expected after an action")]
+    [InlineData("start\n:a\nb; <<#nocolor>>", 4, 1, "'nocolor' is not a color")]
+    [InlineData("start\n:a; [[http://a.b", 3, 1, "the action is not closed")]
+    [InlineData("start\n<<s>> :a\n:b;", 3, 1, "the action is not closed")]
     [InlineData("class A [[http://a.b", 2, 9, "'[[http://a.b' cannot follow the declaration of 'A'")]
     [InlineData("class A [[http://a.b]] <<s>>", 2, 24, "'<<s>>' cannot follow the declaration of 'A'")]
     [InlineData("class A\nurl of B is [[http://a.b]]", 3, 1, "'B' does not exist")]
@@ -443,6 +453,7 @@ public class PlantUmlDiagramTests
     [InlineData("class A\nA --> B : a <<b", "a <<b", "A")]
     [InlineData("participant \"a [[b\" as A\nA -> B : a <<b", "a [[b", "a <<b")]
     [InlineData("note over A : a [[b", "a [[b", "A")]
+    [InlineData(":a [[b;\n:c <<d;\n:e; <<f; <<g>>\n:h;;", "a [[b", "c <<d", "e; <<f", "h;")]
     [InlineData("component \"a [[b\" as A", "a [[b", "a [[b")]
     [InlineData("state A : a <<b\nA : c [[d", "a <<b", "c [[d")]
     [InlineData("state A\nA --> B : a <<b", "a <<b", "A")]

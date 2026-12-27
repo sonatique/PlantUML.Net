@@ -5,7 +5,8 @@ using Sonatique.PlantUml.Styling;
 namespace Sonatique.PlantUml.Activity;
 
 /// <summary>
-///     An action box with rounded corners (PlantUML's <c>FtileBox</c>): the text padded by 10 pixels on every side.
+///     An action box (PlantUML's <c>FtileBox</c>): the text padded by 10 pixels on every side, in the outline of its
+///     shape.
 /// </summary>
 /// <param name="layout">The layout.</param>
 /// <param name="text">The text.</param>
@@ -15,6 +16,15 @@ namespace Sonatique.PlantUml.Activity;
 /// <param name="location">The location.</param>
 internal sealed class BoxTile(ActivityLayout layout, string text, ElementColors? colors, ActivityLane? lane, ActivityLink inLink, PlantUmlLocation location) : Tile(layout)
 {
+    /// <summary>How far a point, a notch or a leaning side goes.</summary>
+    private const double Slant = 10;
+
+    /// <summary>How far the lines of a procedure and the brackets of a continuous action go.</summary>
+    private const double Inset = 5;
+
+    /// <summary>The space right of a bare text.</summary>
+    private const double IconMargin = 5;
+
     /// <summary>The style, with the colors.</summary>
     private readonly ElementStyle _style = colors?.Over(layout.Theme[SkinElement.Activity]) ?? layout.Theme[SkinElement.Activity];
 
@@ -22,9 +32,35 @@ internal sealed class BoxTile(ActivityLayout layout, string text, ElementColors?
     private TextBlock? _block;
 
     /// <summary>
+    ///     Gets the outline.
+    /// </summary>
+    public ActionShape Shape { get; init; }
+
+    /// <summary>
     ///     Gets the laid-out text.
     /// </summary>
     private TextBlock Block => _block ??= Layout.Text(text, _style, location) with { Natural = null };
+
+    /// <summary>
+    ///     Gets a value indicating whether only the text is drawn, without padding.
+    /// </summary>
+    private bool IsBare => Shape == ActionShape.Icon && colors is null;
+
+    /// <summary>
+    ///     Gets the space around the text.
+    /// </summary>
+    private double Padding => IsBare ? 0 : _style.Padding;
+
+    /// <summary>
+    ///     Gets the space right of the box for the point or the notch of some shapes, and right of a bare text. The
+    ///     arrows ignore it.
+    /// </summary>
+    private double Shield => Shape switch
+    {
+        ActionShape.Input or ActionShape.Output or ActionShape.ObjectSignal or ActionShape.AcceptEvent or ActionShape.TimeEvent => Slant,
+        ActionShape.Icon when IsBare => IconMargin,
+        _ => 0,
+    };
 
     /// <inheritdoc/>
     public override ActivityLink InLink => inLink;
@@ -35,20 +71,74 @@ internal sealed class BoxTile(ActivityLayout layout, string text, ElementColors?
     /// <inheritdoc/>
     public override void Draw(TileCanvas canvas, double x, double y)
     {
-        var geometry = Geometry;
-        var stroke = _style.Stroke;
-        canvas.Rect("activity", x, y, geometry.Width, geometry.Height, _style.RoundCorner / 2, _style.Fill, stroke);
-        canvas.Text(Block, x + _style.Padding, y + _style.Padding, TextAlign.Left, "activity-text", geometry.Width, stroke, _style.Padding, _style.Fill);
+        if (!IsBare)
+        {
+            DrawShape(canvas, x, y);
+        }
+
+        // (as in PlantUML, a bare text shows no rule)
+        canvas.Text(Block, x + Padding, y + Padding, TextAlign.Left, "activity-text", Geometry.Width, IsBare ? TextRule.Hidden : _style.Stroke, Padding, IsBare ? null : _style.Fill);
+    }
+
+    /// <summary>
+    ///     Draws the outline.
+    /// </summary>
+    /// <param name="canvas">The canvas.</param>
+    /// <param name="x">The left of the box.</param>
+    /// <param name="y">The top of the box.</param>
+    private void DrawShape(TileCanvas canvas, double x, double y)
+    {
+        const string role = "activity";
+        var (width, height) = (Geometry.Width - Shield, Geometry.Height);
+        var (fill, stroke) = (_style.Fill, _style.Stroke);
+        if (Corners(width, height) is { } corners)
+        {
+            canvas.Polygon(role, x, y, corners, fill, stroke);
+        }
+        else if (Shape == ActionShape.Continuous)
+        {
+            // One shape for both sides, so that the compression keeps the space between them. PlantUML fills it too
+            var sides = canvas.Path(role, x, y, [(Inset, 0), (0, height / 2), (Inset, height)], stroke);
+            sides.Segments = [.. sides.Segments, .. SceneShapes.Polyline((width - Inset, 0), (width, height / 2), (width - Inset, height))];
+            sides.Fill = fill;
+        }
+        else
+        {
+            var radius = Shape is ActionShape.Procedure or ActionShape.Task ? 0 : _style.RoundCorner / 2;
+            canvas.Rect(role, x, y, width, height, radius, fill, stroke);
+            if (Shape == ActionShape.Procedure && stroke is not null)
+            {
+                canvas.Line(role, x + Inset, y, x + Inset, y + height, stroke);
+                canvas.Line(role, x + width - Inset, y, x + width - Inset, y + height, stroke);
+            }
+        }
     }
 
     /// <inheritdoc/>
     protected override TileGeometry ComputeGeometry()
     {
-        var padding = _style.Padding;
-        var width = Block.Width + (2 * padding);
-        var height = Block.Height + (2 * padding);
-        return new TileGeometry(width, height, width / 2, 0, height);
+        var width = Block.Width + (2 * Padding);
+        var height = Block.Height + (2 * Padding);
+        return new TileGeometry(width + Shield, height, width / 2, 0, height);
     }
+
+    /// <summary>
+    ///     Gets the corners of a shape that is one polygon.
+    /// </summary>
+    /// <param name="w">The width of the box.</param>
+    /// <param name="h">The height of the box.</param>
+    /// <returns>The corners from the top left corner of the box, or null for the other shapes.</returns>
+    private (double X, double Y)[]? Corners(double w, double h) => Shape switch
+    {
+        ActionShape.Input => [(0, 0), (w + Slant, 0), (w, h / 2), (w + Slant, h), (0, h)],
+        ActionShape.Output => [(0, 0), (w, 0), (w + Slant, h / 2), (w, h), (0, h)],
+        ActionShape.Load => [(0, 0), (w - Slant, 0), (w, h), (Slant, h)],
+        ActionShape.Save => [(Slant, 0), (w, 0), (w - Slant, h), (0, h)],
+        ActionShape.ObjectSignal => [(-Slant, 0), (w, 0), (w + Slant, h / 2), (w, h), (-Slant, h), (0, h / 2)],
+        ActionShape.AcceptEvent => [(-Slant, 0), (w, 0), (w, h), (-Slant, h), (0, h / 2)],
+        ActionShape.TimeEvent => [((w / 2) - (h / 3), h / 3), ((w / 2) + (h / 3), h / 3), ((w / 2) - (h / 3), h), ((w / 2) + (h / 3), h)],
+        _ => null,
+    };
 }
 
 /// <summary>

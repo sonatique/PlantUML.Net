@@ -126,6 +126,47 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
+    ///     Validates that an arrow meets the box of an action, not the point beside it, and that the text alone of an
+    ///     icon has no padding.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityLayout_ActionShapes_ArrowsIgnoreThePoint()
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout(":same; <<output>>\n:same;\n:same; <<icon>>");
+
+        // Assert
+        var boxes = ActivityTestHelpers.Shapes(geometry, "activity").Select(ActivityTestHelpers.Box).ToList();
+        var texts = ActivityTestHelpers.Shapes(geometry, "activity-text");
+        Assert.Equal(2, boxes.Count);
+        Assert.Equal((boxes[1].X, boxes[1].Width + 10), (boxes[0].X, boxes[0].Width));
+        Assert.All(texts, t => Assert.Equal(boxes[1].X + 10, t.X, 6));
+        var arrows = geometry.Shapes.Where(s => s.Role == "arrow").ToList();
+        Assert.All(arrows, a => Assert.Equal(boxes[1].X + (boxes[1].Width / 2), a.X, 6));
+        Assert.Equal(texts[1].Y - boxes[1].Y - 10, texts[2].Y - arrows.Max(a => a.Y2), 6);
+    }
+
+    /// <summary>
+    ///     Validates that a rule in the text of an action goes over the whole width with the point, and that the text
+    ///     alone of an icon shows none, as in PlantUML.
+    /// </summary>
+    /// <param name="stereotype">The stereotype.</param>
+    /// <param name="rules">The number of rules.</param>
+    [Theory]
+    [InlineData("output", 1)]
+    [InlineData("icon", 0)]
+    public void PlantUmlActivityLayout_RuleInAnAction_IsAsWideAsItsShape(string stereotype, int rules)
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse($"@startuml\n:top\n----\nbottom; <<{stereotype}>>\n@enduml\n").LayoutScene();
+
+        // Assert
+        var drawn = scene.Items.OfType<ScenePath>().Where(p => p is { Role: "activity-text", Stroke.Color.A: > 0 }).Select(p => Scene.BoundsOf([p])!.Value).ToList();
+        Assert.Equal(rules, drawn.Count);
+        Assert.All(drawn, r => Assert.Equal(Scene.BoundsOf(scene.Items.Where(i => i.Role == "activity").ToList())!.Value.Width, r.Width, 6));
+    }
+
+    /// <summary>
     ///     Validates that a layout over the work limit fails with plantuml-limit-exceeded, and a canceled layout stops.
     /// </summary>
     [Fact]

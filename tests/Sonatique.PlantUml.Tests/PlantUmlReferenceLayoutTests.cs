@@ -99,6 +99,35 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
+    ///     Validates the corners of the outlines that stereotypes give to actions: every polygon, square box, bracket and
+    ///     thin line of PlantUML's picture is drawn with the same corners.
+    /// </summary>
+    [Fact]
+    public void PlantUml_Activity_ActionShapes_HavePlantUmlsCorners()
+    {
+        // Arrange
+        var golden = PlantUmlReferenceMarkTests.LoadGolden("activity", "31-action-shapes");
+        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "activity", "31-action-shapes.puml"));
+        double[] Values(XElement e, params string[] names) => [.. names.Select(n => Number(e.Attribute(n)!.Value))];
+        var expected = golden.Descendants().Select(e => e.Name.LocalName switch
+        {
+            "polygon" => e.Attribute("points")!.Value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(Number).ToArray(),
+            "path" when !e.Attribute("d")!.Value.Contains('A', StringComparison.Ordinal) => e.Attribute("d")!.Value.Split([',', ' ', 'M', 'L'], StringSplitOptions.RemoveEmptyEntries).Select(Number).ToArray(),
+            "rect" when e.Attribute("rx") is null && Values(e, "x", "y", "width", "height") is [var x, var y, var w, var h] => [x, y, x + w, y, x + w, y + h, x, y + h],
+            "line" when e.Attribute("style")!.Value.Contains("stroke-width:0.5", StringComparison.Ordinal) => Values(e, "x1", "y1", "x2", "y2"),
+            _ => null,
+        }).OfType<double[]>().ToList();
+
+        // Act
+        var drawn = PlantUmlDocument.Parse(text).LayoutScene().Items.OfType<ScenePath>()
+            .Select(p => p.Segments.Where(s => s.Kind != SceneSegmentKind.Close).SelectMany(s => new[] { s.X, s.Y }).ToList()).ToList();
+
+        // Assert
+        Assert.True(expected.Count > 15);
+        Assert.All(expected, corners => Assert.Contains(drawn, d => d.Count == corners.Length && d.Zip(corners).All(p => Math.Abs(p.First - p.Second) <= Tolerance)));
+    }
+
+    /// <summary>
     ///     Validates that every sequence fixture has a reference golden and every golden has its fixture.
     /// </summary>
     [Fact]

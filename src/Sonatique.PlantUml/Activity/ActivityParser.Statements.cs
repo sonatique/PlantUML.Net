@@ -12,6 +12,24 @@ namespace Sonatique.PlantUml.Activity;
 /// </content>
 internal sealed partial class ActivityParser
 {
+    /// <summary>The stereotypes that choose the outline of an action, without their hyphens.</summary>
+    private static readonly Dictionary<string, ActionShape> ActionShapes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["input"] = ActionShape.Input,
+        ["trigger"] = ActionShape.Input,
+        ["output"] = ActionShape.Output,
+        ["sendSignal"] = ActionShape.Output,
+        ["procedure"] = ActionShape.Procedure,
+        ["load"] = ActionShape.Load,
+        ["save"] = ActionShape.Save,
+        ["continuous"] = ActionShape.Continuous,
+        ["task"] = ActionShape.Task,
+        ["object"] = ActionShape.Task,
+        ["objectSignal"] = ActionShape.ObjectSignal,
+        ["acceptEvent"] = ActionShape.AcceptEvent,
+        ["timeEvent"] = ActionShape.TimeEvent,
+    };
+
     /// <summary>The keywords of statements PlantUML accepts that this version does not draw, with what is not drawn.</summary>
     private static readonly Dictionary<string, string> UnsupportedKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -42,9 +60,9 @@ internal sealed partial class ActivityParser
         switch (text[0])
         {
             case ':':
-                return ReadAction(index, 0, null);
-            case '#':
-                return ReadColored(index);
+                return ReadAction(index, 0, null, []);
+            case '#' or '<':
+                return ReadDecorated(index);
             case '|':
                 ReadSwimlane(statement);
                 return index;
@@ -65,23 +83,25 @@ internal sealed partial class ActivityParser
     }
 
     /// <summary>
-    ///     Reads a statement that starts with a color: <c>#color:action;</c> (also <c>#color;line:color:action;</c>),
-    ///     <c>#color if</c>, <c>#color while</c>, <c>#color repeat</c> or <c>#color (A)</c>.
+    ///     Reads a statement that starts with a color or a stereotype: <c>#color:action;</c> (also
+    ///     <c>#color;line:color:action;</c>), <c>&lt;&lt;S&gt;&gt; :action;</c>, <c>#color if</c>, <c>#color while</c>,
+    ///     <c>#color repeat</c> or <c>#color (A)</c>.
     /// </summary>
     /// <param name="index">The index of the statement.</param>
     /// <returns>The index of the last statement read.</returns>
-    private int ReadColored(int index)
+    private int ReadDecorated(int index)
     {
         var statement = _statements[index];
         var text = statement.Text;
         var i = 0;
         var colors = ElementColors.Read(text, ref i, statement.Location);
+        var stereotypes = Stereotype.ReadNames(text, ref i);
         if (i < text.Length && text[i] == ':')
         {
-            return ReadAction(index, i, colors);
+            return ReadAction(index, i, colors, stereotypes);
         }
 
-        // Only an action takes several parts
+        // Only an action takes several parts, or a stereotype
         i = 0;
         var color = ReadLeadingColor(text, ref i, statement.Location);
         if (i < text.Length && text[i] == '(')
@@ -211,13 +231,14 @@ internal sealed partial class ActivityParser
     /// <param name="index">The index of the statement.</param>
     /// <param name="colon">The index of the colon in the statement.</param>
     /// <param name="colors">The colors written before it, or null.</param>
+    /// <param name="before">The stereotypes written before it. As in PlantUML, such an action is on one line.</param>
     /// <returns>The index of the last statement read.</returns>
-    private int ReadAction(int index, int colon, ElementColors? colors)
+    private int ReadAction(int index, int colon, ElementColors? colors, IReadOnlyList<string> before)
     {
         var statement = _statements[index];
         var first = statement.Text[(colon + 1)..];
         string label;
-        if (TryEndAction(first, statement.Location, out var single, out var after))
+        if (TryEndAction(first, statement.Location, out var single, out var stereotypes))
         {
             label = single;
         }
@@ -227,12 +248,12 @@ internal sealed partial class ActivityParser
             string last;
             while (true)
             {
-                if (i >= _statements.Count)
+                if (i >= _statements.Count || before.Count > 0)
                 {
                     throw Error("the action is not closed", statement.Location, "end the action with ';'");
                 }
 
-                if (TryEndAction(_statements[i].Text, _statements[i].Location, out last, out after))
+                if (TryEndAction(_statements[i].Text, _statements[i].Location, out last, out stereotypes))
                 {
                     break;
                 }
@@ -250,44 +271,45 @@ internal sealed partial class ActivityParser
         CheckLabel(label, statement.Location);
         Started();
 
-        // (PlantUML draws no line style at an action. It ignores a color before the action, with a warning; here that
-        // color is drawn)
-        colors = colors?.With(after) ?? after;
-        Add(new ActivityAction(label, colors is null ? null : colors with { Pattern = null }, _lane, TakeNext(), statement.Location));
+        // (PlantUML draws no line style at an action. It ignores what is before the action, with a warning; here that is
+        // drawn)
+        stereotypes = [.. before, .. stereotypes];
+        colors = Stereotype.ReadColors(stereotypes, colors, _statements[index].Location);
+        Add(new ActivityAction(label, colors is null ? null : colors with { Pattern = null }, _lane, TakeNext(), statement.Location) { Shape = ShapeOf(stereotypes) });
         return index;
     }
 
     /// <summary>
-    ///     Reads the end of an action: the text up to a semicolon followed by nothing or by colors in a stereotype
-    ///     (<c>&lt;&lt;#yellow;line:red&gt;&gt;</c>). Another stereotype or a link after it, or a box style character at
-    ///     the end of the line, is refused.
+    ///     Finds the outline that the stereotypes of an action choose: the first one that names a shape counts.
+    /// </summary>
+    /// <param name="stereotypes">The stereotypes.</param>
+    /// <returns>The outline.</returns>
+    private static ActionShape ShapeOf(IReadOnlyList<string> stereotypes) =>
+        stereotypes is [var only] && only.Equals("icon", StringComparison.OrdinalIgnoreCase)
+            ? ActionShape.Icon
+            : stereotypes.Select(s => ActionShapes.GetValueOrDefault(s.Replace("-", string.Empty, StringComparison.Ordinal))).FirstOrDefault(s => s != ActionShape.Box);
+
+    /// <summary>
+    ///     Reads the end of an action: the text up to a semicolon followed by nothing or by stereotypes and an address,
+    ///     which changes nothing in the drawing. A box style character at the end of the line is refused.
     /// </summary>
     /// <param name="text">The text of the line after the colon (or a continuation line).</param>
     /// <param name="location">The location of the line.</param>
     /// <param name="label">Receives the text of the line that belongs to the action.</param>
-    /// <param name="colors">Receives the colors after the semicolon, or null.</param>
+    /// <param name="stereotypes">Receives the stereotypes after the semicolon.</param>
     /// <returns>True when the line ends the action.</returns>
-    private static bool TryEndAction(string text, PlantUmlLocation location, out string label, out ElementColors? colors)
+    private static bool TryEndAction(string text, PlantUmlLocation location, out string label, out IReadOnlyList<string> stereotypes)
     {
-        colors = null;
-
-        // The first semicolon after which only a stereotype or a link follows ends the action
+        // The first semicolon after which only stereotypes and an address follow ends the action
         for (var i = text.IndexOf(';', StringComparison.Ordinal); i >= 0; i = text.IndexOf(';', i + 1))
         {
-            var rest = text.AsSpan(i + 1).Trim();
-            if (rest.Length == 0 || IsDecoration(rest))
-            {
-                if (rest.Length > 0)
-                {
-                    var inner = rest[2..^2].Trim().ToString();
-                    var end = 0;
-                    colors = rest[0] == '<' ? ElementColors.Read(inner, ref end, location) : null;
-                    if (colors is null || end < inner.Length)
-                    {
-                        throw Unsupported($"the decoration '{Shorten(rest.ToString())}' of the action is not drawn", location);
-                    }
-                }
+            var end = i + 1;
+            stereotypes = Stereotype.ReadNames(text, ref end);
+            SvekSyntax.SkipAddress(text, ref end);
 
+            // (An action's stereotype holds no angle bracket, so that <<b; <<c>> is a text and a stereotype)
+            if (text.AsSpan(end).IsWhiteSpace() && !stereotypes.Any(s => s.AsSpan().ContainsAny('<', '>')))
+            {
                 label = text[..i];
                 return true;
             }
@@ -296,20 +318,16 @@ internal sealed partial class ActivityParser
         // A box style character at the end selects one of PlantUML's SDL shapes
         if (DiagramDetector.EndsWithBoxStyle(text))
         {
-            throw Unsupported($"the box style '{text[^1]}' is not drawn", location);
+            var semicolon = text.LastIndexOf(';');
+            var rest = semicolon < 0 ? string.Empty : text[(semicolon + 1)..].Trim();
+            throw rest.StartsWith("<<", StringComparison.Ordinal) || rest.StartsWith("[[", StringComparison.Ordinal)
+                ? Error($"'{Shorten(rest)}' is not expected after an action", location, "write stereotypes and then one address, for example ':text; <<input>> [[http://a.b]]'")
+                : Unsupported($"the box style '{text[^1]}' is not drawn", location);
         }
 
-        label = text;
+        (label, stereotypes) = (text, []);
         return false;
     }
-
-    /// <summary>
-    ///     Decides whether the text after an action's semicolon is a stereotype or a link.
-    /// </summary>
-    /// <param name="rest">The trimmed text.</param>
-    /// <returns>True for a stereotype (<c>&lt;&lt;x&gt;&gt;</c>) or a link (<c>[[x]]</c>).</returns>
-    private static bool IsDecoration(ReadOnlySpan<char> rest) =>
-        (rest.StartsWith("<<") && rest.EndsWith(">>")) || (rest.StartsWith("[[") && rest.EndsWith("]]"));
 
     /// <summary>
     ///     Adds a stop or an end node; right after a while loop at the top level it becomes the loop's exit (PlantUML's

@@ -676,7 +676,7 @@ internal static partial class DiagramDetector
         }
 
         if (text.StartsWith(':') || text.StartsWith('|') || IsActivityArrow(text) || ActivityKeywords.Contains(word) ||
-            (word.Equals("end", StringComparison.OrdinalIgnoreCase) && IsActivityEnd(text)))
+            (word.Equals("end", StringComparison.OrdinalIgnoreCase) && IsActivityEnd(text)) || IsDecoratedAction(text))
         {
             return StatementFamily.Activity;
         }
@@ -755,6 +755,19 @@ internal static partial class DiagramDetector
                (text.StartsWith('(') && (text.Contains("elseif", StringComparison.OrdinalIgnoreCase) ||
                                          text.Contains("else if", StringComparison.OrdinalIgnoreCase) ||
                                          text.Contains("backward", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    ///     Decides whether a statement is an action with a color or a stereotype before it (<c>#red:text;</c>,
+    ///     <c>&lt;&lt;S&gt;&gt; :text;</c>).
+    /// </summary>
+    /// <param name="text">The statement text.</param>
+    /// <returns>True for such an action.</returns>
+    private static bool IsDecoratedAction(string text)
+    {
+        var i = text.StartsWith('#') ? EndOfColor(text, 0) : 0;
+        Stereotype.ReadNames(text, ref i);
+        return i > 0 && i < text.Length && text[i] == ':';
     }
 
     /// <summary>

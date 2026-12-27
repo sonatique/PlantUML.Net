@@ -13,15 +13,15 @@ namespace Sonatique.PlantUml.Activity;
 ///     <para>
 ///         The parser reads PlantUML's activity statements one by one, by their leading keywords and punctuation,
 ///         without regular expressions, and builds the instruction tree as PlantUML's <c>ActivityDiagram3</c> does:
-///         actions (<c>:text;</c>, on one line or many), <c>start</c>, <c>stop</c>, <c>end</c>, <c>kill</c>,
-///         <c>detach</c>, ifs (<c>if</c>, <c>elseif</c>, <c>else</c>, <c>endif</c>), while and repeat loops (with
+///         actions (<c>:text;</c>, on one line or many, with stereotypes and an address), <c>start</c>, <c>stop</c>,
+///         <c>end</c>, <c>kill</c>, <c>detach</c>, ifs (<c>if</c>, <c>elseif</c>, <c>else</c>, <c>endif</c>), while and repeat loops (with
 ///         <c>backward</c>), forks (<c>end fork</c> or <c>end merge</c>), splits, swimlanes, partitions and groups,
 ///         notes, arrows (<c>-&gt; label;</c>, <c>-[#color,dashed]-&gt;</c>), connectors (<c>(A)</c>), page texts,
 ///         <c>skinparam</c> and <c>scale</c>.
 ///     </para>
 ///     <para>
-///         A statement PlantUML accepts but this version does not draw (<c>switch</c>, <c>goto</c>, <c>break</c>, a box
-///         style such as <c>&lt;&lt;output&gt;&gt;</c>, a <c>package</c> frame, ...) is refused as
+///         A statement PlantUML accepts but this version does not draw (<c>switch</c>, <c>goto</c>, <c>break</c>, a
+///         <c>package</c> frame, ...) is refused as
 ///         <see cref="PlantUmlDiagnosticCodes.StatementUnsupported"/>, and a statement that is not valid PlantUML as
 ///         <see cref="PlantUmlDiagnosticCodes.SyntaxError"/>. The instructions, label lengths and block
 ///         nesting are bounded by <see cref="PlantUmlLimits"/> (<see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>).

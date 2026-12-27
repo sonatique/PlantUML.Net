@@ -35,6 +35,7 @@ public class PlantUmlReferenceColorTests
     [InlineData("activity", "23-text-blocks")]
     [InlineData("activity", "24-text-sizes")]
     [InlineData("activity", "30-colors")]
+    [InlineData("activity", "31-action-shapes")]
     [InlineData("class", "02-kinds")]
     [InlineData("class", "15-text-blocks")]
     [InlineData("class", "20-names-in-links")]

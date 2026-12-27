@@ -1,0 +1,31 @@
+@startuml
+start
+:a; <<input>>
+:b; <<output>>
+:c; <<procedure>>
+:d; <<load>>
+:e; <<save>>
+:f; <<continuous>>
+:g; <<task>>
+:plain; <<abc>>
+:in color; <<#pink>>
+:both; <<#line:blue>> <<input>>
+:address; [[http://a.b]]
+:all of them; <<output>> <<#aqua>> [[http://a.b{tip} x]]
+:two lines
+of text; <<Procedure>>
+if (x?) then (yes)
+  :left; <<input>>
+else (no)
+  :right side; <<load>>
+endif
+:event; <<trigger>>
+:send; <<send-signal>>
+:thing; <<object>>
+:signal; <<objectSignal>>
+:accept; <<acceptEvent>>
+:in time; <<timeEvent>>
+:alone; <<icon>>
+note right : beside
+stop
+@enduml

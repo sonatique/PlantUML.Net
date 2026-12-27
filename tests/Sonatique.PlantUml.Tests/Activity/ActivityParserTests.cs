@@ -31,6 +31,67 @@ public class ActivityParserTests
     }
 
     /// <summary>
+    ///     Validates the outline that the stereotypes of an action choose: the case and hyphens do not matter, the first
+    ///     name of an outline counts, and an icon is one only alone.
+    /// </summary>
+    /// <param name="statement">The action.</param>
+    /// <param name="shape">The outline.</param>
+    [Theory]
+    [InlineData(":a; <<input>>", "Input")]
+    [InlineData(":a; << Trigger >>", "Input")]
+    [InlineData(":a; <<output>>", "Output")]
+    [InlineData(":a; <<send-signal>>", "Output")]
+    [InlineData(":a; <<procedure>>", "Procedure")]
+    [InlineData(":a; <<load>>", "Load")]
+    [InlineData(":a; <<SAVE>>", "Save")]
+    [InlineData(":a; <<continuous>>", "Continuous")]
+    [InlineData(":a; <<task>>", "Task")]
+    [InlineData(":a; <<object>>", "Task")]
+    [InlineData(":a; <<objectSignal>>", "ObjectSignal")]
+    [InlineData(":a; <<acceptEvent>>", "AcceptEvent")]
+    [InlineData(":a; <<timeEvent>>", "TimeEvent")]
+    [InlineData(":a; <<icon>>", "Icon")]
+    [InlineData(":a; <<x>> <<icon>>", "Box")]
+    [InlineData(":a; <<in put>>", "Box")]
+    [InlineData(":a; <<x>> <<save>><<load>> [[http://a.b]]", "Save")]
+    [InlineData(":a\nb; <<input>>", "Input")]
+    [InlineData("#red:a\nb; <<input>>", "Input")]
+    [InlineData("<<input>> :a;", "Input")]
+    [InlineData("#red <<x>> <<input>>:a;", "Input")]
+    public void PlantUmlActivityParser_Stereotype_ChoosesTheOutline(string statement, string shape)
+    {
+        // Act
+        var action = Assert.IsType<ActivityAction>(ActivityTestHelpers.Parse(statement).Root.Items.Single());
+
+        // Assert
+        Assert.Equal(shape, action.Shape.ToString());
+        Assert.StartsWith("a", action.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Validates the colors in the stereotypes of an action: they win over those before the colon, and a later one
+    ///     over an earlier one.
+    /// </summary>
+    /// <param name="statement">The action.</param>
+    /// <param name="back">The fill.</param>
+    /// <param name="line">The outline, or null for the theme's.</param>
+    /// <param name="text">The text color, or null for the theme's.</param>
+    [Theory]
+    [InlineData("#blue:a; <<#red>>", "#red", null, null)]
+    [InlineData("#blue;line:green:a; <<input>> <<#red>>", "#red", "#green", null)]
+    [InlineData("#blue:a; <<##red>> <<###green>>", "#blue", "#red", "#green")]
+    [InlineData("<<#red>> :a; <<#blue;line:green>>", "#blue", "#green", null)]
+    public void PlantUmlActivityParser_ColorsInStereotypes_Win(string statement, string back, string? line, string? text)
+    {
+        // Act
+        var colors = Assert.IsType<ActivityAction>(ActivityTestHelpers.Parse(statement).Root.Items.Single()).Colors!;
+
+        // Assert
+        static Rgba32? Color(string? name) => name is null ? null : SkinParams.TryParseColor(name, out var color) ? color : throw new ArgumentException(name);
+        Assert.Equal((Color(back), Color(line), Color(text)), (colors.Back, colors.Line, colors.Text));
+    }
+
+    /// <summary>
     ///     Validates the ifs: the test, the labels, the elseif branches and the else branch.
     /// </summary>
     [Fact]

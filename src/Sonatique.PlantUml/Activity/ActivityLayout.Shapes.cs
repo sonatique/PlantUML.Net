@@ -18,7 +18,7 @@ internal enum ActivityShapeKind
     /// <summary>A closed outline (a diamond, an arrow head, a note).</summary>
     Polygon,
 
-    /// <summary>An open outline (the title tab of a group).</summary>
+    /// <summary>An open outline (the title tab of a group, the brackets of a continuous action).</summary>
     Path,
 
     /// <summary>A straight line.</summary>
