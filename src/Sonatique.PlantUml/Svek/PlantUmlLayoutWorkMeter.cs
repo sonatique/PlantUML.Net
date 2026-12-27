@@ -1,4 +1,3 @@
-using System.Globalization;
 using Sonatique.PlantUml.Dagre;
 
 namespace Sonatique.PlantUml.Svek;
@@ -57,7 +56,7 @@ internal sealed class PlantUmlLayoutWorkMeter : LayoutWorkMeter
     public override PlantUmlException LimitExceeded() =>
         new(
             PlantUmlDiagnosticCodes.LimitExceeded,
-            string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {MaxWork} units of work"),
+            "the diagram needs too much work to lay out",
             _location,
             "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
 
@@ -68,7 +67,7 @@ internal sealed class PlantUmlLayoutWorkMeter : LayoutWorkMeter
     public override PlantUmlException StackTooShort() =>
         new(
             PlantUmlDiagnosticCodes.LimitExceeded,
-            "the diagram is too large or nested too deeply for the stack of this thread",
+            "the diagram is too large, too long or nested too deeply to lay out on this thread",
             _location,
             "split the diagram, or draw it on a thread with a larger stack");
 }

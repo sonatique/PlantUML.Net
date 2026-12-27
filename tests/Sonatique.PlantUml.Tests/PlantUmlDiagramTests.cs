@@ -937,7 +937,7 @@ public class PlantUmlDiagramTests
 
         var refused = Assert.IsType<PlantUmlException>(WithShortStack(() => Record.Exception(() => PlantUmlDiagram.ToSvg(source))));
         Assert.Equal(
-            (2, 1, "the diagram is too large or nested too deeply for the stack of this thread"),
+            (2, 1, "the diagram is too large, too long or nested too deeply to lay out on this thread"),
             (refused.Line, refused.Column, refused.Message));
         Assert.Null(refused.InnerException);
     }

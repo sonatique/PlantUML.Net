@@ -204,7 +204,7 @@ internal sealed record DiagramRenderContext(
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {Limits.MaxLayoutWork} units of work"),
+                "the diagram needs too much work to lay out",
                 location,
                 "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
         }

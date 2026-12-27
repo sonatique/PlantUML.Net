@@ -1,5 +1,4 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
-using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -133,12 +132,11 @@ internal sealed partial class ActivityLayout
     {
         var before = Context.Work.Used;
         Context.Work.Used += units;
-        var limit = Context.Limits.MaxLayoutWork;
-        if (Context.Work.Used > limit)
+        if (Context.Work.Used > Context.Limits.MaxLayoutWork)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the layout needs more than {limit} units of work"),
+                "the diagram needs too much work to lay out",
                 _model.KeywordLocation,
                 "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
         }

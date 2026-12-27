@@ -117,7 +117,7 @@ public class SvekTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 2), (ex.Code, ex.Line));
-        Assert.Equal("the layout needs more than 100 units of work", ex.Message);
+        Assert.Equal("the diagram needs too much work to lay out", ex.Message);
         Assert.ThrowsAny<OperationCanceledException>(() => SvekLayout.Run(diagram, canceled));
     }
 

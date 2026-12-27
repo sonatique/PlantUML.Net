@@ -380,7 +380,7 @@ public class SequenceLayoutTests
 
             // Assert
             Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
-            Assert.Contains("units of work", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("too much work", ex.Message, StringComparison.Ordinal);
         }
     }
 

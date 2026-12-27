@@ -1099,7 +1099,7 @@ public class SvekLayoutTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 1, 1), (ex.Code, ex.Line, ex.Column));
-        Assert.Equal("the layout needs more than 50 units of work", ex.Message);
+        Assert.Equal("the diagram needs too much work to lay out", ex.Message);
     }
 
     /// <summary>
@@ -1566,7 +1566,7 @@ public class SvekLayoutTests
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 3, 1, 10L), (limit.Code, limit.Line, limit.Column, meter.Used));
-        Assert.Equal("the layout needs more than 10 units of work", limit.Message);
+        Assert.Equal("the diagram needs too much work to lay out", limit.Message);
         Assert.NotNull(limit.Hint);
     }
 

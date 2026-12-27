@@ -279,7 +279,7 @@ public class PlantUmlHardeningTests
 
         // Assert
         var ex = Assert.IsType<PlantUmlException>(error);
-        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, line, "the layout needs more than 50000000 units of work"), (ex.Code, ex.Line, ex.Message));
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, line, "the diagram needs too much work to lay out"), (ex.Code, ex.Line, ex.Message));
         Assert.InRange(bytes, 0, 1_200_000_000);
     }
 

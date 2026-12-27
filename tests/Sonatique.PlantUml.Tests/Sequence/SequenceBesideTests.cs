@@ -287,6 +287,6 @@ public class SequenceBesideTests
         var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Layout(body));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, "the layout needs more than 50000000 units of work"), (ex.Code, ex.Message));
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, "the diagram needs too much work to lay out"), (ex.Code, ex.Message));
     }
 }

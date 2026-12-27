@@ -253,7 +253,7 @@ public class PlantUmlPagesTests
     [InlineData("class A", "newpage\nclass A\n", 2_100, 4_001, "the pages up to this one have more than 2000 elements and notes or 500 links")]
     [InlineData("[A]", "newpage\n[A] - [B]\n", 600, 1_003, "the pages up to this one have more than 2000 elements and notes or 500 links")]
     [InlineData("A -> B", "newpage\n", 10_000, 0, "the diagram is longer than the limit of 50000 characters after preprocessing")]
-    [InlineData("A -> B ++", "group\nnewpage\n", 30, 2, "the layout needs more than 5000 units of work")]
+    [InlineData("A -> B ++", "group\nnewpage\n", 30, 2, "the diagram needs too much work to lay out")]
     public void PlantUmlPages_TooMany_AreRefusedAtTheirLine(string start, string page, int count, int line, string reason)
     {
         // Arrange
@@ -342,7 +342,7 @@ public class PlantUmlPagesTests
     private const string TooHigh = "the pages up to this one are more than 8192 pixels high together";
 
     /// <summary>The reason for pages that draw too much.</summary>
-    private const string TooMuch = "the layout needs more than 50000000 units of work";
+    private const string TooMuch = "the diagram needs too much work to lay out";
 
     /// <summary>
     ///     Gets six participants whose heads are tables.
