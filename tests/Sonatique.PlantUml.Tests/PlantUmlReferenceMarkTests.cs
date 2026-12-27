@@ -77,7 +77,10 @@ public class PlantUmlReferenceMarkTests
     /// </summary>
     /// <param name="type">The type folder.</param>
     /// <param name="name">The name of the page.</param>
-    /// <returns>PlantUML's page, ours, and the diagram of the page (that of all pages for a sequence diagram).</returns>
+    /// <returns>
+    ///     PlantUML's page, ours without the diagrams in its texts, and the diagram of the page (that of all pages for a
+    ///     sequence diagram).
+    /// </returns>
     internal static (XDocument Golden, Scene Scene, IPlantUmlDiagram Diagram) Load(string type, string name)
     {
         var diagram = DiagramOf(name);
@@ -85,7 +88,8 @@ public class PlantUmlReferenceMarkTests
         var pages = document.LayoutPages();
         Assert.Equal(PagesOf(type).Count((string page) => DiagramOf(page) == diagram), pages.Count);
         var index = name == diagram ? 0 : int.Parse(name[^3..], CultureInfo.InvariantCulture);
-        return (LoadGolden(type, name), pages[index], document.Diagram is PagedDiagram paged ? paged.Pages[index] : document.Diagram);
+        var page = pages[index] with { Items = pages[index].Items.Where(i => i.Role != "nested").ToList() };
+        return (LoadGolden(type, name), page, document.Diagram is PagedDiagram paged ? paged.Pages[index] : document.Diagram);
     }
 
     /// <summary>

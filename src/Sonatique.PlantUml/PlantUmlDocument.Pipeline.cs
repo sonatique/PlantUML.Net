@@ -157,7 +157,40 @@ internal sealed class PagedDiagram : IPlantUmlDiagram
 internal sealed record DiagramRenderContext(
     PlantUmlLimits Limits,
     TextLayout Text,
-    CancellationToken CancellationToken);
+    CancellationToken CancellationToken)
+{
+    /// <summary>
+    ///     Gets how deep the diagram is nested in the texts of others; 0 for the one that is drawn.
+    /// </summary>
+    public int Depth { get; init; }
+
+    /// <summary>
+    ///     Gets the work of the picture so far, which the diagrams in its texts share.
+    /// </summary>
+    public LayoutWork Work { get; init; } = new();
+}
+
+/// <summary>
+///     What a picture has used of its limits: its diagram and all the ones in its texts. One picture is drawn on one
+///     thread.
+/// </summary>
+internal sealed class LayoutWork
+{
+    /// <summary>
+    ///     Gets or sets the units of work.
+    /// </summary>
+    public long Used { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the number of nodes.
+    /// </summary>
+    public int Nodes { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the number of edges.
+    /// </summary>
+    public int Edges { get; set; }
+}
 
 /// <summary>
 ///     The registry of the diagram parsers: which subsystem parses which supported diagram type.

@@ -56,7 +56,7 @@ internal abstract class LayoutWorkMeter
     /// <summary>
     ///     Gets the work charged so far.
     /// </summary>
-    public long Used { get; private set; }
+    public virtual long Used { get; protected set; }
 
     /// <summary>
     ///     Charges work, after checking for cancellation.

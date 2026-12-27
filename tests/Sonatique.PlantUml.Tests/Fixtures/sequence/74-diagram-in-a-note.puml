@@ -1,0 +1,52 @@
+@startuml
+' Diagrams in the texts of a diagram: each one is drawn as if it stood alone, on its own background
+skinparam maxMessageSize 100
+title
+Orders
+{{
+Shop -> Stock : a title too
+}}
+end title
+participant "Shop\n{{\nA -> B\n}}" as Shop
+Shop -> Stock : reserve
+note right
+How the stock **works**:
+{{
+skinparam backgroundColor #FFF8DC
+title Reserve
+participant Clerk
+Clerk -> Shelf : takes a long, long message
+note right of Shelf
+{{
+Shelf -> Box : a level deeper
+}}
+end note
+Shelf --> Clerk : gives café
+}}
+* and a list
+* after it
+{{
+A -> B : last
+}}
+
+end note
+Stock -> Shop : or one line\n{{\nautonumber\nX -> Y : one\nY -> X : two\n}}
+== Later\n{{\nactor Boss\nBoss -> Boss : waits\n}} ==
+loop {{ is a word
+Shop -> Stock : {{ }}
+end
+note over Shop
+{{uml
+A -> B : first
+}}
+{{
+A -> B : second
+}}
+end note
+legend
+{{
+database D
+D ->] : out
+}}
+end legend
+@enduml

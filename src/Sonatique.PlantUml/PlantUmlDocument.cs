@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Syntax;
 
@@ -23,19 +24,27 @@ namespace Sonatique.PlantUml;
 /// </remarks>
 internal sealed class PlantUmlDocument
 {
+    /// <summary>How deep a diagram may be nested in the texts of others.</summary>
+    private const int MaxDepth = 3;
+
     /// <summary>The limits the document was read with, which bound its layout too.</summary>
     private readonly PlantUmlLimits _limits;
+
+    /// <summary>The text of the diagram, with the diagrams in its texts.</summary>
+    private readonly PreprocessedSource _source;
 
     /// <summary>
     ///     Initializes a document.
     /// </summary>
     /// <param name="diagramType">The detected diagram type.</param>
     /// <param name="diagram">The parsed diagram.</param>
+    /// <param name="source">The text of the diagram.</param>
     /// <param name="limits">The limits of the call.</param>
-    private PlantUmlDocument(string diagramType, IPlantUmlDiagram diagram, PlantUmlLimits limits)
+    private PlantUmlDocument(string diagramType, IPlantUmlDiagram diagram, PreprocessedSource source, PlantUmlLimits limits)
     {
         DiagramType = diagramType;
         Diagram = diagram;
+        _source = source;
         _limits = limits;
     }
 
@@ -49,7 +58,7 @@ internal sealed class PlantUmlDocument
     ///     Gets the title of the diagram (its <c>title</c> statement, the lines of a multi-line title joined with line
     ///     feeds, a doubled backslash as the one that is drawn), or <see langword="null"/> when it has none.
     /// </summary>
-    public string? Title => Diagram.Title?.Replace("\\\\", "\\", StringComparison.Ordinal);
+    public string? Title => Diagram.Title is { } title ? NestedDiagrams.Shown(title).Replace("\\\\", "\\", StringComparison.Ordinal) : null;
 
     /// <summary>
     ///     Gets the number of nodes of the diagram (the participants of a sequence diagram).
@@ -90,7 +99,20 @@ internal sealed class PlantUmlDocument
         limits ??= PlantUmlLimits.Default;
 
         // The pipeline of PlantUML's reading: frame and preprocess, detect the type, then parse it
-        var source = Preprocessor.Run(text, limits, cancellationToken);
+        return ParseBlock(Preprocessor.Run(NestedDiagrams.WithoutMarks(text), limits, cancellationToken).Block, limits, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Parses a preprocessed diagram.
+    /// </summary>
+    /// <param name="block">The diagram.</param>
+    /// <param name="limits">The limits.</param>
+    /// <param name="cancellationToken">A token that stops the reading.</param>
+    /// <returns>The parsed document.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the text holds no diagram that can be drawn, or exceeds a limit.</exception>
+    private static PlantUmlDocument ParseBlock(DiagramBlock block, PlantUmlLimits limits, CancellationToken cancellationToken)
+    {
+        var source = NestedDiagrams.TakeOut(block);
         var detected = DiagramDetector.Detect(source, cancellationToken);
         try
         {
@@ -114,7 +136,7 @@ internal sealed class PlantUmlDocument
         }
 
         PlantUmlDocument Read(DetectedDiagram kind) =>
-            new(kind.DiagramType, DiagramRegistry.Parse(kind, source, limits, cancellationToken), limits);
+            new(kind.DiagramType, DiagramRegistry.Parse(kind, source, limits, cancellationToken), source, limits);
     }
 
     /// <summary>
@@ -136,9 +158,57 @@ internal sealed class PlantUmlDocument
     /// <returns>The pages from top to bottom.</returns>
     /// <exception cref="PlantUmlException">Thrown as by <see cref="LayoutScene"/>.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
-    internal IReadOnlyList<Scene> LayoutPages(CancellationToken cancellationToken = default)
+    internal IReadOnlyList<Scene> LayoutPages(CancellationToken cancellationToken = default) => LayoutPages(0, new LayoutWork(), cancellationToken);
+
+    /// <summary>
+    ///     Lays the diagram out with the diagrams in its texts.
+    /// </summary>
+    /// <param name="depth">How deep the diagram is nested.</param>
+    /// <param name="work">The work of the picture so far.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <returns>The pages from top to bottom.</returns>
+    /// <exception cref="PlantUmlException">Thrown as by <see cref="LayoutScene"/>.</exception>
+    private IReadOnlyList<Scene> LayoutPages(int depth, LayoutWork work, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Diagram.LayoutPages(new DiagramRenderContext(_limits, new TextLayout(), cancellationToken));
+        work.Nodes += NodeCount;
+        work.Edges += EdgeCount;
+        if (depth > 0 && (work.Nodes > _limits.MaxNodes || work.Edges > _limits.MaxEdges))
+        {
+            throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(CultureInfo.InvariantCulture, $"the diagram and the ones in its texts up to this one have more than {_limits.MaxNodes} elements and notes or {_limits.MaxEdges} links"),
+                _source.Block.Location,
+                "draw some of them as a diagram of their own");
+        }
+
+        // (an element can lay out its text more than once)
+        var drawn = new Dictionary<DiagramBlock, Scene>();
+        List<SourceStatement>? settings = null;
+        var text = new TextLayout { Nested = _source.Nested, DrawNested = Draw };
+        return Diagram.LayoutPages(new DiagramRenderContext(_limits, text, cancellationToken) { Depth = depth, Work = work });
+
+        Scene Draw(DiagramBlock nested)
+        {
+            if (depth == MaxDepth)
+            {
+                throw new PlantUmlException(
+                    PlantUmlDiagnosticCodes.LimitExceeded,
+                    string.Create(CultureInfo.InvariantCulture, $"the diagram is nested more than {MaxDepth} deep in the texts of others"),
+                    nested.Location,
+                    "draw it as a diagram of its own");
+            }
+
+            if (!drawn.TryGetValue(nested, out var scene))
+            {
+                settings ??= NestedDiagrams.SettingsOf(_source.Block);
+
+                // (settings alone are no diagram)
+                var block = nested.Statements.Any(s => s.Text.Length > 0) ? nested with { Statements = [.. settings, .. nested.Statements] } : nested;
+                drawn[nested] = scene = ScenePages.Stack(ParseBlock(block, _limits, cancellationToken).LayoutPages(depth + 1, work, cancellationToken));
+            }
+
+            return scene;
+        }
     }
 }

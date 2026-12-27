@@ -463,9 +463,6 @@ internal sealed partial class SequenceLayout
     /// <summary>The left of every head side by side, without any space: where PlantUML starts to move them.</summary>
     private readonly double[] _starts;
 
-    /// <summary>The work done so far.</summary>
-    private long _work;
-
     /// <summary>
     ///     Initializes a layout.
     /// </summary>
@@ -526,10 +523,11 @@ internal sealed partial class SequenceLayout
     /// <exception cref="PlantUmlException">Thrown when the work exceeds the limit.</exception>
     private void Tick(long units = 1)
     {
-        var before = _work;
-        _work += units;
+        var work = _context.Work;
+        var before = work.Used;
+        work.Used += units;
         var limit = _context.Limits.MaxLayoutWork;
-        if (_work > limit)
+        if (work.Used > limit)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
@@ -538,7 +536,7 @@ internal sealed partial class SequenceLayout
                 "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
         }
 
-        if (before / CancellationStride != _work / CancellationStride)
+        if (before / CancellationStride != work.Used / CancellationStride)
         {
             _context.CancellationToken.ThrowIfCancellationRequested();
         }

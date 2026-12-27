@@ -76,7 +76,7 @@ internal static partial class SequenceRenderer
                 break;
         }
 
-        items.AddRange(parts.Select(p => p with { Role = p.Role is "class-spot" or "class-spot-text" ? p.Role : role, Id = code }));
+        items.AddRange(parts.Select(p => p with { Role = p.Role is "class-spot" or "class-spot-text" or "nested" ? p.Role : role, Id = code }));
     }
 
     /// <summary>

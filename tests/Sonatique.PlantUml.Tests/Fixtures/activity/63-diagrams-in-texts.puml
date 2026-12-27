@@ -1,0 +1,21 @@
+@startuml
+' Diagrams in the texts of actions, of their notes and of the page
+header a\n{{\nA -> B\n}}
+start
+:Ask the stock
+{{
+Shop -> Stock : asks
+Stock --> Shop : answers
+}}
+and wait;
+note right
+What the **stock** does:
+{{
+start
+:count;
+stop
+}}
+end note
+:one line\n{{\nX -> Y\n}};
+stop
+@enduml

@@ -101,8 +101,16 @@ internal static partial class ClassRenderer
     {
         var iconSize = painter.Theme.ClassAttributeIconSize;
         var rows = new List<MemberRow>();
-        foreach (var (line, isMethod) in lines)
+
+        // (as in PlantUML, the diagrams between the members stand below them)
+        foreach (var (line, isMethod) in lines.OrderBy(l => NestedDiagrams.IndexOf(l.Line) is not null))
         {
+            if (NestedDiagrams.IndexOf(line) is not null)
+            {
+                rows.Add(new MemberRow(null, MemberVisibility.None, false, painter.Layout(line, painter.MemberStyle)));
+                continue;
+            }
+
             var member = ClassMember.Parse(line);
             var shown = iconSize == 0 ? ClassMember.CharacterOf(member.Visibility) + member.Text : member.Text;
             var text = painter.Layout(shown, painter.MemberStyle, member.IsAbstract, TextMode.NoUnderscores);
@@ -180,7 +188,7 @@ internal static partial class ClassRenderer
                     with { Id = painter.Id };
             }
 
-            foreach (var item in painter.DrawText(row.Text, areaX + compartment.IconColumn, y + ((height - row.Text.Height) / 2), TextAlign.Left, "class-member"))
+            foreach (var item in painter.DrawText(row.Text, areaX + compartment.IconsOf(row), y + ((height - row.Text.Height) / 2), TextAlign.Left, "class-member"))
             {
                 yield return item;
             }
@@ -293,7 +301,7 @@ internal static partial class ClassRenderer
     /// <summary>
     ///     One member row of a compartment.
     /// </summary>
-    /// <param name="Line">The line of the body, or null for a tree or a table.</param>
+    /// <param name="Line">The line of the body, or null for a tree, a table, or a nested diagram.</param>
     /// <param name="Visibility">The visibility.</param>
     /// <param name="IsMethod">Whether the member is a method (its icon is filled).</param>
     /// <param name="Text">The laid-out text.</param>
@@ -322,7 +330,7 @@ internal static partial class ClassRenderer
         public double Below { get; init; }
 
         /// <summary>Gets the width of the members.</summary>
-        public double AreaWidth => (Rows.Count == 0 ? 0 : Rows.Max(r => r.Text.Width)) + IconColumn;
+        public double AreaWidth => Rows.Count == 0 ? 0 : Rows.Max(r => IconsOf(r) + r.Text.Width);
 
         /// <summary>Gets the height of the members: as in PlantUML that of their texts, also where an icon is taller.</summary>
         public double AreaHeight => Rows.Sum(row => row.Text.Height);
@@ -334,6 +342,13 @@ internal static partial class ClassRenderer
         public double Height => Title is null
             ? AreaHeight + (2 * MarginY) + Below
             : (Title.Height / 2) + Math.Max((Title.Height / 2) + AreaHeight + MarginY, Title.Height);
+
+        /// <summary>
+        ///     Gets the room for the icons before a row; a nested diagram has none.
+        /// </summary>
+        /// <param name="row">The row.</param>
+        /// <returns>The width.</returns>
+        public double IconsOf(MemberRow row) => row.Line is null ? 0 : IconColumn;
 
         /// <summary>
         ///     Gets the height of a row: its text, or the icon (its size plus 1, a member without a visibility 1) when it

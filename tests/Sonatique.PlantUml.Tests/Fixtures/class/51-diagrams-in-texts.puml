@@ -1,0 +1,42 @@
+@startuml
+' Diagrams in the texts of a class diagram: in a body they stand below the members of their part
+title Shop\n{{\nBuyer -> Shop : asks\n}}
+class Order {
+- number : int
+{{
+Shop -> Stock : asks
+}}
++ pay()
+.. later ..
+{{
+!pragma layout smetana
+class Line {
++ count : int
+}
+}}
+{{
+A -> B
+}}
+{field} text
+}
+class Line {
+{{
+X -> Y : alone
+}}
+}
+Order --> Line : has\n{{\nP -> Q\n}}
+note right of Order
+In a **note**:
+{{
+Shop -> Order : pay()
+note left : a note in it
+}}
+end note
+note "one line\n{{\nM -> N\n}}" as Free
+object Item {
+name = "Tea"
+{{
+actor Cook
+}}
+}
+@enduml

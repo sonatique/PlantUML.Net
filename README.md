@@ -52,6 +52,10 @@ For each kind, the library knows a subset of PlantUML's language, not all of it.
 `newpage` begins a new page in all kinds but activity and state diagrams, as in PlantUML. The pages of a diagram stand
 below one another in one SVG. `autonewpage` begins no page, as in PlantUML.
 
+A text can hold a diagram: the lines from `{{` to `}}` in a note, a title, the body of a class and so on. It is drawn in
+the text, up to three deep. It counts against the same limits as the diagram around it, and an error in it refuses the
+whole text.
+
 ## What is refused
 
 Anything else ends in a `PlantUmlException`: another kind of diagram, a statement that cannot be read or is not

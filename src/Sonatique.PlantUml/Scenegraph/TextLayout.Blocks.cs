@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Scenegraph;
 
@@ -112,7 +113,8 @@ internal sealed partial class TextLayout
     /// <param name="color">The base color.</param>
     /// <param name="wrapWidth">The width at which lines are wrapped, or zero.</param>
     /// <param name="mode">The markup that the text has.</param>
-    private sealed partial class BlockReader(TextLayout layout, SceneFont font, Rgba32 color, double wrapWidth, TextMode mode)
+    /// <param name="location">The location of the text.</param>
+    private sealed partial class BlockReader(TextLayout layout, SceneFont font, Rgba32 color, double wrapWidth, TextMode mode, PlantUmlLocation location)
     {
         /// <summary>The size of a level of a tree.</summary>
         private const double TreeStep = 8;
@@ -155,6 +157,9 @@ internal sealed partial class TextLayout
                     ReadSection(sources, start, i);
                     start = i;
                 }
+
+                // (the rules in a nested diagram are its own)
+                i = Math.Max(i, NestedDiagrams.EndOf(sources, i));
             }
 
             ReadSection(sources, start, sources.Count);
@@ -216,6 +221,14 @@ internal sealed partial class TextLayout
             while (i < end)
             {
                 var source = sources[i];
+                var close = NestedDiagrams.EndOf(sources, i);
+                if (layout.DrawNested is not null && (close >= 0 || NestedDiagrams.IndexOf(source) is not null))
+                {
+                    AddDiagram(layout.DiagramAt(sources, i, close, location));
+                    i = Math.Max(i, close) + 1;
+                    continue;
+                }
+
                 if (mode == TextMode.Line)
                 {
                     AddText(source, font);
@@ -250,10 +263,11 @@ internal sealed partial class TextLayout
                 }
                 else if (source == "<code>")
                 {
-                    var close = sources.IndexOf("</code>", i + 1, end - i - 1);
+                    // (as in PlantUML, a diagram ends the code, and the closing mark after it is text)
+                    close = sources.FindIndex(i + 1, end - i - 1, line => line == "</code>" || NestedDiagrams.IndexOf(line) is not null);
                     close = close < 0 ? end : close;
                     AddCode(sources.GetRange(i + 1, close - i - 1));
-                    i = close + 1;
+                    i = close < end && sources[close] == "</code>" ? close + 1 : close;
                     continue;
                 }
                 else
@@ -263,6 +277,17 @@ internal sealed partial class TextLayout
 
                 i++;
             }
+        }
+
+        /// <summary>
+        ///     Adds the picture of a nested diagram as a line of its own.
+        /// </summary>
+        /// <param name="scene">The diagram.</param>
+        private void AddDiagram(Scene scene)
+        {
+            var (width, height) = ScenePages.SizeOf(scene);
+            var background = new ScenePath(SceneShapes.Rect(0, 0, width, height)) { Role = string.Empty, Fill = scene.Background };
+            _lines.Add(new TextLine([], width, height, 0) { Diagram = [background, .. ScenePages.Placed(scene, 0, 0)] });
         }
 
         /// <summary>
@@ -416,7 +441,7 @@ internal sealed partial class TextLayout
         /// <returns>The title.</returns>
         private TextBlock TitleOf(string title)
         {
-            var reader = new BlockReader(layout, font, color, 0, TextMode.Full);
+            var reader = new BlockReader(layout, font, color, 0, TextMode.Full, location);
             var block = new TextBlock(reader.Read([title]));
             if (reader.Unsupported is { } markup)
             {

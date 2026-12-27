@@ -65,9 +65,6 @@ internal sealed partial class ActivityLayout
     /// <summary>The texts of the arrows by their blocks.</summary>
     private readonly Dictionary<TextBlock, string> _arrowTexts = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The work done so far.</summary>
-    private long _work;
-
     /// <summary>
     ///     Initializes a layout.
     /// </summary>
@@ -134,10 +131,10 @@ internal sealed partial class ActivityLayout
     /// <exception cref="PlantUmlException">Thrown when the work exceeds the limit.</exception>
     public void Tick(long units = 1)
     {
-        var before = _work;
-        _work += units;
+        var before = Context.Work.Used;
+        Context.Work.Used += units;
         var limit = Context.Limits.MaxLayoutWork;
-        if (_work > limit)
+        if (Context.Work.Used > limit)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
@@ -146,7 +143,7 @@ internal sealed partial class ActivityLayout
                 "simplify the diagram, or raise PlantUmlLimits.MaxLayoutWork when the source is trusted");
         }
 
-        if (before / CancellationStride != _work / CancellationStride)
+        if (before / CancellationStride != Context.Work.Used / CancellationStride)
         {
             Context.CancellationToken.ThrowIfCancellationRequested();
         }

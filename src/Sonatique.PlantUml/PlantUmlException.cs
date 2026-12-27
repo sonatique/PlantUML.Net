@@ -1,3 +1,5 @@
+using Sonatique.PlantUml.Syntax;
+
 namespace Sonatique.PlantUml;
 
 /// <summary>
@@ -19,7 +21,7 @@ public sealed class PlantUmlException : Exception
     /// <param name="hint">The suggested fix, or null.</param>
     /// <param name="innerException">The defect that ended the drawing, or null.</param>
     internal PlantUmlException(string code, string reason, PlantUmlLocation location, string? hint = null, Exception? innerException = null)
-        : base(reason, innerException)
+        : base(NestedDiagrams.Shown(reason), innerException)
     {
         Code = code;
         Line = location.Line;

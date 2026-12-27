@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Sonatique.PlantUml.Activity;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 
@@ -85,19 +86,14 @@ public class PlantUmlReferenceLayoutTests
     [MemberData(nameof(ActivityFixtures))]
     public void PlantUml_Activity_ReferenceLayout_MatchesPlantUml(string name)
     {
-        // Arrange
-        var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "activity", name + ".puml"));
-        var golden = PlantUmlReferenceMarkTests.LoadGolden("activity", name);
-        var document = PlantUmlDocument.Parse(text);
+        // Act
+        var (golden, scene, diagram) = PlantUmlReferenceMarkTests.Load("activity", name);
 
         // (the line of a split with hidden arrows takes its place, but nobody sees it)
         golden.Descendants(Svg + "line").Where(l => l.Attribute("style")!.Value == "stroke:none;").Remove();
 
-        // Act
-        var scene = document.LayoutScene();
-
         // Assert
-        Assert.Equal("activity", document.DiagramType);
+        Assert.IsType<ActivityModel>(diagram);
         AssertSize(golden, scene.ViewBox);
         AssertTexts(golden, scene);
         AssertLinesAndMarks(golden, scene);

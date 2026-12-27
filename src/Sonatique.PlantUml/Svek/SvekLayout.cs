@@ -297,7 +297,7 @@ internal sealed partial class SvekLayout
     {
         ArgumentNullException.ThrowIfNull(diagram);
         ArgumentNullException.ThrowIfNull(context);
-        return Run(diagram, context, new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, diagram.Location, context.CancellationToken));
+        return Run(diagram, context, new PlantUmlLayoutWorkMeter(context.Limits.MaxLayoutWork, diagram.Location, context.CancellationToken, context.Work));
     }
 
     /// <summary>

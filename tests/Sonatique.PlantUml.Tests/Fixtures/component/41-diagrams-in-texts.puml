@@ -1,0 +1,27 @@
+@startuml
+' Diagrams in the texts of components, of their links and of their notes
+component Shop [
+The shop
+{{
+Buyer -> Seller : asks
+}}
+----
+{{
+!pragma layout smetana
+[Till]
+}}
+]
+database "Stock\n{{\nIn -> Out\n}}" as Stock
+Shop --> Stock : reads\n{{\nR -> S : one\n}}
+note left of Shop
+{{
+A -> B : a note
+}}
+end note
+legend
+{{
+!pragma layout smetana
+usecase Sell
+}}
+end legend
+@enduml

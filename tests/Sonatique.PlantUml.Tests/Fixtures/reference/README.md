@@ -8,6 +8,10 @@ The `*.svg` files are what PlantUML draws for the test diagrams, one folder for 
   (class, object, state, use case, component and deployment) were drawn with `-Playout=smetana`.
 - A diagram with pages has one picture for each page: `50-pages.svg`, `50-pages_001.svg` and so on. For a graph diagram
   the program writes only the first page. The other ones come from the same program through its Java interface.
+- `-Playout=smetana` reaches neither the later pages nor a diagram inside a text. Their sources say
+  `!pragma layout smetana` instead.
+- The diagrams with others inside their texts (such as `51-diagrams-in-texts`) were drawn with `-Dfile.encoding=UTF-8`,
+  because PlantUML writes the inner pictures in the encoding of the machine.
 - The inputs were written for CanvasNet or for this library. The pictures contain no PlantUML source.
 
 The test project reads them.

@@ -3,8 +3,10 @@
 :Buyer: --> (Pay)
 Clerk --> (Pay)
 newpage
+!pragma layout smetana
 Clerk -- Shop
 newpage
+!pragma layout smetana
 actor/ Owner
 usecase "Close the\nshop" as Close
 Owner --> Close : in the evening

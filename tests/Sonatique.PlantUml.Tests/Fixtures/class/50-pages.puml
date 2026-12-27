@@ -14,12 +14,15 @@ class Line
 Order *-- Line : has
 }
 NewPage
+!pragma layout smetana
 class Order
 note right of Order : another one
 class newpage
 newpage --> Order : is a name
 newpage
+!pragma layout smetana
 newpage
+!pragma layout smetana
 left to right direction
 footer Last page
 skinparam roundCorner 12
@@ -31,6 +34,7 @@ LARGE
 package kinds {
 Stock ..> Kind
 newpage
+!pragma layout smetana
 class Late
 }
 @enduml

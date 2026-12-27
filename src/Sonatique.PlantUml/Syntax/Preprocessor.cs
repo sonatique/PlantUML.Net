@@ -20,7 +20,13 @@ internal sealed record DiagramBlock(string? Tag, PlantUmlLocation Location, IRea
 ///     The result of preprocessing a text: its diagram block.
 /// </summary>
 /// <param name="Block">The diagram block.</param>
-internal sealed record PreprocessedSource(DiagramBlock Block);
+internal sealed record PreprocessedSource(DiagramBlock Block)
+{
+    /// <summary>
+    ///     Gets the diagrams in the texts of the block, in the order of their marks (<see cref="NestedDiagrams"/>).
+    /// </summary>
+    public IReadOnlyList<DiagramBlock> Nested { get; init; } = [];
+}
 
 /// <summary>
 ///     Prepares a PlantUML text for detection and parsing: finds the diagram block, removes the comments, joins

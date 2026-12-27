@@ -14,7 +14,7 @@ namespace Sonatique.PlantUml.Svek;
 ///         with <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/>, located at the diagram's first statement. One
 ///         meter serves one <see cref="SvekLayout"/> call: the dagre runs of every cluster laid out on its own and the
 ///         loops of the engine's own post-processing charge it, so the whole layout of a diagram is bounded by one
-///         budget.
+///         budget, which the diagrams in its texts share.
 ///     </para>
 ///     <para>
 ///         One meter serves one diagram on one thread.
@@ -25,17 +25,29 @@ internal sealed class PlantUmlLayoutWorkMeter : LayoutWorkMeter
     /// <summary>The location the failure is reported at.</summary>
     private readonly PlantUmlLocation _location;
 
+    /// <summary>The work of the picture that holds the diagram.</summary>
+    private readonly LayoutWork _work;
+
     /// <summary>
     ///     Initializes a meter.
     /// </summary>
     /// <param name="maxWork">The most work allowed; at least one (normally <see cref="PlantUmlLimits.MaxLayoutWork"/>).</param>
     /// <param name="location">The location a failure is reported at (the diagram's first statement).</param>
     /// <param name="cancellationToken">The cancellation token of the call.</param>
+    /// <param name="work">The work of the picture so far, or null when the diagram is all of it.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxWork"/> is less than one.</exception>
-    public PlantUmlLayoutWorkMeter(long maxWork, PlantUmlLocation location, CancellationToken cancellationToken)
+    public PlantUmlLayoutWorkMeter(long maxWork, PlantUmlLocation location, CancellationToken cancellationToken, LayoutWork? work = null)
         : base(maxWork, cancellationToken)
     {
         _location = location;
+        _work = work ?? new LayoutWork();
+    }
+
+    /// <inheritdoc/>
+    public override long Used
+    {
+        get => _work.Used;
+        protected set => _work.Used = value;
     }
 
     /// <summary>

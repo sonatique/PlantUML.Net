@@ -78,6 +78,12 @@ internal sealed record TextLine(IReadOnlyList<SceneTextRun> Runs, double Width, 
     public IReadOnlyList<SceneItem> Marks { get; init; } = [];
 
     /// <summary>
+    ///     Gets the picture of a nested diagram, which keeps its look, placed as <see cref="Marks"/>. Its parts are no parts
+    ///     of the diagram that has the text, so their role is <c>nested</c>.
+    /// </summary>
+    public IReadOnlyList<SceneItem> Diagram { get; init; } = [];
+
+    /// <summary>
     ///     Gets the rule at half the height of the line, or null.
     /// </summary>
     public TextRule? Rule { get; init; }
@@ -179,6 +185,11 @@ internal sealed record TextBlock(IReadOnlyList<TextLine> Lines)
                     : item;
             }
 
+            foreach (var item in textLine.Diagram)
+            {
+                yield return ScenePage.Translate(item, lineX, y) with { Role = "nested", Id = null };
+            }
+
             // As in PlantUML, a text starts after the blanks at its start, which are measured but not drawn
             var (runs, start, blanks) = (textLine.Runs, lineX + textLine.Indent, new List<SceneTextRun>());
             while (runs.Count > 0 && (runs[0].Text.Length == 0 || runs[0].Text[0] == ' '))
@@ -246,6 +257,19 @@ internal sealed partial class TextLayout
 
     /// <summary>The family of code and of text between doubled quotes.</summary>
     private const string MonospacedFamily = "Monospaced";
+
+    /// <summary>The diagrams that were found in texts of one statement.</summary>
+    private readonly Dictionary<(PlantUmlLocation Location, string Text), DiagramBlock> _diagrams = [];
+
+    /// <summary>
+    ///     Gets the diagrams in the texts, in the order of their marks.
+    /// </summary>
+    public IReadOnlyList<DiagramBlock> Nested { get; init; } = [];
+
+    /// <summary>
+    ///     Gets what draws a diagram in a text, or null where the texts have none.
+    /// </summary>
+    public Func<DiagramBlock, Scene>? DrawNested { get; init; }
 
     /// <summary>
     ///     Gets the font that measures a PlantUML font family.
@@ -329,8 +353,14 @@ internal sealed partial class TextLayout
             display = string.Concat(display.Select(c => c is >= Hidden and <= HiddenBackslash ? '\uFFFD' : c));
         }
 
-        var reader = new BlockReader(this, font, color, wrapWidth, mode);
+        var reader = new BlockReader(this, font, color, wrapWidth, mode, location);
         var sources = SplitLines(display, out var natural).ConvertAll(line => SvekSyntax.Guillemets(line));
+        if (sources.Count > 1 && sources[^1].Length == 0 && NestedDiagrams.IndexOf(sources[^2]) is not null)
+        {
+            // (as in PlantUML, one empty line after a diagram that ends a text is not of the text)
+            sources.RemoveAt(sources.Count - 1);
+        }
+
         var block = new TextBlock(reader.Read(sources)) { Natural = mode == TextMode.Body ? null : natural };
         if (reader.Unsupported is { } markup)
         {
@@ -342,6 +372,40 @@ internal sealed partial class TextLayout
         }
 
         return block;
+    }
+
+    /// <summary>
+    ///     Draws the diagram that lines of a text hold.
+    /// </summary>
+    /// <param name="lines">The lines.</param>
+    /// <param name="start">The index of its first line, or of its mark.</param>
+    /// <param name="end">The index of its last line, or -1 for a mark.</param>
+    /// <param name="location">The location of the text.</param>
+    /// <returns>The drawing.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the diagram cannot be drawn.</exception>
+    private Scene DiagramAt(List<string> lines, int start, int end, PlantUmlLocation location)
+    {
+        if (end < 0)
+        {
+            return DrawNested!(Nested[NestedDiagrams.IndexOf(lines[start])!.Value]);
+        }
+
+        try
+        {
+            // (an element can lay out its text more than once, and its diagram counts once)
+            var key = (location, string.Join('\n', lines.GetRange(start, end - start)));
+            if (!_diagrams.TryGetValue(key, out var diagram))
+            {
+                _diagrams[key] = diagram = NestedDiagrams.Read(lines, start, end);
+            }
+
+            return DrawNested!(diagram);
+        }
+        catch (PlantUmlException e)
+        {
+            // (the diagram is in one statement, so its place is that of the statement)
+            throw new PlantUmlException(e.Code, e.Message, location, e.Hint, e.InnerException);
+        }
     }
 
     /// <summary>

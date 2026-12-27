@@ -276,8 +276,9 @@ internal static class ClassBody
     ///     Decides whether a body line divides the body into blocks, so that it is not split into fields and methods.
     /// </summary>
     /// <param name="line">The line.</param>
-    /// <returns>True for a separator and for a line of a tree or a table, without blanks before them.</returns>
-    public static bool StartsBlock(string line) => IsSeparator(line) || line.StartsWith("|_", StringComparison.Ordinal) || TextLayout.IsTable(line);
+    /// <returns>True for a separator, for a line of a tree or a table without blanks before them, and for a nested diagram.</returns>
+    public static bool StartsBlock(string line) =>
+        IsSeparator(line) || line.StartsWith("|_", StringComparison.Ordinal) || TextLayout.IsTable(line) || NestedDiagrams.IndexOf(line) is not null;
 
     /// <summary>
     ///     Gets the title of a separator (the text between its marks), or null when it has none.
