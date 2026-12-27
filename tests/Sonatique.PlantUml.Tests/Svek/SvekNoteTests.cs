@@ -231,16 +231,8 @@ public class SvekNoteTests
     [InlineData("state", "frame S {\nstate A\n}\nnote left of S : x", false)]
     public void PlantUmlSvekNotes_NotBesideAnElement_HaveALineOrAPointer(string type, string body, bool points)
     {
-        // Arrange
-        var diagram = type switch
-        {
-            "class" => ClassTestHelpers.Parse(body).Lower(Context()),
-            "state" => StateTestHelpers.Parse(body).Lower(Context()),
-            _ => DescriptionTestHelpers.Parse(body).Lower(Context()),
-        };
-
         // Act
-        var placement = Place(diagram);
+        var placement = Place(Lower(type, body));
 
         // Assert
         var note = placement.Notes.Single(n => n.Note.Text == "x");
@@ -254,6 +246,46 @@ public class SvekNoteTests
             var other = atStart ? tie.Link.To : tie.Link.From;
             var box = placement.Clusters.FirstOrDefault(c => ReferenceEquals(c.Cluster, other))?.Box ?? placement.Notes.Single(n => ReferenceEquals(n.Note, other)).Box;
             Assert.True(OnBorder(box, atStart ? tie.Route[^1] : tie.Route[0]));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the link between a note and an element or a composite state is drawn as a link when it has a label
+    ///     or labels at its ends, which a pointer would lose, and that the texts are beside the line and cover neither the note nor the element.
+    /// </summary>
+    /// <param name="type">The kind of diagram.</param>
+    /// <param name="body">The diagram body, with the note <c>x</c> and one link.</param>
+    /// <param name="texts">The texts of the link.</param>
+    [Theory]
+    [InlineData("class", "class A\nnote \"x\" as N\nN .. A : why", "why")]
+    [InlineData("class", "class A\nnote \"x\" as N\nA --> N : > why", "why")]
+    [InlineData("class", "class A\nnote \"x\" as N\nN \"0..1\" .. A", "0..1")]
+    [InlineData("class", "class A\nnote \"x\" as N\nN \"1\" .. \"*\" A : why", "1|*|why")]
+    [InlineData("class", "left to right direction\nclass A\nnote \"x\" as N\nN .. \"*\" A", "*")]
+    [InlineData("class", "class A\nnote \"x\" as N\nN . A : why", "why")]
+    [InlineData("description", "[A]\nnote \"x\" as N\nN .. A : why", "why")]
+    [InlineData("description", "[A]\nnote \"x\" as N\nA \"1\" -- \"*\" N", "1|*")]
+    [InlineData("state", "state A\nnote \"x\" as N\nN --> A : why", "why")]
+    [InlineData("state", "state A {\nstate B\n}\nnote \"x\" as N\nA --> N : why", "why")]
+    [InlineData("state", "state A {\nstate B\n--\nstate C\n}\nnote \"x\" as N\nN --> A : why", "why")]
+    [InlineData("state", "state S {\nstate A\n--\nstate C\n}\nnote \"x\" as N\nN --> A : why", "why")]
+    [InlineData("state", "state S {\nnote \"x\" as N\nstate A\n}\nN --> S : why", "why")]
+    public void PlantUmlSvekNotes_LinkWithTexts_IsNoPointer(string type, string body, string texts)
+    {
+        // Act
+        var placement = Place(Lower(type, body));
+        var svg = PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml");
+
+        // Assert
+        var note = placement.Notes.Single(n => n.Note.Text == "x");
+        var link = placement.Links.Single(l => ReferenceEquals(l.Link.From, note.Note) || ReferenceEquals(l.Link.To, note.Note));
+        Assert.Equal((true, null), (link.Drawn, note.PointerSide));
+        Assert.All(texts.Split('|'), text => Assert.Contains($">{text}</text>", svg, StringComparison.Ordinal));
+        foreach (var label in new[] { link.TailLabel, link.Label, link.HeadLabel }.OfType<PlacedLabel>())
+        {
+            Assert.Contains(link.Route.Zip(link.Route.Skip(1)), p => Overlap(label.Box, Between(p.First, p.Second)));
+            Assert.False(Overlap(label.Box, note.Box));
+            Assert.All(placement.Entities, e => Assert.False(Overlap(label.Box, e.Box)));
         }
     }
 
@@ -337,4 +369,26 @@ public class SvekNoteTests
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
         Assert.ThrowsAny<OperationCanceledException>(() => PlantUmlDocument.Parse(text).LayoutScene(canceled.Token));
     }
+
+    /// <summary>
+    ///     Gets the rectangle around two points, 10 larger on each side.
+    /// </summary>
+    /// <param name="a">The first point.</param>
+    /// <param name="b">The second point.</param>
+    /// <returns>The rectangle.</returns>
+    private static SceneRect Between(SvekPoint a, SvekPoint b) =>
+        new(Math.Min(a.X, b.X) - 10, Math.Min(a.Y, b.Y) - 10, Math.Abs(a.X - b.X) + 20, Math.Abs(a.Y - b.Y) + 20);
+
+    /// <summary>
+    ///     Reads and lowers a diagram.
+    /// </summary>
+    /// <param name="type">The kind of diagram: <c>class</c>, <c>state</c>, or <c>description</c>.</param>
+    /// <param name="body">The diagram body.</param>
+    /// <returns>The lowered diagram.</returns>
+    private static SvekDiagram Lower(string type, string body) => type switch
+    {
+        "class" => ClassTestHelpers.Parse(body).Lower(Context()),
+        "state" => StateTestHelpers.Parse(body).Lower(Context()),
+        _ => DescriptionTestHelpers.Parse(body).Lower(Context()),
+    };
 }

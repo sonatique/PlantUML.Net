@@ -79,7 +79,8 @@ internal sealed partial class SvekLayout
 
     /// <summary>
     ///     Finds the floating notes that have exactly one link, to an entity or to a composite state that no link crosses:
-    ///     PlantUML draws them with a pointer to that node instead of the link.
+    ///     PlantUML draws them with a pointer to that node instead of the link. It loses the texts of the link then, so a
+    ///     link with a text stays a link here.
     /// </summary>
     private void FindPointerNotes()
     {
@@ -99,7 +100,8 @@ internal sealed partial class SvekLayout
         foreach (var (note, (link, count)) in links)
         {
             var other = ReferenceEquals(link.From, note) ? link.To : link.From;
-            if (count == 1 && (other is SvekEntity || (other is SvekCluster { TakesPointers: true } cluster && !crossed.Contains(cluster))))
+            if (count == 1 && !HasTexts(link)
+                && (other is SvekEntity || (other is SvekCluster { TakesPointers: true } cluster && !crossed.Contains(cluster))))
             {
                 _pointerNotes[link] = (SvekNote)note;
             }
@@ -107,10 +109,17 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
+    ///     Decides whether a link has a label or a label at one of its ends.
+    /// </summary>
+    /// <param name="link">The link.</param>
+    /// <returns>True when it has.</returns>
+    private static bool HasTexts(SvekLink link) => (link.Label ?? link.TailLabel ?? link.HeadLabel) is not null;
+
+    /// <summary>
     ///     Draws the notes of <see cref="_pointerNotes"/> as pointers to the other end of their link and hides the link: a
     ///     note on a row always, another one when its link is a short direct route, or when nothing is on the straight way.
     ///     Draws the links of the other notes straight where the layout has no route to the end itself: to a node in an
-    ///     autonomous cluster, and from a note to the frame around it.
+    ///     autonomous cluster, and from a note to the frame around it when no text stands beside the line.
     /// </summary>
     /// <param name="work">The scope's work, with the links routed in it.</param>
     /// <param name="frame">The placement of the scope.</param>
@@ -135,7 +144,7 @@ internal sealed partial class SvekLayout
             var points = _pointerNotes.TryGetValue(link, out var pointing);
             var noteAtStart = points ? ReferenceEquals(link.From, pointing) : link.From is SvekNote;
             var (note, other) = noteAtStart ? (notes[link.From], link.To) : (notes[link.To], link.From);
-            if (other is SvekCluster around && IsInside(note.Note, around))
+            if (other is SvekCluster around && IsInside(note.Note, around) && !HasTexts(link))
             {
                 placed.Route = noteAtStart ? ToBorder(note.Box, boxes[other]) : [.. ToBorder(note.Box, boxes[other]).AsEnumerable().Reverse()];
                 continue;

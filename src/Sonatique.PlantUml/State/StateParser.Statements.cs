@@ -582,7 +582,7 @@ internal sealed partial class StateParser
     /// <exception cref="PlantUmlException">Thrown when a quoted label is written beside the arrow.</exception>
     private static string? RawLabel(SvekLinkStatement read)
     {
-        if (read.LabelText is null && (read.TailLabel is not null || read.HeadLabel is not null))
+        if (read.HasLabelAtArrow)
         {
             throw Error("a transition has no labels at its ends", read.Location, "write the label after a colon: 'A --> B : event'");
         }

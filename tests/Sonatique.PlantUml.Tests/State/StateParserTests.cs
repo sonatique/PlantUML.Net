@@ -702,6 +702,8 @@ public class StateParserTests
     [InlineData("state A #notacolor", 2)]
     [InlineData("state \nA --> B", 2)]
     [InlineData("A --> B\nstate A junk", 3)]
+    [InlineData("state A\nA \"1\" --> B : go", 3)]
+    [InlineData("state A\nA --> \"1\" B", 3)]
     [InlineData("note \"x\" as N\nstate N", 3)]
     [InlineData("state A\nnote \"x\" as A\nnote \"y\" as A", 3)]
     [InlineData("state A {\nstate B\n}\nnote \"x\" as A", 5)]
