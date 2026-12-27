@@ -51,6 +51,28 @@ public class SvekPlacesTests
     }
 
     /// <summary>
+    ///     Validates that a link from an element to itself goes to a side of the element where no line runs through it, and
+    ///     its label with it.
+    /// </summary>
+    /// <param name="body">The diagram.</param>
+    [Theory]
+    [InlineData("class A\nA -> Item\nA --> A : previous")]
+    [InlineData("class A\nItem -> A\nA -> Next\nA --> A : previous\nA --> A : again")]
+    [InlineData("left to right direction\nclass A\nA -> Item\nA --> A : previous\nA --> Next\nItem --> A")]
+    [InlineData("left to right direction\npackage P {\ncomponent A\ncomponent B\n}\nA --> B\nA --> A : previous\nB --> B")]
+    [InlineData("usecase U\nactor V\nU -> V\nU --> U : previous\nV --> V\nV -> [Item]\nV --> [Next]")]
+    public void PlantUmlSvekLayout_Run_LinksToTheSameElement_AreClear(string body)
+    {
+        // Act
+        var placement = Placed(body);
+
+        // Assert
+        var loops = placement.Links.ToLookup(l => l.Link.From == l.Link.To, l => (Name: NameOf(l), Points: Samples(l).ToList()));
+        Assert.Empty(from loop in loops[true] from line in loops[false] where loop.Points.Exists(p => line.Points.Exists(q => Math.Abs(p.X - q.X) + Math.Abs(p.Y - q.Y) < 1)) select $"{line.Name} through {loop.Name}");
+        Assert.Empty(HiddenTexts(placement));
+    }
+
+    /// <summary>
     ///     Lays the diagram of a text out.
     /// </summary>
     /// <param name="body">The lines between the first and the last.</param>

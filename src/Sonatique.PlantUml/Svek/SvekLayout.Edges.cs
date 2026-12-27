@@ -545,8 +545,8 @@ internal sealed partial class SvekLayout
             ChooseRowSides(work);
         }
 
-        // (a link without a rank goes round the others, so it comes after them)
-        foreach (var edge in work.Edges.Where(e => !e.Synthetic).OrderBy(IsFree))
+        // (a link without a rank goes round the others, so it comes after them; before it those that go beside their node)
+        foreach (var edge in work.Edges.Where(e => !e.Synthetic).OrderBy(e => IsFree(e) ? 2 : ReferenceEquals(e.RepFrom, e.RepTo) ? 1 : 0))
         {
             _meter.Charge(edge.Points.Count + work.Units.Count + 1);
             var link = edge.Link;
@@ -878,12 +878,13 @@ internal sealed partial class SvekLayout
     /// <summary>
     ///     Gets the route of a link that dagre does not route (straight between the centers of its ends, or from the
     ///     border of a cluster), or of a link from a node to itself (a loop at the right of the node: dagre loops it
-    ///     around the whole unit, attached notes included).
+    ///     around the whole unit, attached notes included). A loop that something is in the way of goes to the side of the
+    ///     node with the least in its way, unless it has a row or a qualifier.
     /// </summary>
     /// <param name="work">The scope's work.</param>
     /// <param name="edge">The edge.</param>
     /// <returns>The route, or null to keep dagre's.</returns>
-    private static List<SvekPoint>? RowRoute(ScopeWork work, EdgeWork edge)
+    private List<SvekPoint>? RowRoute(ScopeWork work, EdgeWork edge)
     {
         if (edge.Straight)
         {
@@ -899,27 +900,66 @@ internal sealed partial class SvekLayout
             var loops = work.Loops.TryGetValue(unit, out var count) ? count : 0;
             work.Loops[unit] = loops + 1;
             var box = unit.MainBox;
-            var (right, middle) = (box.Right, box.Y + (box.Height / 2));
+            var middle = box.Y + (box.Height / 2);
             var half = Math.Min(box.Height / 4, 12);
             var (start, stop) = (middle - half, middle + half);
-            if (LoopRows(edge, box, half) is { } rows)
+            var rows = LoopRows(edge, box, half);
+            if (rows is not null)
             {
-                (start, stop) = rows;
+                (start, stop) = rows.Value;
                 middle = (start + stop) / 2;
             }
 
             var bend = start <= stop ? 6 : -6;
             var boxes = new[] { edge.TailQualifier, edge.HeadQualifier }.OfType<TextBlock>().Select(q => QualifierSize(q).Width).DefaultIfEmpty(0).Max();
             var reach = 18 + (12 * loops) + boxes;
-            edge.LabelCenter = edge.Slot is { } slot ? new SvekPoint(right + reach + 8 + LabelOffset + (slot.Width / 2), middle) : null;
-            return
-            [
-                new(right, start), new(right + reach, start - bend), new(right + reach + 8, middle),
-                new(right + reach, stop + bend), new(right, stop),
-            ];
+            SvekPoint At(NotePosition side, double along, double away) => side switch
+            {
+                NotePosition.Left => new(box.X - away, along),
+                NotePosition.Top => new(box.X + (box.Width / 2) + along - middle, box.Y - away),
+                NotePosition.Bottom => new(box.X + (box.Width / 2) + along - middle, box.Bottom + away),
+                _ => new(box.Right + away, along),
+            };
+            List<SvekPoint> Loop(NotePosition side) => [At(side, start, 0), At(side, start - bend, reach), At(side, middle, reach + 8), At(side, stop + bend, reach), At(side, stop, 0)];
+            var best = NotePosition.Right;
+            if (rows is null && boxes == 0 && InTheWay(work, edge, Loop(best)) > 0)
+            {
+                NotePosition[] sides = [best, NotePosition.Left, NotePosition.Bottom, NotePosition.Top];
+                best = sides.MinBy(s => InTheWay(work, edge, Loop(s)));
+            }
+
+            var isAcross = best is NotePosition.Top or NotePosition.Bottom;
+            edge.LabelCenter = edge.Slot is { } slot ? At(best, middle, reach + 8 + LabelOffset + ((isAcross ? slot.Height : slot.Width) / 2)) : null;
+            return Loop(best);
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Counts what is in the way of a link from a node to itself.
+    /// </summary>
+    /// <param name="work">The scope's work; the links with a route count.</param>
+    /// <param name="edge">The edge.</param>
+    /// <param name="route">A route for it.</param>
+    /// <returns>The number of lines that cross it, but for the other links from the node to itself, and ten for each other node.</returns>
+    private int InTheWay(ScopeWork work, EdgeWork edge, List<SvekPoint> route)
+    {
+        var curve = PointsAlong(route);
+        var around = curve.Select(p => new SceneRect(p.X, p.Y, 0, 0)).Aggregate((r, s) => r.Union(s));
+        _meter.Charge(work.Edges.Count + work.Units.Count);
+        return (10 * work.Units.Count(u => !ReferenceEquals(u.Node, edge.RepFrom) && Crosses(curve, u.Whole))) + work.Edges.Count(e =>
+        {
+            if (e.Placed is not { Drawn: true, Route.Count: > 1 } || (ReferenceEquals(e.RepFrom, edge.RepFrom) && ReferenceEquals(e.RepTo, edge.RepFrom)))
+            {
+                return false;
+            }
+
+            var line = PointsAlong(e.Placed.Route);
+            var isNear = Crosses(line, around);
+            _meter.Charge(isNear ? line.Count * curve.Count / 4 : line.Count);
+            return isNear && curve.Exists(p => DistanceToCurve(line, new SceneRect(p.X, p.Y, 0, 0)) < 1);
+        });
     }
 
     /// <summary>
