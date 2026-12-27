@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
+using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
 
@@ -129,13 +130,6 @@ internal static partial class DiagramDetector
     /// <summary>The most lines that may follow the first line of a test, as in PlantUML.</summary>
     private const int MaxTestLines = 50;
 
-    /// <summary>The keywords whose statement is read even when an arrow follows, as in <c>Loop -&gt; Bob</c>.</summary>
-    private static readonly HashSet<string> KeywordsBeforeMessages = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "note", "hnote", "rnote", "alt", "else", "opt", "loop", "par", "break", "critical", "group", "box", "ref",
-        "return", "skinparam", "end",
-    };
-
     /// <summary>The keywords that every type accepts (titles, notes, styling, blocks, and what changes nothing in the drawing).</summary>
     private static readonly HashSet<string> CommonKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -263,11 +257,6 @@ internal static partial class DiagramDetector
                 throw SkinParams.NotClosed(outer.Last());
             }
 
-            if (outer.FirstOrDefault(s => IsMessageFromKeyword(s.Text)) is { } message)
-            {
-                throw KeywordNeedsQuotes(FirstWord(message.Text), message.Location);
-            }
-
             if (statements.Count == 0)
             {
                 throw new PlantUmlException(
@@ -286,9 +275,10 @@ internal static partial class DiagramDetector
 
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message)
-        bool SequenceRefuses(SourceStatement s) => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph
-            || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text) || ElementTextCloser(s.Text) is not null
-            || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s));
+        bool SequenceRefuses(SourceStatement s) => !SequenceMessageSyntax.IsMessage(s.Text)
+            && (!AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph || IsLink(s) || IsElementWithColors(s.Text) || IsElementWithTag(s.Text)
+                || ElementTextCloser(s.Text) is not null
+                || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s)));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
         // (Group *-- User alone would open a group around nothing, so it is a link)
@@ -301,10 +291,8 @@ internal static partial class DiagramDetector
             return new DetectedDiagram("sequence", FirstWord(sequence.Text), sequence.Location);
         }
 
-        // Then the graph families in PlantUML's order: class, description, and state; but a message without a receiver
-        // (A --> :x: goes back to A) is refused, and not drawn as a link to an actor
-        if ((sequenceReject is null || outer.Any(s => SequenceRefuses(s) && !IsMessageWithoutReceiver(s)))
-            && DetectGraphs(statements, cancellationToken).FirstOrDefault() is { } graph)
+        // Then the graph families in PlantUML's order: class, description, and state
+        if (DetectGraphs(statements, cancellationToken).FirstOrDefault() is { } graph)
         {
             return graph;
         }
@@ -313,7 +301,7 @@ internal static partial class DiagramDetector
         var activity = Each(OuterStatements(statements, withActions: true, cancellationToken, withTests: true), cancellationToken);
         var activityReject = activity.FirstOrDefault(s => !AcceptsActivity(s.Text));
         DetectedDiagram? openActivity = null;
-        if (activityReject is null && activity.Any(s => Classify(s.Text) == StatementFamily.Activity && !IsMessageFromNowhere(s.Text)))
+        if (activityReject is null && activity.Any(s => Classify(s.Text) == StatementFamily.Activity))
         {
             var first = activity.First(s => Classify(s.Text) != StatementFamily.Common);
             var detected = new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
@@ -581,38 +569,6 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement is a message without a sender (<c>-&gt; Bob : text</c>). PlantUML draws a sequence
-    ///     diagram when a source has nothing else; beside the statements of an activity diagram it is an action.
-    /// </summary>
-    /// <param name="text">The statement text.</param>
-    /// <returns>True for such a message.</returns>
-    private static bool IsMessageFromNowhere(string text)
-    {
-        var rest = text.AsSpan().TrimStart('-');
-        if (rest.Length < text.Length && rest.StartsWith("[") && rest.IndexOf(']') is var close and > 0)
-        {
-            rest = rest[(close + 1)..].TrimStart('-');
-        }
-
-        var name = rest.TrimStart("_>/\\");
-        if (rest.Length == text.Length || name.Length == rest.Length)
-        {
-            return false;
-        }
-
-        // The head may have a circle or a cross
-        name = (name is ['o' or 'x', ' ', ..] ? name[1..] : name).TrimStart();
-        var end = name.StartsWith("\"") ? name[1..].IndexOf('"') + 1 : name.IndexOfAny(" \t:;,+-*!#<[(&");
-        if (name.IsEmpty || end == 0)
-        {
-            return false;
-        }
-
-        var after = end < 0 ? [] : name[end..].TrimStart('"').TrimStart();
-        return after.IsEmpty || after[0] is ':' or '!' or '#' || after.StartsWith("++") || after.StartsWith("--") || after.StartsWith("**");
-    }
-
-    /// <summary>
     ///     Decides whether an arrow follows a test, as in <c>(more?) -&gt; text</c>.
     /// </summary>
     /// <param name="text">The text from the test on.</param>
@@ -774,6 +730,8 @@ internal static partial class DiagramDetector
         var word = FirstWord(text).ToLowerInvariant();
         switch (word)
         {
+            case "note" or "hnote" or "rnote" or "ref" when SequenceMessageSyntax.IsMessage(text):
+                return null;
             case "note" when OpensNoteInBraces(text):
                 return NoteBraceCloser;
             case "note" or "hnote" or "rnote" or "floating":
@@ -1031,6 +989,12 @@ internal static partial class DiagramDetector
             (word.Equals("end", StringComparison.OrdinalIgnoreCase) && IsActivityEnd(text)))
         {
             return StatementFamily.Activity;
+        }
+
+        // (a participant may have the name of a common keyword: end -> B)
+        if (SequenceMessageSyntax.IsMessage(text))
+        {
+            return StatementFamily.Sequence;
         }
 
         if (IsCommon(text, word) || IsAlignedPageText(text, word) || text.StartsWith("<style", StringComparison.OrdinalIgnoreCase) ||
@@ -1468,20 +1432,6 @@ internal static partial class DiagramDetector
         && (IsParticipantEnd(right, isLeft: false) || IsBorderEnd(run, right));
 
     /// <summary>
-    ///     Decides whether a statement is a message to or from the diagram border (a found or a lost message): the
-    ///     left forms <c>[-></c>, <c>[o-></c>, <c>[x-></c>, <c>]-></c>, <c>?-></c>, <c>?o-></c> and the right forms
-    ///     <c>-&gt;]</c>, <c>-&gt;o]</c>, <c>-&gt;x]</c>, <c>-&gt;?</c>, <c>-&gt;o?</c>, with any body, head, or color
-    ///     (PlantUML's <c>CommandExoArrowLeft</c> and <c>CommandExoArrowRight</c>); only the part before the label is
-    ///     read, so a label may hold brackets and arrows.
-    /// </summary>
-    /// <param name="text">The statement text.</param>
-    /// <returns>True for a message with an end on the border.</returns>
-    internal static bool IsBorderMessage(string text) =>
-        TryFindMessageArrow(text, out var left, out var run, out var right)
-        && ((IsBorderStart(left) && IsParticipantEnd(right, isLeft: false))
-            || (IsParticipantEnd(left, isLeft: true) && IsBorderEnd(run, right)));
-
-    /// <summary>
     ///     Decides whether the first word of a statement is the whole left end of an arrow (<c>Agent -&gt; Bob</c>,
     ///     <c>Agent -&gt; : call tool</c>, <c>node --&gt; db</c>).
     /// </summary>
@@ -1501,47 +1451,6 @@ internal static partial class DiagramDetector
         return word.Length > 0 && TryFindMessageArrow(text, out var left, out _, out _)
             && left.Equals(word, StringComparison.Ordinal);
     }
-
-    /// <summary>
-    ///     Decides whether a statement is a message from a participant whose name is a keyword (<c>Loop -&gt; Bob</c>).
-    ///     PlantUML draws it, this version does not.
-    /// </summary>
-    /// <param name="text">The statement text.</param>
-    /// <returns>True for such a message, also when its receiver is missing.</returns>
-    internal static bool IsMessageFromKeyword(string text)
-    {
-        var word = FirstWord(text);
-        if (!KeywordsBeforeMessages.Contains(word) || !TryFindMessageArrow(text, out var left, out var run, out var right)
-            || !left.Equals(word, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        // Dashes without a head are the text of the keyword's own statement (box --old--)
-        if (run.IndexOfAny(['<', '>', '\\', '/']) < 0)
-        {
-            return false;
-        }
-
-        // More words make it the text of the keyword's own statement (loop -> the end), but a shorthand (++) or a
-        // color may follow the receiver
-        var space = right.IndexOfAny([' ', '\t']);
-        return right.Length == 0
-            || (IsSequenceArrow(text) && (space < 0 || right[0] == '"' || right.AsSpan(space).TrimStart()[0] is '+' or '-' or '*' or '!' or '#'));
-    }
-
-    /// <summary>
-    ///     Creates the exception of a message from a participant whose name is a keyword.
-    /// </summary>
-    /// <param name="word">The keyword as written.</param>
-    /// <param name="location">The location of the message.</param>
-    /// <returns>The exception.</returns>
-    internal static PlantUmlException KeywordNeedsQuotes(string word, PlantUmlLocation location) =>
-        new(
-            PlantUmlDiagnosticCodes.StatementUnsupported,
-            $"'{word}' is a keyword; a participant of this name needs quotes",
-            location,
-            $"write '\"{word}\" -> Bob'");
 
     /// <summary>
     ///     Finds the arrow of a message before its label: the first run of arrow characters that holds a dash or a

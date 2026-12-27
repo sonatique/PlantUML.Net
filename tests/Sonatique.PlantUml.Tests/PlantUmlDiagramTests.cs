@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(190, sources.Length);
+        Assert.Equal(193, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -128,9 +128,9 @@ public class PlantUmlDiagramTests
     [Fact]
     public void ToSvg_StatementNotSupported_SaysWhereAndWhy()
     {
-        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\n[-> A : x\n@enduml"));
+        var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\nhide unlinked\n@enduml"));
         Assert.Equal((3, 1), (error.Line, error.Column));
-        Assert.StartsWith("messages from or to the diagram border", error.Message);
+        Assert.StartsWith("'hide unlinked' is not drawn", error.Message);
     }
 
     [Theory]
@@ -376,21 +376,17 @@ public class PlantUmlDiagramTests
     [InlineData("component A #foo:red", 2, "'foo:red' is not drawn")]
     [InlineData("component A\ncomponent B\nA /x --> B", 4, "roles of a link ('/role') are not drawn")]
     [InlineData("node N {\nA --> B", 2, "the node is not closed")]
-    [InlineData("Loop -> Bob", 2, "'Loop' is a keyword; a participant of this name needs quotes")]
-    [InlineData("Note -> Bob : x", 2, "'Note' is a keyword; a participant of this name needs quotes")]
-    [InlineData("End ->", 2, "'End' is a keyword; a participant of this name needs quotes")]
-    [InlineData("A -> B\nnote <-- Bob : x", 3, "'note' is a keyword; a participant of this name needs quotes")]
-    [InlineData("A -> B\nreturn -> B : x", 3, "'return' is a keyword; a participant of this name needs quotes")]
-    [InlineData("A -> B\nskinparam -> B : x", 3, "'skinparam' is a keyword; a participant of this name needs quotes")]
-    [InlineData("A -> B\nalt -> B ++ #red", 3, "'alt' is a keyword; a participant of this name needs quotes")]
-    [InlineData("A -> B\nloop -> \"the end\"", 3, "'loop' is a keyword; a participant of this name needs quotes")]
-    [InlineData("A -> B\nbox->B", 3, "'box' is a keyword; a participant of this name needs quotes")]
     [InlineData("class A\nnote \"x\" as N\npackage N {\n}", 4, "the name 'N' is already used by a note; a package cannot have it")]
     [InlineData("class N\nclass N.A", 3, "the name 'N' is already used by an element; a package cannot have it")]
     [InlineData("class N {\nx\n}\npackage N {\n}", 5, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
     [InlineData("enum N<T>\nnode N {\n}", 3, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
     [InlineData("class A\n-class N\nnamespace N {\n}", 4, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
     [InlineData("map N {\na => 1\n}\npackage N {\n}", 5, "'N' becomes a package here, and the members, type parameters, or visibility it has are not drawn")]
+    [InlineData("A -> B\nA -> ] : x", 3, "'] : x' is not expected after the arrow")]
+    [InlineData("A -> B\nA -> B C : x", 3, "'C : x' is not expected after the receiver")]
+    [InlineData("A -> B ++\n[-> \"B", 3, "a message needs a receiver")]
+    [InlineData("A -> B ++\nA -[wavy]>x B", 3, "'wavy' is not a color or a style of a message arrow")]
+    [InlineData("A -> B\n[-> \"Long name\" as L : x", 3, "'as' is not read in a message from or to the border")]
     public void ToSvg_Reason_IsTrue(string body, int line, string message)
     {
         var refused = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml"));
@@ -401,6 +397,10 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\nskinparam a {\n}\nB -> C")]
     [InlineData("\"Loop\" -> Bob\n\"End\" -> \"note\" : x")]
     [InlineData("box --old-- #red\nparticipant A\nend box\nloop --old--\nA -> B\nend")]
+    [InlineData("End ->")]
+    [InlineData("A -> B\nalt -> B ++ #red")]
+    [InlineData("A -> B\nloop -> \"the end\"")]
+    [InlineData("A -> B\nbox->B")]
     [InlineData("A -> B\ntitle -> B\nloop -> the end\nA -> B : loop -> x\nend")]
     [InlineData("A -> B\nlegend\nx\nendlegend")]
     [InlineData("A -> B\nlegend Top  Left\nx\nendlegend")]

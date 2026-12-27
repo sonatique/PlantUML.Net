@@ -1,0 +1,31 @@
+@startuml
+title Messages from and to the border
+participant Shop
+participant Bank
+[-> Shop : order
+Shop -> Bank ++ : pay
+Bank ->] : report
+Bank <-] ++ : confirmed
+return done
+[<-- Bank -- : receipt
+[-[#red]>> Shop ++ : urgent
+Shop -->[ : wait
+]<<-- Shop -- : later
+?-> Shop : short
+Bank ->? : hint
+?<- Bank
+[o-> Shop : from a circle
+[x-> Shop : from a cross
+Shop ->o] : to a circle
+Bank ->x] : to a cross
+[//-- Shop : half
+[<-> Bank : both
+alt outside
+[-> Bank : in a frame
+Bank ->] : out of a frame
+end
+-> Bank : without a mark
+Shop -> : also without
+[-> Shop : a much longer text than all the others
+note right : arrived
+@enduml

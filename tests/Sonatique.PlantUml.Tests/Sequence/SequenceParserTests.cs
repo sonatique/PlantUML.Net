@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.Styling;
@@ -70,6 +71,15 @@ public class SequenceParserTests
     [InlineData("<--", true, "None", "Filled", true)]
     [InlineData("<->", false, "Filled", "Filled", false)]
     [InlineData("-[#red]>", false, "None", "Filled", false)]
+    [InlineData("-\\\\", false, "None", "OpenHalfTop", false)]
+    [InlineData("--//", true, "None", "OpenHalfBottom", false)]
+    [InlineData("/-", false, "None", "HalfTop", true)]
+    [InlineData("\\\\-", false, "None", "OpenHalfBottom", true)]
+    [InlineData("<<->>", false, "Open", "Open", false)]
+    [InlineData("x-> ", false, "Cross", "Filled", false)]
+    [InlineData("x<-", false, "None", "Cross", true)]
+    [InlineData("--_>", true, "None", "Filled", false)]
+    [InlineData("<_--", true, "None", "Filled", true)]
     public void PlantUmlSequenceParser_Arrows_ReadBodyHeadsAndDirection(string arrow, bool dotted, string fromHead, string toHead, bool reversed)
     {
         // Act
@@ -414,7 +424,7 @@ public class SequenceParserTests
     [InlineData("ref over A, B : see other", 3, "references (ref over) are not drawn")]
     [InlineData("ref over A\nbody\nend ref", 3, "references (ref over) are not drawn")]
     [InlineData("newpage", 3, "page breaks (newpage) are not drawn")]
-    [InlineData("[-> A : in", 3, "messages from or to the diagram border ([->, ->], ?->) are not drawn")]
+    [InlineData("[-> C ** : make", 3, "participant creation (**) is not drawn")]
     [InlineData("hide unlinked", 3, "'hide unlinked' is not drawn")]
     [InlineData("skin debug", 3, "'skin debug' is not drawn")]
     [InlineData("autonumber 1 \"<b>\" 5", 3, "'autonumber 1 \"<b>\" 5' is not drawn")]
@@ -431,24 +441,192 @@ public class SequenceParserTests
     }
 
     /// <summary>
-    ///     Validates that a message to or from the diagram border is refused at its line in every form (a circle or a
-    ///     cross at the border, a lost message to '?' with a label), and that a message whose label holds brackets and
-    ///     arrows is drawn.
+    ///     Validates the messages from and to the border: which border, which way, whether the arrow is short, and its
+    ///     heads. An end that is left out is the border too: the left one before the arrow, the right one after it.
     /// </summary>
-    [Fact]
-    public void PlantUmlSequenceParser_BorderMessages_AreRefused()
+    /// <param name="text">The message.</param>
+    /// <param name="fromBorder">Whether the border sends.</param>
+    /// <param name="left">Whether it is the left border.</param>
+    /// <param name="isShort">Whether the arrow is short.</param>
+    /// <param name="fromHead">The head at the sender.</param>
+    /// <param name="toHead">The head at the receiver.</param>
+    [Theory]
+    [InlineData("[-> A", true, true, false, "None", "Filled")]
+    [InlineData("[<<- A", false, true, false, "None", "Open")]
+    [InlineData("A ->>]", false, false, false, "None", "Open")]
+    [InlineData("A <-]", true, false, false, "None", "Filled")]
+    [InlineData("?-> A", true, true, true, "None", "Filled")]
+    [InlineData("A ->?", false, false, true, "None", "Filled")]
+    [InlineData("]-> A", true, false, false, "None", "Filled")]
+    [InlineData("A ->[", false, true, false, "None", "Filled")]
+    [InlineData("[x-> A", true, true, false, "Cross", "Filled")]
+    [InlineData("A ->x]", false, false, false, "None", "Cross")]
+    [InlineData("[<-> A", true, true, false, "Filled", "Filled")]
+    [InlineData("[-\\ A", true, true, false, "None", "HalfTop")]
+    [InlineData("[-// A", true, true, false, "None", "OpenHalfBottom")]
+    [InlineData("-> A", true, true, false, "None", "Filled")]
+    [InlineData("<- A", false, true, false, "None", "Filled")]
+    [InlineData("A ->", false, false, false, "None", "Filled")]
+    [InlineData("A <-", true, false, false, "None", "Filled")]
+    public void PlantUmlSequenceParser_BorderMessages_ReadBorderDirectionAndHeads(string text, bool fromBorder, bool left, bool isShort, string fromHead, string toHead)
     {
         // Act
-        var model = SequenceTestHelpers.Parse("A -> B\nA -> B : see [-x] and x->]");
+        var model = SequenceTestHelpers.Parse($"participant Z\nparticipant A\n{text} : see [-x] and x->]");
 
         // Assert
-        Assert.Equal("see [-x] and x->]", model.Events.OfType<SequenceMessage>().Last().Label);
-        Assert.All(["[o-> A", "A ->x] : y", "A ->? : r", "A ->o? : s", "?o-> A"], message =>
+        var arrow = new ArrowStyle(false, Enum.Parse<ArrowHead>(fromHead), Enum.Parse<ArrowHead>(toHead));
+        var message = Assert.IsType<SequenceBorderMessage>(Assert.Single(model.Events));
+        Assert.Equal((1, fromBorder, left, isShort), (message.Participant, message.FromBorder, message.Left, message.Short));
+        Assert.Equal((arrow, "see [-x] and x->]"), (message.Arrow, message.Label));
+    }
+
+    /// <summary>
+    ///     Validates that brackets and arrows of a label, a color, a component, and a state are not the border.
+    /// </summary>
+    /// <param name="text">The statement.</param>
+    /// <param name="isMessage">Whether it is a message.</param>
+    [Theory]
+    [InlineData("A -> B : see [-x] and x->]", true)]
+    [InlineData("A ->x B", true)]
+    [InlineData("A -[#red]-> B", true)]
+    [InlineData("[A] --> [B]", false)]
+    [InlineData("A --> [*]", false)]
+    [InlineData("A -[#red]", false)]
+    [InlineData("\"A\"o-> B", false)]
+    public void PlantUmlSequenceMessageSyntax_NoBorder_HasTwoParticipantsOrIsNoMessage(string text, bool isMessage)
+    {
+        // Act
+        var message = SequenceMessageSyntax.Read(text);
+
+        // Assert
+        Assert.Equal(isMessage, SequenceMessageSyntax.IsMessage(text));
+        Assert.Equal(isMessage, message is { Problem: null, Left: not null, Right: not null });
+    }
+
+    /// <summary>
+    ///     Validates the life changes, the numbers, the notes and the replies of border messages.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_BorderMessages_TakeChangesNumbersNotesAndReplies()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("autonumber\nA -> B\n?-[#red]>> A ++ #blue : ask\nnote left : t\nreturn answer\nB ->]--\nB ->] !!\nnote right : t");
+
+        // Assert
+        var messages = model.Events.OfType<SequenceBorderMessage>().ToList();
+        Assert.Equal([new LifeChange(0, LifeAction.Activate, new Rgba32(0, 0, 0xFF, 255))], messages[0].Changes);
+        Assert.Equal([new LifeChange(0, LifeAction.Deactivate, null)], messages[1].Changes);
+        Assert.Equal((false, true, false, true), (messages[1].FromBorder, messages[1].Left, messages[1].Short, messages[1].Arrow.Dotted));
+        Assert.Equal((messages[0].Arrow.Color, ArrowHead.Open), (messages[1].Arrow.Color, messages[1].Arrow.ToHead));
+        Assert.Equal([new LifeChange(1, LifeAction.Deactivate, null)], messages[2].Changes);
+        Assert.Equal([new LifeChange(1, LifeAction.Destroy, null)], messages[3].Changes);
+        Assert.Equal(["<b>2", "<b>3", "<b>4", "<b>5"], messages.Select(m => m.Number));
+
+        // (a note at such a message is on the side where the arrow is not)
+        Assert.All(model.Events.OfType<SequenceNote>(), note => Assert.True(note.OnMessage));
+        Assert.Equal([NotePosition.Right, NotePosition.Left], model.Events.OfType<SequenceNote>().Select(n => n.Position));
+    }
+
+    /// <summary>
+    ///     Validates the names at an arrow: a text in quotes with its alias at both ends, the alias first, a participant
+    ///     that keeps the text it was declared with, and the further receivers, which are participants in their order.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_NamesAtAnArrow_ReadAliasesAndReceivers()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse(
+            "participant \"The bank\" as B\n\"Long A\" as A -> \"Long B\" as B : x\nC as \"Long C\" <- B\nA -> B & D & C & D : y");
+
+        // Assert
+        Assert.Equal([("B", "The bank"), ("A", "Long A"), ("C", "Long C"), ("D", "D")], model.Participants.Select(p => (p.Code, p.Display)));
+        var last = Assert.IsType<SequenceMessage>(model.Events[^1]);
+        Assert.Equal((1, 0), (last.From, last.To));
+        Assert.Equal([3, 2, 3], last.MoreReceivers);
+    }
+
+    /// <summary>
+    ///     Validates a slant at either end or both, and a hidden arrow, and that a reply keeps the slant but is drawn.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_SlantAndHidden_AreRead()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("A ->(20) B\nA (5)<->>(7) B\nA -[hidden,#red]>(3) B ++\nreturn\nA -[hidden,dashed]> B");
+
+        // Assert
+        var messages = model.Events.OfType<SequenceMessage>().ToList();
+        Assert.Equal([20, 12, 3, 3, 0], messages.Select(m => m.Slant));
+        Assert.Equal([false, false, true, false, false], messages.Select(m => m.Hidden));
+    }
+
+    /// <summary>
+    ///     Validates that a word which starts another statement is a participant wherever PlantUML reads a message, at
+    ///     both ends, in any case, with Windows line ends, and in a culture with other rules for the case of an I.
+    /// </summary>
+    /// <param name="word">The word.</param>
+    [Theory]
+    [InlineData("activate")]
+    [InlineData("actor")]
+    [InlineData("also")]
+    [InlineData("alt")]
+    [InlineData("as")]
+    [InlineData("autonumber")]
+    [InlineData("box")]
+    [InlineData("create")]
+    [InlineData("destroy")]
+    [InlineData("else")]
+    [InlineData("end")]
+    [InlineData("endif")]
+    [InlineData("hide")]
+    [InlineData("hnote")]
+    [InlineData("if")]
+    [InlineData("left")]
+    [InlineData("newpage")]
+    [InlineData("note")]
+    [InlineData("participant")]
+    [InlineData("ref")]
+    [InlineData("return")]
+    [InlineData("skinparam")]
+    [InlineData("start")]
+    public void PlantUmlSequenceParser_Keyword_IsAParticipantInAMessage(string word)
+    {
+        // Arrange
+        var before = CultureInfo.CurrentCulture;
+        string[] names = [word, word.ToUpperInvariant(), char.ToUpperInvariant(word[0]) + word[1..]];
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
         {
-            var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\n" + message));
-            Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, 3, 1), (ex.Code, ex.Line, ex.Column));
-            Assert.Equal("messages from or to the diagram border ([->, ->], ?->) are not drawn", ex.Message);
-        });
+            foreach (var name in names)
+            {
+                // Act
+                var alone = SequenceTestHelpers.Parse($"{name} -> B : x");
+                var model = SequenceTestHelpers.Parse($"A -> B\r\nA ->> {name} : x\r\n{name} <-- A\r\n[-> {name}\r\nA -> B & {name}\r\n{name} -> {name}\r\n{name} ->");
+
+                // Assert
+                Assert.Equal([name, "B"], alone.Participants.Select(p => p.Code));
+                Assert.Equal(["A", "B", name], model.Participants.Select(p => p.Code));
+                Assert.Equal([(0, 1), (0, 2), (0, 2), (2, 2), (0, 1), (2, 2), (2, 2)], model.Events.Cast<SequenceArrow>().Select(m => m.Ends));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the words of the texts around the diagram come before the messages, as in PlantUML, in any case.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceParser_PageTextWords_AreNoSenders()
+    {
+        // Act
+        var model = SequenceTestHelpers.Parse("title -> B\nCaption -> C\nA -> title\n\"footer\" -> A\nmainframe -> B : x");
+
+        // Assert
+        Assert.Equal(("-> B", "-> C", "-> B : x"), (model.Title, model.Page.Caption!.Text, model.Page.MainFrame!.Text));
+        Assert.Equal(["A", "title", "footer"], model.Participants.Select(p => p.Code));
     }
 
     /// <summary>
@@ -459,7 +637,17 @@ public class SequenceParserTests
     /// <param name="line">The expected line.</param>
     [Theory]
     [InlineData("A -> B\nfoo bar baz", 3)]
-    [InlineData("A -> B\nA -> : x", 3)]
+    [InlineData("A -> B\n[ -> A : x", 3)]
+    [InlineData("A -> B\n[- A : x", 3)]
+    [InlineData("A -> B\n[-> : x", 3)]
+    [InlineData("A -> B\n-> : x", 3)]
+    [InlineData("A -> B\nA -> ] : x", 3)]
+    [InlineData("A -> B\n[-> \"Long name\" as L : x", 3)]
+    [InlineData("A -> B\nA ->] & B : x", 3)]
+    [InlineData("A -> B\nA -> B &C : x", 3)]
+    [InlineData("A -> B\nA -[wavy]> B", 3)]
+    [InlineData("A -> B\nA ->(10001) B", 3)]
+    [InlineData("A -> B\nA ->(20)] : x", 3)]
     [InlineData("A -> B\nA -> B extra : x", 3)]
     [InlineData("A -> B\nparticipant", 3)]
     [InlineData("A -> B\nparticipant X order", 3)]
@@ -488,13 +676,17 @@ public class SequenceParserTests
         // Act
         var nodes = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nB -> C", new PlantUmlLimits { MaxNodes = 2 }));
         var edges = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nB -> A", new PlantUmlLimits { MaxEdges = 1 }));
+        var receivers = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B\nB -> A & B & A", new PlantUmlLimits { MaxEdges = 3 }));
+        var borders = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("[-> A\nA ->]", new PlantUmlLimits { MaxEdges = 1 }));
+        var name = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B & " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
         var label = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("A -> B : " + new string('x', 20), new PlantUmlLimits { MaxLabelLength = 10 }));
         var depth = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse("alt\nalt\nA -> B\nend\nend", new PlantUmlLimits { MaxNestingDepth = 1 }));
 
         // Assert
-        Assert.All([nodes, edges, label, depth], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
+        Assert.All([nodes, edges, receivers, borders, name, label, depth], ex => Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code));
         Assert.Equal(3, nodes.Line);
         Assert.Equal(3, edges.Line);
+        Assert.Equal((3, 3), (receivers.Line, borders.Line));
         Assert.Equal(3, depth.Line);
     }
 }

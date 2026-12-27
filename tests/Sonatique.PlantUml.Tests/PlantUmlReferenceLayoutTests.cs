@@ -12,8 +12,8 @@ namespace Sonatique.PlantUml.Tests;
 /// <remarks>
 ///     Positions agree within 1.5 pixels and sizes within 3 % (and at least 2 pixels): the diagram size, the anchor of
 ///     every text (matched by its content, in document order), the main frame and the legend box, the boxes of the
-///     participant heads and tails, the life lines, and the message lines of a sequence diagram; the action boxes, the
-///     circles, and the diamonds and hexagons of an activity diagram.
+///     participant heads and tails, the life lines, and the lines and heads of the messages of a sequence diagram; the
+///     action boxes, the circles, and the diamonds and hexagons of an activity diagram.
 /// </remarks>
 public class PlantUmlReferenceLayoutTests
 {
@@ -153,7 +153,7 @@ public class PlantUmlReferenceLayoutTests
 
     /// <summary>
     ///     Validates that the layout of a sequence fixture matches PlantUML's: size, texts, participants, life lines,
-    ///     message lines and notes.
+    ///     messages and notes.
     /// </summary>
     /// <param name="name">The fixture name.</param>
     [Theory]
@@ -174,7 +174,7 @@ public class PlantUmlReferenceLayoutTests
         AssertPageShapes(golden, scene);
         AssertParticipants(golden, scene);
         AssertLifelines(golden, scene);
-        AssertMessageLines(golden, scene);
+        AssertMessageMarks(text, golden, scene);
         AssertLinesAndMarks(golden, scene);
         AssertNotes(golden, scene);
     }
@@ -367,29 +367,68 @@ public class PlantUmlReferenceLayoutTests
     }
 
     /// <summary>
-    ///     Checks the lines of the messages, in order. The lines of a table in a text are black, and those of a message
-    ///     are not.
+    ///     Checks the lines, the heads, the circles and the crosses of the messages, and the rules and marks in their
+    ///     texts, corner by corner: every one of PlantUML's is one of ours, and there are no others.
     /// </summary>
+    /// <param name="text">The text of the fixture.</param>
     /// <param name="golden">The golden.</param>
     /// <param name="scene">The scene.</param>
-    private static void AssertMessageLines(XDocument golden, Scene scene)
+    private static void AssertMessageMarks(string text, XDocument golden, Scene scene)
     {
-        var expected = Groups(golden, "message")
-            .SelectMany(g => g.Elements(Svg + "line"))
-            .Where(l => !l.Attribute("style")!.Value.Contains("stroke:#000;", StringComparison.Ordinal))
-            .Select(l => (X1: Number(l.Attribute("x1")!.Value), Y1: Number(l.Attribute("y1")!.Value), X2: Number(l.Attribute("x2")!.Value), Y2: Number(l.Attribute("y2")!.Value)))
-            .Where(l => Math.Abs(l.Y1 - l.Y2) < 1e-9 || Math.Abs(l.X1 - l.X2) < 1e-9)
-            .Where(l => Math.Abs(l.X2 - l.X1) > 10 || Math.Abs(l.Y2 - l.Y1) > 11)
-            .ToList();
-        var ours = scene.Items.OfType<ScenePath>().Where(p => p.Role == "message").Select(p => Scene.BoundsOf([p])!.Value).ToList();
-        Assert.Equal(expected.Count, ours.Count);
-        foreach (var line in expected)
+        static bool Near((double X, double Y) a, (double X, double Y) b) => Math.Abs(a.X - b.X) <= Tolerance && Math.Abs(a.Y - b.Y) <= Tolerance;
+        static List<(double X, double Y)> Corners(SceneRect box) => [(box.X, box.Y), (box.Right, box.Bottom)];
+        static bool HasColor(ScenePath path) => path.Fill is not null || path.Stroke is not null;
+
+        // (an icon is a shape after its area, which has no color; AssertLinesAndMarks compares the icons)
+        var paths = scene.Items.OfType<ScenePath>().Where(p => p.Role is "message" or "message-head" or "message-text").ToList();
+        var ours = paths.Where((p, i) => HasColor(p) && (i == 0 || HasColor(paths[i - 1]))).SelectMany(Marks).ToList();
+        var source = text.Split('\n');
+        foreach (var mark in Groups(golden, "message").SelectMany(MarksOf))
         {
-            var (left, right) = (Math.Min(line.X1, line.X2), Math.Max(line.X1, line.X2));
-            var (top, bottom) = (Math.Min(line.Y1, line.Y2), Math.Max(line.Y1, line.Y2));
-            Assert.True(
-                ours.Exists(b => Math.Abs(b.X - left) <= Tolerance && Math.Abs(b.Right - right) <= Tolerance && Math.Abs(b.Y - top) <= Tolerance && Math.Abs(b.Bottom - bottom) <= Tolerance),
-                string.Create(CultureInfo.InvariantCulture, $"no message line from ({line.X1}, {line.Y1}) to ({line.X2}, {line.Y2})"));
+            double At(string name) => Number(mark.Attribute(name)!.Value);
+            List<(double X, double Y)> corners = mark.Name.LocalName switch
+            {
+                "line" => [(At("x1"), At("y1")), (At("x2"), At("y2"))],
+                "rect" => [(At("x"), At("y")), (At("x") + At("width"), At("y")), (At("x"), At("y") + At("height")), (At("x") + At("width"), At("y") + At("height"))],
+                "ellipse" => Corners(new SceneRect(At("cx") - At("rx"), At("cy") - At("ry"), 2 * At("rx"), 2 * At("ry"))),
+                _ => mark.Attribute("points")!.Value.Split(',').Select(Number).Chunk(2).Select(p => (p[0], p[1])).ToList(),
+            };
+            var match = ours.FindIndex(o => o.All(p => corners.Exists(q => Near(p, q))) && corners.All(p => o.Exists(q => Near(p, q))));
+            Assert.True(match >= 0, $"no {mark.Name.LocalName} of a message at {string.Join(' ', corners)}");
+            ours.RemoveAt(match);
+        }
+
+        Assert.Empty(ours.Select(o => string.Join(' ', o)));
+
+        // PlantUML draws the arrows to further receivers right before the group of the message
+        IEnumerable<XElement> MarksOf(XElement group)
+        {
+            var more = source[int.Parse(group.Attribute("data-source-line")!.Value, CultureInfo.InvariantCulture)].Contains(" & ", StringComparison.Ordinal);
+            return group.Elements().Concat(more ? group.ElementsBeforeSelf().Reverse().TakeWhile(IsMark) : []).Where(IsMark);
+        }
+
+        static bool IsMark(XElement element) => element.Name.LocalName is "line" or "polygon" or "ellipse" or "rect";
+
+        // (an open head and a cross are one path of two lines)
+        static IEnumerable<List<(double X, double Y)>> Marks(ScenePath path)
+        {
+            if (path.Segments.Any(s => s.Kind == SceneSegmentKind.CubicTo))
+            {
+                return [Corners(Scene.BoundsOf([path])!.Value)];
+            }
+
+            var marks = new List<List<(double X, double Y)>>();
+            foreach (var segment in path.Segments.Where(s => s.Kind is SceneSegmentKind.MoveTo or SceneSegmentKind.LineTo))
+            {
+                if (segment.Kind == SceneSegmentKind.MoveTo)
+                {
+                    marks.Add([]);
+                }
+
+                marks[^1].Add((segment.X, segment.Y));
+            }
+
+            return marks;
         }
     }
 

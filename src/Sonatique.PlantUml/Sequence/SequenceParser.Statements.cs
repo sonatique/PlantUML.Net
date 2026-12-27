@@ -1,6 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
-using System.Text;
 using Sonatique.PlantUml.Scenegraph;
 using Sonatique.PlantUml.Styling;
 using Sonatique.PlantUml.Svek;
@@ -18,6 +17,9 @@ internal sealed partial class SequenceParser
 
     /// <summary>The event index of the last message of the diagram, or -1.</summary>
     private int _previousMessage = -1;
+
+    /// <summary>The number of arrows read so far.</summary>
+    private int _arrowCount;
 
     /// <summary>Whether messages are numbered.</summary>
     private bool _numbering;
@@ -136,25 +138,19 @@ internal sealed partial class SequenceParser
     }
 
     /// <summary>
-    ///     Reads a message: <c>A arrow B [shorthands] [#color] [&lt;&lt;S&gt;&gt;] [[[address]]] [: label]</c>. The
-    ///     stereotypes and the address are not drawn.
+    ///     Reads a message: <c>A arrow B [shorthands] [#color] [&lt;&lt;S&gt;&gt;] [[[address]]] [: label]</c>, where one
+    ///     of the ends may be the border. The stereotypes and the address are not drawn.
     /// </summary>
     /// <param name="statement">The statement.</param>
     private void ReadMessage(SourceStatement statement)
     {
-        var reader = new StatementReader(statement, 0);
-        var left = reader.ReadName() ?? throw Error("a message needs a sender", statement.Location, "write for example 'Alice -> Bob : hello'");
-        var arrowLocation = reader.Location;
-        var arrowText = reader.ReadArrow();
-        if (arrowText.Length == 0)
+        var syntax = SequenceMessageSyntax.Read(statement.Text);
+        if (syntax.Problem is var (reason, hint))
         {
-            throw Error($"'{Shorten(reader.Rest)}' does not start with a message arrow", arrowLocation, "write a message such as 'Alice -> Bob : hello'");
+            throw Error(reason, statement.Locate(syntax.End), hint);
         }
 
-        var arrow = ArrowParser.Read(arrowText) ??
-            throw Error($"'{Shorten(arrowText)}' is not a message arrow", arrowLocation, "write an arrow such as ->, -->, ->>, ->x, -\\, ->o, <- or <->");
-        var right = reader.ReadName() ?? throw Error("a message needs a receiver", reader.Location, "write for example 'Alice -> Bob : hello'");
-        var shorthands = reader.ReadShorthands();
+        var reader = new StatementReader(statement, syntax.End);
         Rgba32? activationFill = null;
         if (reader.TryReadColor(out var color))
         {
@@ -163,16 +159,31 @@ internal sealed partial class SequenceParser
 
         reader.ReadStereotypes();
         reader.SkipAddress();
-        var label = reader.ReadLabel() ?? throw Error($"'{Shorten(reader.Rest)}' is not expected after the receiver", reader.Location, "write the label after a colon: 'A -> B : label'");
+        var label = reader.ReadLabel() ?? throw Error(
+            $"'{Shorten(reader.Rest)}' is not expected after the {(syntax.Right is null ? "arrow" : "receiver")}",
+            reader.Location,
+            "write the label after a colon: 'A -> B : label'");
         CheckLabel(label, statement.Location);
+        int Index(SequenceMessageSyntax.Name name) => Participant(name.Code, statement.Location, name.Display);
+        var left = syntax.Left is null ? -1 : Index(syntax.Left);
+        var right = syntax.Right is null ? left : Index(syntax.Right);
+        SequenceArrow message;
+        if (left < 0 || syntax.Right is null)
+        {
+            message = new SequenceBorderMessage(right, (left < 0) != syntax.Reversed, syntax.OnLeftBorder, syntax.Short, label, syntax.Arrow);
+        }
+        else
+        {
+            var (from, to) = syntax.Reversed ? (right, left) : (left, right);
+            message = new SequenceMessage(from, to, label, syntax.Arrow)
+            {
+                MoreReceivers = syntax.MoreReceivers.Select(name => Participant(name, statement.Location)).ToArray(),
+                Slant = syntax.Slant,
+                HeadOnLeft = syntax.Reversed,
+            };
+        }
 
-        // The arrow points to the receiver: a head only on the left side means the right participant sends
-        var leftIndex = Participant(left.Text, statement.Location);
-        var rightIndex = Participant(right.Text, statement.Location);
-        var (from, to, style) = arrow.Reversed
-            ? (rightIndex, leftIndex, arrow.Style)
-            : (leftIndex, rightIndex, arrow.Style);
-        AddMessage(new SequenceMessage(from, to, label, style) { Location = statement.Location }, shorthands, activationFill);
+        AddMessage(message with { Hidden = syntax.Hidden, Location = statement.Location }, syntax.Shorthands, activationFill);
     }
 
     /// <summary>
@@ -181,9 +192,10 @@ internal sealed partial class SequenceParser
     /// <param name="message">The message (without number).</param>
     /// <param name="shorthands">The shorthands (<c>++</c>, <c>--</c>, <c>**</c>, <c>!!</c>) in order.</param>
     /// <param name="activationFill">The fill of an activation, or null.</param>
-    private void AddMessage(SequenceMessage message, IReadOnlyList<string> shorthands, Rgba32? activationFill)
+    private void AddMessage(SequenceArrow message, IReadOnlyList<string> shorthands, Rgba32? activationFill)
     {
-        if (_events.OfType<SequenceMessage>().Count() >= _limits.MaxEdges)
+        _arrowCount += message is SequenceMessage { MoreReceivers.Length: var more } ? 1 + more : 1;
+        if (_arrowCount > _limits.MaxEdges)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
@@ -201,20 +213,21 @@ internal sealed partial class SequenceParser
         var index = Add(message);
         _lastMessage = index;
         _previousMessage = index;
+        var (from, to) = message.Ends;
         foreach (var shorthand in shorthands)
         {
             switch (shorthand)
             {
                 case "++":
-                    Attach(index, new LifeChange(message.To, LifeAction.Activate, activationFill));
+                    Attach(index, new LifeChange(to, LifeAction.Activate, activationFill));
                     _activating.Add(index);
                     break;
                 case "--":
-                    Attach(index, new LifeChange(message.From, LifeAction.Deactivate, null));
+                    Attach(index, new LifeChange(from, LifeAction.Deactivate, null));
                     PopActivation();
                     break;
                 case "!!":
-                    Attach(index, new LifeChange(message.To, LifeAction.Destroy, null));
+                    Attach(index, new LifeChange(to, LifeAction.Destroy, null));
                     break;
                 default:
                     throw Unsupported("participant creation (**) is not drawn", message.Location);
@@ -279,7 +292,7 @@ internal sealed partial class SequenceParser
         var change = new LifeChange(participant, action, fill);
 
         // A change right after a message that involves the participant happens on that message's arrow
-        if (_lastMessage >= 0 && _events[_lastMessage] is SequenceMessage last && (last.From == participant || last.To == participant))
+        if (_lastMessage >= 0 && _events[_lastMessage] is SequenceArrow { Ends: var ends } && (ends.From == participant || ends.To == participant))
         {
             Attach(_lastMessage, change);
             if (action == LifeAction.Activate)
@@ -316,18 +329,19 @@ internal sealed partial class SequenceParser
         CheckLabel(label, statement.Location);
         var deactivate = _activating.Count > 0;
         var origin = deactivate ? _activating[^1] : _previousMessage;
-        if (origin < 0 || _events[origin] is not SequenceMessage source)
+        if (origin < 0 || _events[origin] is not SequenceArrow source)
         {
             throw Error("'return' has no message to return to", statement.Location, "write 'return' after a message that activates its receiver ('A -> B ++')");
         }
 
         var style = source.Arrow with { Dotted = true, Color = color ?? source.Arrow.Color };
-        var (sender, receiver) = (source.To, source.From);
-        var reply = new SequenceMessage(sender, receiver, label, style) { Location = statement.Location };
-        AddMessage(reply, [], null);
+        SequenceArrow reply = source is SequenceBorderMessage border
+            ? border with { FromBorder = !border.FromBorder, Short = false }
+            : (SequenceMessage)source with { From = source.Ends.To, To = source.Ends.From, MoreReceivers = [] };
+        AddMessage(reply with { Label = label, Arrow = style, Number = null, Hidden = false, Location = statement.Location }, [], null);
         if (deactivate)
         {
-            Attach(_lastMessage, new LifeChange(source.To, LifeAction.Deactivate, null));
+            Attach(_lastMessage, new LifeChange(source.Ends.To, LifeAction.Deactivate, null));
             PopActivation();
         }
     }
@@ -510,19 +524,26 @@ internal sealed partial class SequenceParser
         }
 
         // Without a participant the note belongs to the message right before it
-        if (_previousMessage < 0 || _events[_previousMessage] is not SequenceMessage message)
+        if (_previousMessage < 0 || _events[_previousMessage] is not SequenceArrow message)
         {
             throw Error("a note without a participant must follow a message", statement.Location, "write 'note left of Alice : text'");
         }
 
+        // The arrow of a border message takes one side of its participant, so the note is on the other one, as in PlantUML
+        if (message is SequenceBorderMessage border)
+        {
+            position = border.Left ? NotePosition.Right : NotePosition.Left;
+        }
+
+        var (from, to) = message.Ends;
         var onRow = _events.Count - 1 == _previousMessage;
         if (onRow)
         {
-            return (position, message.From, message.To, true);
+            return (position, from, to, true);
         }
 
         // A later note sits beside the participant on that side of the message
-        var side = position == NotePosition.Left ? Math.Min(message.From, message.To) : Math.Max(message.From, message.To);
+        var side = position == NotePosition.Left ? Math.Min(from, to) : Math.Max(from, to);
         return (position, side, side, false);
     }
 
@@ -833,7 +854,7 @@ internal sealed partial class SequenceParser
             }
 
             var begin = _pos;
-            while (_pos < _text.Length && IsNameChar(_text[_pos]))
+            while (_pos < _text.Length && SequenceMessageSyntax.IsNameChar(_text[_pos]))
             {
                 _pos++;
             }
@@ -960,62 +981,6 @@ internal sealed partial class SequenceParser
         public bool SkipAddress() => SvekSyntax.SkipAddress(_text, ref _pos);
 
         /// <summary>
-        ///     Reads the arrow of a message: the run of arrow characters after the sender.
-        /// </summary>
-        /// <returns>The arrow text, possibly empty.</returns>
-        public string ReadArrow()
-        {
-            SkipSpace();
-            var begin = _pos;
-            var builder = new StringBuilder();
-            while (_pos < _text.Length)
-            {
-                var c = _text[_pos];
-                if (c == '[')
-                {
-                    var close = _text.IndexOf(']', _pos);
-                    var end = close < 0 ? _text.Length : close + 1;
-                    builder.Append(_text, _pos, end - _pos);
-                    _pos = end;
-                    continue;
-                }
-
-                if (c is 'o' or 'x' && !IsArrowDecoration(begin))
-                {
-                    break;
-                }
-
-                if (c is not ('-' or '<' or '>' or '\\' or '/' or 'o' or 'x'))
-                {
-                    break;
-                }
-
-                builder.Append(c);
-                _pos++;
-            }
-
-            return builder.ToString();
-        }
-
-        /// <summary>
-        ///     Reads the activation shorthands after the receiver (<c>++</c>, <c>--</c>, <c>**</c>, <c>!!</c>).
-        /// </summary>
-        /// <returns>The shorthands in order.</returns>
-        public List<string> ReadShorthands()
-        {
-            var shorthands = new List<string>();
-            SkipSpace();
-            while (_pos + 1 < _text.Length && _text[_pos] == _text[_pos + 1] && _text[_pos] is '+' or '-' or '*' or '!')
-            {
-                shorthands.Add(_text.Substring(_pos, 2));
-                _pos += 2;
-                SkipSpace();
-            }
-
-            return shorthands;
-        }
-
-        /// <summary>
         ///     Reads a label: the rest after a colon, or nothing when the statement ends.
         /// </summary>
         /// <returns>The label (empty when there is none), or null when something else is next.</returns>
@@ -1036,30 +1001,6 @@ internal sealed partial class SequenceParser
             var label = _text[(_pos + 1)..].Trim();
             _pos = _text.Length;
             return label;
-        }
-
-        /// <summary>
-        ///     Decides whether a character can be part of a name.
-        /// </summary>
-        /// <param name="c">The character.</param>
-        /// <returns>True when it can.</returns>
-        private static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '@' or '$' || c > 0x7F && !char.IsWhiteSpace(c);
-
-        /// <summary>
-        ///     Decides whether an <c>o</c> or <c>x</c> at the current index decorates the arrow: at its start before a
-        ///     head or a dash, or at its end before the receiver's white space.
-        /// </summary>
-        /// <param name="begin">The index where the arrow starts.</param>
-        /// <returns>True when it is a decoration.</returns>
-        private bool IsArrowDecoration(int begin)
-        {
-            var next = _pos + 1 < _text.Length ? _text[_pos + 1] : ' ';
-            if (_pos == begin)
-            {
-                return next is '<' or '-' or '\\' or '/';
-            }
-
-            return char.IsWhiteSpace(next) || next is ':' || _pos + 1 >= _text.Length;
         }
 
         /// <summary>

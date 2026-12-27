@@ -97,36 +97,44 @@ internal sealed record PlacedActivation(string Participant, double X, double Y1,
 internal abstract record PlacedItem;
 
 /// <summary>
-///     A placed message between two participants.
+///     A placed arrow between two participants, or between a participant and the border.
 /// </summary>
 /// <param name="Message">The message.</param>
-/// <param name="XLeft">The x where the arrow meets the left participant (its activation box included).</param>
-/// <param name="XRight">The x where the arrow meets the right participant (its activation box included).</param>
-/// <param name="ArrowY">The y of the arrow.</param>
-/// <param name="ToLeft">Whether the receiver is the left participant.</param>
-/// <param name="Label">The label.</param>
+/// <param name="XLeft">The x where the arrow meets the left participant (its activation box included) or the border.</param>
+/// <param name="XRight">The x where the arrow meets the right participant (its activation box included) or the border.</param>
+/// <param name="ArrowY">The y of the arrow (of its higher end when it is slanted).</param>
+/// <param name="ToLeft">Whether the arrow points to the left.</param>
+/// <param name="Label">The label, or null for the arrow to one more receiver.</param>
 /// <param name="Number">The number, or null.</param>
 /// <param name="TextX">The x of the text (the number, then the label).</param>
 /// <param name="TextTop">The top of the text.</param>
 internal sealed record PlacedMessage(
-    SequenceMessage Message,
+    SequenceArrow Message,
     double XLeft,
     double XRight,
     double ArrowY,
     bool ToLeft,
-    TextBlock Label,
+    TextBlock? Label,
     TextBlock? Number,
     double TextX,
-    double TextTop) : PlacedItem;
+    double TextTop) : PlacedItem
+{
+    /// <summary>
+    ///     Gets how much lower than <see cref="ArrowY"/> each end of a slanted arrow is.
+    /// </summary>
+    public (double Left, double Right) Slant { get; init; }
+}
 
 /// <summary>
 ///     A placed message from a participant to itself.
 /// </summary>
 /// <param name="Message">The message.</param>
 /// <param name="StartX">The x where the loop leaves the participant.</param>
-/// <param name="LoopX">The x the loop is measured from (where it returns, one pixel left of the head's tip).</param>
+/// <param name="EndX">The x where the loop comes back to the participant.</param>
+/// <param name="TurnX">The x of the vertical line of the loop.</param>
 /// <param name="TopY">The y of the outgoing line.</param>
 /// <param name="BottomY">The y of the returning line.</param>
+/// <param name="Level">The activation level of the participant before the message.</param>
 /// <param name="Label">The label.</param>
 /// <param name="Number">The number, or null.</param>
 /// <param name="TextX">The x of the text.</param>
@@ -134,9 +142,11 @@ internal sealed record PlacedMessage(
 internal sealed record PlacedSelf(
     SequenceMessage Message,
     double StartX,
-    double LoopX,
+    double EndX,
+    double TurnX,
     double TopY,
     double BottomY,
+    int Level,
     TextBlock Label,
     TextBlock? Number,
     double TextX,
@@ -262,17 +272,19 @@ internal sealed record SequenceGeometry(
 ///     <para>
 ///         <b>Columns.</b> Every participant has a column as wide as its head; neighbor columns are at least 10 pixels
 ///         apart (20 at the edge of a box). A message pushes its receiver right until the arrow is as long as its text
-///         plus 24 pixels (plus 5 pixels for each activation box it meets); a message to itself pushes the next
-///         participant past its loop; a group frame pushes the participants outside it past its margins. The
+///         plus 24 pixels (plus 5 pixels for each activation box it meets); a message to itself pushes the participants
+///         apart on the side of its loop; a group frame pushes the participants outside it past its margins. The
 ///         constraints all point from left to right, so one pass in column order solves them. The diagram is then moved
 ///         so that its leftmost extent (a note left of the first participant, a group frame) is at the 10-pixel margin.
+///         An arrow from or to the border is drawn to the edge of the finished diagram; only one at the left border
+///         pushes its participant, until its text fits.
 ///     </para>
 ///     <para>
 ///         <b>Rows.</b> The heads are aligned at the bottom, the life lines start below them, and the first row starts
-///         8 pixels lower. A message row is as tall as its text plus 14 pixels, a self message adds 25, a note adds 20,
-///         a group adds its header, 18 pixels of margins, and its sections, a divider is its text box plus 20, a delay
-///         28 (plus its text), and a space its height. The life lines end 10 pixels below the last row, where the tails
-///         start unless the foot box is hidden.
+///         8 pixels lower. A message row is as tall as its text plus 14 pixels (and its slant), a self message adds 25, a
+///         note adds 20, a group adds its header, 18 pixels of margins, and its sections, a divider is its text box plus
+///         20, a delay 28 (plus its text), and a space its height. The life lines end 10 pixels below the last row, where
+///         the tails start unless the foot box is hidden.
 ///     </para>
 ///     <para>
 ///         <b>Limits.</b> The work of a layout is counted against <see cref="PlantUmlLimits.MaxLayoutWork"/>
@@ -339,8 +351,8 @@ internal sealed partial class SequenceLayout
     /// <summary>The measured participants.</summary>
     private readonly ColumnInfo[] _columns;
 
-    /// <summary>The margin inside each box on both sides of its participants (for a title wider than them).</summary>
-    private readonly double[] _boxMargins;
+    /// <summary>The margins inside each box beside its participants (for a title wider than them, and for loops).</summary>
+    private readonly (double Left, double Right)[] _boxMargins;
 
     /// <summary>The work done so far.</summary>
     private long _work;
@@ -356,7 +368,7 @@ internal sealed partial class SequenceLayout
         _context = context;
         _info = new EventInfo[model.Events.Count];
         _columns = new ColumnInfo[model.Participants.Count];
-        _boxMargins = new double[model.Boxes.Count];
+        _boxMargins = new (double, double)[model.Boxes.Count];
     }
 
     /// <summary>
@@ -445,18 +457,6 @@ internal sealed partial class SequenceLayout
             _columns[i] = MeasureParticipant(_model.Participants[i]);
         }
 
-        // A box title wider than the box's participants (measured side by side) widens the box on both sides
-        for (var b = 0; b < _boxMargins.Length; b++)
-        {
-            var box = _model.Boxes[b];
-            if (box.Title is not null)
-            {
-                var title = Text(box.Title, Theme[SkinElement.Box], box.Location);
-                var participants = Enumerable.Range(box.First, box.Last - box.First + 1).Sum(p => _columns[p].Width);
-                _boxMargins[b] = Math.Max(0, (title.Width + 16 - participants) / 2);
-            }
-        }
-
         var levels = new int[_columns.Length];
         var maxLevels = new int[_columns.Length];
         for (var i = 0; i < _info.Length; i++)
@@ -465,18 +465,49 @@ internal sealed partial class SequenceLayout
             _info[i] = MeasureEvent(_model.Events[i], levels, maxLevels);
         }
 
-        var reach = new double[_columns.Length];
+        for (var i = 0; i < _columns.Length; i++)
+        {
+            _columns[i] = _columns[i] with { MaxLevel = maxLevels[i] };
+        }
+
+        MeasureBoxes();
+    }
+
+    /// <summary>
+    ///     Measures the margins of the boxes: a title wider than the participants of its box (measured side by side)
+    ///     widens it on both sides, and the loops of its first and its last participant on their side.
+    /// </summary>
+    private void MeasureBoxes()
+    {
+        if (_boxMargins.Length == 0)
+        {
+            return;
+        }
+
+        var loops = new (double Left, double Right)[_columns.Length];
         for (var i = 0; i < _info.Length; i++)
         {
-            if (_model.Events[i] is SequenceMessage { IsSelf: true } self)
+            if (_model.Events[i] is SequenceMessage { IsSelf: true, From: var p } self)
             {
-                reach[self.From] = Math.Max(reach[self.From], LoopReach(self.From, _info[i], maxLevels));
+                var reach = ReachOf(self, _info[i]);
+                loops[p] = (Math.Max(loops[p].Left, reach.Left), Math.Max(loops[p].Right, reach.Right));
             }
         }
 
-        for (var i = 0; i < _columns.Length; i++)
+        for (var b = 0; b < _boxMargins.Length; b++)
         {
-            _columns[i] = _columns[i] with { MaxLevel = maxLevels[i], SelfReach = reach[i] };
+            var box = _model.Boxes[b];
+            var margin = 0.0;
+            if (box.Title is not null)
+            {
+                var title = Text(box.Title, Theme[SkinElement.Box], box.Location);
+                var participants = Enumerable.Range(box.First, box.Last - box.First + 1).Sum(p => _columns[p].Width);
+                margin = Math.Max(0, (title.Width + 16 - participants) / 2);
+            }
+
+            _boxMargins[b] = (
+                Math.Max(margin, loops[box.First].Left - (_columns[box.First].Width / 2)),
+                Math.Max(margin, loops[box.Last].Right - (_columns[box.Last].Width / 2)));
         }
     }
 
@@ -554,7 +585,7 @@ internal sealed partial class SequenceLayout
         var info = new EventInfo();
         switch (item)
         {
-            case SequenceMessage message:
+            case SequenceArrow message:
                 MeasureMessage(message, info, levels);
                 foreach (var change in message.Changes)
                 {
@@ -591,15 +622,45 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Gets how far right of its life line a self message reserves room: the participant's deepest activation and
-    ///     the wider of the text (with its margins) and the loop.
+    ///     Gets the room that a message to itself takes beside the life line: its loop or its text with the margins.
     /// </summary>
-    /// <param name="p">The participant.</param>
     /// <param name="info">The measures of the message.</param>
-    /// <param name="maxLevels">The deepest levels.</param>
-    /// <returns>The reach from the life line.</returns>
-    private static double LoopReach(int p, EventInfo info, int[] maxLevels) =>
-        (LiveDelta * maxLevels[p]) + Math.Max(info.TextWidth + 14, SelfMinWidth);
+    /// <returns>The width.</returns>
+    private static double LoopWidth(EventInfo info) => Math.Max(info.TextWidth + 14, SelfMinWidth);
+
+    /// <summary>
+    ///     Gets which columns a message touches and how much room its row takes beside them. The columns, the group
+    ///     frames, the boxes, and the width of the diagram all follow from this.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="info">Its measures.</param>
+    /// <returns>The reach.</returns>
+    private Reach ReachOf(SequenceArrow message, EventInfo info)
+    {
+        var (from, to) = message.Ends;
+        if (message is SequenceBorderMessage border)
+        {
+            var length = info.TextWidth + MessageMargin;
+            var (left, right) = border.Left ? (length, 0.0) : (0.0, length);
+            return new Reach(from, from, left, right, left, right, 0, LiveDelta * info.LevelTo);
+        }
+
+        if (from != to)
+        {
+            return new Reach(Math.Min(from, to), Math.Max(from, to), 0, 0, 0, 0, 0, LiveDelta * (to > from ? info.LevelTo : info.LevelFrom));
+        }
+
+        var width = LoopWidth(info);
+        var drawn = Math.Max(SelfLoop, info.TextWidth > 0 ? info.TextWidth + 7 : 0);
+        var levels = LiveDelta * _columns[from].MaxLevel;
+        if (message is not SequenceMessage { HeadOnLeft: true })
+        {
+            return new Reach(from, from, 0, levels + width, 0, levels + drawn, 0, levels + width);
+        }
+
+        var active = info.LevelFrom > 0 ? LiveDelta : 0;
+        return new Reach(from, from, width + active, levels, drawn + active, levels, width + active, levels);
+    }
 
     /// <summary>
     ///     Changes the activation level of a participant.
@@ -620,12 +681,12 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Measures a message: its text and the activation levels at both ends.
+    ///     Measures a message: its text, the activation levels at both ends, and the height of its row.
     /// </summary>
     /// <param name="message">The message.</param>
     /// <param name="info">The measures to fill.</param>
     /// <param name="levels">The current levels.</param>
-    private void MeasureMessage(SequenceMessage message, EventInfo info, int[] levels)
+    private void MeasureMessage(SequenceArrow message, EventInfo info, int[] levels)
     {
         var style = Theme[SkinElement.Arrow];
         info.Label = Text(message.Label, style, message.Location, Theme.MaxMessageSize);
@@ -640,12 +701,49 @@ internal sealed partial class SequenceLayout
         info.TextWidth = numberWidth + info.Label.Width;
         // (a thick arrow keeps its label clear: the row grows by the clearance between the text and the line)
         info.TextHeight = Math.Max(info.Label.Height, info.Number?.Height ?? 0) + 2 + ArrowClearance;
-        // An activation on the arrow already counts at both ends; a deactivation only after the arrow
-        var activatesTo = message.Changes.Any(c => c.Participant == message.To && c.Action == LifeAction.Activate);
-        var activatesFrom = !message.IsSelf && message.Changes.Any(c => c.Participant == message.From && c.Action == LifeAction.Activate);
-        info.LevelFrom = levels[message.From] + (activatesFrom ? 1 : 0);
-        info.LevelTo = levels[message.To] + (activatesTo ? 1 : 0);
-        info.Height = message.IsSelf ? info.TextHeight + 25 : info.TextHeight + 12;
+        var (from, to) = message.Ends;
+        info.LevelFrom = levels[from];
+        info.LevelTo = levels[to];
+        if (message is SequenceMessage { IsSelf: true })
+        {
+            // The loop leaves at the level before the message and comes back at the level after it; as in PlantUML, only
+            // the first kind of change counts when it both activates and deactivates
+            foreach (var change in message.Changes.Where(c => c.Participant == to)
+                .TakeWhile(c => (c.Action == LifeAction.Activate) == (message.Changes[0].Action == LifeAction.Activate)))
+            {
+                info.LevelTo = change.Action == LifeAction.Activate ? info.LevelTo + 1 : Math.Max(0, info.LevelTo - 1);
+            }
+
+            info.Height = info.TextHeight + 25;
+            return;
+        }
+
+        // The activations at the arrow already count at both ends; a deactivation only after the arrow
+        int Activation(int participant) => message.Changes.Count(c => c.Participant == participant && c.Action == LifeAction.Activate);
+        info.LevelFrom += Activation(from);
+        info.LevelTo += Activation(to);
+        info.Slant = SlantOf(message, to < from);
+        info.Height = info.TextHeight + 12 + info.Slant.Left + info.Slant.Right;
+    }
+
+    /// <summary>
+    ///     Gets how much lower each end of a slanted arrow is, by PlantUML's rule: an end goes down when the other end has
+    ///     no head or a cross, and the right end also when the left end has a full head.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="toLeft">Whether the arrow points to the left.</param>
+    /// <returns>The slant at both ends.</returns>
+    private static (double Left, double Right) SlantOf(SequenceArrow message, bool toLeft)
+    {
+        if (message is not SequenceMessage { Slant: > 0 and var slant })
+        {
+            return default;
+        }
+
+        var (left, right) = toLeft ? (message.Arrow.ToHead, message.Arrow.FromHead) : (message.Arrow.FromHead, message.Arrow.ToHead);
+        return (
+            right is ArrowHead.None or ArrowHead.Cross ? slant : 0,
+            left is ArrowHead.Open or ArrowHead.OpenHalfTop or ArrowHead.OpenHalfBottom ? 0 : slant);
     }
 
     /// <summary>
@@ -718,13 +816,28 @@ internal sealed partial class SequenceLayout
     /// <param name="Width">The width of the column.</param>
     /// <param name="Height">The height of the head and tail.</param>
     /// <param name="MaxLevel">The deepest activation level.</param>
-    private sealed record ColumnInfo(ParticipantText Text, ElementStyle Style, double Width, double Height, int MaxLevel)
-    {
-        /// <summary>
-        ///     Gets how far right of the life line the participant's self messages reach; zero without any.
-        /// </summary>
-        public double SelfReach { get; init; }
-    }
+    private sealed record ColumnInfo(ParticipantText Text, ElementStyle Style, double Width, double Height, int MaxLevel);
+
+    /// <summary>
+    ///     How far the row of a message reaches (see <see cref="ReachOf"/>).
+    /// </summary>
+    /// <param name="First">The first participant that the message touches.</param>
+    /// <param name="Last">The last participant that the message touches.</param>
+    /// <param name="Left">The room that the row takes left of the first life line.</param>
+    /// <param name="Right">The room that the row takes right of the last life line.</param>
+    /// <param name="DrawnLeft">How far left of the first life line something is drawn, which a group frame goes around.</param>
+    /// <param name="DrawnRight">How far right of the last life line something is drawn.</param>
+    /// <param name="NoteLeft">How far left of the first life line a note at the message ends.</param>
+    /// <param name="NoteRight">How far right of the last life line a note at the message starts.</param>
+    private readonly record struct Reach(
+        int First,
+        int Last,
+        double Left,
+        double Right,
+        double DrawnLeft,
+        double DrawnRight,
+        double NoteLeft,
+        double NoteRight);
 
     /// <summary>
     ///     The measures of an event.
@@ -754,6 +867,9 @@ internal sealed partial class SequenceLayout
 
         /// <summary>Gets or sets the activation level of the receiver (with an activation on the arrow).</summary>
         public int LevelTo { get; set; }
+
+        /// <summary>Gets or sets how much lower each end of a slanted arrow is.</summary>
+        public (double Left, double Right) Slant { get; set; }
 
         /// <summary>Gets or sets the width of a group's header tab.</summary>
         public double TabWidth { get; set; }

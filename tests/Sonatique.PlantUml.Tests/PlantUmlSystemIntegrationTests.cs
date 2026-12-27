@@ -34,7 +34,7 @@ public class PlantUmlSystemIntegrationTests
     public void PlantUml_Open_BadMessageFromKeywordNamedParticipant_FailsAtTheMessage()
     {
         // Arrange
-        const string text = "@startuml\nactor User\nparticipant Agent\nUser -> Agent : request\nAgent -> : call tool\nAgent --> User : answer\n@enduml\n";
+        const string text = "@startuml\nactor User\nparticipant Agent\nUser -> Agent : request\nAgent -> (B : call tool\nAgent --> User : answer\n@enduml\n";
 
         // Act
         var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse(text));
@@ -42,7 +42,7 @@ public class PlantUmlSystemIntegrationTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
         Assert.Equal((5, 1), (ex.Line, ex.Column));
-        Assert.Contains("'Agent -> : call tool' is not a statement of a sequence diagram", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'Agent -> (B : call tool' is not a statement of a sequence diagram", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("deployment", ex.Message, StringComparison.Ordinal);
     }
 

@@ -355,26 +355,6 @@ public class PlantUmlSequenceIntegrationTests
     }
 
     /// <summary>
-    ///     Validates that a diagram with messages to or from the diagram border is a sequence diagram, refused at the
-    ///     first of them.
-    /// </summary>
-    /// <param name="body">The statements.</param>
-    /// <param name="line">The line of the refusal.</param>
-    [Theory]
-    [InlineData("participant A\n[-> A : in\nA ->] : out", 3)]
-    [InlineData("A -> B\n[o-> A", 3)]
-    [InlineData("A ->] : out", 2)]
-    public void PlantUml_Sequence_BorderMessages_AreRefused(string body, int line)
-    {
-        // Act
-        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{body}\n@enduml\n"));
-
-        // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1), (ex.Code, ex.Line, ex.Column));
-        Assert.Contains("diagram border", ex.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     ///     Validates that a layout over the work limit fails with plantuml-limit-exceeded.
     /// </summary>
     [Fact]

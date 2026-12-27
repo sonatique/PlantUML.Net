@@ -1,0 +1,27 @@
+@startuml
+"The shop" as S -> "The bank" as B : with names
+end -> S : a name like a keyword
+S -> Return : another
+S ->(20) B : slanted
+B ->(20) S : slanted back
+S (10)<<- B : slanted open
+B -->>(30) S ++ : slanted dotted
+S -> B
+S --_> B : long
+B <_-- S : long back
+S -\\ B : upper
+S -// B : lower
+S //- B : upper back
+B \\- S : lower back
+S -[hidden]> B : not drawn
+S -> B : after the gap
+S <- S : loop on the left
+S <-- S -- : dotted loop
+S <<- S : open loop
+B x<- B : lost loop
+B -> B ++ : loop on the right
+B <- B : inside
+B -[hidden]> B : no loop
+S o-> B : from a circle
+S x->o B : cross and circle
+@enduml

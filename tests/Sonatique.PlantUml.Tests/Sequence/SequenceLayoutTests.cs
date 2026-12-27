@@ -216,6 +216,86 @@ public class SequenceLayoutTests
     }
 
     /// <summary>
+    ///     Validates the border messages: a long arrow reaches the edge of the diagram, a short one is as long as its text
+    ///     plus 24 pixels, a circle at the border is 6 pixels inside, and (as in PlantUML) the message that ends a life
+    ///     line draws no cross.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceLayout_BorderMessages_ReachTheEdge()
+    {
+        // Act
+        var (_, geometry) = SequenceTestHelpers.Layout("A -> B : first\n[-> B : in\nA ->] : out\n?-> A : in\n[o-> A\nB ->] !! : a long text to the border");
+
+        // Assert
+        var messages = geometry.Items.OfType<PlacedMessage>().ToList();
+        var (left, right) = (10 - geometry.OffsetX, geometry.Width - 10 - geometry.OffsetX);
+        var b = geometry.Participants[1].PosC;
+        Assert.Equal((left, right, left + 6, right), (messages[1].XLeft, messages[2].XRight, messages[4].XLeft, messages[5].XRight));
+        Assert.Equal(messages[3].Label!.Width + 24, messages[3].XRight - messages[3].XLeft, 3);
+        Assert.Equal(b + messages[5].Label!.Width + 24, right, 3);
+        Assert.Empty(geometry.Items.OfType<PlacedDestroy>());
+        Assert.Equal(messages[5].ArrowY + 8, geometry.Lifelines.Single(l => l.Participant == "B").Y2, 3);
+    }
+
+    /// <summary>
+    ///     Validates that a hidden message keeps its row and its room, and draws nothing.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceLayout_HiddenMessages_KeepTheirRows()
+    {
+        // Act
+        var (_, hidden) = SequenceTestHelpers.Layout("A -[hidden]> B ++ : a long text\n[-[hidden]> A : in\nB -[hidden]> B : loop\nB -> A");
+        var (_, drawn) = SequenceTestHelpers.Layout("A -> B ++ : a long text\n[-> A : in\nB -> B : loop\nB -> A");
+
+        // Assert
+        var (last, only) = (drawn.Items.OfType<PlacedMessage>().Last(), Assert.IsType<PlacedMessage>(Assert.Single(hidden.Items)));
+        Assert.Equal((last.XLeft, last.XRight, last.ArrowY), (only.XLeft, only.XRight, only.ArrowY));
+        Assert.Equal((drawn.Width, drawn.Height), (hidden.Width, hidden.Height));
+        Assert.Equal(drawn.Activations, hidden.Activations);
+    }
+
+    /// <summary>
+    ///     Validates the places that PlantUML gives to what stands together at one message: levels that its sender and its
+    ///     receiver already have, several activations, a start and an end of one activation, and a new start after an end.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceLayout_LifeChangesAtOneMessage_AreWherePlantUmlDrawsThem()
+    {
+        // Act
+        var (_, sender) = SequenceTestHelpers.Layout("activate A\nactivate A\nA -> B : some text");
+        var (_, several) = SequenceTestHelpers.Layout("A -> B ++ : x\nactivate B\nactivate B\nB -> A");
+        var (_, ended) = SequenceTestHelpers.Layout("A -> B : x\nactivate B\ndeactivate B\nA -> B");
+        var (_, again) = SequenceTestHelpers.Layout("A -> B : x\nactivate A\nA -> A --++ : x\nA -> B : y");
+
+        // Assert
+        Assert.Equal(102.023, sender.Participants[1].PosC + sender.OffsetX, 2);
+        Assert.Equal(several.Participants[1].PosC + 5, several.Items.OfType<PlacedMessage>().First().XRight, 3);
+        var box = Assert.Single(ended.Activations);
+        Assert.Equal((72.961, 85.961), (Math.Round(box.Y1, 3), Math.Round(box.Y2, 3)));
+        Assert.Equal([72.961, 124.312], again.Activations.Select(b => Math.Round(b.Y1, 3)));
+    }
+
+    /// <summary>
+    ///     Validates that a group goes around the loops and the notes in it as PlantUML's does: a loop on the left and a
+    ///     note at a loop push the participants outside, and the title starts at the first participant.
+    /// </summary>
+    [Fact]
+    public void PlantUmlSequenceLayout_Groups_GoAroundLoopsAndTheirNotes()
+    {
+        // Act
+        var (_, notes) = SequenceTestHelpers.Layout("A -> B\nopt\nB -> B : one\nnote right : r\nend\nopt\nB <- B : one\nnote left : l\nend\nB -> C");
+        var (_, title) = SequenceTestHelpers.Layout(
+            "participant A\nparticipant B\nalt a rather long title of the outer group\nA <- A : hello\nend\nalt a rather long title of the outer group\n[-> A : a long text\nend");
+
+
+        // Assert
+        static double[] At(SequenceGeometry geometry, IEnumerable<double> xs) => xs.Select(x => Math.Round(x + geometry.OffsetX, 2)).ToArray();
+        Assert.Equal([21.67, 122.56, 224.89], At(notes, notes.Participants.Select(p => p.PosC)));
+        Assert.Equal([106.56, 215.89, 30.67, 138.56], At(notes, notes.Items.OfType<PlacedGroup>().SelectMany(g => new[] { g.X, g.X + g.Width })));
+        Assert.Equal(278.50, Math.Round(title.Participants[1].PosC - title.Participants[0].PosC, 2));
+    }
+
+    /// <summary>
     ///     Validates that a layout over the work limit fails located with plantuml-limit-exceeded, and that a canceled
     ///     layout stops.
     /// </summary>
@@ -224,12 +304,14 @@ public class SequenceLayoutTests
     {
         // Arrange
         var model = SequenceTestHelpers.Parse(string.Join('\n', Enumerable.Range(0, 300).Select(i => $"P{i % 20} -> P{(i + 1) % 20} : m{i}")));
+        var receivers = SequenceTestHelpers.Parse("A -> " + string.Join(" & ", Enumerable.Repeat("B", 500)));
         var tight = new PlantUmlLimits { MaxLayoutWork = 100 };
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
 
         // Act
         var ex = Assert.Throws<PlantUmlException>(() => SequenceLayout.Run(model, SequenceTestHelpers.Context(tight)));
+        Assert.Throws<PlantUmlException>(() => SequenceLayout.Run(receivers, SequenceTestHelpers.Context(tight)));
         Assert.ThrowsAny<OperationCanceledException>(() => SequenceLayout.Run(model, SequenceTestHelpers.Context(cancellationToken: canceled.Token)));
 
         // Assert

@@ -51,7 +51,7 @@ internal sealed class SequenceModel : IPlantUmlDiagram
         Page = page;
         Theme = theme;
         KeywordLocation = keywordLocation;
-        EdgeCount = events.OfType<SequenceMessage>().Count();
+        EdgeCount = events.OfType<SequenceArrow>().Sum(a => a is SequenceMessage message ? 1 + message.MoreReceivers.Length : 1);
     }
 
     /// <summary>

@@ -56,8 +56,8 @@ supported, or a diagram that is too large. Its `Message` is the reason. `Line` a
 counted from 1. Both are 0 when the reason has no place.
 
 A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, `skin rose`,
-shadows, a `skinparam` that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is
-drawn. So is the label of a link between a note and an element, which PlantUML leaves out.
+shadows, a `skinparam` that the library does not know, or the colour in `alt#Gold`. The label of a link between a note and
+an element is drawn, which PlantUML leaves out.
 
 In an activity diagram, a `goto` to a later `label` or over swimlanes shows no arrow, as in PlantUML. A `break` in a
 `switch`, `fork`, `split` or frame ends the branch there.

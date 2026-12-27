@@ -94,6 +94,12 @@ internal enum ArrowHead
     /// <summary>The lower half of a filled head (<c>/</c>).</summary>
     HalfBottom,
 
+    /// <summary>The upper line of an open head (<c>\\</c>).</summary>
+    OpenHalfTop,
+
+    /// <summary>The lower line of an open head (<c>//</c>).</summary>
+    OpenHalfBottom,
+
     /// <summary>A cross: the message is lost (<c>x</c>).</summary>
     Cross,
 }
@@ -157,14 +163,17 @@ internal abstract record SequenceEvent
 }
 
 /// <summary>
-///     A message between two participants (or a participant and itself).
+///     A message of any kind: one arrow with its label, its number, and the life changes on it.
 /// </summary>
-/// <param name="From">The index of the sender.</param>
-/// <param name="To">The index of the receiver.</param>
 /// <param name="Label">The label text (creole allowed), possibly empty.</param>
 /// <param name="Arrow">The look of the arrow.</param>
-internal sealed record SequenceMessage(int From, int To, string Label, ArrowStyle Arrow) : SequenceEvent
+internal abstract record SequenceArrow(string Label, ArrowStyle Arrow) : SequenceEvent
 {
+    /// <summary>
+    ///     Gets the participants at the two ends; the same one twice when the arrow meets only one.
+    /// </summary>
+    public abstract (int From, int To) Ends { get; }
+
     /// <summary>
     ///     Gets the number drawn before the label (<c>autonumber</c>), or null.
     /// </summary>
@@ -177,9 +186,58 @@ internal sealed record SequenceMessage(int From, int To, string Label, ArrowStyl
     public IReadOnlyList<LifeChange> Changes { get; init; } = [];
 
     /// <summary>
+    ///     Gets a value indicating whether the message keeps its row and is not drawn (<c>-[hidden]&gt;</c>).
+    /// </summary>
+    public bool Hidden { get; init; }
+}
+
+/// <summary>
+///     A message between two participants (or a participant and itself).
+/// </summary>
+/// <param name="From">The index of the sender.</param>
+/// <param name="To">The index of the receiver.</param>
+/// <param name="Label">The label text (creole allowed), possibly empty.</param>
+/// <param name="Arrow">The look of the arrow.</param>
+internal sealed record SequenceMessage(int From, int To, string Label, ArrowStyle Arrow) : SequenceArrow(Label, Arrow)
+{
+    /// <summary>
+    ///     Gets the receivers after the first one (<c>A -&gt; B &amp; C</c>), each with an arrow of its own without a label.
+    /// </summary>
+    public int[] MoreReceivers { get; init; } = [];
+
+    /// <summary>
+    ///     Gets how far the arrow goes down on its way (<c>-&gt;(20)</c>), in pixels.
+    /// </summary>
+    public double Slant { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the arrow is written with its head on the left (<c>A &lt;- B</c>): a message to
+    ///     itself then loops on the left of the life line.
+    /// </summary>
+    public bool HeadOnLeft { get; init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the message goes from a participant to itself.
     /// </summary>
     public bool IsSelf => From == To;
+
+    /// <inheritdoc/>
+    public override (int From, int To) Ends => (From, To);
+}
+
+/// <summary>
+///     A message from or to the border of the diagram (<c>[-&gt; A</c>, <c>A -&gt;]</c>, <c>?-&gt; A</c>).
+/// </summary>
+/// <param name="Participant">The index of the participant at the other end.</param>
+/// <param name="FromBorder">Whether the participant receives the message.</param>
+/// <param name="Left">Whether it is the left border.</param>
+/// <param name="Short">Whether the arrow is only as long as its label needs, and does not reach the border.</param>
+/// <param name="Label">The label text (creole allowed), possibly empty.</param>
+/// <param name="Arrow">The look of the arrow.</param>
+internal sealed record SequenceBorderMessage(int Participant, bool FromBorder, bool Left, bool Short, string Label, ArrowStyle Arrow) : SequenceArrow(Label, Arrow)
+{
+    /// <inheritdoc/>
+    public override (int From, int To) Ends => (Participant, Participant);
 }
 
 /// <summary>

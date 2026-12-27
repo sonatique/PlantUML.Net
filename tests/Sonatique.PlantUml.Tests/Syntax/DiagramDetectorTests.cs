@@ -298,6 +298,7 @@ public class DiagramDetectorTests
     [InlineData("A -> B\nCreate *-- User", "class")]
     [InlineData("A -> B\nnewpage \"a\" -- \"b\"\nB -> A", "sequence")]
     [InlineData("Group *-- User\nUser --> Role", "sequence")]
+    [InlineData("Loop -> B\nEnd -- B", "class")]
     public void PlantUmlDiagramDetector_Detect_TextOfKeyword_IsNoLink(string text, string type) =>
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
@@ -378,22 +379,17 @@ public class DiagramDetectorTests
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
     /// <summary>
-    ///     Validates that a message without a receiver is refused at its place and not drawn as a link to an actor
-    ///     (<c>A --&gt; :x:</c> goes back to A in PlantUML), and that marks inside a text do not name the kind.
+    ///     Validates that a statement of no kind is refused at its place, and that marks inside a text do not name the
+    ///     kind.
     /// </summary>
-    /// <param name="text">The statements.</param>
-    /// <param name="line">The line of the refused statement.</param>
-    [Theory]
-    [InlineData("actor A\nA --> :x:", 3)]
-    [InlineData("A -> B\nA <- :x: : y", 3)]
-    [InlineData("a -> b : x[*] (*)\nwhat is this", 3)]
-    public void PlantUmlDiagramDetector_Detect_NoKind_ThrowsAtTheStatement(string text, int line)
+    [Fact]
+    public void PlantUmlDiagramDetector_Detect_NoKind_ThrowsAtTheStatement()
     {
         // Arrange / Act
-        var ex = Assert.Throws<PlantUmlException>(() => Detect($"@startuml\n{text}\n@enduml\n"));
+        var ex = Assert.Throws<PlantUmlException>(() => Detect("@startuml\na -> b : x[*] (*)\nwhat is this\n@enduml\n"));
 
         // Assert
-        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, line), (ex.Code, ex.Line));
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, 3), (ex.Code, ex.Line));
         Assert.EndsWith("is not a statement of a sequence diagram", ex.Message.Split('\n')[0], StringComparison.Ordinal);
     }
 
@@ -501,21 +497,20 @@ public class DiagramDetectorTests
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
     /// <summary>
-    ///     Validates that a source of messages without a sender is refused: PlantUML draws a sequence diagram, and a list
-    ///     of actions would be another picture.
+    ///     Validates that a source of messages without a sender is a sequence diagram, as in PlantUML, and that an arrow
+    ///     with a text that is no message belongs to an activity diagram.
     /// </summary>
     /// <param name="text">The statements.</param>
+    /// <param name="type">The type.</param>
     [Theory]
-    [InlineData("-> Bob")]
-    [InlineData("--> Bob : hello;")]
-    [InlineData("-[#red]>> \"Bob B\" ++ : hello")]
-    [InlineData("->x Bob\n-> Eve")]
-    public void PlantUmlDiagramDetector_Detect_MessagesWithoutSender_AreRefused(string text)
-    {
-        var refused = Assert.Throws<PlantUmlException>(() => Detect(text));
-
-        Assert.EndsWith("is not a statement of a sequence diagram", refused.Message, StringComparison.Ordinal);
-    }
+    [InlineData("-> Bob", "sequence")]
+    [InlineData("--> Bob : hello;", "sequence")]
+    [InlineData("-[#red]>> \"Bob B\" ++ : hello", "sequence")]
+    [InlineData("->x Bob\n-> Eve", "sequence")]
+    [InlineData("-> Bob/x", "activity")]
+    [InlineData("-[plain]> Bob", "activity")]
+    public void PlantUmlDiagramDetector_Detect_MessagesWithoutSender_AreSequence(string text, string type) =>
+        Assert.Equal(type, Detect(text).DiagramType);
 
     /// <summary>
     ///     Validates that colors of several parts, which no message and no participant has, make another kind of diagram,
@@ -713,7 +708,8 @@ public class DiagramDetectorTests
 
     /// <summary>
     ///     Validates that a diagram with messages to or from the diagram border (found and lost messages, with a circle,
-    ///     a cross, a reversed arrow, or a color at the border end) is a sequence diagram, as in PlantUML.
+    ///     a cross, a reversed arrow, or a color at the border end, or with an end left out, where the colon of
+    ///     <c>A --&gt; :x:</c> starts a label and is not an actor) is a sequence diagram, as in PlantUML.
     /// </summary>
     /// <param name="text">The statements.</param>
     [Theory]
@@ -724,6 +720,9 @@ public class DiagramDetectorTests
     [InlineData("?-> A : q\nA ->? : r\nA ->o? : s\n?o-> A")]
     [InlineData("A -> B\nA o->o] : k\n[<- A\nA <-] : u\n[<-> A")]
     [InlineData("A -> B\nA -[#red]>] : c")]
+    [InlineData("actor A\nA --> :x:")]
+    [InlineData("A -> B\nA <- :x: : y")]
+    [InlineData("-> A")]
     public void PlantUmlDiagramDetector_Detect_BorderMessages_IsSequence(string text)
     {
         // Arrange / Act
@@ -731,41 +730,6 @@ public class DiagramDetectorTests
 
         // Assert
         Assert.Equal("sequence", detected.DiagramType);
-    }
-
-    /// <summary>
-    ///     Validates which statements are messages to or from the diagram border: the border end is read from the part
-    ///     before the label only, so a label with brackets and arrows, a cross head, a color, a component, and a state
-    ///     pseudo-state are not border ends.
-    /// </summary>
-    /// <param name="text">The statement.</param>
-    /// <param name="expected">Whether it is a border message.</param>
-    [Theory]
-    [InlineData("[-> A : in", true)]
-    [InlineData("[o-> A", true)]
-    [InlineData("]-> A", true)]
-    [InlineData("?o-> A", true)]
-    [InlineData("A ->] : out", true)]
-    [InlineData("A ->x] : y", true)]
-    [InlineData("A ->o? : r", true)]
-    [InlineData("A ->? : r", true)]
-    [InlineData("A <-] : u", true)]
-    [InlineData("A -[#red]>] : c", true)]
-    [InlineData("A ->]++", true)]
-    [InlineData("A -> B", false)]
-    [InlineData("A -> B : see [-x] and x->]", false)]
-    [InlineData("A ->x B", false)]
-    [InlineData("A -[#red]-> B", false)]
-    [InlineData("[A] --> [B]", false)]
-    [InlineData("A --> [*]", false)]
-    [InlineData("A -[#red]", false)]
-    public void PlantUmlDiagramDetector_IsBorderMessage_ReadsTheBorderEnds(string text, bool expected)
-    {
-        // Act
-        var isBorder = DiagramDetector.IsBorderMessage(text);
-
-        // Assert
-        Assert.Equal(expected, isBorder);
     }
 
     /// <summary>
@@ -870,7 +834,7 @@ public class DiagramDetectorTests
     public void PlantUmlDiagramDetector_Detect_BadMessageFromKeywordNamedParticipant_IsSequenceErrorAtTheMessage(string name)
     {
         // Arrange
-        var text = $"@startuml\nactor User\nparticipant {name}\nUser -> {name} : request\n{name} -> : call tool\n{name} --> User : answer\n@enduml\n";
+        var text = $"@startuml\nactor User\nparticipant {name}\nUser -> {name} : request\n{name} -> (B : call tool\n{name} --> User : answer\n@enduml\n";
 
         // Act
         var ex = Assert.Throws<PlantUmlException>(() => Detect(text));
@@ -878,7 +842,7 @@ public class DiagramDetectorTests
         // Assert
         Assert.Equal(PlantUmlDiagnosticCodes.SyntaxError, ex.Code);
         Assert.Equal((5, 1), (ex.Line, ex.Column));
-        Assert.Contains($"'{name} -> : call tool' is not a statement of a sequence diagram", ex.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{name} -> (B : call tool' is not a statement of a sequence diagram", ex.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

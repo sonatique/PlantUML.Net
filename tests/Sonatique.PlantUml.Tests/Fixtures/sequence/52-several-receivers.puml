@@ -1,0 +1,14 @@
+@startuml
+participant Queue
+participant Hub
+participant First
+participant Second
+Hub -> First & Second & Queue : to all
+Hub -->> Second & First ++ : dotted
+Second -[#blue]> Hub & Queue -- : back
+Hub -> New & Newer : two more
+Hub -> First
+opt group
+First ->x Hub & Second : lost
+end
+@enduml

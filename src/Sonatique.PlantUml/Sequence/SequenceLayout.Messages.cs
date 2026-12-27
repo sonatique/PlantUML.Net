@@ -28,7 +28,7 @@ internal sealed partial class SequenceLayout
         for (var p = 0; p < n; p++)
         {
             var half = _columns[p].Width / 2;
-            state.Extent(positions[p] - half - before[p], positions[p] + half + after[p]);
+            state.Extent(positions[p] - half - before[p], positions[p] + Math.Max(half + after[p], LiveDelta * _columns[p].MaxLevel));
         }
 
         PlaceEvents(positions, state);
@@ -65,6 +65,7 @@ internal sealed partial class SequenceLayout
             }
         }
 
+        FinishBorders(state);
         var lifelines = BuildLifelines(participants, state, headBottom, lifelineEnd);
         var minX = double.IsFinite(state.MinX) ? state.MinX : Margin;
         var maxX = double.IsFinite(state.MaxX) ? state.MaxX : minX;
@@ -94,10 +95,7 @@ internal sealed partial class SequenceLayout
             var info = _info[i];
             switch (events[i])
             {
-                case SequenceMessage { IsSelf: true } self:
-                    i = PlaceSelf(self, i, positions, state);
-                    break;
-                case SequenceMessage message:
+                case SequenceArrow message:
                     i = PlaceMessage(message, i, positions, state);
                     break;
                 case SequenceLifeEvent life:
@@ -132,50 +130,143 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Places a message between two participants, with the notes on its row.
+    ///     Places a message with its life changes and the notes on its row.
     /// </summary>
     /// <param name="message">The message.</param>
     /// <param name="index">Its event index.</param>
     /// <param name="positions">The x of every life line.</param>
     /// <param name="state">The row state.</param>
     /// <returns>The index of the last event placed on the row.</returns>
-    private int PlaceMessage(SequenceMessage message, int index, double[] positions, RowState state)
+    private int PlaceMessage(SequenceArrow message, int index, double[] positions, RowState state)
     {
         var info = _info[index];
-        var (left, right) = (Math.Min(message.From, message.To), Math.Max(message.From, message.To));
-        var toLeft = message.To == left;
+        var reach = ReachOf(message, info);
+        var (left, right) = (positions[reach.First], positions[reach.Last]);
+        var top = state.Y;
+        state.Extent(left - reach.Left, right + reach.Right, left - reach.DrawnLeft, right + reach.DrawnRight);
+        var changeY = message is SequenceMessage { IsSelf: true } self
+            ? PlaceSelf(self, info, reach, positions, state)
+            : PlaceArrow(message, info, reach, positions, state);
+        var height = info.Height;
+        while (index + 1 < _model.Events.Count && _model.Events[index + 1] is SequenceNote { OnMessage: true } note)
+        {
+            index++;
+            var noteInfo = _info[index];
+            var (x, slack) = note.Position == NotePosition.Left
+                ? (left - reach.NoteLeft - noteInfo.TextWidth, reach.Left - reach.DrawnLeft)
+                : (right + reach.NoteRight, reach.Right - reach.DrawnRight);
+            height = Math.Max(height, PlaceNoteBox(note, noteInfo, top, x, noteInfo.TextWidth, state, slack));
+        }
+
+        state.Y += height;
+        PlaceChanges(message, changeY, positions, state);
+        return index;
+    }
+
+    /// <summary>
+    ///     Applies the life changes at a message.
+    /// </summary>
+    /// <remarks>
+    ///     As in PlantUML: where a participant is both activated and deactivated at one message, only the first of the two
+    ///     happens at the arrow, and the other one below the row (5 pixels lower for the end of an activation, which so
+    ///     is never empty).
+    /// </remarks>
+    /// <param name="message">The message.</param>
+    /// <param name="y">The y of the changes at its arrow.</param>
+    /// <param name="positions">The x of every life line.</param>
+    /// <param name="state">The row state, already at the next row.</param>
+    private void PlaceChanges(SequenceArrow message, double y, double[] positions, RowState state)
+    {
+        var first = new Dictionary<int, LifeAction>();
+        foreach (var change in message.Changes)
+        {
+            Tick();
+            if (change.Action != LifeAction.Destroy)
+            {
+                first.TryAdd(change.Participant, change.Action);
+            }
+
+            var changeY = (first.GetValueOrDefault(change.Participant, change.Action), change.Action) switch
+            {
+                (LifeAction.Activate, LifeAction.Deactivate) => state.Y + 5,
+                (LifeAction.Deactivate, LifeAction.Activate) => state.Y,
+                _ => y,
+            };
+
+            // (PlantUML ends a life line at a border message without a cross)
+            ApplyChange(change, changeY, positions, state, message is SequenceMessage);
+        }
+    }
+
+    /// <summary>
+    ///     Places the arrow of a message between two participants, or between a participant and the border.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="info">Its measures.</param>
+    /// <param name="reach">Its reach.</param>
+    /// <param name="positions">The x of every life line.</param>
+    /// <param name="state">The row state.</param>
+    /// <returns>The y where its life changes happen.</returns>
+    private double PlaceArrow(SequenceArrow message, EventInfo info, Reach reach, double[] positions, RowState state)
+    {
+        var (from, to) = message.Ends;
+        var border = message as SequenceBorderMessage;
+        var toLeft = border is null ? to < from : border.Left != border.FromBorder;
         var (levelLeft, levelRight) = toLeft ? (info.LevelTo, info.LevelFrom) : (info.LevelFrom, info.LevelTo);
-        var xLeft = positions[left] + (LiveDelta * levelLeft);
 
         // The arrow meets the innermost activation box: its right edge on the left, its left edge on the right
-        var xRight = levelRight > 0 ? positions[right] + (LiveDelta * (levelRight - 2)) : positions[right];
+        var xLeft = positions[reach.First] - reach.Left + (border is { Left: true } ? BorderInset(border) : LiveDelta * levelLeft);
+        var xRight = positions[reach.Last] + reach.Right + (border is { Left: false } ? -BorderInset(border) : levelRight == 0 ? 0 : LiveDelta * (levelRight - 2));
         var top = state.Y;
         var below = Theme.ResponseBelowArrow && message.Arrow.Dotted;
         var arrowY = below ? top + 6 : top + info.TextHeight + 4;
+        if (message.Hidden)
+        {
+            return arrowY + info.Slant.Right;
+        }
+
+        // Each further receiver has an arrow of its own, 2 pixels lower than the one before
+        var more = message is SequenceMessage { MoreReceivers: var receivers } ? receivers : [];
+        for (var i = 0; i < more.Length; i++)
+        {
+            Tick();
+            var (sender, receiver) = (positions[from], positions[more[i]]);
+            state.Items.Add(new PlacedMessage(message, Math.Min(sender, receiver), Math.Max(sender, receiver), arrowY + (2 * (i + 1)), receiver < sender, null, null, 0, 0)
+            {
+                Slant = SlantOf(message, receiver < sender),
+            });
+        }
+
         var textTop = below ? arrowY + 2 + ArrowClearance : top + 4;
         var leftHead = (toLeft ? message.Arrow.ToHead : message.Arrow.FromHead) != ArrowHead.None;
         var rightHead = (toLeft ? message.Arrow.FromHead : message.Arrow.ToHead) != ArrowHead.None;
         var textX = AlignText(xLeft, xRight, info.TextWidth, (leftHead, rightHead), toLeft);
-        state.Items.Add(new PlacedMessage(message, xLeft, xRight, arrowY, toLeft, info.Label!, info.Number, textX, textTop));
-        state.Extent(positions[left], positions[right]);
-        foreach (var change in message.Changes)
-        {
-            ApplyChange(change, arrowY, positions, state);
-        }
+        state.Items.Add(new PlacedMessage(message, xLeft, xRight, arrowY, toLeft, info.Label, info.Number, textX, textTop) { Slant = info.Slant });
+        return arrowY + info.Slant.Right;
+    }
 
-        var height = info.Height;
-        var levels = (Left: levelLeft, Right: levelRight);
-        while (index + 1 < _model.Events.Count && _model.Events[index + 1] is SequenceNote { OnMessage: true } note)
-        {
-            index++;
-            var side = note.Position == NotePosition.Left ? left : right;
-            var noteInfo = _info[index];
-            noteInfo.LevelFrom = note.Position == NotePosition.Left ? levels.Left : levels.Right;
-            height = Math.Max(height, PlaceNote(note with { First = side, Last = side }, noteInfo, top, positions, state));
-        }
+    /// <summary>
+    ///     Gets how far inside its border end an arrow stops, so that a circle there has room.
+    /// </summary>
+    /// <param name="border">The message.</param>
+    /// <returns>The distance.</returns>
+    private static double BorderInset(SequenceBorderMessage border) => (border.FromBorder ? border.Arrow.FromCircle : border.Arrow.ToCircle) ? 6 : 0;
 
-        state.Y += height;
-        return index;
+    /// <summary>
+    ///     Draws the arrows from and to the border out to the edges of the diagram, which are known at the end only.
+    /// </summary>
+    /// <param name="state">The row state.</param>
+    private static void FinishBorders(RowState state)
+    {
+        for (var i = 0; i < state.Items.Count; i++)
+        {
+            if (state.Items[i] is PlacedMessage { Message: SequenceBorderMessage { Short: false } border } arrow)
+            {
+                state.Items[i] = border.Left
+                    ? arrow with { XLeft = state.MinX + BorderInset(border) }
+                    : arrow with { XRight = state.MaxX - BorderInset(border) };
+            }
+        }
     }
 
     /// <summary>
@@ -217,51 +308,54 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Places a message from a participant to itself, with the notes on its row.
+    ///     Places the loop of a message from a participant to itself.
     /// </summary>
     /// <param name="message">The message.</param>
-    /// <param name="index">Its event index.</param>
+    /// <param name="info">Its measures.</param>
+    /// <param name="reach">Its reach.</param>
     /// <param name="positions">The x of every life line.</param>
     /// <param name="state">The row state.</param>
-    /// <returns>The index of the last event placed on the row.</returns>
-    private int PlaceSelf(SequenceMessage message, int index, double[] positions, RowState state)
+    /// <returns>The y where its life changes happen.</returns>
+    private static double PlaceSelf(SequenceMessage message, EventInfo info, Reach reach, double[] positions, RowState state)
     {
-        var info = _info[index];
-        var p = message.From;
-        var startX = positions[p] + (LiveDelta * info.LevelFrom);
-        var loopX = positions[p] + (LiveDelta * info.LevelTo);
-        var top = state.Y;
-        var topY = top + info.TextHeight + 4;
+        var topY = state.Y + info.TextHeight + 4;
         var bottomY = topY + 13;
-        var textX = loopX + 7;
-        state.Items.Add(new PlacedSelf(message, startX, loopX, topY, bottomY, info.Label!, info.Number, textX, top + 4));
-        state.Extent(positions[p], positions[p] + LoopReach(p, info, _columns.Select(c => c.MaxLevel).ToArray()), Math.Max(loopX + SelfLoop + 3, textX + info.TextWidth));
-        foreach (var change in message.Changes)
+        if (!message.Hidden)
         {
-            ApplyChange(change, bottomY, positions, state);
-        }
-
-        var height = info.Height;
-        while (index + 1 < _model.Events.Count && _model.Events[index + 1] is SequenceNote { OnMessage: true } note)
-        {
-            index++;
-            var noteInfo = _info[index];
-            noteInfo.LevelFrom = info.LevelTo;
-            var placedNote = note with { First = p, Last = p };
-            if (note.Position == NotePosition.Right)
+            var life = positions[message.From];
+            var (before, after) = (LiveDelta * info.LevelFrom, LiveDelta * info.LevelTo);
+            double start, end, turn, textX;
+            if (message.HeadOnLeft)
             {
-                // A note right of a self message clears its loop
-                noteInfo.LevelFrom = 0;
-                var shifted = PlaceNoteAt(placedNote, noteInfo, top, Math.Max(loopX + SelfLoop + 3, textX + info.TextWidth), state);
-                height = Math.Max(height, shifted);
-                continue;
+                // The loop starts at the left edge of the activation boxes. (PlantUML's own steps: where a loop starts or
+                // ends an activation inside another one, its ends are not on the edge of a box)
+                var edge = life - (info.LevelFrom > 0 ? LiveDelta : 0);
+                var inside = info.LevelFrom > 1 ? before - LiveDelta : 0;
+                start = after > before ? edge : edge + inside;
+                end = edge - 1 + (after.CompareTo(before) switch
+                {
+                    > 0 => info.LevelFrom > 0 ? before : -LiveDelta,
+                    < 0 => info.LevelFrom == 1 ? LiveDelta : 0,
+                    _ => inside,
+                });
+                turn = edge - SelfLoop;
+                textX = life - reach.Left + 7;
+            }
+            else
+            {
+                var edge = life + Math.Max(before, after);
+                start = life + before;
+                end = life + after + (after < before ? 0 : 1);
+                turn = edge + SelfLoop;
+                textX = edge + 7;
             }
 
-            height = Math.Max(height, PlaceNote(placedNote, noteInfo, top, positions, state));
+            state.Items.Add(new PlacedSelf(message, start, end, turn, topY, bottomY, info.LevelFrom, info.Label!, info.Number, textX, state.Y + 4));
         }
 
-        state.Y += height;
-        return index;
+        // An activation starts where the loop comes back, and one ends where it leaves
+        var ends = message.Changes.Any(c => c.Action == LifeAction.Deactivate) && message.Changes.All(c => c.Action != LifeAction.Activate);
+        return ends ? topY : bottomY;
     }
 
     /// <summary>
@@ -303,18 +397,6 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Places a note whose layout box starts at a given x.
-    /// </summary>
-    /// <param name="note">The note.</param>
-    /// <param name="info">Its measures.</param>
-    /// <param name="top">The top of the row.</param>
-    /// <param name="x">The left of its layout box.</param>
-    /// <param name="state">The row state.</param>
-    /// <returns>The height the note needs on the row.</returns>
-    private static double PlaceNoteAt(SequenceNote note, EventInfo info, double top, double x, RowState state) =>
-        PlaceNoteBox(note, info, top, x, info.TextWidth, state);
-
-    /// <summary>
     ///     Places a note in its layout box: the outline is 5 pixels inside it, as wide and high as the text with its
     ///     paddings (in whole pixels, as PlantUML draws it).
     /// </summary>
@@ -324,8 +406,9 @@ internal sealed partial class SequenceLayout
     /// <param name="x">The left of the layout box.</param>
     /// <param name="used">The width of the layout box (wider than the note's own width for a note across participants).</param>
     /// <param name="state">The row state.</param>
+    /// <param name="slack">The free space between the note and its message, which a group frame does not go around.</param>
     /// <returns>The height the note needs on the row.</returns>
-    private static double PlaceNoteBox(SequenceNote note, EventInfo info, double top, double x, double used, RowState state)
+    private static double PlaceNoteBox(SequenceNote note, EventInfo info, double top, double x, double used, RowState state, double slack = 0)
     {
         var text = info.Text!;
         var outlineX = x + 5;
@@ -340,7 +423,7 @@ internal sealed partial class SequenceLayout
             _ => (6.0, 5.0),
         };
         state.Items.Add(new PlacedNote(note, outlineX, outlineY, outlineWidth, outlineHeight, text, outlineX + textX + shift, outlineY + textY));
-        state.Extent(x, x + used);
+        state.Extent(x, x + used, x + slack, x + used - slack);
         return info.Height;
     }
 
@@ -351,7 +434,8 @@ internal sealed partial class SequenceLayout
     /// <param name="y">The y.</param>
     /// <param name="positions">The x of every life line.</param>
     /// <param name="state">The row state.</param>
-    private void ApplyChange(LifeChange change, double y, double[] positions, RowState state)
+    /// <param name="cross">Whether the end of a life line gets a cross.</param>
+    private void ApplyChange(LifeChange change, double y, double[] positions, RowState state, bool cross = true)
     {
         var p = change.Participant;
         var open = state.Open[p];
@@ -371,7 +455,11 @@ internal sealed partial class SequenceLayout
 
                 // The life line ends with the row of the destroying message
                 state.DestroyY[p] ??= y + 8;
-                state.Items.Add(new PlacedDestroy(positions[p], y));
+                if (cross)
+                {
+                    state.Items.Add(new PlacedDestroy(positions[p], y));
+                }
+
                 break;
         }
     }
@@ -451,15 +539,16 @@ internal sealed partial class SequenceLayout
         /// </summary>
         /// <param name="min">The left.</param>
         /// <param name="max">The right.</param>
+        /// <param name="frameMin">The left as a group frame sees it (the drawn extent), or null for the same.</param>
         /// <param name="frameMax">The right as a group frame sees it (the drawn extent), or null for the same.</param>
-        public void Extent(double min, double max, double? frameMax = null)
+        public void Extent(double min, double max, double? frameMin = null, double? frameMax = null)
         {
             MinX = Math.Min(MinX, min);
             MaxX = Math.Max(MaxX, max);
             if (Groups.Count > 0)
             {
                 var frame = Groups[^1];
-                frame.MinX = Math.Min(frame.MinX, min);
+                frame.MinX = Math.Min(frame.MinX, frameMin ?? min);
                 frame.MaxX = Math.Max(frame.MaxX, frameMax ?? max);
             }
         }

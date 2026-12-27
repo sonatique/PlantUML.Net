@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Sequence;
 using Sonatique.PlantUml.State;
 using Sonatique.PlantUml.Svek;
 
@@ -205,7 +206,8 @@ internal static partial class DiagramDetector
     /// <summary>
     ///     Finds the statements whose keyword takes the rest of the line as its text (<c>loop</c>, <c>title</c>, ...), so
     ///     that a link after it is no link (<c>loop "a" -- "b"</c>). <c>return</c> does so after a message only, and
-    ///     <c>else</c>, <c>also</c> and <c>end</c> after the start of a group only; elsewhere they are names.
+    ///     <c>else</c>, <c>also</c> and <c>end</c> after the start of a group only; elsewhere, and in a message
+    ///     (<c>loop -&gt; B</c>), they are names.
     /// </summary>
     /// <param name="outer">The statements outside multi-line text blocks.</param>
     /// <returns>The statements that hold a text.</returns>
@@ -216,7 +218,8 @@ internal static partial class DiagramDetector
         foreach (var statement in outer)
         {
             var word = FirstWord(statement.Text).ToLowerInvariant();
-            if ((TextKeywords.Contains(word) && (!CommonKeywords.Contains(word) || IsCommon(statement.Text, word))) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup))
+            if (!SequenceMessageSyntax.IsMessage(statement.Text)
+                && ((TextKeywords.Contains(word) && (!CommonKeywords.Contains(word) || IsCommon(statement.Text, word))) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup)))
             {
                 found.Add(statement);
                 inGroup |= SequenceKeywords.Contains(word);
@@ -231,20 +234,11 @@ internal static partial class DiagramDetector
     }
 
     /// <summary>
-    ///     Decides whether a statement is a message without a receiver whose label ends with a colon
-    ///     (<c>A --&gt; :x:</c>), which reads as a link to an actor.
-    /// </summary>
-    /// <param name="statement">The statement.</param>
-    /// <returns>True when it is.</returns>
-    private static bool IsMessageWithoutReceiver(SourceStatement statement) =>
-        SvekSyntax.TryReadLink(statement, out var link, actorEnd: true) && link.To.Kind == SvekNameKind.Colon && !IsGraphLink(link with { To = link.From });
-
-    /// <summary>
     ///     Decides whether a statement is a relationship that only the graph families draw (so a sequence diagram
     ///     refuses it, as PlantUML's message grammar does): a link whose arrow has no head, a dotted or doubled body, a
     ///     direction word, a decoration that no message has (an extension, a composition, a circle, ...), or a style that
     ///     no message has (<c>thickness=2</c>, <c>plain</c>, ...); one with a label, a role, or a qualifier at the arrow,
-    ///     or a weight; or one whose ends are not participant names. A message to or from the diagram border never is.
+    ///     or a weight; or one whose ends are not participant names. What PlantUML reads as a message never is.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it is.</returns>
@@ -252,8 +246,8 @@ internal static partial class DiagramDetector
     {
         ArgumentNullException.ThrowIfNull(statement);
 
-        // A message to or from the border is a sequence statement ('?o-> A' reads as a link with the end '?o')
-        return !IsBorderMessage(statement.Text) && SvekSyntax.TryReadLink(statement, out var link) && IsGraphLink(link);
+        // ('?o-> A' reads as a link with the end '?o')
+        return !SequenceMessageSyntax.IsMessage(statement.Text) && SvekSyntax.TryReadLink(statement, out var link) && IsGraphLink(link);
     }
 
     /// <summary>
