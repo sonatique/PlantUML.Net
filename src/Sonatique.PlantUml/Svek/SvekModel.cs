@@ -70,6 +70,12 @@ internal sealed class SvekDiagram
     public double? RankSep { get; init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the elements without a link stand in squares, as in PlantUML's class and
+    ///     description diagrams; else they stand side by side.
+    /// </summary>
+    public bool SquaresUnlinked { get; init; }
+
+    /// <summary>
     ///     Gets the look of the links, notes, and labels; PlantUML's default look by default.
     /// </summary>
     public SkinTheme Theme { get; init; } = SkinTheme.Default;

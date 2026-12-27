@@ -101,6 +101,7 @@ internal sealed partial class SvekLayout
     private void FormRows(ScopeWork work, HashSet<(string? Cluster, BorderSide? Side)> sidesInRows)
     {
         work.Rows.Clear();
+        work.SquareEdges.Clear();
         foreach (var unit in work.Units)
         {
             (unit.Row, unit.MarginX, unit.MarginY) = (null, 0, 0);

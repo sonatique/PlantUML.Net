@@ -154,9 +154,11 @@ internal sealed partial class SvekLayout
         }
 
         FormRows(work, sidesInRows);
+        PutInSquares(work);
         AddGraphNodes(work);
         HoldBorders(work);
         AddGraphEdges(work);
+        AddSquareEdges(work);
         DagreLayout.Run(work.Graph, _meter);
         ReadBack(work);
         SortSides(work);
@@ -648,8 +650,11 @@ internal sealed partial class SvekLayout
         /// <summary>Gets the edges.</summary>
         public List<EdgeWork> Edges { get; } = [];
 
-        /// <summary>Gets the rows of units kept in one rank by links of length 1.</summary>
+        /// <summary>Gets the rows of units kept in one rank by links of length 1, and those of the squares.</summary>
         public List<Row> Rows { get; } = [];
+
+        /// <summary>Gets the rows of the squares that stand below each other, by their graph ids.</summary>
+        public List<(string Above, string Below)> SquareEdges { get; } = [];
 
         /// <summary>Gets the number of links counted so far between each two nodes (by their ids).</summary>
         public Dictionary<(string, string), int> Pairs { get; } = [];
@@ -752,7 +757,7 @@ internal sealed partial class SvekLayout
     }
 
     /// <summary>
-    ///     A row of units that links of length 1 keep in one rank: one leaf node of the graph.
+    ///     A row of units that links of length 1 keep in one rank, or that stand in a square: one leaf node of the graph.
     /// </summary>
     /// <param name="id">The graph id.</param>
     /// <param name="parent">The graph id of the compound node it is in, or null.</param>

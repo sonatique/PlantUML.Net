@@ -181,7 +181,7 @@ internal sealed partial class SvekLayout
         // The entities of one side share a rank: they are between two hidden nodes outside the cluster, two ranks apart,
         // and the edge that keeps these so near is heavier than all the others. Only that one edge is heavy, because the
         // weights also count when dagre looks for the order with the fewest crossings
-        var heavy = 1 + hidden + work.Edges.Sum(e => e.Label.Weight ?? 1);
+        var heavy = 1 + hidden + work.SquareEdges.Count + work.Edges.Sum(e => e.Label.Weight ?? 1);
         foreach (var ((cluster, _), units) in sides.Where(s => s.Value.Count > 1))
         {
             var (before, after) = ("b" + IdOf(units[0]), "a" + IdOf(units[0]));

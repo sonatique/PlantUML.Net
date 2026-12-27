@@ -416,6 +416,7 @@ internal sealed class SvekVisibilityJudge
             RankDir = _diagram.RankDir,
             NodeSep = _diagram.NodeSep,
             RankSep = _diagram.RankSep,
+            SquaresUnlinked = _diagram.SquaresUnlinked,
             Theme = _diagram.Theme,
             Location = _diagram.Location,
         };

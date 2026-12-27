@@ -451,6 +451,7 @@ internal sealed partial class SvekLayout
 
         FindAutonomousClusters();
         FindPointerNotes();
+        FindUnlinked();
         SetSpacing();
     }
 

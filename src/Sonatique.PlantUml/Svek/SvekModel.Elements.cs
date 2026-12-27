@@ -552,6 +552,12 @@ internal sealed class SvekCluster(string id) : SvekNode(id)
     ///     its border.
     /// </summary>
     public bool TakesPointers { get; set; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the cluster only keeps the elements of a <c>together</c> block side by side;
+    ///     PlantUML does not count it as a container.
+    /// </summary>
+    public bool IsTogether { get; init; }
 }
 
 /// <summary>

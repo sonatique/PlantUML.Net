@@ -348,6 +348,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             RankDir = RankDir,
             NodeSep = NodeSep,
             RankSep = RankSep,
+            SquaresUnlinked = true,
             Theme = Theme,
             Location = KeywordLocation,
         }, context);

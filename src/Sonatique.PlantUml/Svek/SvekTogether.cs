@@ -84,6 +84,7 @@ internal sealed class SvekTogetherClusters
             found = new SvekCluster(id)
             {
                 Parent = parent,
+                IsTogether = true,
                 Image = new SvekClusterImage(ClusterSymbol.None, id, null, null, SkinTheme.Default[SkinElement.Container]),
             };
             _clusters[(together, container)] = found;

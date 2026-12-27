@@ -1,0 +1,40 @@
+@startuml
+' Elements without a link stand in a square, row by row; so do the packages that hold such squares
+class Order
+class Invoice
+class Reminder
+object Rate {
+  value = 19
+}
+class Ledger
+Order --> Payment
+note as Hint
+  one row less
+end note
+together {
+  class Stamp
+  class Seal
+}
+
+package Shop {
+  class Shelf
+  class Basket
+  class Till
+  class Sign
+  class Scale
+}
+package Yard {
+  class Truck
+  interface Gate
+  class Ramp
+}
+package Attic {
+  class Box
+  class Lamp
+  class Chair
+}
+package Cellar {
+  class Bottle
+  class Crate
+}
+@enduml
