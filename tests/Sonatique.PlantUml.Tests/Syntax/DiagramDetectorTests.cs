@@ -339,6 +339,45 @@ public class DiagramDetectorTests
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
     /// <summary>
+    ///     Validates that a text is a use case or deployment diagram when each of its lines is a statement of one, also
+    ///     when an actor <c>:x:</c> could open an action of several lines: PlantUML tries the activity diagram later.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    [Theory]
+    [InlineData("rectangle R {\n:User: as u\n}\nshop as \"Web shop\"")]
+    [InlineData(":User: as u\nnode N {\n[A]\n}\nshop as \"Web shop\"\nfolder F {\n[B]\n}")]
+    [InlineData("\"a:b\" as shop #lightblue\n:b c: as c\nnode N {\n}")]
+    [InlineData(":User: #red\nnote1 as (Buy it) <<st>>")]
+    [InlineData(":User:\n\"Web shop\"")]
+    [InlineData(":User:\nshop <<st>> #red;line:blue")]
+    [InlineData("link #red")]
+    [InlineData("link #red\nlink --> (Buy)")]
+    public void PlantUmlDiagramDetector_Detect_OnlyElements_IsNoActivityDiagram(string text)
+    {
+        // Arrange / Act
+        var detected = Detect($"@startuml\n{text}\n@enduml\n");
+
+        // Assert
+        Assert.Equal("usecase", detected.DiagramType);
+        Assert.StartsWith("<svg", PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml\n"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Validates that an action without its end hides no element of another diagram, and that it is still named when
+    ///     nothing else says what the diagram is.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("rectangle R {\n:User: as u\n}\nwhat is this", "deployment")]
+    [InlineData("start\n:a;\n:b\nstop", "activity")]
+    [InlineData("start\npartition P {\n:a\n}\nstop", "activity")]
+    [InlineData("link #red\n:a;", "activity")]
+    [InlineData("start\nlink #red", "activity")]
+    public void PlantUmlDiagramDetector_Detect_OpenAction_KeepsTheLikelyKind(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
     ///     Validates that a message without a receiver is refused at its place and not drawn as a link to an actor
     ///     (<c>A --&gt; :x:</c> goes back to A in PlantUML), and that marks inside a text do not name the kind.
     /// </summary>

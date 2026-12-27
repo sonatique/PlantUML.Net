@@ -550,8 +550,8 @@ internal static partial class DiagramDetector
     /// <summary>
     ///     Decides whether a description diagram accepts a statement: a common statement, a declaration of an element or
     ///     a container, a closing brace, a direction, an address of an element, a use case <c>(x)</c>, a component <c>[x]</c>, an interface
-    ///     <c>() x</c>, an actor <c>:x:</c> (each with what follows it: an alias, stereotypes, a color), or a link
-    ///     between such elements.
+    ///     <c>() x</c>, an actor <c>:x:</c> or <c>x</c> (each with what follows it: an alias, stereotypes, a color), or a
+    ///     link between such elements.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it does.</returns>
@@ -570,26 +570,33 @@ internal static partial class DiagramDetector
                 && link.To.Kind is not (SvekNameKind.Star or SvekNameKind.History or SvekNameKind.DeepHistory);
         }
 
-        return text.StartsWith("()", StringComparison.Ordinal) || (text.StartsWith('(') && text.IndexOf(')', 1) > 1)
-            || (text.StartsWith('[') && text.Contains(']', StringComparison.Ordinal) && !IsGantt(text)) || IsActor(text);
+        // ((Buy) --> shop; is the end of an action)
+        return !text.EndsWith(';') && (text.StartsWith("()", StringComparison.Ordinal) || (text.StartsWith('(') && text.IndexOf(')', 1) > 1)
+            || (text.StartsWith('[') && text.Contains(']', StringComparison.Ordinal) && !IsGantt(text)) || IsActor(text));
     }
 
     /// <summary>
-    ///     Decides whether a statement declares an actor <c>:x:</c>, alone or with an alias, stereotypes, an address, or a
-    ///     color (<c>:a: b;</c> is an action of an activity diagram).
+    ///     Decides whether a statement declares an actor without a keyword: <c>:x:</c>, or a name, alone or with an
+    ///     alias, stereotypes, a tag, an address, or a color. As in PlantUML, a word alone is no statement.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it does.</returns>
-    private static bool IsActor(string text)
+    internal static bool IsActor(string text)
     {
         var i = 0;
-        if (!text.StartsWith(':') || !SvekSyntax.TryReadName(text, ref i, out _) || text.EndsWith(';'))
+        if (!SvekSyntax.TryReadName(text, ref i, out var name) || name.Kind is not (SvekNameKind.Colon or SvekNameKind.Plain or SvekNameKind.Quoted))
         {
             return false;
         }
 
+        if (i == text.Length)
+        {
+            return name.Kind != SvekNameKind.Plain;
+        }
+
+        Stereotype.ReadNames(text, ref i);
         SvekSyntax.SkipSpaces(text, ref i);
-        return i == text.Length || text[i] is '#' or '$' || text.AsSpan(i).StartsWith("<<") || text.AsSpan(i).StartsWith("[[")
+        return i == text.Length || text[i] == '$' || text.AsSpan(i).StartsWith("[[") || (text[i] == '#' && EndOfColor(text, i) == text.Length)
             || SvekSyntax.TryKeyword(text, ref i, "as");
     }
 
@@ -653,14 +660,18 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Decides whether a statement uses a construct of a use case diagram (<c>actor</c>, <c>usecase</c>,
-    ///     <c>(name)</c>, <c>:name:</c>).
+    ///     <c>(name)</c>, <c>:name:</c>, or a name with an alias, which is an actor).
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <returns>True when it does.</returns>
     private static bool IsUseCaseConstruct(SourceStatement statement)
     {
         var text = statement.Text;
-        if (UseCaseKeywords.Contains(FirstWord(text)) || (text.StartsWith('(') && !text.StartsWith("()", StringComparison.Ordinal)) || text.StartsWith(':'))
+        var word = FirstWord(text);
+
+        // (node <<blade>> as Blade is a node)
+        if (UseCaseKeywords.Contains(word) || (text.StartsWith('(') && !text.StartsWith("()", StringComparison.Ordinal)) || text.StartsWith(':')
+            || (!DescriptionKeywords.Contains(word) && IsActor(text)))
         {
             return true;
         }

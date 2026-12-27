@@ -204,7 +204,8 @@ internal sealed partial class DescriptionParser
 
     /// <summary>
     ///     Decides whether a statement is a declaration without a keyword: it starts with a component <c>[C]</c>, an
-    ///     interface <c>() I</c>, a use case <c>(U)</c>, or an actor <c>:A:</c>, or it is a name with <c>as</c>.
+    ///     interface <c>() I</c>, a use case <c>(U)</c>, or an actor <c>:A:</c>, or it is a name with <c>as</c>, a
+    ///     stereotype, or a color, which is an actor.
     /// </summary>
     /// <param name="text">The statement text.</param>
     /// <returns>True when it is.</returns>
@@ -223,7 +224,7 @@ internal sealed partial class DescriptionParser
 
         SvekSyntax.SkipSpaces(text, ref i);
         Stereotype.ReadNames(text, ref i);
-        return SvekSyntax.TryKeyword(text, ref i, "as");
+        return SvekSyntax.TryKeyword(text, ref i, "as") || DiagramDetector.IsActor(text);
     }
 
     /// <summary>

@@ -318,10 +318,18 @@ internal static partial class DiagramDetector
         // Then the activity diagram of the new syntax; the later lines of its tests and arrow texts are text
         var activity = Each(OuterStatements(statements, withActions: true, cancellationToken, withTests: true), cancellationToken);
         var activityReject = activity.FirstOrDefault(s => !AcceptsActivity(s.Text));
+        DetectedDiagram? openActivity = null;
         if (activityReject is null && activity.Any(s => Classify(s.Text) == StatementFamily.Activity && !IsMessageFromNowhere(s.Text)))
         {
             var first = activity.First(s => Classify(s.Text) != StatementFamily.Common);
-            return new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
+            var detected = new DetectedDiagram("activity", FirstWord(first.Text), first.Location);
+            if (!OpensAction(activity.Last().Text) || EndsAction(statements[^1].Text))
+            {
+                return detected;
+            }
+
+            // An action without its end takes all later lines, whatever they are, so another type comes first
+            openActivity = detected;
         }
 
         // The legacy activity diagram: no type above accepts its links, but an action may hold one as text
@@ -340,6 +348,11 @@ internal static partial class DiagramDetector
             {
                 return new DetectedDiagram(other, FirstWord(statement.Text), statement.Location);
             }
+        }
+
+        if (openActivity is not null)
+        {
+            return openActivity;
         }
 
         // Otherwise the error is at the first statement the more likely drawn type refuses, but a wrong setting comes
