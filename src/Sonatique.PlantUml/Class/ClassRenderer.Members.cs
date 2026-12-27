@@ -258,8 +258,8 @@ internal static partial class ClassRenderer
         /// <summary>Gets the width of the members.</summary>
         public double AreaWidth => (Rows.Count == 0 ? 0 : Rows.Max(r => r.Text.Width)) + IconColumn;
 
-        /// <summary>Gets the height of the members.</summary>
-        public double AreaHeight => Rows.Sum(RowHeight);
+        /// <summary>Gets the height of the members: as in PlantUML that of their texts, also where an icon is taller.</summary>
+        public double AreaHeight => Rows.Sum(row => row.Text.Height);
 
         /// <summary>Gets the width of the compartment with its margins.</summary>
         public double Width => Title is null ? AreaWidth + (2 * MarginX) : Math.Max(AreaWidth + (2 * MarginX), Title.Width + 8);

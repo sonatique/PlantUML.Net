@@ -133,6 +133,20 @@ public class ClassRendererTests
     }
 
     /// <summary>
+    ///     Validates that the members are as high as their texts, as in PlantUML: a visibility icon that is higher moves
+    ///     only the members below it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlClassRenderer_LowMember_HasTheHeightOfItsText()
+    {
+        var items = Draw(Parse("class C {\n+ <&star>\n~ <&star*2>\n+ <&star>()\n}"), "C");
+        var box = Scene.BoundsOf([items.First(i => i.Role == "class")])!.Value;
+        var lines = items.OfType<ScenePath>().Where(p => p.Role == "class-separator").Select(p => p.Segments[0].Y - box.Y);
+        Assert.Equal([32, 68], lines.Select(y => Math.Round(y, 2)));
+        Assert.Equal(93.61, box.Height, 2);
+    }
+
+    /// <summary>
     ///     Validates that <c>skinparam classAttributeIconSize 0</c> writes the visibility characters instead of icons.
     /// </summary>
     [Fact]
