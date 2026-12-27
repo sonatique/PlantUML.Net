@@ -750,9 +750,10 @@ internal sealed record ClassHideRule(bool Show, string? Gender, bool EmptyOnly, 
     public ClassPackage? Package { get; init; }
 
     /// <summary>
-    ///     Gets the element that <see cref="Gender"/> names, or null: also for the methods, where the name is compared.
+    ///     Gets the element that <see cref="Gender"/> names (the package when a later block made one of it), or null: also
+    ///     for the methods, where the name is compared.
     /// </summary>
-    public ClassNode? Element { get; init; }
+    public ClassNode? Element { get => (field as ClassEntity)?.OpenedAs ?? field; init; }
 }
 
 /// <summary>

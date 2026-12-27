@@ -220,7 +220,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
             meter.Charge(Rules.Count + 1);
             if (!package.HasMembers)
             {
-                var box = new SvekEntity(package.Id, ClassRenderer.EmptyPackageImage(package, Theme, context.Text))
+                var box = new SvekEntity(package.Id, ClassRenderer.EmptyPackageImage(package, ShowsStereotypes(package), Theme, context.Text))
                 {
                     Parent = ParentOf(package),
                     Handle = HandleOf(package, package.Stereotypes),
@@ -236,7 +236,7 @@ internal sealed class ClassModel : IPlantUmlDiagram
                 Parent = ParentOf(package),
                 Handle = HandleOf(package, package.Stereotypes),
                 Image = ClassRenderer.PackageImage(package, Theme, context.Text),
-                EmptiedImage = () => new EmptiedContainerImage(ClassRenderer.EmptyPackageImage(package, Theme, context.Text)),
+                EmptiedImage = () => new EmptiedContainerImage(ClassRenderer.EmptyPackageImage(package, ShowsStereotypes(package), Theme, context.Text)),
             };
             nodes[package] = cluster;
             clusters.Add(cluster);
@@ -461,6 +461,21 @@ internal sealed class ClassModel : IPlantUmlDiagram
             g => g.Key,
             g => (g.Where(s => s.Key.Side is NotePosition.Top or NotePosition.Bottom).Select(s => s.Value).DefaultIfEmpty().Max(),
                 g.Where(s => s.Key.Side is NotePosition.Left or NotePosition.Right).Select(s => s.Value).DefaultIfEmpty().Max()));
+    }
+
+    /// <summary>
+    ///     Decides whether a package without members and without a symbol shows its stereotypes. PlantUML shows all of them
+    ///     or none, by the last rule about the package itself: <c>empty</c> changes nothing for stereotypes, and a package
+    ///     is of no kind.
+    /// </summary>
+    /// <param name="package">The package.</param>
+    /// <returns>True when it does.</returns>
+    private bool ShowsStereotypes(ClassPackage package)
+    {
+        var labels = package.Stereotypes.Select(SvekPortionStatement.Bracketed).ToHashSet(StringComparer.Ordinal);
+        return Rules.LastOrDefault(r => r.Portion == SvekPortion.Stereotype
+            && (r.Package is null || r.Package == package.Package)
+            && (r.Gender is null || r.Element == package || labels.Contains(r.Gender)))?.Show ?? true;
     }
 
     /// <summary>

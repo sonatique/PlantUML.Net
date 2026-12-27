@@ -117,6 +117,30 @@ public class SvekVisibilityTests
         Assert.Equal(expected, TextsOf(Draw(statements)));
 
     /// <summary>
+    ///     Validates the stereotypes of a package without members: as in PlantUML, it has all of them or none, by the last
+    ///     rule about the package itself. A package with members, and one in the shape of an element, has its own rule.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="expected">The texts of PlantUML's drawing, in the order of their signs.</param>
+    [Theory]
+    [InlineData("package P <<s>> {\n}\nhide class empty stereotype\nclass A", "A P «s»")]
+    [InlineData("package P <<s>> {\n}\npackage D {\nclass A <<t>>\nhide stereotype\n}", "A D P «s»")]
+    [InlineData("package P <<s>> {\n}\npackage D {\nclass A <<t>>\nhide A stereotype\n}", "A D P «s»")]
+    [InlineData("package D {\npackage P <<s>> {\n}\nclass A\nhide stereotype\n}", "A D P")]
+    [InlineData("package D {\npackage P <<s>> {\n}\nclass A\n}\nhide D stereotype", "A D P «s»")]
+    [InlineData("package P <<s>> {\n}\nclass A <<t>>\nhide P stereotype", "A P «t»")]
+    [InlineData("package P <<s>> {\n}\nclass A <<t>>\nhide empty stereotype", "A P")]
+    [InlineData("package P <<s>> <<u>> {\n}\nclass A <<s>>\nhide <<s>> stereotype", "A P")]
+    [InlineData("package P <<s>> <<u>> {\n}\nclass A <<s>>\nhide stereotype\nshow <<u>> stereotype", "A P «s» «u»")]
+    [InlineData("package P <<s>> {\nclass C\n}\nclass A\nremove P.C\nhide class empty stereotype", "A P «s»")]
+    [InlineData("package P <<s>> {\nclass C\n}\nclass A\nremove P.C\nhide P stereotype", "A P")]
+    [InlineData("package P <<s>> {\nclass C\n}\nclass A\nhide P stereotype", "A C P «s»")]
+    [InlineData("class P\nclass A\nhide P stereotype\npackage P <<s>> {\n}", "A P")]
+    [InlineData("node P <<s>> {\n}\nclass A <<t>>\nhide P stereotype", "A P «s» «t»")]
+    public void PlantUmlSvekVisibility_StereotypesOfAnEmptyPackage_DrawsWhatPlantUmlDraws(string statements, string expected) =>
+        Assert.Equal(expected, TextsOf(Draw(statements)));
+
+    /// <summary>
     ///     Validates what is left of a use case, component or deployment diagram.
     /// </summary>
     /// <param name="statements">The statements.</param>

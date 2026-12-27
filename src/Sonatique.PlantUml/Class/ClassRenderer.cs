@@ -147,7 +147,7 @@ internal static partial class ClassRenderer
         ArgumentNullException.ThrowIfNull(package);
         return package.Symbol is { } symbol
             ? DescriptionRenderer.ContainerImage(FrameOf(package, symbol), theme, text)
-            : FolderImage(package, theme, text);
+            : FolderImage(package, package.ShownStereotypes, theme, text);
     }
 
     /// <summary>
@@ -155,10 +155,11 @@ internal static partial class ClassRenderer
     ///     (<c>EntityImageEmptyPackage</c>), or the element whose shape it has.
     /// </summary>
     /// <param name="package">The package.</param>
+    /// <param name="showsStereotypes">Whether the small folder shows its stereotypes. An element has a rule for each label.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    public static ISvekEntityImage EmptyPackageImage(ClassPackage package, SkinTheme theme, TextLayout text)
+    public static ISvekEntityImage EmptyPackageImage(ClassPackage package, bool showsStereotypes, SkinTheme theme, TextLayout text)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(theme);
@@ -167,7 +168,8 @@ internal static partial class ClassRenderer
             return DescriptionRenderer.Image(FrameOf(package, symbol), theme, text);
         }
 
-        var folder = FolderImage(package, theme.With(SkinElement.Package, _ => theme[SkinElement.EmptyPackage]), text);
+        var stereotypes = showsStereotypes ? package.Stereotypes.Select(Stereotype.Shown).ToList() : [];
+        var folder = FolderImage(package, stereotypes, theme.With(SkinElement.Package, _ => theme[SkinElement.EmptyPackage]), text);
         var (title, stereotype) = (folder.Title, folder.Stereotype);
         var width = Math.Max(title?.Width ?? 0, stereotype is null ? 0 : stereotype.Width + 2) + 20;
         var titleHeight = title?.Height ?? 0;
@@ -180,11 +182,12 @@ internal static partial class ClassRenderer
     ///     Builds the folder of a package.
     /// </summary>
     /// <param name="package">The package.</param>
+    /// <param name="stereotypes">The stereotype labels that are drawn.</param>
     /// <param name="theme">The look.</param>
     /// <param name="text">The text layout of the call.</param>
     /// <returns>The image.</returns>
-    private static SvekClusterImage FolderImage(ClassPackage package, SkinTheme theme, TextLayout text) =>
-        SvekRenderer.ClusterImage(ClusterSymbol.Folder, package.Id, package.Title, package.ShownStereotypes, theme, text, package.Location, package.Colors);
+    private static SvekClusterImage FolderImage(ClassPackage package, IReadOnlyList<string> stereotypes, SkinTheme theme, TextLayout text) =>
+        SvekRenderer.ClusterImage(ClusterSymbol.Folder, package.Id, package.Title, stereotypes, theme, text, package.Location, package.Colors);
 
     /// <summary>
     ///     Gets the element of a description diagram that a frame looks like.
