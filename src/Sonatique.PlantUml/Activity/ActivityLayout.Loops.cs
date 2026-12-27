@@ -167,7 +167,8 @@ internal sealed class WhileTile : Tile
     /// <inheritdoc/>
     protected override IReadOnlySet<ActivityLane> ComputeLanes()
     {
-        var lanes = new HashSet<ActivityLane>(_body.Lanes);
+        // (PlantUML leaves the stop out, and loses it when it is alone in its swimlane)
+        var lanes = new HashSet<ActivityLane>(MergeLanes(_body, _special));
         if (_loop.Lane is { } lane)
         {
             lanes.Add(lane);
@@ -369,7 +370,7 @@ internal sealed class WhileTile : Tile
                 var x2 = x + DiamondOffset.X + _diamond.Geometry.Width + dx2;
                 var y2 = y + DiamondMiddle;
                 var xx = x + Math.Max(dx1, dx2) + Geometry.Width;
-                canvas.Add(new Snake(link, ArrowDirection.Left) { Merge = SnakeMerge.Limited }
+                canvas.Add(new Snake(link, ArrowDirection.Left) { Merge = SnakeMerge.Limited, Label = _back1, LabelPlace = SnakeLabelPlace.Bottom }
                     .Add(x1, y1).Add(x1, y1 + ActivityLayout.HexagonHalfSize).Add(xx, y1 + ActivityLayout.HexagonHalfSize).Add(xx, y2).Add(x2, y2));
                 canvas.Empty(x1, y1 + ActivityLayout.HexagonHalfSize, 5, ActivityLayout.HexagonHalfSize);
                 canvas.Add(ActivityLayout.Head(ArrowDirection.Up, xx, (y1 + y2) / 2, link.Color ?? canvas.Layout.ArrowColor, false));
@@ -600,7 +601,7 @@ internal sealed class RepeatTile : Tile
         }
         else
         {
-            connections.Add(tile.BackBetweenLanes(incoming1));
+            connections.Add(tile.BackBetweenLanes(incoming1, incomingText));
         }
 
         connections.Add(tile.ConnectionOut(layout.Rainbow(repeat.OutLink), layout.Label(repeat.OutLink)));
@@ -740,8 +741,9 @@ internal sealed class RepeatTile : Tile
     ///     <c>ConnectionBackComplex1</c>).
     /// </summary>
     /// <param name="link">The color.</param>
+    /// <param name="label">The label.</param>
     /// <returns>The connection.</returns>
-    private DelegateConnection BackBetweenLanes(ActivityLink link)
+    private DelegateConnection BackBetweenLanes(ActivityLink link, TextBlock? label)
     {
         void Draw(TileCanvas canvas, double x, double y, double dx1, double dx2)
         {
@@ -760,7 +762,7 @@ internal sealed class RepeatTile : Tile
                 side = side > x1 ? side : x1 + 10;
             }
 
-            canvas.Add(new Snake(link, toLeft ? ArrowDirection.Left : ArrowDirection.Right) { Emphasize = ArrowDirection.Up }
+            canvas.Add(new Snake(link, toLeft ? ArrowDirection.Left : ArrowDirection.Right) { Emphasize = ArrowDirection.Up, Label = label }
                 .Add(x1, y1).Add(side, y1).Add(side, y2).Add(x2, y2));
         }
 

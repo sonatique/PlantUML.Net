@@ -151,7 +151,6 @@ internal sealed partial class ActivityLayout
     /// <param name="tile1">The upper tile.</param>
     /// <param name="tile2">The lower tile.</param>
     /// <returns>The stack.</returns>
-    /// <exception cref="PlantUmlException">Thrown when the arrow has a text and the first tile has no way out.</exception>
     private Tile Assembly(Tile tile1, Tile tile2)
     {
         var label = Label(tile2.InLink);
@@ -160,7 +159,7 @@ internal sealed partial class ActivityLayout
         var assembly = new AssemblyTile(this, spaced, tile2);
         if (!tile1.Geometry.HasOut)
         {
-            return label is null ? assembly : throw NoArrowFor(tile2.InLink);
+            return assembly;
         }
 
         var p1 = (X: assembly.Offset1.X + tile1.Geometry.Left, Y: assembly.Offset1.Y + tile1.Geometry.OutY);
@@ -199,8 +198,14 @@ internal sealed partial class ActivityLayout
     /// <param name="tile">The tile of the branch.</param>
     /// <param name="mode">The markup that the label has.</param>
     /// <returns>The label, or null.</returns>
-    internal TextBlock? PositiveLabelOf(ActivityBranch branch, Tile tile, TextMode mode = TextMode.NoUnderscores) =>
-        tile.InLink.Label is { Length: > 0 } ? Label(tile.InLink, mode) : Label(branch.LabelPositive, mode);
+    /// <exception cref="PlantUmlException">Thrown when both have a text.</exception>
+    internal TextBlock? PositiveLabelOf(ActivityBranch branch, Tile tile, TextMode mode = TextMode.NoUnderscores)
+    {
+        var (own, first) = (branch.LabelPositive, tile.InLink);
+        return string.IsNullOrWhiteSpace(first.Label) ? Label(own, mode)
+            : string.IsNullOrWhiteSpace(own.Label) ? Label(first, mode)
+            : throw NoRoomFor(first, own.Label);
+    }
 
     /// <summary>
     ///     Gets the color of the arrow into a branch (PlantUML's <c>Branch.getInColor</c>).

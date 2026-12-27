@@ -62,8 +62,8 @@ internal sealed partial class ActivityLayout
     /// <summary>The model.</summary>
     private readonly ActivityModel _model;
 
-    /// <summary>The notes drawn so far.</summary>
-    private readonly HashSet<ActivityNote> _drawnNotes = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The texts of the arrows by their blocks.</summary>
+    private readonly Dictionary<TextBlock, string> _arrowTexts = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The work done so far.</summary>
     private long _work;
@@ -198,8 +198,17 @@ internal sealed partial class ActivityLayout
     /// <param name="location">The location.</param>
     /// <param name="mode">The markup that the text has.</param>
     /// <returns>The block, or null.</returns>
-    public TextBlock? ArrowText(string? text, PlantUmlLocation location, TextMode mode = TextMode.Full) =>
-        text is { Length: > 0 } ? Text(text, SkinElement.ActivityArrow, location, mode) : null;
+    public TextBlock? ArrowText(string? text, PlantUmlLocation location, TextMode mode = TextMode.Full)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var block = Text(text, SkinElement.ActivityArrow, location, mode);
+        _arrowTexts[block] = text;
+        return block;
+    }
 
     /// <summary>
     ///     Gets the color and style an arrow is drawn with: its own, or the theme's color.
@@ -222,31 +231,25 @@ internal sealed partial class ActivityLayout
     }
 
     /// <summary>
-    ///     Remembers that a note is drawn. PlantUML loses the notes for which it has no place; here such a diagram is
-    ///     refused.
-    /// </summary>
-    /// <param name="note">The note.</param>
-    /// <param name="canvas">The canvas; while the lanes are measured, it has no column.</param>
-    public void NoteDrawn(ActivityNote note, TileCanvas canvas)
-    {
-        if (!HasLanes || canvas.LaneColumn is not null)
-        {
-            _drawnNotes.Add(note);
-        }
-    }
-
-    /// <summary>
     ///     Lays the diagram out.
     /// </summary>
     /// <returns>The geometry.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a note has no place in the drawing.</exception>
+    /// <exception cref="PlantUmlException">Thrown when a note or the text of an arrow has no place in the drawing.</exception>
     private ActivityGeometry Execute()
     {
         var root = BuildList(_model.Root, true);
-        var shapes = HasLanes ? DrawLanes(root) : DrawSingle(root);
-        if (_model.Notes.FirstOrDefault(note => !_drawnNotes.Contains(note)) is { } lost)
+        var canvas = HasLanes ? DrawLanes(root) : DrawSingle(root);
+        var shapes = Flush(canvas);
+        if (_model.Notes.FirstOrDefault(note => !canvas.Drawn.Contains(note)) is { } lost)
         {
             throw new PlantUmlException(PlantUmlDiagnosticCodes.StatementUnsupported, "a note needs an action beside it", lost.Location, "write the note after an action");
+        }
+
+        // The string itself is the key: a text at two arrows needs only one of them, and two equal texts need two
+        var drawn = new HashSet<string>(_arrowTexts.Where(text => canvas.Drawn.Contains(text.Key)).Select(text => text.Value), ReferenceEqualityComparer.Instance);
+        if (_model.ArrowTexts.FirstOrDefault(link => !drawn.Contains(link.Label!)) is { } unseen)
+        {
+            throw NoArrowFor(unseen);
         }
 
         Compress(shapes);
@@ -263,12 +266,12 @@ internal sealed partial class ActivityLayout
     ///     Draws a diagram without swimlanes.
     /// </summary>
     /// <param name="root">The tile of the diagram.</param>
-    /// <returns>The shapes, arrows last.</returns>
-    private List<ActivityShape> DrawSingle(Tile root)
+    /// <returns>The canvas.</returns>
+    private TileCanvas DrawSingle(Tile root)
     {
         var canvas = new TileCanvas(this);
         root.Draw(canvas, 0, 0);
-        return Flush(canvas);
+        return canvas;
     }
 
     /// <summary>
@@ -311,6 +314,10 @@ internal sealed partial class ActivityLayout
             }
 
             AddSnake(shapes, snake);
+            if (snake.Label is { } label)
+            {
+                canvas.Drawn.Add(label);
+            }
         }
 
         return shapes;

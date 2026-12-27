@@ -59,6 +59,18 @@ internal sealed partial class ActivityParser
     /// <summary>The notes.</summary>
     private readonly List<ActivityNote> _notes = [];
 
+    /// <summary>The texts of the arrows.</summary>
+    private readonly List<ActivityLink> _arrowTexts = [];
+
+    /// <summary>The names of the labels.</summary>
+    private readonly HashSet<string> _labels = new(StringComparer.Ordinal);
+
+    /// <summary>The jumps.</summary>
+    private readonly List<ActivityGoto> _jumps = [];
+
+    /// <summary>The last break, label, or jump, or null.</summary>
+    private ActivityPoint? _point;
+
     /// <summary>The arrow that leads into the next instruction.</summary>
     private ActivityLink _next = ActivityLink.None;
 
@@ -160,6 +172,11 @@ internal sealed partial class ActivityParser
             };
             throw Error($"the {what} is not closed", block.Location, $"close it with '{closer}'");
         }
+
+        if (_jumps.Find(j => !_labels.Contains(j.Name)) is { } jump)
+        {
+            throw Error($"there is no label '{Shorten(jump.Name)}' to go to", jump.Location, $"write 'label {Shorten(jump.Name)}' where the flow goes on");
+        }
     }
 
     /// <summary>
@@ -171,7 +188,7 @@ internal sealed partial class ActivityParser
     private ActivityModel Build(PlantUmlLocation keywordLocation)
     {
         var theme = SkinParams.Apply(SkinTheme.Default, _skin);
-        var model = new ActivityModel(_root, _lanes, _common.Page, theme, keywordLocation) { Notes = _notes, Scale = _common.Scale };
+        var model = new ActivityModel(_root, _lanes, _common.Page, theme, keywordLocation) { Notes = _notes, ArrowTexts = _arrowTexts, Scale = _common.Scale };
         if (model.EdgeCount > _limits.MaxEdges)
         {
             throw new PlantUmlException(
@@ -286,6 +303,27 @@ internal sealed partial class ActivityParser
         _next = ActivityLink.None;
         return next;
     }
+
+    /// <summary>
+    ///     Remembers the text of an arrow, to check that it is drawn.
+    /// </summary>
+    /// <param name="link">The arrow.</param>
+    /// <returns>The arrow.</returns>
+    private ActivityLink Keep(ActivityLink link)
+    {
+        if (!string.IsNullOrWhiteSpace(link.Label))
+        {
+            _arrowTexts.Add(link);
+        }
+
+        return link;
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether the pending arrow has a text that no instruction has yet. PlantUML keeps the
+    ///     arrow into some instructions for the next one as well.
+    /// </summary>
+    private bool HasNewText => !string.IsNullOrWhiteSpace(_next.Label) && !ReferenceEquals(_next.Label, (LastRead ?? Current).InLink.Label);
 
     /// <summary>
     ///     Checks a text against <see cref="PlantUmlLimits.MaxLabelLength"/>.

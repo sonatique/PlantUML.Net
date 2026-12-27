@@ -58,6 +58,9 @@ counted from 1. Both are 0 when the reason has no place.
 A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, `skin rose`,
 shadows, a `skinparam` that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is drawn.
 
+In an activity diagram, a `goto` to a later `label` or over swimlanes shows no arrow, as in PlantUML. A `break` in a
+`switch`, `fork`, `split` or frame ends the branch there.
+
 In a text, a picture (`<img:...>`, `<qrcode:...>`, a sprite, an emoji such as `<:smile:>`) and a formula (`<math>`,
 `<latex>`) are refused. The icons of Open Iconic (`<&heart>`) are drawn. Some marks are read in another way than by
 PlantUML. One example: `<text fill=red>` is drawn as written.

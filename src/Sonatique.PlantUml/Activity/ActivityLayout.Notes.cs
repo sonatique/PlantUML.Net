@@ -91,7 +91,7 @@ internal sealed class NoteShape
         canvas.Polygon("note", x, y, outline, fill, stroke);
         canvas.Polygon("note", x, y, [(width - CornerSize, 0), (width - CornerSize, CornerSize), (width, CornerSize), (width - CornerSize, 0)], fill, stroke);
         canvas.Text(_text, x + MarginX1, y + MarginY, TextAlign.Left, "note-text", width, stroke, MarginX1, fill);
-        canvas.Layout.NoteDrawn(_note, canvas);
+        canvas.Drawn.Add(_note);
     }
 }
 

@@ -567,26 +567,66 @@ public class ActivityParserTests
     }
 
     /// <summary>
-    ///     Validates that a statement that is not drawn is refused at its line.
+    ///     Validates that a statement that is not drawn is refused at its line, with what to do.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>
     /// <param name="reason">The reason.</param>
+    /// <param name="hint">The start of what to do.</param>
     [Theory]
-    [InlineData("hide x", 3, "'hide x' is not drawn")]
-    [InlineData("-> x;\nlabel here", 3, "no arrow is drawn for the text 'x'")]
-    [InlineData("-> x;\ngoto here", 3, "no arrow is drawn for the text 'x'")]
-    [InlineData("goto here\n-> x;", 4, "no arrow is drawn for the text 'x'")]
-    [InlineData("while (a)\nbreak\n-> x;\nendwhile", 5, "no arrow is drawn for the text 'x'")]
-    [InlineData("switch (a)\n-> x;\ncase (b)\nendswitch", 4, "no arrow is drawn for the text 'x'")]
-    public void PlantUmlActivityParser_UnsupportedStatement_IsRefused(string statement, int line, string reason)
+    [InlineData("hide x", 3, "'hide x' is not drawn", "")]
+    [InlineData("-> x;\nlabel here", 3, "no arrow is drawn for the text 'x'", "write it after the label")]
+    [InlineData("-> x;\nstop\n-> y;", 5, "no arrow is drawn for the text 'y'", "remove the text")]
+    [InlineData("-> x\n:b;\n-> y;", 3, "no arrow is drawn for the text 'x...'", "the text goes on to the first line that ends with a semicolon")]
+    [InlineData("switch (a)\ncase (b)\n-> x;\n:c;\nendswitch", 5, "an arrow has room for one text: 'x' comes after 'b'", "remove one")]
+    public void PlantUmlActivityParser_UnsupportedStatement_IsRefused(string statement, int line, string reason, string hint)
     {
         // Act
-        var ex = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(":a;\n" + statement + "\n:d;"));
+        var ex = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Draw(":a;\n" + statement + "\n:d;"));
 
         // Assert
         Assert.Equal((PlantUmlDiagnosticCodes.StatementUnsupported, line, 1, reason), (ex.Code, ex.Line, ex.Column, ex.Message));
+        Assert.StartsWith(hint, ex.Hint ?? string.Empty, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Validates that a jump and a break that go nowhere, and a note at one of them, are refused at their line with
+    ///     the reason.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="reason">The reason.</param>
+    [Theory]
+    [InlineData(":a;\ngoto b", 3, "there is no label 'b' to go to")]
+    [InlineData("label B\n:a;\ngoto b\n:c;\ngoto B", 4, "there is no label 'b' to go to")]
+    [InlineData(":a;\nbreak\n:b;", 3, "'break' is outside a loop")]
+    [InlineData("while (a)\nendwhile\nif (b) then\nbreak\nendif", 5, "'break' is outside a loop")]
+    [InlineData("fork\n:a;\nbreak\nfork again\n:b;\nend fork", 4, "'break' is outside a loop")]
+    [InlineData("partition p {\nbreak\n}", 3, "'break' is outside a loop")]
+    [InlineData("switch (a)\ncase (b)\n:c;\nbreak\nendswitch\nnote right: n", 7, "the 'break' in line 5 takes no note")]
+    [InlineData("fork\n:a;\nfork again\nlabel b\nnote right: n\nend fork", 6, "the 'label' in line 5 takes no note")]
+    [InlineData(":a;\nlabel b\ngoto b\nnote right\nn\nend note", 5, "the 'goto' in line 4 takes no note")]
+    public void PlantUmlActivityParser_JumpWithoutAnAim_IsRefused(string body, int line, string reason)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => ActivityTestHelpers.Parse(body));
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.SyntaxError, line, reason), (ex.Code, ex.Line, ex.Message));
+        Assert.False(string.IsNullOrEmpty(ex.Hint));
+    }
+
+    /// <summary>
+    ///     Validates that a break inside a loop or a switch is read, also in a block within it.
+    /// </summary>
+    /// <param name="body">The statements.</param>
+    [Theory]
+    [InlineData("while (a)\nif (b) then\nbreak\nendif\nendwhile")]
+    [InlineData("repeat\nfork\n:a;\nbreak\nfork again\n:b;\nend fork\nrepeat while (c)")]
+    [InlineData("switch (a)\ncase (b)\n:c;\nbreak\nendswitch")]
+    [InlineData("switch (a)\ncase (b)\npartition p {\n:c;\nbreak\n}\nendswitch")]
+    public void PlantUmlActivityParser_BreakInALoopOrASwitch_IsRead(string body) =>
+        Assert.Null(Record.Exception(() => ActivityTestHelpers.Draw(body)));
 
     /// <summary>
     ///     Validates that only a semicolon ends an action: a line before it may end with a sign that chose a shape in
@@ -672,8 +712,6 @@ public class ActivityParserTests
     [InlineData(":a;\nlabel two words", 3)]
     [InlineData(":a;\ngoto a-b", 3)]
     [InlineData("while (a)\nbreak now\nendwhile", 3)]
-    [InlineData("while (a)\nbreak\nnote right: b\nendwhile", 4)]
-    [InlineData(":a;\ngoto b\nnote right\nc\nend note", 4)]
     [InlineData("repeat\nbackward :a\nrepeat while (b)", 3)]
     [InlineData("repeat\n(a) backward b;\nrepeat while (b)", 3)]
     [InlineData("repeat\nbackward :a;\nbackward :b;\nrepeat while (c)", 4)]

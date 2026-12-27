@@ -72,6 +72,11 @@ internal sealed class ActivityModel : IPlantUmlDiagram
     public IReadOnlyList<ActivityNote> Notes { get; init; } = [];
 
     /// <summary>
+    ///     Gets the text of every arrow of the diagram in the order of the source, to check that each is drawn.
+    /// </summary>
+    public IReadOnlyList<ActivityLink> ArrowTexts { get; init; } = [];
+
+    /// <summary>
     ///     Gets the page texts.
     /// </summary>
     public PageTexts Page { get; }

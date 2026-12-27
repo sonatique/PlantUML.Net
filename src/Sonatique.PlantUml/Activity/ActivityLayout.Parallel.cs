@@ -312,6 +312,7 @@ internal sealed partial class ActivityLayout
     private DelegateConnection MergeOut(Tile branch, Tile diamond, double x, (double X, double Y) diamondOffset)
     {
         var link = Rainbow(branch.OutLink);
+        var label = Label(branch.OutLink);
         return new DelegateConnection(branch, diamond, (canvas, ox, oy) =>
         {
             var geometry = branch.Geometry;
@@ -334,7 +335,7 @@ internal sealed partial class ActivityLayout
             }
 
             var (x2, y2) = (diamondOut.X + ax, diamondOut.Y + ay);
-            canvas.Add(new Snake(link, head).Add(ox + x1, oy + y1).Add(ox + x1, oy + y2).Add(ox + x2, oy + y2));
+            canvas.Add(new Snake(link, head) { Label = label }.Add(ox + x1, oy + y1).Add(ox + x1, oy + y2).Add(ox + x2, oy + y2));
         });
     }
 }

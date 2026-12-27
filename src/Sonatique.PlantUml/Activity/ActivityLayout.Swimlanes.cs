@@ -17,8 +17,8 @@ internal sealed partial class ActivityLayout
     ///     Draws a diagram with swimlanes.
     /// </summary>
     /// <param name="root">The tile of the diagram.</param>
-    /// <returns>The shapes, arrows last.</returns>
-    private List<ActivityShape> DrawLanes(Tile root)
+    /// <returns>The canvas.</returns>
+    private TileCanvas DrawLanes(Tile root)
     {
         var lanes = Lanes;
         var count = lanes.Count;
@@ -124,6 +124,6 @@ internal sealed partial class ActivityLayout
             }
         }
 
-        return Flush(output);
+        return output;
     }
 }

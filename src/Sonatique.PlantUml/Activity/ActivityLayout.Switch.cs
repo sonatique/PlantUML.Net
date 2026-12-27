@@ -57,11 +57,6 @@ internal sealed partial class ActivityLayout
         foreach (var branch in block.Cases)
         {
             var tile = BranchTile(branch);
-            if (branch.LabelPositive.Label is not null && tile.InLink.Label is { Length: > 0 })
-            {
-                throw NoArrowFor(branch.LabelPositive);
-            }
-
             cases.Add(new CaseTile(tile, PositiveLabelOf(branch, tile), Label(branch.Special ?? ActivityLink.None)));
         }
 
@@ -73,13 +68,29 @@ internal sealed partial class ActivityLayout
     ///     Creates the exception of a text that PlantUML loses, as it draws no arrow for it.
     /// </summary>
     /// <param name="link">The arrow with the text.</param>
+    /// <param name="hint">What to do, or null for the usual cure.</param>
     /// <returns>The exception.</returns>
-    internal static PlantUmlException NoArrowFor(ActivityLink link) =>
+    internal static PlantUmlException NoArrowFor(ActivityLink link, string? hint = null) =>
         new(
             PlantUmlDiagnosticCodes.StatementUnsupported,
-            $"no arrow is drawn for the text '{DiagramDetector.Shorten(link.Label ?? string.Empty)}'",
+            $"no arrow is drawn for the text '{DiagramDetector.Shorten(link.Label!)}'",
             link.Location,
-            "remove the text, or write it in an action or in a note");
+            hint ?? (link.Label!.Contains('\n', StringComparison.Ordinal)
+                ? "the text goes on to the first line that ends with a semicolon; end it there, or remove it"
+                : "remove the text, or write it in an action or in a note"));
+
+    /// <summary>
+    ///     Creates the exception of an arrow with two texts. PlantUML draws the second and loses the first.
+    /// </summary>
+    /// <param name="link">The arrow with the second text.</param>
+    /// <param name="first">The first text.</param>
+    /// <returns>The exception.</returns>
+    internal static PlantUmlException NoRoomFor(ActivityLink link, string first) =>
+        new(
+            PlantUmlDiagnosticCodes.StatementUnsupported,
+            $"an arrow has room for one text: '{DiagramDetector.Shorten(link.Label!)}' comes after '{DiagramDetector.Shorten(first)}'",
+            link.Location,
+            "remove one of the two texts");
 }
 
 /// <summary>
@@ -242,7 +253,6 @@ internal sealed class SwitchTile : Tile
     /// <param name="diamond1">The hexagon with the test.</param>
     /// <param name="diamond2">The diamond that joins the cases.</param>
     /// <returns>The tile.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a text has no arrow to stand at.</exception>
     public static ConnectedTile Create(ActivityLayout layout, ActivitySwitch block, List<CaseTile> cases, HexagonTile diamond1, HexagonTile diamond2)
     {
         var tile = new SwitchTile(layout, block, cases, diamond1, diamond2);
@@ -264,23 +274,8 @@ internal sealed class SwitchTile : Tile
             lastOut--;
         }
 
-        for (var i = 0; i <= last; i++)
-        {
-            // (a text before a break stands at the arrow into the break)
-            var hasTextOut = last > 0 && cases[i].Geometry.HasOut && i >= firstOut && i <= lastOut && !IsAway(cases[i].LaneOut);
-            if (cases[i].TextOut is not null && !hasTextOut && block.Cases[i].List.Last is not ActivityBreak)
-            {
-                throw ActivityLayout.NoArrowFor(block.Cases[i].Special!);
-            }
-        }
-
         if (last == 0)
         {
-            if (cases[0].TextIn is not null && IsAway(cases[0].LaneIn))
-            {
-                throw ActivityLayout.NoArrowFor(block.Cases[0].LabelPositive.Label is null ? cases[0].InLink : block.Cases[0].LabelPositive);
-            }
-
             connections.Add(tile.InStraight());
             if (cases[0].Geometry.HasOut)
             {
@@ -417,7 +412,7 @@ internal sealed class SwitchTile : Tile
         {
             var from = At(x, y, (_lefts[0], _top), _cases[0].Geometry.PointOut);
             var to = At(x, y, Offset2, _diamond2.Geometry.PointIn);
-            canvas.Add(Arrow(ArrowDirection.Down).Add(to.X, from.Y).Add(to.X, to.Y));
+            canvas.Add(Arrow(ArrowDirection.Down, _cases[0].TextOut, SnakeLabelPlace.Center).Add(to.X, from.Y).Add(to.X, to.Y));
         });
 
     /// <summary>
@@ -570,7 +565,7 @@ internal sealed class SwitchTile : Tile
                 var to = At(x + dx2, y, Offset2, d.PointIn);
                 var toLeft = from.X > to.X;
                 var middle = to.Y + (d.Height / 2);
-                canvas.Add(Arrow(toLeft ? ArrowDirection.Left : ArrowDirection.Right)
+                canvas.Add(Arrow(toLeft ? ArrowDirection.Left : ArrowDirection.Right, _cases[i].TextOut)
                     .Add(from.X, from.Y).Add(from.X, middle).Add(to.X + (toLeft ? d.Width / 2 : -d.Width / 2), middle));
             });
 }

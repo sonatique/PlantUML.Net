@@ -106,6 +106,9 @@ internal sealed class TileCanvas
     /// <summary>The recorded arrows, shared by the canvases of one drawing.</summary>
     private readonly List<(Snake Snake, ActivityLane? Lane)> _snakes;
 
+    /// <summary>The notes and the texts drawn so far, shared by the canvases of one drawing.</summary>
+    private readonly HashSet<object> _drawn;
+
     /// <summary>The swimlane drawn in <see cref="CanvasMode.Lane"/>.</summary>
     private readonly ActivityLane? _lane;
 
@@ -123,7 +126,7 @@ internal sealed class TileCanvas
     /// </summary>
     /// <param name="layout">The layout.</param>
     public TileCanvas(ActivityLayout layout)
-        : this(layout, CanvasMode.All, [], [], null, null, null)
+        : this(layout, CanvasMode.All, [], [], new HashSet<object>(ReferenceEqualityComparer.Instance), null, null, null)
     {
     }
 
@@ -134,6 +137,7 @@ internal sealed class TileCanvas
     /// <param name="mode">The mode.</param>
     /// <param name="shapes">The shared shapes.</param>
     /// <param name="snakes">The shared arrows.</param>
+    /// <param name="drawn">The shared notes and texts.</param>
     /// <param name="lane">The swimlane of <see cref="CanvasMode.Lane"/>.</param>
     /// <param name="laneTranslate">The translations of <see cref="CanvasMode.Cross"/>.</param>
     /// <param name="output">The canvas of <see cref="CanvasMode.Cross"/>.</param>
@@ -142,6 +146,7 @@ internal sealed class TileCanvas
         CanvasMode mode,
         List<ActivityShape> shapes,
         List<(Snake, ActivityLane?)> snakes,
+        HashSet<object> drawn,
         ActivityLane? lane,
         Func<ActivityLane, double>? laneTranslate,
         TileCanvas? output)
@@ -150,6 +155,7 @@ internal sealed class TileCanvas
         Mode = mode;
         _shapes = shapes;
         _snakes = snakes;
+        _drawn = drawn;
         _lane = lane;
         _laneTranslate = laneTranslate;
         _output = output;
@@ -181,11 +187,17 @@ internal sealed class TileCanvas
     public IReadOnlyList<(Snake Snake, ActivityLane? Lane)> Snakes => _snakes;
 
     /// <summary>
+    ///     Gets the notes and the texts drawn so far. PlantUML loses those for which it has no place; here such a
+    ///     diagram is refused.
+    /// </summary>
+    public ISet<object> Drawn => _drawn;
+
+    /// <summary>
     ///     Creates a canvas on the same records that draws one swimlane.
     /// </summary>
     /// <param name="lane">The swimlane.</param>
     /// <returns>The canvas.</returns>
-    public TileCanvas ForLane(ActivityLane lane) => new(Layout, CanvasMode.Lane, _shapes, _snakes, lane, null, null);
+    public TileCanvas ForLane(ActivityLane lane) => new(Layout, CanvasMode.Lane, _shapes, _snakes, _drawn, lane, null, null);
 
     /// <summary>
     ///     Creates a canvas on the same records that draws one swimlane placed in its column.
@@ -194,7 +206,7 @@ internal sealed class TileCanvas
     /// <param name="column">The left and right x of the lane's column, from divider to divider.</param>
     /// <returns>The canvas.</returns>
     public TileCanvas ForLane(ActivityLane lane, (double Left, double Right) column) =>
-        new(Layout, CanvasMode.Lane, _shapes, _snakes, lane, null, null) { LaneColumn = column };
+        new(Layout, CanvasMode.Lane, _shapes, _snakes, _drawn, lane, null, null) { LaneColumn = column };
 
     /// <summary>
     ///     Gets the left and right x of the column of the swimlane drawn in <see cref="CanvasMode.Lane"/>, from the
@@ -209,7 +221,7 @@ internal sealed class TileCanvas
     /// <param name="laneTranslate">The translation of every swimlane.</param>
     /// <returns>The canvas.</returns>
     public TileCanvas ForCrossing(Func<ActivityLane, double> laneTranslate) =>
-        new(Layout, CanvasMode.Cross, _shapes, _snakes, null, laneTranslate, this);
+        new(Layout, CanvasMode.Cross, _shapes, _snakes, _drawn, null, laneTranslate, this);
 
     /// <summary>
     ///     Draws a tile (filtered by the swimlane of the canvas).
@@ -441,8 +453,11 @@ internal sealed class TileCanvas
     /// <param name="line">The outline of the box, or null for rules without a color.</param>
     /// <param name="margin">The space between the left of the box and the left of the block.</param>
     /// <param name="fill">The fill of the box, or null.</param>
-    public void Text(TextBlock block, double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0, Rgba32? fill = null) =>
+    public void Text(TextBlock block, double x, double top, TextAlign align, string role, double? width = null, SceneStroke? line = null, double margin = 0, Rgba32? fill = null)
+    {
+        _drawn.Add(block);
         Add(block.Draw(x, top, align, role, width, line ?? TextRule.Hidden, margin, fill));
+    }
 
     /// <summary>
     ///     Records the items of a text block.

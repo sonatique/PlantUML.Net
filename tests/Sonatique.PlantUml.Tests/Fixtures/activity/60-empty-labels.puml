@@ -1,0 +1,18 @@
+@startuml
+start
+if (First?) then (yes)
+  :one;
+elseif (Second?) then ()
+  :two;
+() elseif (Third?) then (-[#red]->)
+  :three;
+else ()
+  :four;
+endif
+if (Fifth?) then
+  :five;
+else ()
+  :six;
+endif
+stop
+@enduml

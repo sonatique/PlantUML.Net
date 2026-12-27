@@ -801,11 +801,16 @@ internal sealed class ActivityWhile(ActivityLane? lane, string test, string? yes
     ///     Records the arrow written before <c>endwhile</c>.
     /// </summary>
     /// <param name="incoming">The arrow.</param>
-    public void SetIncoming(ActivityLink incoming)
+    /// <param name="hasNewText">Whether it has a text that no instruction has. PlantUML loses one after the backward action.</param>
+    public void SetIncoming(ActivityLink incoming, bool hasNewText)
     {
         if (!BackwardCalled)
         {
             Incoming1 = incoming;
+            Incoming2 = incoming;
+        }
+        else if (hasNewText && string.IsNullOrWhiteSpace(Incoming2.Label))
+        {
             Incoming2 = incoming;
         }
 

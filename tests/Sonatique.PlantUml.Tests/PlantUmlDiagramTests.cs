@@ -77,7 +77,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(181, sources.Length);
+        Assert.Equal(182, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -244,13 +244,34 @@ public class PlantUmlDiagramTests
     [InlineData("A -> B\ngroup #zz x\nA -> B\nend", 3, "'#zz' is not a color")]
     [InlineData("A -> B\nalt x\nA -> B\nelse #zz y\nA -> B\nend", 5, "'#zz' is not a color")]
     [InlineData("A -> B\nreturn #zz x", 3, "'#zz' is not a color")]
-    [InlineData("switch (a)\ncase (b)\n-> x;\n:c;\nendswitch", 3, "no arrow is drawn for the text 'b'")]
-    [InlineData("switch (a)\ncase (b)\n:c;\n-> x;\nendswitch", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("switch (a)\ncase (b)\n-> x;\n:c;\nendswitch", 4, "an arrow has room for one text: 'x' comes after 'b'")]
     [InlineData("switch (a)\ncase (b)\n:c;\nstop\n-> x;\ncase (d)\nendswitch", 6, "no arrow is drawn for the text 'x'")]
     [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase (b)\n|B|\n:c;\nendswitch", 6, "no arrow is drawn for the text 'b'")]
-    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase ()\n:c;\n|B|\n:d;\n-> x;\ncase (e)\nendswitch", 10, "no arrow is drawn for the text 'x'")]
     [InlineData("start\nstop\n-> x;\n:a;", 4, "no arrow is drawn for the text 'x'")]
     [InlineData("floating note left: a\n-> x;\n:b;", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData(":a;\n-> x;\nlabel b", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData(":a;\n-> x;\ngoto b\nlabel b", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData(":a;\ngoto b\n-> x;\nlabel b", 4, "no arrow is drawn for the text 'x'")]
+    [InlineData("while (a)\nbreak\n-> x;\nendwhile", 4, "no arrow is drawn for the text 'x'")]
+    [InlineData("switch (a)\n-> x;\ncase (b)\nendswitch", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData(":a;\n-> x;\n-> y;\n:b;", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData("-> x;\n:a;", 2, "no arrow is drawn for the text 'x'")]
+    [InlineData(":a;\n-> x;", 3, "no arrow is drawn for the text 'x'")]
+    [InlineData("if (a) then\n:b;\nstop\n-> x;\nelse\n:c;\nendif", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("if (a) then\n:b;\ndetach\n-> x;\nendif", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("if (a) then\nstop\nelse\nstop\nendif\n-> x;\n:b;", 7, "no arrow is drawn for the text 'x'")]
+    [InlineData("while (a)\n:b;\nkill\n-> x;\nendwhile", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("repeat\n:b;\ndetach\n-> x;\nrepeat while (a)", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("fork\n:b;\ndetach\n-> x;\nfork again\n:c;\nend fork", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("split\n:c;\nsplit again\n:b;\nstop\n-> x;\nend split", 7, "no arrow is drawn for the text 'x'")]
+    [InlineData("while (a)\n:b;\nendwhile\n-> x;\ndetach", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("while (a)\n:b;\nendwhile (no)\n-> x;\nstop", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("while (a)\n:b;\nstop\n(x) backward :c;\nendwhile", 5, "no arrow is drawn for the text 'x'")]
+    [InlineData("|A|\n|B|\n|A|\nwhile (a)\n|B|\n:b;\n(x) backward :c;\nendwhile", 8, "no arrow is drawn for the text 'x'")]
+    [InlineData("if (a) then (yes)\n-> x;\n:b;\nendif", 3, "an arrow has room for one text: 'x' comes after 'yes'")]
+    [InlineData("if (a) then (yes)\n:b;\nelse (no)\n-> x;\n:c;\nendif", 5, "an arrow has room for one text: 'x' comes after 'no'")]
+    [InlineData("while (a) is (yes)\n-> x;\n:b;\nendwhile", 3, "an arrow has room for one text: 'x' comes after 'yes'")]
+    [InlineData("while (a)\n:b;\n-> x;\n(in) backward :c;\nendwhile", 5, "an arrow has room for one text: 'in' comes after 'x'")]
     [InlineData("A -> B\nautonumber stop now", 3, "'autonumber stop now' is not drawn")]
     [InlineData("actor A\nA --> (u)\nscale: y", 4, "'scale: y' is not a size")]
     [InlineData("actor A\nA --> (u)\nhide: y", 4, "'hide: y' is not drawn")]

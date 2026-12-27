@@ -20,7 +20,7 @@ if (left?) then (yes)
   -[#red;#blue]->
   :six;
   -[#blue;#red]->
-else (-[#purple]->no)
+else (-[#purple]->)
   -[#red;#blue]-> down
   here;
   :seven;

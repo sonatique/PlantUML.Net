@@ -7,7 +7,7 @@ partition "Mix <size:40>the</size> paint" {
 }
 if (thin <size:24>enough</size>?) then (yes <size:20>now</size>)
 :paint;
-else (no)
+else
 -> add <size:30>pigment</size>;
 :stir;
 endif

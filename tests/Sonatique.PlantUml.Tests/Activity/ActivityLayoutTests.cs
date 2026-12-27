@@ -216,6 +216,88 @@ public class ActivityLayoutTests
     }
 
     /// <summary>
+    ///     Validates that the text of an arrow is drawn once: where the parser gives one arrow to two instructions, and
+    ///     at the arrows whose text PlantUML loses.
+    /// </summary>
+    /// <param name="body">The diagram, with the arrow text t.</param>
+    [Theory]
+    [InlineData("|A|\nstart\n:a;\n-> t;\nstop\n|B|\nstart\n:b;\nstop")]
+    [InlineData(":a;\n-> t;\nend\npartition p {\n:b;\n}")]
+    [InlineData(":a;\n-> t;\nstop\nnote right: n")]
+    [InlineData("while (a)\n:b;\n-> t;\nbreak\n:c;\nendwhile")]
+    [InlineData("while (a)\nif (b) then\n-> t;\nbreak\n:c;\nendif\nendwhile")]
+    [InlineData("while (a)\n:b;\n-> t;\nbackward :c;\nendwhile")]
+    [InlineData("|A|\n|B|\n|A|\nwhile (a)\n|B|\n:b;\n-> t;\nendwhile\n|A|\n:c;")]
+    [InlineData("|A|\n|B|\n|A|\nrepeat\n:b;\n|B|\n:c;\nrepeat while (a) -> t;\n:d;")]
+    [InlineData("while (a)\n:b;\nendwhile\n-> t;\nstop")]
+    [InlineData("switch (a)\ncase (b)\n:c;\n-> t;\nendswitch")]
+    [InlineData("|A|\n|B|\n|A|\nswitch (a)\ncase ()\n:c;\n|B|\n:d;\n-> t;\ncase ()\nendswitch")]
+    [InlineData("fork\n:a;\n-> t;\nfork again\n:b;\nend merge\n:c;")]
+    [InlineData(":a;\n-> t;\n-[#red]->\n:b;")]
+    [InlineData("if (a) then (t)\n-[#green]->\n:b;\nendif")]
+    [InlineData("while (a) is (t)\n-[#green]->\n:b;\nendwhile")]
+    public void PlantUmlActivityLayout_ArrowText_IsDrawnOnce(string body)
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout(body);
+
+        // Assert
+        Assert.Single(geometry.Shapes, s => s.Text?.Text == "t");
+    }
+
+    /// <summary>
+    ///     Validates that the color of an arrow that is not drawn changes nothing, as in PlantUML.
+    /// </summary>
+    [Fact]
+    public void PlantUmlActivityLayout_ColorWithoutAnArrow_IsIgnored()
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout("-[#red]->\nswitch (a)\n-[#red]->\ncase (b)\n:c;\nstop\n-[#red]->\ncase (d)\n:e;\nendswitch\n-[#red]->");
+
+        // Assert
+        Assert.Equal(["c", "e"], ActivityTestHelpers.Shapes(geometry, "activity-text").Select(t => t.Text!.Text));
+    }
+
+    /// <summary>
+    ///     Validates that a branch that ends in another swimlane than its if is drawn with its action or its end, which
+    ///     PlantUML loses.
+    /// </summary>
+    /// <param name="branch">The branch.</param>
+    /// <param name="role">The role of its shape.</param>
+    [Theory]
+    [InlineData(":lost;\nkill", "activity")]
+    [InlineData(":lost;\ndetach\nelse (s)\n|C|\n:e;", "activity")]
+    [InlineData("stop", "stop")]
+    [InlineData("(L)\ndetach", "connector")]
+    public void PlantUmlActivityLayout_Swimlanes_BranchThatEndsInAnotherLane_IsDrawn(string branch, string role)
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout($"|A|\n:x;\n|C|\nif (p) then (r)\n|A|\n{branch}\nendif");
+
+        // Assert
+        var x = BoxOf(geometry, "x");
+        Assert.Contains(ActivityTestHelpers.Shapes(geometry, role), s => s.Y > x.Y + x.Height && s.X < x.X + x.Width);
+        Assert.Single(geometry.Shapes, s => s.Text?.Text == "r");
+    }
+
+    /// <summary>
+    ///     Validates that the end after a while is drawn when it is alone in its swimlane, where PlantUML loses it.
+    /// </summary>
+    /// <param name="end">The end.</param>
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("end")]
+    public void PlantUmlActivityLayout_Swimlanes_EndAfterAWhile_IsDrawn(string end)
+    {
+        // Act
+        var (_, geometry) = ActivityTestHelpers.Layout($"|A|\n|C|\n|A|\nwhile (q) is (yes)\n:x;\nendwhile (no)\n|C|\n{end}");
+
+        // Assert
+        var x = BoxOf(geometry, "x");
+        Assert.Contains(ActivityTestHelpers.Shapes(geometry, end), s => s.X > x.X + x.Width);
+    }
+
+    /// <summary>
     ///     Validates that a note with no place in the drawing, which PlantUML loses, is refused at its line.
     /// </summary>
     /// <param name="body">The diagram.</param>

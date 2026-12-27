@@ -381,6 +381,11 @@ internal sealed partial class ActivityParser
         {
             CountNode(node);
             loop.SpecialOut = node;
+            if (HasNewText && loop.OutLink.Label is null)
+            {
+                loop.OutLink = loop.OutLink with { Label = _next.Label, Location = _next.Location };
+            }
+
             return;
         }
 
@@ -461,7 +466,7 @@ internal sealed partial class ActivityParser
         CheckLabel(test, statement.Location);
         CheckLabel(when, statement.Location);
         Started();
-        var block = new ActivityIf(_lane, test, Label(when, statement.Location), TakeNext(), StereotypeColor(statement) ?? color, statement.Location);
+        var block = new ActivityIf(_lane, test, Keep(Label(when, statement.Location)), TakeNext(), StereotypeColor(statement) ?? color, statement.Location);
         Open(block);
     }
 
@@ -566,7 +571,7 @@ internal sealed partial class ActivityParser
             throw Error("'elseif' must be inside an if", statement.Location, "open the if first with 'if (test) then'");
         }
 
-        if (!block.ElseIf(inLabel, test, when, TakeNext(), StereotypeColor(statement) ?? color))
+        if (!block.ElseIf(Keep(inLabel), test, Keep(when), TakeNext(), StereotypeColor(statement) ?? color))
         {
             throw Error("'elseif' cannot follow 'else'", statement.Location, "write the elseif branches before the else branch");
         }
@@ -648,13 +653,15 @@ internal sealed partial class ActivityParser
 
     /// <summary>
     ///     Reads the text in parentheses of the arrow of a branch: a label, which an arrow may start
-    ///     (<c>-&gt; label</c>, <c>-[#red]-&gt; label</c>).
+    ///     (<c>-&gt; label</c>, <c>-[#red]-&gt; label</c>). As in PlantUML, empty parentheses take the space of a blank.
     /// </summary>
     /// <param name="text">The text, or null.</param>
     /// <param name="location">The location of the statement.</param>
     /// <returns>The arrow.</returns>
     private static ActivityLink ArrowLabel(string? text, PlantUmlLocation location) =>
-        TryReadArrowHead(text, location, out var link, out var label) ? link with { Label = label.Length == 0 ? null : label } : Label(text, location);
+        TryReadArrowHead(text, location, out var link, out var label)
+            ? link with { Label = label.Length == 0 ? " " : label }
+            : Label(text?.Length == 0 ? " " : text, location);
 
     /// <summary>
     ///     Reads <c>else</c>, <c>else (label)</c>, or <c>else if (...)</c>.
@@ -694,7 +701,7 @@ internal sealed partial class ActivityParser
             throw Error("'else' must be inside an if", statement.Location, "open the if first with 'if (test) then'");
         }
 
-        if (!block.SwitchToElse(ArrowLabel(when, statement.Location), TakeNext()))
+        if (!block.SwitchToElse(Keep(ArrowLabel(when, statement.Location)), TakeNext()))
         {
             throw Error("the if already has an else branch", statement.Location, "write one 'else' per if");
         }
@@ -749,7 +756,7 @@ internal sealed partial class ActivityParser
             throw Error("'case' must be inside a switch", statement.Location, "open the switch first with 'switch (test)'");
         }
 
-        block.Case(Label(label, statement.Location), TakeNext());
+        block.Case(Keep(Label(label, statement.Location)), TakeNext());
     }
 
     /// <summary>
@@ -784,10 +791,16 @@ internal sealed partial class ActivityParser
             throw Error($"'{Shorten(statement.Text)}' has text after 'break'", statement.Location, "write 'break' alone on its line");
         }
 
+        if (!_open.Any(b => b is ActivityWhile or ActivityRepeat or ActivitySwitch))
+        {
+            throw Error("'break' is outside a loop", statement.Location, "write it inside 'while', 'repeat', or 'switch', or end the flow with 'stop' or 'detach'");
+        }
+
         Started();
 
         // PlantUML keeps the pending arrow for the next instruction as well
-        Add(new ActivityBreak(_lane, _next, statement.Location));
+        _point = new ActivityBreak(_lane, _next, statement.Location);
+        Add(_point);
         foreach (var loop in _open.OfType<ActivityWhile>())
         {
             loop.HasBreak = true;
@@ -810,13 +823,26 @@ internal sealed partial class ActivityParser
 
         CheckLabel(name, statement.Location);
 
-        // PlantUML draws no arrow into either of them (a text before a break stands at the arrow into the break)
-        if (TakeNext() is { Label: { Length: > 0 } } next && LastRead is not ActivityBreak)
+        // PlantUML draws no arrow into either of them
+        if (word == "label" && HasNewText)
         {
-            throw ActivityLayout.NoArrowFor(next);
+            throw ActivityLayout.NoArrowFor(_next, "write it after the label");
         }
 
-        Add(word == "label" ? new ActivityLabel(name, _lane, statement.Location) : new ActivityGoto(name, _lane, statement.Location));
+        TakeNext();
+        if (word == "label")
+        {
+            _point = new ActivityLabel(name, _lane, statement.Location);
+            _labels.Add(name);
+        }
+        else
+        {
+            var jump = new ActivityGoto(name, _lane, statement.Location);
+            _point = jump;
+            _jumps.Add(jump);
+        }
+
+        Add(_point);
     }
 
     /// <summary>
@@ -843,6 +869,8 @@ internal sealed partial class ActivityParser
         CheckLabel(test, statement.Location);
         CheckLabel(yes, statement.Location);
         Started();
+
+        Keep(Label(yes, statement.Location));
 
         // PlantUML keeps the pending arrow for the first instruction of the body as well
         Open(new ActivityWhile(_lane, test, yes, _next, StereotypeColor(statement) ?? color, statement.Location));
@@ -899,10 +927,11 @@ internal sealed partial class ActivityParser
             throw Error("'endwhile' must close a while loop", statement.Location, "remove the 'endwhile' or open the loop first");
         }
 
-        loop.SetIncoming(TakeNext());
+        var hasNewText = HasNewText;
+        loop.SetIncoming(TakeNext(), hasNewText);
         if (exit is not null)
         {
-            loop.OutLink = loop.OutLink with { Label = exit, Location = statement.Location };
+            loop.OutLink = Keep(loop.OutLink with { Label = exit, Location = statement.Location });
         }
 
         Close();
@@ -981,7 +1010,9 @@ internal sealed partial class ActivityParser
             throw Error("'repeat while' must close a repeat loop", statement.Location, "open the loop first with 'repeat'");
         }
 
-        loop.SetTest(test, yes, exit, TakeNext(), back);
+        Keep(Label(yes, statement.Location));
+        Keep(Label(exit, statement.Location));
+        loop.SetTest(test, yes, exit, TakeNext(), Keep(back));
         loop.LaneOut = _lane;
 
         // (a stereotype after an arrow is part of the arrow's text)
@@ -1151,15 +1182,12 @@ internal sealed partial class ActivityParser
             throw Error($"'{Shorten(text)}' is not a valid backward", statement.Location, "write for example 'backward :retry;'");
         }
 
-        // Empty parentheses take the space of a blank, as in PlantUML
-        static ActivityLink WithText(ActivityLink link) => link with { Label = link.Label ?? " " };
-        incoming = text.StartsWith('(') ? WithText(incoming) : incoming;
         string label;
         var outgoing = ActivityLink.None;
         if (semicolon >= 0)
         {
             label = text[(i + 1)..semicolon];
-            outgoing = open < 0 ? outgoing : WithText(ArrowLabel(text[(open + 1)..^1], statement.Location));
+            outgoing = open < 0 ? outgoing : ArrowLabel(text[(open + 1)..^1], statement.Location);
         }
         else
         {
@@ -1182,12 +1210,21 @@ internal sealed partial class ActivityParser
         CheckLabel(label, statement.Location);
         CheckLabel(outgoing.Label, statement.Location);
         Started();
+        Keep(incoming);
+        Keep(outgoing);
         switch (Current)
         {
             case ActivityRepeat { Backward: null } repeat:
                 repeat.SetBackward(Action(_lane), incoming, outgoing);
                 break;
             case ActivityWhile { Backward: null } loop:
+                // PlantUML loses a text before it
+                if (HasNewText)
+                {
+                    var before = TakeNext();
+                    incoming = string.IsNullOrWhiteSpace(incoming.Label) ? before : throw ActivityLayout.NoRoomFor(incoming, before.Label!);
+                }
+
                 loop.SetBackward(Action(loop.Lane), incoming, outgoing);
                 break;
             case ActivityRepeat or ActivityWhile:
@@ -1261,7 +1298,7 @@ internal sealed partial class ActivityParser
         }
 
         fork.Style = style;
-        fork.Label = label;
+        fork.Label = Keep(Label(label, statement.Location)).Label;
         fork.LaneOut = _lane;
         fork.Finished = true;
         fork.Last.OutLink = TakeNext();
@@ -1487,13 +1524,14 @@ internal sealed partial class ActivityParser
 
         if (label.Length > 0)
         {
-            if (Current is ActivitySwitch { Current: null } || LastRead is ActivityBreak or ActivityGoto)
+            var written = Keep(Label(label, statement.Location));
+            if (Current is ActivityWhile { Body.Last: null } body)
             {
-                throw ActivityLayout.NoArrowFor(Label(label, statement.Location));
-            }
+                if (!string.IsNullOrWhiteSpace(body.Yes))
+                {
+                    throw ActivityLayout.NoRoomFor(written, body.Yes);
+                }
 
-            if (Current is ActivityWhile body && body.Body.Last is null)
-            {
                 body.Yes = label;
             }
             else
@@ -1538,7 +1576,7 @@ internal sealed partial class ActivityParser
             branches.OutLink = link;
         }
 
-        _next = link;
+        _next = link with { Label = _next.Label, Location = _next.Label is null ? link.Location : _next.Location };
     }
 
     /// <summary>
@@ -1757,7 +1795,14 @@ internal sealed partial class ActivityParser
         _notes.Add(new ActivityNote(note, position, floating, colors is null ? null : colors with { Pattern = null }, _lane, statement.Location));
         if (!Current.AddNote(_notes[^1]))
         {
-            throw Error("a note cannot be added here", statement.Location, "write the note after an action");
+            // (Only the last instruction read refuses a note, and only when it is one of these)
+            var word = _point switch
+            {
+                ActivityBreak => "break",
+                ActivityLabel => "label",
+                _ => "goto",
+            };
+            throw Error(string.Create(CultureInfo.InvariantCulture, $"the '{word}' in line {_point!.Location.Line} takes no note"), statement.Location, "write the note after an action");
         }
 
         return index;

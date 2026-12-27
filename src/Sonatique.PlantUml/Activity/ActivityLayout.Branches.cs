@@ -45,20 +45,30 @@ internal sealed partial class ActivityLayout
     /// <returns>The tile.</returns>
     private Tile BuildConditional(ActivityIf block, (ActivityBranch Branch, Tile Tile) branch1, (ActivityBranch Branch, Tile Tile) branch2, Rgba32? fill)
     {
-        static bool EmptyOrStop(ActivityBranch b) => b.IsEmpty || b.List.IsOnlySingleStopOrSpot;
+        bool EmptyOrStop(ActivityBranch b) => b.IsEmpty || IsBeside(block, b);
         var twoOuts = branch1.Tile.Geometry.HasOut && branch2.Tile.Geometry.HasOut;
-        if ((EmptyOrStop(branch2.Branch) && !EmptyOrStop(branch1.Branch)) || (branch1.Branch.IsEmpty && branch2.Branch.List.IsOnlySingleStopOrSpot))
+        if ((EmptyOrStop(branch2.Branch) && !EmptyOrStop(branch1.Branch)) || (branch1.Branch.IsEmpty && IsBeside(block, branch2.Branch)))
         {
             return CreateDown(block, branch1, branch2, fill, twoOuts);
         }
 
-        if ((EmptyOrStop(branch1.Branch) && !EmptyOrStop(branch2.Branch)) || (branch2.Branch.IsEmpty && branch1.Branch.List.IsOnlySingleStopOrSpot))
+        if ((EmptyOrStop(branch1.Branch) && !EmptyOrStop(branch2.Branch)) || (branch2.Branch.IsEmpty && IsBeside(block, branch1.Branch)))
         {
             return CreateDown(block, branch2, branch1, fill, twoOuts);
         }
 
         return IfWithLinksTile.Create(this, block, branch1, branch2, fill, twoOuts);
     }
+
+    /// <summary>
+    ///     Decides whether a branch is drawn beside the hexagon. One in another swimlane is not: PlantUML loses it, or
+    ///     its arrow.
+    /// </summary>
+    /// <param name="block">The if.</param>
+    /// <param name="branch">The branch.</param>
+    /// <returns>True for a branch with only a stop, an end, a connector or a killed action.</returns>
+    private static bool IsBeside(ActivityIf block, ActivityBranch branch) =>
+        branch.List.IsOnlySingleStopOrSpot && branch.List.Items[0].Lane == block.Lane;
 
     /// <summary>
     ///     Creates the test hexagon of an if.
@@ -115,12 +125,12 @@ internal sealed partial class ActivityLayout
         var test = TestTextOf(block, block.Thens[0].Test);
         var diamond1 = new HexagonTile(this, test, fill, block.Lane) { South = tb1, East = tb2, RulesReachOutline = true };
         var diamond2 = MergeDiamondOf(block, down, beside, fill, twoOuts, true);
-        if (beside.Branch.List.IsOnlySingleStopOrSpot)
+        if (IsBeside(block, beside.Branch))
         {
             return IfDownTile.Create(this, block, diamond1, diamond2, MarginTile.Of(tile1, 10, 10), beside.Tile, BranchOutOf(beside.Branch));
         }
 
-        if (down.Branch.List.IsOnlySingleStopOrSpot)
+        if (IsBeside(block, down.Branch))
         {
             return IfDownTile.Create(this, block, diamond1, diamond2, MarginTile.Of(tile2, 10, 10), down.Tile, BranchOutOf(down.Branch));
         }
