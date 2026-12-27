@@ -213,10 +213,11 @@ internal sealed partial class SequenceLayout
                 var middle = (x[note.First] + x[note.Last]) / 2;
                 return new Push(0, Fixed, Math.Max(middle + (WidthOver(note, info) / 2), x[note.Last] + (_columns[note.Last].Width / 2)));
             case SequenceArrow message:
-                // (a note on the left does not change where the row ends)
+                // (a note on the left does not change where the row ends, and one on the right of a loop stands beside the
+                // widest of the notes above and below it)
                 var reach = ReachOf(message, info);
-                var last = LastNoteButLeft(index);
-                return last == NotePosition.Right || (last is null && reach.First == reach.Last)
+                var (last, isStacked) = NotesButLeft(index);
+                return (reach.First == reach.Last ? !isStacked : last == NotePosition.Right)
                     ? new Push(0, reach.Last, RowOf(index, 0, 0).Right)
                     : new Push(0, Fixed, RowOf(index, x[reach.First], x[reach.Last]).Right);
             case SequenceGroupStart start:
@@ -307,19 +308,21 @@ internal sealed partial class SequenceLayout
     }
 
     /// <summary>
-    ///     Gets the place of the last note at a message that is not on its left.
+    ///     Reads the notes at a message that are not on its left.
     /// </summary>
     /// <param name="index">The event index of the message.</param>
-    /// <returns>The place, or null without such a note.</returns>
-    private NotePosition? LastNoteButLeft(int index)
+    /// <returns>The place of the last one, or null without such a note, and whether one stands above or below the message.</returns>
+    private (NotePosition? Last, bool IsStacked) NotesButLeft(int index)
     {
-        var end = EndOfNotes(index);
-        while (end > index && ((SequenceNote)_model.Events[end]).Position == NotePosition.Left)
+        var (last, isStacked) = ((NotePosition?)null, false);
+        for (var end = EndOfNotes(index); end > index; end--)
         {
-            end--;
+            var position = ((SequenceNote)_model.Events[end]).Position;
+            last ??= position == NotePosition.Left ? null : position;
+            isStacked |= position is NotePosition.Top or NotePosition.Bottom;
         }
 
-        return end > index ? ((SequenceNote)_model.Events[end]).Position : null;
+        return (last, isStacked);
     }
 
     /// <summary>

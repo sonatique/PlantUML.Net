@@ -64,6 +64,15 @@ public class SequenceNotesAndBoxesTests
             []
         },
         {
+            "a row stands beside a loop with a note below it and one on its right",
+            "A -> A : x\nnote bottom : below\nnote right : right\n& B -> A : y",
+            [275, 193],
+            [142.92, 192.92],
+            [147.92, 108.96, 201.92, 134.96, 212.89, 55.61, 258.89, 81.61],
+            [],
+            []
+        },
+        {
             "a row beside a note across all is not pushed",
             "A -> Bob : x\nnote across : all\n& C -> A ++ : y",
             [127, 175],
