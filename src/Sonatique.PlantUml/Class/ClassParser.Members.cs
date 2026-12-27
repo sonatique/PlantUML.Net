@@ -603,7 +603,14 @@ internal sealed partial class ClassParser
         var text = statement.Text;
         var i = keyword.Length;
         SvekSyntax.SkipSpaces(text, ref i);
+        var start = i;
         var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
+        if (display is null && keyword == "package" && SvekSyntax.IsQuote(text[start]) && text[^1] == '}')
+        {
+            // As in PlantUML, a package that opens and closes in one line shows its name with the marks ("[Name]")
+            display = text[(start + 1)..i].TrimEnd()[..^1];
+        }
+
         var place = PlaceOf(name, reuse: false, statement);
         var package = DeclarePackage(place, display, statement.Location);
 

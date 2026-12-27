@@ -374,6 +374,22 @@ public class ClassParserTests
     }
 
     /// <summary>
+    ///     Validates the title of a package whose name stands in marks: as in PlantUML, they are shown when the package opens
+    ///     and closes in one line.
+    /// </summary>
+    /// <param name="statements">The statements.</param>
+    /// <param name="title">The expected title.</param>
+    [Theory]
+    [InlineData("package \"[H]\" { }", "[H]")]
+    [InlineData("package \"«c»\" {}", "«c»")]
+    [InlineData("package \"(a) (b)\" #red { }", "(a) (b)")]
+    [InlineData("package \"[H]\" {\n}", "H")]
+    [InlineData("package \"[H]\" as Q { }", "[H]")]
+    [InlineData("package H {\n}\npackage \"[H]\" { }", "H")]
+    public void PlantUmlClassParser_NameOfAPackageInMarks_IsItsTitle(string statements, string title) =>
+        Assert.Equal(title, Parse(statements + "\nclass A").Packages.Single().Title);
+
+    /// <summary>
     ///     Validates that a stereotype that names a symbol only changes the shape of a package that is there already, as in
     ///     PlantUML: the stereotypes that the package or the class had are still drawn.
     /// </summary>
