@@ -493,11 +493,12 @@ internal static partial class DiagramDetector
 
     /// <summary>
     ///     Matches an <c>entity</c> with what only a class has: a body, a generic, a class that it extends or implements, a
-    ///     line style (<c>##[dotted]blue</c>), or a sign in its name that no participant has (<c>order-item</c>).
+    ///     line style (<c>##[dotted]blue</c>), or a sign in its name that no participant has (<c>order-item</c>). A label in
+    ///     quotes, a stereotype and an address are passed over.
     /// </summary>
     /// <returns>The expression.</returns>
     [GeneratedRegex(
-        """\Aentity(?>\s+)(?:.*\{\s*\}|(?:[^\s"<]+|"[^"]*")\s*<(?!<).*|(?>"[^"]*"|<<.*?>>|[^"<])*?\s(?:(?:extends|implements)\s+\S|##).*|(?>(?:"[^"]*"\s+as\s+)?)(?:\[|[^\s"<>{}#$\[]*[-!%&'()*+,/:;=?\\\]^`|~]).*)\z""",
+        """\Aentity(?>\s+)(?:.*\{\s*\}|(?:[^\s"<]+|"[^"]*")\s*<(?!<).*|(?>"[^"]*"|<<.*?>>|\[\[.*?\]\]|\[(?!\[)|[^"<[])*?\s(?:(?:extends|implements)\s+\S|##).*|(?>(?:"[^"]*"\s+as\s+)?)(?:\[|[^\s"<>{}#$\[]*[-!%&'()*+,/:;=?\\\]^`|~]).*)\z""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EntityOfClassDiagram();
 
