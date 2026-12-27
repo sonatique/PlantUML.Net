@@ -143,6 +143,15 @@ public class SequenceNotesAndBoxesTests
             [15, 55.61, 57, 81.61, 101.03, 55.61, 148.03, 97.61],
             [],
             []
+        },
+        {
+            "a note above a message that is wider than the note beside it is on the page",
+            "A -> B : x\nnote top : two of them are above\nnote right : box",
+            [176, 180],
+            [21.67, 55.01],
+            [26.67, 55.61, 175.67, 81.61, 60.01, 55.61, 101.01, 81.61],
+            [],
+            []
         }
     };
 

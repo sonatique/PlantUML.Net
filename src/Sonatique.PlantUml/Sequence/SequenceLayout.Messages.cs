@@ -72,10 +72,11 @@ internal sealed partial class SequenceLayout
         var minX = double.IsFinite(state.MinX) ? state.MinX : Margin;
         var maxX = double.IsFinite(state.MaxX) ? state.MaxX : minX;
         var bodyRight = maxX;
-        if (_frames.Count > 0 || (_model.Events.Count > 0 && _model.Events[^1] is SequenceMeasure) || _model.Events.Any(e => e is SequenceNote { IsSeveral: true }))
+        if (_frames.Count > 0 || (_model.Events.Count > 0 && _model.Events[^1] is SequenceMeasure)
+            || _model.Events.Any(e => e is SequenceNote { IsSeveral: true } or SequenceNote { Position: NotePosition.Top or NotePosition.Bottom }))
         {
-            // The text of a measure, what stands out of a frame that was read early, and a note that grew with the columns
-            // are still on the page, without a margin
+            // The text of a measure, what stands out of a frame that was read early, a note that grew with the columns, and
+            // one above or below a message that is wider than the note beside it are still on the page, without a margin
             maxX = Math.Max(maxX, state.Items.Select(RightOf).Concat(boxes.Select(b => b.X + b.Width)).Max() - Margin);
         }
 
