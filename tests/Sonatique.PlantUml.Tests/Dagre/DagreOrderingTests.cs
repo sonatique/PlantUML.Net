@@ -122,6 +122,24 @@ public class DagreOrderingTests
     }
 
     /// <summary>
+    ///     Validates that entries without constraints take little memory: most ranks have no container.
+    /// </summary>
+    [Fact]
+    public void DagreOrdering_ResolveConflicts_NoConstraints_TakesLittleMemory()
+    {
+        // Arrange
+        var input = Enumerable.Range(0, 1_000).Select(i => new DagreOrdering.BarycenterEntry($"n{i}") { Barycenter = i, Weight = 1 }).ToList();
+        var cg = new Graph<object, object, object>();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        DagreOrdering.ResolveConflicts(input, cg);
+
+        // Assert
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 600_000);
+    }
+
+    /// <summary>
     ///     Validates that entries are merged when a constraint conflicts with their barycenters.
     /// </summary>
     [Fact]

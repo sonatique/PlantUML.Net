@@ -82,7 +82,13 @@ internal static class Lodash
     /// <returns>A new sorted list.</returns>
     public static List<T> SortBy<T>(IEnumerable<T> items, Func<T, double?> key)
     {
-        var criteria = items.Select((item, index) => (Value: item, Index: index, Key: key(item))).ToList();
+        var sorted = items.ToList();
+        if (sorted.Count < 2)
+        {
+            return sorted;
+        }
+
+        var criteria = sorted.Select((item, index) => (Value: item, Index: index, Key: key(item))).ToList();
         Sort(criteria, (a, b) =>
         {
             var result = CompareAscending(a.Key, b.Key);

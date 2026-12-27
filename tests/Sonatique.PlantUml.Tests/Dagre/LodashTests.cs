@@ -80,6 +80,33 @@ public class LodashTests
     }
 
     /// <summary>
+    ///     Validates that a list of no or one item, by far the most common one in a layout, is copied without the work of
+    ///     a sort.
+    /// </summary>
+    /// <param name="count">The number of items.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Lodash_SortBy_NothingToSort_TakesLittleMemory(int count)
+    {
+        // Arrange
+        var items = new List<string>(Enumerable.Repeat("a", count));
+        var sorted = Lodash.SortBy(items, item => item.Length);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        // Act
+        for (var i = 0; i < 1_000; i++)
+        {
+            Lodash.SortBy(items, item => item.Length);
+        }
+
+        // Assert
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 150_000);
+        Assert.Equal(items, sorted);
+        Assert.NotSame(items, sorted);
+    }
+
+    /// <summary>
     ///     Validates lodash's extremum functions: undefined and NaN are skipped, the first of equal values wins, and an
     ///     empty list gives undefined.
     /// </summary>

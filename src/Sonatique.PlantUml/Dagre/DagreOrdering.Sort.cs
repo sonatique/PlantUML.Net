@@ -283,6 +283,11 @@ internal static partial class DagreOrdering
     /// <returns>The predecessor, or null when every constraint on the entry holds.</returns>
     private static ConflictEntry? NextConflict(ConflictEntry entry)
     {
+        if (entry.In.Count == 0)
+        {
+            return null;
+        }
+
         entry.In = entry.In.Select(Group).Where(u => u != entry).Distinct().ToList();
         return entry.In
             .Where(u => u.Barycenter is null || entry.Barycenter is null || u.Barycenter >= entry.Barycenter)
