@@ -147,6 +147,8 @@ public class PlantUmlDiagramTests
     {
         var sources = new[] { "Fixtures", "Gallery" }
             .SelectMany(folder => Directory.GetFiles(Path.Join(AppContext.BaseDirectory, folder), "*.puml", SearchOption.AllDirectories))
+            // (the texts of the preprocessor are compared as texts, and not all of them can be drawn)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}preproc{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();

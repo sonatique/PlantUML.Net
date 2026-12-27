@@ -1,7 +1,7 @@
-# Reference pictures
+# Reference pictures and texts
 
-The `*.svg` files are what PlantUML draws for the test diagrams, one folder for each kind of diagram. The test project
-reads them.
+The `*.svg` files are what PlantUML draws for the test diagrams, one folder for each kind of diagram. The `*.preproc` files
+in `preproc` are the texts that its preprocessor makes of the sources in `Fixtures/preproc`. The test project reads them.
 
 ## Which files are ours
 
@@ -40,3 +40,17 @@ java -jar plantuml-mit-1.2026.10.jar -tsvg -charset UTF-8 -nometadata -Playout=s
 - A diagram with pages has one picture for each page: `50-pages.svg`, `50-pages_001.svg` and so on. For a graph diagram
   the program writes only the first page. The other ones come from the same program through its Java interface.
 - The widths of the texts come from the fonts of the machine. These pictures were drawn on Windows.
+
+## How the texts are expanded
+
+All sources in `Fixtures/preproc` were written for this library. The same program expands them. In that folder, with an
+absolute path for `<out>`:
+
+```
+java -Djava.awt.headless=true -jar plantuml-mit-1.2026.10.jar -preproc -charset UTF-8 -o <out> *.puml
+sed -i 's/\r$//' <out>/*.preproc
+```
+
+- The second command is for Windows, where the program ends its lines with CR and LF.
+- A text that does not end with `@enduml` stands for a mistake in its source: the program stops there.
+- A test compares each line with a statement of ours. Blanks at the end of a line do not count.

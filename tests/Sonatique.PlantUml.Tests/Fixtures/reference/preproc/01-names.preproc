@@ -1,0 +1,20 @@
+@startuml
+title Names of the preprocessor
+A -> B : green a "round" pot $teapots
+A -> B : xgreen 5green _green green-green
+A -> B : small cup xCUP CUPS 5CUP CUP5 (small cup)
+A -> B : one\nsmall cup two\ngreen \\nsmall cup
+B -> A : 3 $größer under smile summer étés
+B -> A : $1 $ $green %tea green%
+A -> B : agreenb xsmall cupy
+A -> B : a ## b ##$nope## green ##green##
+B -> A : $second CUP
+B -> A : z $second CUP
+A -> B : two glass
+A -> B : $tea a "round" pot CUP $glass
+A -> B : black
+note over A
+!changed = 5
+changed
+end note
+@enduml

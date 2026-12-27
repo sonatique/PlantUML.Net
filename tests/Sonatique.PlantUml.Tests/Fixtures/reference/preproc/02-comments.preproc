@@ -1,0 +1,17 @@
+@startuml
+A -> B : one
+A -> B : one two
+ B -> A : three
+B -> A : four 
+B -> A : five /' in the '/ middle
+B -> A : six /' stays '/ and 
+A -> B : it's 'no' comment
+A -> B : a mark  goes, /'''this one'''/ stays
+note over A
+  x y   
+
+  x y
+end note
+A -> B : /' open but in the middle
+A -> B : closed only '/
+@enduml

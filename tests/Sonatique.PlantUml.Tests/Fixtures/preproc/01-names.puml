@@ -1,0 +1,46 @@
+@startuml
+title Names of the preprocessor
+' A name stands for its value as a whole word (V12)
+!$tea = "green"
+!$teapot = 'a "round" pot'
+!define CUP small cup
+A -> B : $tea $teapot $teapots
+A -> B : x$tea 5$tea _$tea $tea-$tea
+A -> B : CUP xCUP CUPS 5CUP CUP5 (CUP)
+A -> B : one\nCUP two\n$tea \\nCUP
+' Letters of every language, _ and emoji (V11)
+!$größe = 3
+!$_low = "under"
+!$😀 = "smile"
+!define été summer
+B -> A : $größe $größer $_low $😀 été étés
+B -> A : $1 $ $$tea %tea $tea%
+' ## parts a name from the letters beside it, and goes with it (V13)
+A -> B : a##$tea##b x##CUP##y
+A -> B : a ## b ##$nope## ##$tea ####$tea####
+' A value is not read again (V14), but the names in a !define are replaced at once
+!$first = "$second CUP"
+!$second = "z"
+!define BOTH $second $first
+!$second = "changed"
+B -> A : $first
+B -> A : BOTH
+' $x and x are one variable, with the name that it had first
+!$glass = "one"
+!define glass two
+A -> B : $glass glass
+' Taken away: a variable, a !define, and a name that is not there (V10)
+!undef $tea
+!undef CUP
+!undef nothing
+!undef glass
+A -> B : $tea $teapot CUP $glass
+!$tea = "black"
+A -> B : $tea
+' A line that becomes a directive stays a line (R12)
+!define DIR !$second = 5
+note over A
+DIR
+$second
+end note
+@enduml
