@@ -99,6 +99,22 @@ public class PlantUmlStateIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that a transition with <c>norank</c> is drawn and moves nothing: B and C stay side by side.
+    /// </summary>
+    [Fact]
+    public void PlantUml_State_NoRank_MovesNothing()
+    {
+        // Act
+        var scene = PlantUmlDocument.Parse("@startuml\nstate A\nA --> B\nA --> C\nB -[norank]-> C : skip\n@enduml\n").LayoutScene();
+
+        // Assert
+        double Top(string id) => Scene.BoundsOf(scene.Items.Where(i => i.Role == "state" && i.Id == id))!.Value.Y;
+        Assert.Equal(Top("B"), Top("C"), 6);
+        Assert.Single(scene.Items, i => i is { Role: "link", Id: "link#3" });
+        Assert.Single(scene.Items, i => i is { Role: "link-label", Id: "link#3" });
+    }
+
+    /// <summary>
     ///     Validates that a diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
     /// <param name="body">The statements.</param>

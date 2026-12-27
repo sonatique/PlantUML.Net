@@ -535,11 +535,6 @@ internal sealed partial class StateParser
             throw Unsupported("the cross at the start of a transition is not drawn", location);
         }
 
-        if (arrow.NoRank)
-        {
-            throw Unsupported("'norank' is not supported", location);
-        }
-
         var label = RawLabel(read);
         CheckLabel(label, location);
         _readAfterDeclarations.Add((_position, () => AddTransition(statement, read, label, CurrentPlace)));
@@ -580,6 +575,7 @@ internal sealed partial class StateParser
             TextColor = read.TextColor,
             Length = arrow.Length,
             Direction = arrow.Direction,
+            NoRank = arrow.NoRank,
             Label = label,
         };
         _transitions.Add(transition);

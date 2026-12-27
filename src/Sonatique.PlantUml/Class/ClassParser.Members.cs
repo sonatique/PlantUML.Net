@@ -818,7 +818,7 @@ internal sealed partial class ClassParser
     }
 
     /// <summary>
-    ///     Builds a link from a link statement, refusing the roles that are not drawn.
+    ///     Builds a link from a link statement, refusing the roles that are not drawn. A stereotype changes nothing.
     /// </summary>
     /// <param name="read">The link statement.</param>
     /// <param name="from">The first end.</param>

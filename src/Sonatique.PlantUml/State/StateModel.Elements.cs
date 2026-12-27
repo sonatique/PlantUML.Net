@@ -286,6 +286,9 @@ internal sealed class StateTransition(string id, StateNode from, StateNode to, P
     /// <summary>Gets the direction hint.</summary>
     public LinkDirection Direction { get; init; }
 
+    /// <summary>Gets a value indicating whether the transition moves nothing (<c>norank</c>).</summary>
+    public bool NoRank { get; init; }
+
     /// <summary>Gets the label (<c>: event [guard] / action</c>), or null.</summary>
     public string? Label { get; init; }
 

@@ -549,8 +549,8 @@ public class ClassParserTests
     }
 
     /// <summary>
-    ///     Validates that a link with a part that is not drawn is refused at the statement: a role, a link
-    ///     to a member, and an association class.
+    ///     Validates that a link with a part that is not drawn is refused at the statement: a role, a link to a member,
+    ///     and an association class.
     /// </summary>
     /// <param name="statement">The statement.</param>
     /// <param name="line">The line of the refusal.</param>

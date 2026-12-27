@@ -237,6 +237,7 @@ internal sealed class StateModel : IPlantUmlDiagram
                 TextColor = transition.TextColor,
                 Length = transition.Length,
                 Direction = transition.Direction,
+                NoRank = transition.NoRank,
                 Label = transition.Label,
                 Location = transition.Location,
             };

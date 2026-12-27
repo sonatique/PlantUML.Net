@@ -124,6 +124,20 @@ public class PlantUmlClassIntegrationTests
     }
 
     /// <summary>
+    ///     Validates that a stereotype of a link changes nothing: PlantUML reads it for its styles only.
+    /// </summary>
+    [Fact]
+    public void PlantUml_Class_StereotypeOfALink_ChangesNothing()
+    {
+        // Act
+        var plain = PlantUmlDiagram.ToSvg("@startuml\nclass A\nA --> B : label\n@enduml\n");
+        var stereotyped = PlantUmlDiagram.ToSvg("@startuml\nclass A\nA --> B <<uses>> : label\n@enduml\n");
+
+        // Assert
+        Assert.Equal(plain, stereotyped);
+    }
+
+    /// <summary>
     ///     Validates that a diagram with a statement that is not drawn is refused at that statement.
     /// </summary>
     /// <param name="body">The statements.</param>
