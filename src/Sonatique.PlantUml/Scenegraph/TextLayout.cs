@@ -1,6 +1,8 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Text;
 using Sonatique.PlantUml.Styling;
+using Sonatique.PlantUml.Svek;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Scenegraph;
 
@@ -45,8 +47,8 @@ internal enum TextMode
 /// </summary>
 /// <param name="Runs">The runs in order; empty for an empty line. A run without text is a gap.</param>
 /// <param name="Width">The width (the indent and the sum of the run advances).</param>
-/// <param name="Height">The line height (the largest of its fonts).</param>
-/// <param name="Descent">The descent below the baseline (the largest of its fonts).</param>
+/// <param name="Height">The line height (the largest of its fonts, and more with raised or lowered text).</param>
+/// <param name="Descent">The distance from the baseline to the bottom of the line.</param>
 internal sealed record TextLine(IReadOnlyList<SceneTextRun> Runs, double Width, double Height, double Descent)
 {
     /// <summary>
@@ -250,7 +252,10 @@ internal sealed partial class TextLayout
     /// </summary>
     /// <param name="font">The font.</param>
     /// <returns>The line height and the descent, in scene units.</returns>
-    public (double Height, double Descent) LineMetrics(SceneFont font)
+    public (double Height, double Descent) LineMetrics(SceneFont font) => MetricsOf(font);
+
+    /// <inheritdoc cref="LineMetrics"/>
+    internal static (double Height, double Descent) MetricsOf(SceneFont font)
     {
         ArgumentNullException.ThrowIfNull(font);
         var (ascent, descent, gap) = FontWidths.Metrics(CssFamily(font.Family));
@@ -303,14 +308,15 @@ internal sealed partial class TextLayout
         }
 
         var reader = new BlockReader(this, font, color, wrapWidth, mode);
-        var block = new TextBlock(reader.Read(SplitLines(display, out var natural))) { Natural = mode == TextMode.Body ? null : natural };
+        var sources = SplitLines(display, out var natural).ConvertAll(line => SvekSyntax.Guillemets(line));
+        var block = new TextBlock(reader.Read(sources)) { Natural = mode == TextMode.Body ? null : natural };
         if (reader.Unsupported is { } markup)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.MarkupUnsupported,
                 $"the creole markup '{markup}' is not supported",
                 location,
-                "use **bold**, //italic//, \"\"mono\"\", __underline__, --strike--, <color>, <size> and <font>, and lines with headings, lists, rules and trees");
+                "use **bold**, //italic//, \"\"mono\"\", __underline__, --strike--, ~~wave~~, <back>, <sup>, <sub>, <color>, <size> and <font>, and lines with headings, lists, rules and trees");
         }
 
         return block;
@@ -318,7 +324,7 @@ internal sealed partial class TextLayout
 
     /// <summary>
     ///     Splits a display text into its lines: at PlantUML's <c>\n</c> (a backslash and an n, unless the backslash is
-    ///     escaped) and at real line feeds.
+    ///     escaped) and at real line feeds. An address in double brackets stays as written.
     /// </summary>
     /// <param name="display">The display text.</param>
     /// <param name="natural">Receives the alignment that the last <c>\l</c> or <c>\r</c> asks for, or null.</param>
@@ -328,11 +334,13 @@ internal sealed partial class TextLayout
         natural = null;
         var lines = new List<string>();
         var current = new StringBuilder();
+        var isRaw = false;
         var i = 0;
         while (i < display.Length)
         {
             var c = display[i];
-            var next = i + 1 < display.Length ? display[i + 1] : '\0';
+            isRaw = c != '\n' && SourceStatement.IsRawAt(display.AsSpan(i), isRaw);
+            var next = !isRaw && i + 1 < display.Length ? display[i + 1] : '\0';
             if (c == '\\' && next is 'n' or 'r' or 'l')
             {
                 // PlantUML's \r and \l also break the line, and set all the lines to the right or to the left
@@ -368,53 +376,113 @@ internal sealed partial class TextLayout
     }
 
     /// <summary>
-    ///     Measures the styled pieces of one line into a line.
+    ///     Measures the styled pieces of one line into a line. As in PlantUML, the pieces stand with their bottoms on one
+    ///     line, not with their baselines, and raised or lowered text is moved from there.
     /// </summary>
     /// <param name="pieces">The pieces.</param>
     /// <param name="font">The base font, which gives an empty line its height.</param>
+    /// <param name="mark">The mark of a list item, for a line whose top is at zero, or null.</param>
     /// <returns>The line.</returns>
-    private TextLine Measure(List<CreolePiece> pieces, SceneFont font)
+    private static TextLine Measure(List<CreolePiece> pieces, SceneFont font, SceneItem? mark = null)
     {
-        var runs = new List<SceneTextRun>();
-        var (height, descent) = LineMetrics(font);
-        if (pieces.Count > 0)
+        // Everything is measured upwards from the bottom of a text that is not raised. The top of a circle or a square is
+        // ten above it, and a square is three high for PlantUML. A number stands on it.
+        var first = pieces.Find(p => p.Rise == 0 && p.Gap is null)?.Font ?? font;
+        var baseline = BoxOf(first).Baseline;
+        var (low, high) = mark switch
         {
-            height = 0;
-            descent = 0;
-        }
-
+            SceneText number => (0, number.Box.Height),
+            not null => (10 - Math.Floor(Scene.BoundsOf([mark])!.Value.Height), 10),
+            _ when pieces.Count == 0 => (0, BoxOf(font).Height),
+            _ => (double.PositiveInfinity, double.NegativeInfinity),
+        };
+        var markTop = high;
+        var runs = new List<SceneTextRun>();
         double width = 0;
         foreach (var piece in pieces)
         {
-            var (pieceHeight, pieceDescent) = LineMetrics(piece.Font);
-            height = Math.Max(height, pieceHeight);
-            descent = Math.Max(descent, pieceDescent);
-
-            // A tab goes to the next multiple of eight blanks from the start of its piece
-            var parts = piece.Text.Split('\t');
-            double x = 0;
-            for (var i = 0; i < parts.Length; i++)
+            if (piece.Gap is { } space)
             {
-                if (i > 0)
-                {
-                    var tab = Width("        ", piece.Font);
-                    var gap = tab - (x % tab);
-                    runs.Add(new SceneTextRun(string.Empty, piece.Font, piece.Color, gap));
-                    x += gap;
-                }
-
-                if (parts[i].Length > 0)
-                {
-                    var runWidth = Width(parts[i], piece.Font);
-                    runs.Add(new SceneTextRun(parts[i], piece.Font, piece.Color, runWidth) { Underline = piece.Underline, Strike = piece.Strike });
-                    x += runWidth;
-                }
+                runs.Add(new SceneTextRun(string.Empty, piece.Font, piece.Color, space));
+                width += space;
+                (low, high) = (Math.Min(low, 0), Math.Max(high, 1));
+                continue;
             }
 
-            width += x;
+            // The lines of the label of an address are one below the other, and the text goes on after the widest. An empty
+            // line, and an address without a label, take no space.
+            var (height, pieceBaseline) = BoxOf(piece.Font);
+            var lines = piece.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            (low, high) = (Math.Min(low, piece.Rise), Math.Max(high, piece.Rise + (lines.Length * height)));
+            double end = 0;
+            double x = 0;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (x > 0)
+                {
+                    runs.Add(new SceneTextRun(string.Empty, piece.Font, piece.Color, -x));
+                }
+
+                x = AddRuns(runs, piece with { Text = lines[i] }, piece.Rise + ((lines.Length - 1 - i) * height) + pieceBaseline - baseline);
+                end = Math.Max(end, x);
+            }
+
+            if (end > x)
+            {
+                runs.Add(new SceneTextRun(string.Empty, piece.Font, piece.Color, end - x));
+            }
+
+            width += end;
         }
 
-        return new TextLine(runs, width, height, descent);
+        return new TextLine(runs, width, high - low, baseline - low) { Marks = mark is null ? [] : [ScenePage.Translate(mark, 0, high - markTop)] };
+
+        // PlantUML makes no text lower than ten
+        static (double Height, double Baseline) BoxOf(SceneFont font)
+        {
+            var (height, descent) = MetricsOf(font);
+            return (Math.Max(10, height), Math.Max(0, 10 - height) + descent);
+        }
+    }
+
+    /// <summary>
+    ///     Adds the runs of a text: a tab goes to the next multiple of eight blanks from the start of the text.
+    /// </summary>
+    /// <param name="runs">The runs.</param>
+    /// <param name="piece">The text with its style.</param>
+    /// <param name="rise">How far the text is above the baseline of the line.</param>
+    /// <returns>The width of the text.</returns>
+    private static double AddRuns(List<SceneTextRun> runs, CreolePiece piece, double rise)
+    {
+        var parts = piece.Text.Split('\t');
+        double x = 0;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i > 0)
+            {
+                var tab = WidthOf("        ", piece.Font);
+                var gap = tab - (x % tab);
+                runs.Add(new SceneTextRun(string.Empty, piece.Font, piece.Color, gap));
+                x += gap;
+            }
+
+            if (parts[i].Length > 0)
+            {
+                var width = WidthOf(parts[i], piece.Font);
+                runs.Add(new SceneTextRun(parts[i], piece.Font, piece.Color, width)
+                {
+                    Underline = piece.Underline,
+                    Strike = piece.Strike,
+                    Wave = piece.Wave,
+                    MarkColor = piece.MarkColor,
+                    Background = piece.Back ? piece.MarkColor : null,
+                    Rise = rise,
+                });
+                x += width;
+            }
+        }
+
+        return x;
     }
 
     /// <summary>
@@ -425,67 +493,66 @@ internal sealed partial class TextLayout
     /// <param name="wrapWidth">The width, or zero for no wrapping.</param>
     /// <param name="indent">The part of the width that the mark of a list item takes.</param>
     /// <returns>The wrapped lines.</returns>
-    private List<List<CreolePiece>> Wrap(List<CreolePiece> pieces, double wrapWidth, double indent)
+    private static List<List<CreolePiece>> Wrap(List<CreolePiece> pieces, double wrapWidth, double indent)
     {
         if (!(wrapWidth > 0))
         {
             return [pieces];
         }
 
-        // Split the pieces into words that keep their style, then fill lines greedily
-        var words = new List<List<CreolePiece>>();
-        var word = new List<CreolePiece>();
+        // Split the pieces into words that keep their style, each with the blanks before it, then fill lines greedily
+        var words = new List<(List<CreolePiece> Blanks, List<CreolePiece> Pieces)> { ([], []) };
         foreach (var piece in pieces)
         {
-            var parts = piece.Text.Split(' ');
+            // A label of several lines stays whole, and as a gap it holds on to its neighbors
+            var parts = piece.Text.Contains('\n') ? [piece.Text] : piece.Text.Split(' ');
             for (var i = 0; i < parts.Length; i++)
             {
                 if (i > 0)
                 {
-                    words.Add(word);
-                    word = [];
+                    if (words[^1].Pieces.Count > 0)
+                    {
+                        words.Add(([], []));
+                    }
+
+                    words[^1].Blanks.Add(piece with { Text = " " });
                 }
 
-                if (parts[i].Length > 0)
+                if (parts[i].Length > 0 || parts.Length == 1)
                 {
-                    word.Add(piece with { Text = parts[i] });
+                    words[^1].Pieces.Add(piece with { Text = parts[i] });
                 }
             }
         }
 
-        words.Add(word);
         var lines = new List<List<CreolePiece>>();
         var line = new List<CreolePiece>();
         var lineWidth = indent;
-
-        // The blanks at the start stay before the first word
-        if (words[0].Count == 0 && words.Find(w => w.Count > 0) is { } first)
+        foreach (var (blanks, word) in words.Where(w => w.Pieces.Count > 0))
         {
-            first.Insert(0, first[0] with { Text = new string(' ', words.IndexOf(first)) });
-        }
-
-        foreach (var w in words.Where(w => w.Count > 0))
-        {
-            var wordWidth = w.Sum(p => Width(p.Text, p.Font));
-            var space = line.Count > 0 ? Width(" ", line[^1].Font) : 0;
+            var wordWidth = word.Sum(PieceWidth);
+            var space = blanks.Sum(PieceWidth);
             if (line.Count > 0 && lineWidth + space + wordWidth > wrapWidth)
             {
                 lines.Add(line);
                 line = [];
                 lineWidth = indent;
-                space = 0;
             }
 
-            if (line.Count > 0)
+            // Only the first line keeps the blanks at its start
+            if (line.Count > 0 || lines.Count == 0)
             {
-                line.Add(line[^1] with { Text = " " });
+                line.AddRange(blanks);
+                lineWidth += space;
             }
 
-            line.AddRange(w);
-            lineWidth += space + wordWidth;
+            line.AddRange(word);
+            lineWidth += wordWidth;
         }
 
         lines.Add(line);
         return lines;
+
+        static double PieceWidth(CreolePiece piece) => piece.Gap ?? piece.Text.Split('\n').Max(line => WidthOf(line, piece.Font));
     }
 }

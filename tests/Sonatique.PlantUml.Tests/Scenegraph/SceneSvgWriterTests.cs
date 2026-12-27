@@ -216,6 +216,49 @@ public class SceneSvgWriterTests
         Assert.Equal("0.5", At(items[^1], "height"));
     }
 
+    [Fact]
+    public void Write_BoxWaveColoredBarAndRise_AreAroundTheirRun()
+    {
+        var font = new SceneFont("SansSerif", 20, false, false);
+        var blank = TextLayout.WidthOf(" ", font);
+
+        var items = Items(SceneOf(Line(
+            5,
+            30,
+            new SceneTextRun("a", font, Black, 10),
+            new SceneTextRun(" b  ", font, Black, 20) { Background = Red, Underline = true, Wave = true, MarkColor = Blue, Rise = 6 })));
+
+        // The box is the line of the font, behind the text; the box and the lines leave out the blanks at the ends
+        Assert.Equal(["rect", "text", "rect", "path"], items.Select(i => i.Name.LocalName));
+        var (box, text, bar, wave) = (items[0], items[1], items[2], items[3]);
+        var (height, descent) = TextLayout.MetricsOf(font);
+        Assert.Equal(("#ff0000", "#0000ff", "#0000ff", "none"), (At(box, "fill"), At(bar, "fill"), At(wave, "stroke"), At(wave, "fill")));
+        Assert.Equal((24 + descent - height, height), (Number(box, "y"), Number(box, "height")), Near);
+        Assert.Equal((15 + blank, TextLayout.WidthOf("b", font)), (Number(box, "x"), Number(box, "width")), Near);
+        Assert.Equal((At(box, "x"), At(box, "width")), (At(bar, "x"), At(bar, "width")));
+        Assert.Equal(["30", "24"], text.Elements().Select(s => At(s, "y")));
+
+        // The wave starts under the text, 0.1 of the size below its baseline, and goes 0.12 of the size down
+        Assert.StartsWith($"M{At(box, "x")} 26 L", At(wave, "d"), StringComparison.Ordinal);
+        Assert.Contains(" 28.4", At(wave, "d"), StringComparison.Ordinal);
+
+        static bool Near((double A, double B) x, (double A, double B) y) => Math.Abs(x.A - y.A) < 1e-3 && Math.Abs(x.B - y.B) < 1e-3;
+    }
+
+    [Fact]
+    public void Write_TransparentMarksAndLoweredText_LeaveOnlyTheText()
+    {
+        var transparent = new Rgba32(0, 0, 0, 0);
+        var font = new SceneFont("SansSerif", 20, false, false);
+
+        var text = Assert.Single(Items(SceneOf(Line(
+            5,
+            30,
+            new SceneTextRun("a", font, Black, 10) { Background = transparent, Underline = true, Strike = true, Wave = true, MarkColor = transparent, Rise = -3 }))));
+
+        Assert.Equal(("a", "33"), (text.Value, At(text, "y")));
+    }
+
     [Theory]
     [InlineData("SansSerif", "'Liberation Sans', Arial, Helvetica, sans-serif")]
     [InlineData("Arial", "'Liberation Sans', Arial, Helvetica, sans-serif")]

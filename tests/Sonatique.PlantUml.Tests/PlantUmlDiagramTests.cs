@@ -46,7 +46,7 @@ public class PlantUmlDiagramTests
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)
             .ToArray();
-        Assert.Equal(134, sources.Length);
+        Assert.Equal(136, sources.Length);
         var oneByOne = sources.Select(source => PlantUmlDiagram.ToSvg(source)).ToArray();
 
         var atOnce = new string[sources.Length];
@@ -62,7 +62,7 @@ public class PlantUmlDiagramTests
     [Fact]
     public void ToSvg_MarkupInText_IsTextAndNotMarkup()
     {
-        var svg = PlantUmlDiagram.ToSvg("@startuml\ntitle </title><script>a()</script>\nA -> B : <a href=\"http://x.test\">&#60; \"q\"\nnote over A : <![CDATA[ ]]> <image href='y'/>\n@enduml");
+        var svg = PlantUmlDiagram.ToSvg("@startuml\ntitle </title><script>a()</script>\nA -> B : <a href=\"http://x.test\">&#60; \"q\"\nnote over A : <![CDATA[ ]]> <image href='y'/> [[javascript:a() b]]\n@enduml");
 
         var elements = XDocument.Parse(svg).Descendants().ToList();
         Assert.All(elements, e => Assert.Contains(e.Name.LocalName, new[] { "svg", "title", "rect", "g", "path", "text", "tspan" }));

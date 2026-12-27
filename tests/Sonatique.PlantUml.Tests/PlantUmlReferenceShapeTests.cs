@@ -341,7 +341,7 @@ public partial class PlantUmlReferenceShapeTests
     private static (XDocument Golden, Scene Scene, StateModel Model) LoadState(string name)
     {
         var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "state", name + ".puml"));
-        var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "state", name + ".svg"));
+        var golden = PlantUmlReferenceMarkTests.LoadGolden("state", name);
         var document = PlantUmlDocument.Parse(text);
         var scene = document.LayoutScene();
         return (golden, scene, Assert.IsType<StateModel>(document.Diagram));
@@ -521,7 +521,7 @@ public partial class PlantUmlReferenceShapeTests
     private static (XDocument Golden, Scene Scene, ClassModel Model) Load(string type, string name)
     {
         var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", type, name + ".puml"));
-        var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", type, name + ".svg"));
+        var golden = PlantUmlReferenceMarkTests.LoadGolden(type, name);
         var document = PlantUmlDocument.Parse(text);
         var scene = document.LayoutScene();
         return (golden, scene, Assert.IsType<ClassModel>(document.Diagram));
@@ -829,7 +829,7 @@ public partial class PlantUmlReferenceShapeTests
                 x += run.Width;
                 if (!string.IsNullOrWhiteSpace(run.Text))
                 {
-                    yield return text with { X = start, Runs = [run with { Text = run.Text.Trim() }] };
+                    yield return text with { X = start, Baseline = text.Baseline - run.Rise, Runs = [run with { Text = run.Text.Trim() }] };
                 }
             }
         }

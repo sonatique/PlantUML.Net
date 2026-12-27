@@ -117,10 +117,10 @@ public partial class TextLayoutTests
     /// <summary>
     ///     Validates that a pair of markup characters is markup only when its closing pair follows in the same line, as in
     ///     PlantUML, and that every other pair is text. The slashes of an address are a pair as any other,
-    ///     but not in a link in double brackets.
+    ///     but not in an address in double brackets, of which only the label is drawn.
     /// </summary>
     /// <param name="text">The text.</param>
-    /// <param name="expected">The runs in brackets, with <c>*</c> for bold, <c>/</c> italic, <c>m</c> mono, <c>_</c> underline and <c>-</c> strike before them.</param>
+    /// <param name="expected">The runs in brackets, with <c>*</c> for bold, <c>/</c> italic, <c>m</c> mono, <c>_</c> underline, <c>~</c> wave and <c>-</c> strike before them.</param>
     [Theory]
     [InlineData("a = b ** c", "[a = b ** c]")]
     [InlineData("print(\"\")", "[print(\"\")]")]
@@ -160,17 +160,17 @@ public partial class TextLayoutTests
     [InlineData("http://a.b http://c.d", "[http:]/[a.b http:][c.d]")]
     [InlineData("//see http://x.y// z", "/[see http:][x.y// z]")]
     [InlineData("**a //b** c// d", "*[a //b][ c// d]")]
-    [InlineData("[[http://a.b A]] [[http://c.d B]] // c", "[[[http://a.b A]] [[http://c.d B]] // c]")]
-    [InlineData("[[http://a.b{x} A//B]] //c//", "[[[http://a.b{x} A//B]] ]/[c]")]
-    [InlineData("[[http://a.b **A**]] b", "[[[http://a.b ]*[A][]] b]")]
-    [InlineData("[[<b>a</b>]]", "[[[]*[a][]]]")]
+    [InlineData("[[http://a.b A]] [[http://c.d B]] // c", "_[A][ ]_[B][ // c]")]
+    [InlineData("[[http://a.b{x} A//B]] //c//", "_[A//B][ ]/[c]")]
+    [InlineData("[[http://a.b **A**]] b", "_[**A**][ b]")]
+    [InlineData("[[<b>a</b>]]", "_[<b>a</b>]")]
     [InlineData("//x [[http://a.b A]] y//", "/[x [[http:][a.b A]] y//]")]
     [InlineData("[[http://a.b A] http://c.d", "[[[http:]/[a.b A] http:][c.d]")]
     [InlineData("a //[[ // b", "[a ]/[[[ ][ b]")]
     [InlineData("[[http://a.b c~]] d", "[[[http://a.b c]] d]")]
-    [InlineData("[[http://a.b c~]]] d // e", "[[[http://a.b c]]] d // e]")]
+    [InlineData("[[http://a.b c~]]] d // e", "_[c]][ d // e]")]
     [InlineData("[[a\"b//c]] //d", "[[[a\"b]/[c]] ][d]")]
-    [InlineData("[[\"a//b\" c\"d]] // e", "[[[\"a//b\" c\"d]] // e]")]
+    [InlineData("[[\"a//b\" c\"d]] // e", "_[c\"d][ // e]")]
     [InlineData("<b>x **y** z</b> w", "*[x ]*[y]*[ z][ w]")]
     [InlineData("<b>x ** y</b> w", "*[x ** y][ w]")]
     [InlineData("<s>a -- b</s> c", "-[a -- b][ c]")]
@@ -195,7 +195,7 @@ public partial class TextLayoutTests
     [InlineData("a<b><i>", "[a]*[<i>]")]
     [InlineData("a<b>b</b><i>", "[a]*[b][<i>]")]
     [InlineData("**List<S>** a", "*[List<S>][ a]")]
-    [InlineData("[[http://a.b List<S>]] a", "[[[http://a.b List<S>]] a]")]
+    [InlineData("[[http://a.b List<S>]] a", "_[List<S>][ a]")]
     [InlineData("a\\nList<S>", "[a]|[List<S>]")]
     [InlineData("List<S>\\n", "[List<S>]|")]
     [InlineData("a <b>b", "[a ]*[b]")]
@@ -222,7 +222,7 @@ public partial class TextLayoutTests
 
         static string Styled(SceneTextRun run) =>
             (run.Font.Bold ? "*" : "") + (run.Font.Italic ? "/" : "") + (run.Font.Family == "Monospaced" ? "m" : "") +
-            (run.Underline ? "_" : "") + (run.Strike ? "-" : "") + "[" + run.Text + "]";
+            (run.Underline ? "_" : "") + (run.Wave ? "~" : "") + (run.Strike ? "-" : "") + "[" + run.Text + "]";
     }
 
     /// <summary>

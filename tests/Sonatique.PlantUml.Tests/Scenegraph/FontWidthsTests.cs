@@ -28,7 +28,7 @@ public class FontWidthsTests
                 var expected = Number(element, "textLength");
                 var width = FontWidths.Of(
                     element.Value,
-                    (string?)element.Attribute("font-family") == "monospace" ? FontKind.Mono : FontKind.Sans,
+                    (string?)element.Attribute("font-family") is "monospace" or "courier" ? FontKind.Mono : FontKind.Sans,
                     (string?)element.Attribute("font-weight") == "700",
                     (string?)element.Attribute("font-style") == "italic",
                     Number(element, "font-size"));
@@ -39,7 +39,7 @@ public class FontWidthsTests
             }
         }
 
-        Assert.Equal(1322, count);
+        Assert.Equal(1429, count);
         Assert.Empty(wrong);
     }
 

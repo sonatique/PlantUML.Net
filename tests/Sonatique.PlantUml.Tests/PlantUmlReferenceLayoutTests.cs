@@ -84,7 +84,7 @@ public class PlantUmlReferenceLayoutTests
     {
         // Arrange
         var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "activity", name + ".puml"));
-        var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "activity", name + ".svg"));
+        var golden = PlantUmlReferenceMarkTests.LoadGolden("activity", name);
         var document = PlantUmlDocument.Parse(text);
 
         // Act
@@ -129,7 +129,7 @@ public class PlantUmlReferenceLayoutTests
     {
         // Arrange
         var text = File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Fixtures", "sequence", name + ".puml"));
-        var golden = XDocument.Load(Path.Join(AppContext.BaseDirectory, "Fixtures", "reference", "sequence", name + ".svg"));
+        var golden = PlantUmlReferenceMarkTests.LoadGolden("sequence", name);
         var document = PlantUmlDocument.Parse(text);
 
         // Act

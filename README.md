@@ -58,13 +58,14 @@ counted from 1. Both are 0 when the reason has no place.
 A diagram is never drawn in part. Some details of the look are passed over, such as `!pragma`, shadows, a `skinparam`
 that the library does not know, or the colour in `alt#Gold`. A message with a `[hidden]` arrow is drawn.
 
-Some marks are read in another way than by PlantUML. One example: in a message, a note or a name, `<<text>>` does not
-become `«text»`.
+In a text, a table, a picture (`<img:...>`, `<qrcode:...>`, a sprite, an icon) and a formula (`<math>`, `<latex>`) are
+refused. Some marks are read in another way than by PlantUML. One example: `<text fill=red>` is drawn as written.
 
 ## No files, no network
 
 The library reads no file and no address. An `!include` in the diagram, in every form, is refused. The SVG has no script and no links.
-An address written as `[[...]]` is never opened: it is left out, shown as text, or refused.
+An address written as `[[...]]` is never opened. In a text its label is drawn blue and underlined, but not as a link; in
+other places it is left out or refused.
 
 The SVG text does not depend on the culture, the machine or the installed fonts. Several threads can draw at once.
 

@@ -285,6 +285,7 @@ public class PlantUmlHardeningTests
             "endlegend\n", "title t\n", "skinparam activityBackgroundColor #00FF00\n", "skinparam {\n", "!define X Y\n",
             "!$v = \"w\"\n", "$v", "!if 1\n", "!endif\n", "!include x.iuml\n", "!include <C4/C4>\n", "@startuml\n", "@enduml\n",
             "\"", "'", "/'", "'/", "\\\n", "**bold**", "<color:red>", "\t", "\n\n", " ",
+            "<back:red>", "<w:blue>", "<sup>", "</sup>", "<space:9999999>", "<plain>", "~~", "[[http://a b]]", "[[", "]]", "&#8734;", "<math>",
             "<|--", "*--", "o--", "..>", "--|>", "-up->", "-[hidden]-", "\"1..*\"", "class X {\n", "interface I\n", "enum E {\n",
             "object o {\n", "map m {\n", "k => v\n", "package P {\n", "namespace N {\n", "note left of A\n", "note on link\n",
             "note \"n\" as N\n", "hide empty members\n", "show circle\n", "--\n", ".. t ..\n", "==\n", "+ x : int\n", "{static}", "<<S>>",

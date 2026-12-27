@@ -329,6 +329,9 @@ public partial class TextLayoutTests
         { string.Concat(Enumerable.Repeat("--==..", 5_000)) + string.Concat(Enumerable.Repeat("..==--", 5_000)), 1 },
         { string.Concat(Enumerable.Repeat("**a** ", 5_000)), 1 },
         { "* " + string.Concat(Enumerable.Repeat("\t", 5_000)), 1 },
+        { string.Concat(Enumerable.Repeat("<w><back:red><sup>a</sup><plain>", 2_000)) + "a", 1 },
+        { string.Concat(Enumerable.Repeat("[[http://a b\\nc]] ", 3_000)), 1 },
+        { string.Concat(Enumerable.Repeat("[[ <img: <math &# << ", 3_000)), 1 },
     };
 
     /// <summary>

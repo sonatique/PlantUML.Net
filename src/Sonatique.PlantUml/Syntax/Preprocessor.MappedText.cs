@@ -224,8 +224,35 @@ internal sealed class SourceStatement
     /// </summary>
     /// <param name="lines">The lines.</param>
     /// <returns>The text.</returns>
-    public static string JoinLines(IEnumerable<string> lines) =>
-        string.Join('\n', lines).Replace("\\", "\\\\", StringComparison.Ordinal);
+    public static string JoinLines(IEnumerable<string> lines)
+    {
+        var text = string.Join('\n', lines);
+        if (!text.Contains('\\'))
+        {
+            return text;
+        }
+
+        var result = new StringBuilder(text.Length);
+        var isRaw = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            isRaw = text[i] != '\n' && IsRawAt(text.AsSpan(i), isRaw);
+            result.Append(text[i]).Append('\\', text[i] == '\\' && !isRaw ? 1 : 0);
+        }
+
+        return result.ToString();
+    }
+
+    /// <summary>
+    ///     Decides whether a backslash at a position is no escape, as in PlantUML: between <c>[[</c>, <c>&lt;math&gt;</c>
+    ///     or <c>&lt;latex&gt;</c> and the next closing mark, or the end of the line.
+    /// </summary>
+    /// <param name="rest">The text from the position on.</param>
+    /// <param name="wasRaw">Whether the position before is in such a part.</param>
+    /// <returns>True inside such a part.</returns>
+    internal static bool IsRawAt(ReadOnlySpan<char> rest, bool wasRaw) =>
+        rest.StartsWith("[[") || rest.StartsWith("<math>") || rest.StartsWith("<latex>") ||
+        (wasRaw && !rest.StartsWith("]]") && !rest.StartsWith("</math>") && !rest.StartsWith("</latex>"));
 
     /// <summary>
     ///     Gets the length of a text for the limit of a label: a doubled backslash is one character, as it is drawn.

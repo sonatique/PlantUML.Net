@@ -207,7 +207,7 @@ internal sealed partial class TextLayout
                 {
                     AddText(source, font);
                 }
-                else if (source.Length > 1 && source[0] == '|' && source[^1] == '|')
+                else if ((source.Length > 1 && source[0] == '|' && source[^1] == '|') || source == "<latex>")
                 {
                     _parser.Refuse(source);
                 }
@@ -299,24 +299,10 @@ internal sealed partial class TextLayout
         /// <param name="mark">The mark in that space, for a line whose top is at zero, or null.</param>
         private void AddText(string text, SceneFont lineFont, double indent = 0, SceneItem? mark = null)
         {
-            foreach (var pieces in layout.Wrap(_parser.Parse(text, lineFont), wrapWidth, indent))
+            foreach (var pieces in Wrap(_parser.Parse(text, lineFont), wrapWidth, indent))
             {
-                var line = layout.Measure(pieces, lineFont);
-                line = line with { Width = indent + line.Width, Indent = indent };
-                if (mark is SceneText number)
-                {
-                    // PlantUML sets the number and the text on the bottom of the line
-                    line = line with { Height = Math.Max(line.Height, number.Box.Height), Descent = Math.Max(line.Descent, number.Box.Height - number.Baseline) };
-                    line = line with { Marks = [ScenePage.Translate(number, 0, line.Height - number.Box.Height)] };
-                }
-                else if (mark is not null)
-                {
-                    // The mark is ten above the bottom of the text, and an item without text is as high as its mark
-                    line = pieces.Count == 0 ? line with { Height = indent > 12 ? 3 : 5 } : line;
-                    line = line with { Marks = [ScenePage.Translate(mark, 0, pieces.Count == 0 ? 0 : line.Height - 10)] };
-                }
-
-                _lines.Add(line);
+                var line = Measure(pieces, lineFont, mark);
+                _lines.Add(line with { Width = indent + line.Width, Indent = indent });
                 mark = null;
             }
         }
@@ -362,7 +348,7 @@ internal sealed partial class TextLayout
 
                 var rest = source.AsSpan().TrimStart(" \t");
                 var text = rest.StartsWith("|_", StringComparison.Ordinal) ? rest[2..].ToString() : source;
-                var line = layout.Measure(_parser.Parse(text.Length == 0 ? " " : text), font);
+                var line = Measure(_parser.Parse(text.Length == 0 ? " " : text), font);
                 var (x, y) = (level * TreeStep, line.Height / 2);
                 var from = Math.Max(ends.GetValueOrDefault(level), ends.GetValueOrDefault(level - 1));
                 ends[level] = top + y;

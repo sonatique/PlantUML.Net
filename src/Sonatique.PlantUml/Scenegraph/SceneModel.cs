@@ -137,6 +137,26 @@ internal sealed record SceneTextRun(string Text, SceneFont Font, Rgba32 Color, d
     ///     Gets a value indicating whether the run is struck through.
     /// </summary>
     public bool Strike { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the run has a wave below it.
+    /// </summary>
+    public bool Wave { get; init; }
+
+    /// <summary>
+    ///     Gets the color of the underline, the strike and the wave, or null for the color of the text.
+    /// </summary>
+    public Rgba32? MarkColor { get; init; }
+
+    /// <summary>
+    ///     Gets the color of the box behind the run, or null for no box.
+    /// </summary>
+    public Rgba32? Background { get; init; }
+
+    /// <summary>
+    ///     Gets how far the run is above the baseline of its line, in scene units; negative below it.
+    /// </summary>
+    public double Rise { get; init; }
 }
 
 /// <summary>

@@ -37,6 +37,12 @@ internal static class SceneSvgWriter
     /// <summary>The thickness of an underline or strike bar, as a fraction of the font size (at least half a pixel).</summary>
     private const double BarThickness = 0.07;
 
+    /// <summary>The width of a half wave, as a fraction of the font size: three pixels at the usual size.</summary>
+    private const double WaveStep = 0.23;
+
+    /// <summary>The height of a wave, as a fraction of the font size.</summary>
+    private const double WaveHeight = 0.12;
+
     /// <summary>The smallest dash pattern period in pixels that is written as dashes; a finer pattern is solid.</summary>
     private const double MinDashPeriod = 0.25;
 
@@ -184,7 +190,8 @@ internal static class SceneSvgWriter
     }
 
     /// <summary>
-    ///     Writes the <c>text</c> of a text item and the bars of its underlined or struck runs, when it draws anything.
+    ///     Writes the <c>text</c> of a text item, the boxes behind its runs, and the bars and waves of its underlined or
+    ///     struck runs, when it draws anything.
     /// </summary>
     private static void WriteText(XmlWriter xml, SceneText item, double scale, double offsetX, double offsetY)
     {
@@ -220,11 +227,21 @@ internal static class SceneSvgWriter
             return;
         }
 
+        foreach (var (run, start) in runs)
+        {
+            if (run.Background is { A: > 0 } background)
+            {
+                var (height, descent) = TextLayout.MetricsOf(run.Font);
+                var (x, width) = Inked(run, start);
+                Bar(xml, x, width, item.Baseline - run.Rise + descent - height, height, background);
+            }
+        }
+
         var single = runs.Count == 1;
         xml.WriteStartElement("text");
         xml.WriteAttributeString("class", RoleClass(item.Role));
         Attribute(xml, "x", single ? runs[0].X : item.X);
-        Attribute(xml, "y", item.Baseline);
+        Attribute(xml, "y", single ? item.Baseline - runs[0].Run.Rise : item.Baseline);
         xml.WriteAttributeString("xml", "space", null, "preserve");
         if (single)
         {
@@ -237,7 +254,7 @@ internal static class SceneSvgWriter
             {
                 xml.WriteStartElement("tspan");
                 Attribute(xml, "x", start);
-                Attribute(xml, "y", item.Baseline);
+                Attribute(xml, "y", item.Baseline - run.Rise);
                 TextStyle(xml, run);
                 xml.WriteString(XmlSafe(run.Text));
                 xml.WriteEndElement();
@@ -251,26 +268,72 @@ internal static class SceneSvgWriter
         {
             var size = run.Font.Size;
             var half = Math.Max(0.5 / scale, BarThickness * size) / 2;
+            var baseline = item.Baseline - run.Rise;
+            var color = run.MarkColor ?? run.Color;
+            var (x, width) = Inked(run, start);
+            if (color.A == 0)
+            {
+                continue;
+            }
+
             if (run.Underline)
             {
-                Bar(xml, start, item.Baseline + (UnderlineOffset * size), half, run);
+                Bar(xml, x, width, baseline + (UnderlineOffset * size) - half, 2 * half, color);
             }
 
             if (run.Strike)
             {
-                Bar(xml, start, item.Baseline - (StrikeOffset * size), half, run);
+                Bar(xml, x, width, baseline - (StrikeOffset * size) - half, 2 * half, color);
+            }
+
+            if (run.Wave)
+            {
+                Wave(xml, x, width, baseline + (UnderlineOffset * size), size, 2 * half, color);
             }
         }
     }
 
-    private static void Bar(XmlWriter xml, double x, double center, double half, SceneTextRun run)
+    /// <summary>
+    ///     Gets the part of a run that its box and its bars cover: without the blanks at its ends, as in PlantUML, unless
+    ///     it has only blanks.
+    /// </summary>
+    private static (double X, double Width) Inked(SceneTextRun run, double start)
+    {
+        var text = run.Text.Trim(' ');
+        return text.Length == run.Text.Length || text.Length == 0
+            ? (start, run.Width)
+            : (start + TextLayout.WidthOf(run.Text[..^run.Text.TrimStart(' ').Length], run.Font), TextLayout.WidthOf(text, run.Font));
+    }
+
+    private static void Bar(XmlWriter xml, double x, double width, double y, double height, Rgba32 color)
     {
         xml.WriteStartElement("rect");
         AttributeUnlessZero(xml, "x", x);
-        AttributeUnlessZero(xml, "y", center - half);
-        AttributeUnlessZero(xml, "width", run.Width);
-        AttributeUnlessZero(xml, "height", 2 * half);
-        xml.WriteAttributeString("fill", Color(run.Color));
+        AttributeUnlessZero(xml, "y", y);
+        AttributeUnlessZero(xml, "width", width);
+        AttributeUnlessZero(xml, "height", height);
+        xml.WriteAttributeString("fill", Color(color));
+        xml.WriteEndElement();
+    }
+
+    /// <summary>
+    ///     Writes a wave below a run, as in PlantUML's bitmaps a line that goes down and up again. Its steps grow with the
+    ///     font, so that a line of large letters has no more of them.
+    /// </summary>
+    private static void Wave(XmlWriter xml, double x, double width, double y, double size, double thickness, Rgba32 color)
+    {
+        var steps = Math.Max(1, (int)Math.Round(width / (WaveStep * size)));
+        var segments = new List<SceneSegment> { SceneSegment.Move(x, y) };
+        for (var i = 1; i <= steps; i++)
+        {
+            segments.Add(SceneSegment.Line(x + (width * i / steps), y + (i % 2 == 0 ? 0 : WaveHeight * size)));
+        }
+
+        xml.WriteStartElement("path");
+        xml.WriteAttributeString("d", PathData(segments));
+        xml.WriteAttributeString("fill", "none");
+        xml.WriteAttributeString("stroke", Color(color));
+        Attribute(xml, "stroke-width", thickness);
         xml.WriteEndElement();
     }
 

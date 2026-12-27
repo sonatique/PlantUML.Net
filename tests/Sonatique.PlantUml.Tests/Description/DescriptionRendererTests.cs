@@ -175,6 +175,8 @@ public class DescriptionRendererTests
     [InlineData("usecase/ Audit", "Audit", 70.926, 30.904, "Audit", 19.508, 19.180)]
     [InlineData("usecase U1 <<main>>", "U1", 65.978, 50.084, "\u00ABmain\u00BB", 10.031, 24.970)]
     [InlineData("usecase \"line one\\nsecond line is longer\\n3\" as M", "M", 141.100, 61.918, "line one", 46.030, 19.016)]
+    [InlineData("usecase \"= Tit **x** y\" as U", "U", 76.756, 42.100, "Tit x y", 11.259, 29.141)]
+    [InlineData("usecase \"a\\nH<sub>2</sub>O\\n<sup>x</sup>\" as U", "U", 72.236, 58.990, "a", 32.225, 17.293)]
     public void PlantUmlDescriptionRenderer_Image_UseCase_HasPlantUmlEllipse(string body, string id, double width, double height, string text, double x, double baseline)
     {
         // Arrange

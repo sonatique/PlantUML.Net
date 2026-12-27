@@ -69,7 +69,7 @@ internal static class PlantUmlDiagnosticCodes
     public const string StatementUnsupported = "plantuml-statement-unsupported";
 
     /// <summary>
-    ///     Creole markup outside the supported subset (tables, lists, images, sprites, icons).
+    ///     Creole markup outside the supported subset (tables, images, sprites, icons, formulas).
     /// </summary>
     public const string MarkupUnsupported = "plantuml-markup-unsupported";
 }

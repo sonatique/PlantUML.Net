@@ -1,0 +1,31 @@
+@startuml
+title [[http://example.org/a The title]] and more
+participant "[[http://example.org Shop]]" as S
+participant Bank as B
+S -> B : see [[http://example.org/pay{How to pay} payment]]
+B -> S : [[http://example.org/ok]] done
+S -> B : [[http://example.org one\ntwo lines]] after
+B --> S : **bold [[http://example.org/x and bold]]** <color:red>[[http://example.org blue]] red</color>
+alt [[http://example.org/if a case]]
+S -> S : [["http://example.org/a b" quoted]] [[{only a tip}]]end
+end
+note right of S
+= Head [[http://example.org/h **not bold**]] end
+* item [[http://example.org/i one\nof two]] x
+|_ tree [[http://example.org/t leaf]]
+[[http://example.org/{id}/x]] and [[http://example.org/_a_//b// l]]
+[[[http://example.org]]] in three
+[[http://example.org ~[a~] <<b>> <b>c</b>]] z
+<back:yellow>[[http://example.org on a box]]</back> <sup>[[http://example.org up]]</sup>
+end note
+note left of B
+no address: [[ ]] [[a b]c]] [[http://example.org  two blanks]]
+[[http://example.org over
+two lines]]
+end note
+S -> B : a [[ b\nstays in one line
+== [[http://example.org/end The end]] ==
+legend
+[[http://example.org/legend A legend]]
+endlegend
+@enduml

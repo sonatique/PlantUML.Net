@@ -1,0 +1,50 @@
+@startuml
+title Marks <sup>raised</sup> and <back:lightgreen>on a box</back>
+participant "Tank H<sub>2</sub>O" as T
+participant "Pump <<main>>" as P
+T -> P : x<sup>2</sup> + y<sub>i</sub>
+P -> T : fill <<slowly>> ~~about~~ half
+T -> P : <u:red>red line</u> <s:#0000ff>blue strike</s>
+alt <back:yellow>level < 3</back>
+P -> P : **a <plain>b</plain>** c<space:30>d
+else <w>unsure</w>
+P --> T : <font color=red size=20>high</font> level
+end
+note right of P
+<back:yellow>one box</back> and <back:#ffcc00>**bold** in a box</back>
+<BACK:pink>open to the end
+<w:red>a red wave</w> <strike>x</strike> <Del>y</Del> <S>z</S>
+<u:foo>white line</u> <u:#f00>as written</u> <W>as written</W>
+<u:red>a <s:blue>b</s> c</u>
+//**a** <plain>__b__ plain</plain>// d
+<font size="16">big</font> <font color="green">green</font> <font:courier>fixed</font>
+<font color='red'>a family</font> <FONT COLOR=red>as written</FONT>
+<color:foo>unknown</color> <color=red>as written</color> <size:20.5>x</size>
+<sup>a</sup> <size:4>tiny</size> <size:24>L</size><sub>low</sub> end
+x<sup>a<sub>b</sub></sup> <sup>open <SUP>x</SUP> <sup></sup>
+end note
+note left of T
+= Head **bold** x<sup>2</sup>
+== <plain>plain</plain> <back:yellow>box</back>
+==== slanted <plain>p **q**</plain>
+* item<sub>1</sub>
+* <sup>raised only</sup>
+** <size:24>large</size> small
+# one<sub>2</sub>
+# <size:24>L</size> two
+|_ tree x<sub>2</sub>
+  |_ ~~wave~~
+<space:20>after a gap
+<<head>> <<<x>>> <<>> ~<<y>>
+<code>
+<<code>> <sup>2</sup>
+</code>
+end note
+note over T, P
+~~~*a* \~b ~~~~ a ~~ b
+<U+00E9> &#233; <U+41> &#x41; <u+00e9> &#42;&#42;x&#42;&#42;
+C# a * b List<S> x | y 1 -- 2 &#215;
+end note
+== done ~~at last~~ ==
+...a <<short>> wait<sup>1</sup>...
+@enduml
