@@ -227,6 +227,49 @@ public class DiagramDetectorTests
         Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
 
     /// <summary>
+    ///     Validates that an element may have the name of a keyword that takes no text at its place: the links make a class
+    ///     diagram, alone and beside other links. (PlantUML says class for each of these texts.)
+    /// </summary>
+    /// <param name="name">The name.</param>
+    [Theory]
+    [InlineData("Return")]
+    [InlineData("Create")]
+    [InlineData("Destroy")]
+    [InlineData("Activate")]
+    [InlineData("Deactivate")]
+    [InlineData("Autonumber")]
+    [InlineData("Also")]
+    [InlineData("Ignore")]
+    [InlineData("End")]
+    [InlineData("Else")]
+    public void PlantUmlDiagramDetector_Detect_LinkFromKeywordName_IsClass(string name)
+    {
+        Assert.Equal("class", Detect($"@startuml\n{name} *-- User\nUser --> Role\n@enduml\n").DiagramType);
+        Assert.Equal("class", Detect($"@startuml\n{name} \"1\" *-- \"0..*\" User\n@enduml\n").DiagramType);
+        Assert.Equal("class", Detect($"@startuml\n{name} -- User\n@enduml\n").DiagramType);
+        Assert.Equal("class", Detect($"@startuml\nUser *-- {name}\n{name} --> Role\n@enduml\n").DiagramType);
+    }
+
+    /// <summary>
+    ///     Validates that a keyword that takes a text keeps it where it can stand: <c>return</c> after a message,
+    ///     <c>else</c>, <c>also</c> and <c>end</c> in a group, a link of a class diagram or not.
+    /// </summary>
+    /// <param name="text">The statements.</param>
+    /// <param name="type">The expected type.</param>
+    [Theory]
+    [InlineData("A -> B\nreturn *-- User", "sequence")]
+    [InlineData("Return *-- User\nUser -> Role\nReturn *-- Admin", "class")]
+    [InlineData("alt a\nA -> B\nelse \"a\" -- \"b\"\nB -> A\nend", "sequence")]
+    [InlineData("par a\nA -> B\nalso \"a\" -- \"b\"\nB -> A\nend", "sequence")]
+    [InlineData("loop a\nA -> B\nend \"a\" -- \"b\"", "sequence")]
+    [InlineData("A -> B\nElse *-- User", "class")]
+    [InlineData("A -> B\nCreate *-- User", "class")]
+    [InlineData("A -> B\nnewpage \"a\" -- \"b\"\nB -> A", "sequence")]
+    [InlineData("Group *-- User\nUser --> Role", "sequence")]
+    public void PlantUmlDiagramDetector_Detect_TextOfKeyword_IsNoLink(string text, string type) =>
+        Assert.Equal(type, Detect($"@startuml\n{text}\n@enduml\n").DiagramType);
+
+    /// <summary>
     ///     Validates that what a text says does not decide the kind: the marks of other kinds (<c>(*)</c>, <c>[*]</c>,
     ///     an arrow, an opening brace) in an action, a test, a note, a title, a lane, a label, or a quoted name.
     /// </summary>

@@ -43,6 +43,16 @@ internal static partial class DiagramDetector
         "process", "archimate", "allowmixing", "allow_mixing", "set", "remove", "restore", "circle",
     };
 
+    /// <summary>
+    ///     The keywords that take any text after them, wherever they stand (<c>skinparam</c> is among them because every
+    ///     parser reads it as a setting, so a link that starts with it would get lost).
+    /// </summary>
+    private static readonly HashSet<string> TextKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "alt", "opt", "loop", "par", "par2", "break", "critical", "group", "box", "newpage", "mainframe", "title",
+        "header", "footer", "caption", "legend", "skinparam",
+    };
+
     /// <summary>The keywords that name a use case diagram among the description family.</summary>
     private static readonly HashSet<string> UseCaseKeywords = new(StringComparer.OrdinalIgnoreCase) { "actor", "usecase" };
 
@@ -112,12 +122,32 @@ internal static partial class DiagramDetector
             || right.StartsWith("(*)", StringComparison.Ordinal));
 
     /// <summary>
-    ///     Decides whether a statement starts with a keyword that takes the rest of the line as its text (<c>loop</c>,
-    ///     <c>title</c>, ...), so that a link after it is no link (<c>loop "a" -- "b"</c>).
+    ///     Finds the statements whose keyword takes the rest of the line as its text (<c>loop</c>, <c>title</c>, ...), so
+    ///     that a link after it is no link (<c>loop "a" -- "b"</c>). <c>return</c> does so after a message only, and
+    ///     <c>else</c>, <c>also</c> and <c>end</c> after the start of a group only; elsewhere they are names.
     /// </summary>
-    /// <param name="text">The statement text.</param>
-    /// <returns>True when it does.</returns>
-    private static bool OpensWithText(string text) => FirstWord(text) is var word && (SequenceKeywords.Contains(word) || CommonKeywords.Contains(word));
+    /// <param name="outer">The statements outside multi-line text blocks.</param>
+    /// <returns>The statements that hold a text.</returns>
+    private static HashSet<SourceStatement> StatementsWithText(IEnumerable<SourceStatement> outer)
+    {
+        var found = new HashSet<SourceStatement>();
+        var (inGroup, afterMessage) = (false, false);
+        foreach (var statement in outer)
+        {
+            var word = FirstWord(statement.Text).ToLowerInvariant();
+            if (TextKeywords.Contains(word) || (word == "return" && afterMessage) || (word is "else" or "also" or "end" && inGroup))
+            {
+                found.Add(statement);
+                inGroup |= SequenceKeywords.Contains(word);
+            }
+            else
+            {
+                afterMessage |= IsSequenceArrow(statement.Text);
+            }
+        }
+
+        return found;
+    }
 
     /// <summary>
     ///     Decides whether a statement is a message without a receiver whose label ends with a colon

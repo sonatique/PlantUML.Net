@@ -211,7 +211,9 @@ internal static partial class DiagramDetector
     {
         // The statements inside multi-line blocks (notes, legends, titles) are text, not statements
         var outer = Each(OuterStatements(statements, withActions: true, cancellationToken), cancellationToken);
-        var onlyCommon = outer.All(s => Classify(s.Text) == StatementFamily.Common);
+        var withText = StatementsWithText(outer);
+        bool IsLink(SourceStatement s) => !withText.Contains(s) && IsClassOnlyLink(s);
+        var onlyCommon = outer.All(s => Classify(s.Text) == StatementFamily.Common && !IsLink(s));
         if (onlyCommon)
         {
             if (OpenBlockAtEnd(statements, cancellationToken) == SkinParamCloser)
@@ -237,7 +239,7 @@ internal static partial class DiagramDetector
         // PlantUML tries the sequence diagram first; notes alone make one when a note names its participant
         // (class "a--b" as B holds an arrow, but it is no message)
         bool SequenceRefuses(SourceStatement s) => !AcceptsSequence(s.Text) || FormOfNote(s.Text) == NoteForm.Graph
-            || (!OpensWithText(s.Text) && IsClassOnlyLink(s))
+            || IsLink(s)
             || (IsSequenceArrow(s.Text) && !ParticipantKeywords.Contains(FirstWord(s.Text)) && DeclaresClass(s));
         var sequenceReject = outer.FirstOrDefault(SequenceRefuses);
 
@@ -245,7 +247,7 @@ internal static partial class DiagramDetector
         if (sequenceReject is null
             && (onlyCommon
                 ? outer.FirstOrDefault(s => FormOfNote(s.Text) == NoteForm.Participant)
-                : outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common && !OpensWithText(s.Text))
+                : outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common && !withText.Contains(s))
                     ?? outer.FirstOrDefault(s => Classify(s.Text) != StatementFamily.Common && !IsClassOnlyLink(s))) is { } sequence)
         {
             return new DetectedDiagram("sequence", FirstWord(sequence.Text), sequence.Location);
