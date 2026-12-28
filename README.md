@@ -8,6 +8,8 @@ This library is not connected with the PlantUML project.
 dotnet add package Sonatique.PlantUml
 ```
 
+There is no package on nuget.org yet: `dotnet pack src/Sonatique.PlantUml -c Release` builds one from this repository.
+
 It needs .NET 10 and no other package.
 
 ## Example
@@ -114,13 +116,17 @@ The lines that start with `!` are worked out before the diagram is read, as in P
 
 What to know:
 
-- There are only whole numbers, as in PlantUML. A number with a full stop is a text, so `1.5 + 1` is `1.51`, and
-  `10.5 > 9.5` is not true.
+- There are only whole numbers, as in PlantUML. A number with a full stop is a text here, so `1.5 + 1` is `1.51`, and
+  `10.5 > 9.5` is not true. PlantUML loses the digits before the full stop.
 - `!else if x` is an `!else` with a remark, as in PlantUML. The word is `!elseif`.
 - A mistake in a function, a procedure or a macro has the line in it, not the one of the call. A mistake in a file has
   the line of its `!include`, and the message names the file and the line there.
-- The case of letters comes from .NET. In a program with `InvariantGlobalization` a few rare letters keep theirs:
-  `%upper("ſ")` gives `ſ` there, and `S` in all others.
+- Passed over without a word, as in PlantUML: a line of the diagram inside a `!function`; what stands outside
+  `@startuml` and `@enduml`, so all diagrams of an included file but the first (`!include a.puml!NAME` takes another
+  one); a second `!include` of the same file (`!include_many` takes it again); the second name behind `!undef`; and
+  words behind `!else`, `@pause` and the end of a block (`!endif x`).
+- The case of letters comes from .NET. In a program with `InvariantGlobalization` or `UseNls` some letters come out in
+  another way: `%upper("ſ")` is `S`, but `ſ` there.
 
 ## Marks in texts
 
@@ -138,9 +144,9 @@ before a mark keeps the mark as it is written. A tag that is no mark is drawn as
 
 ## What is refused
 
-A diagram is never drawn in part. What the library cannot draw ends in a `PlantUmlException`. Its `Message` is the
-reason. `Line` and `Column` give the place in your text, counted from 1. Both are 0 when the reason has no place.
-Refused are:
+What the library cannot draw ends in a `PlantUmlException`, and is not left out without a word. The known forms that are
+left out all the same stand under "The preprocessor" and "Good to know". The `Message` of the exception is the reason.
+`Line` and `Column` give the place in your text, counted from 1. Both are 0 when the reason has no place. Refused are:
 
 - other kinds of diagrams (mind maps, Gantt, timing, `@startjson` and so on), and activity diagrams of the old syntax
   (`(*) --> "a"`);
@@ -148,9 +154,9 @@ Refused are:
 - functions of the preprocessor whose result does not come from the text alone, such as `%date()`, `%random()`,
   `%getenv("X")` and `%load_json("x.json")`, and a few others: `%reverse_hsluv_color("red")`, and those that ask for the
   themes and the files that PlantUML brings along;
-- what PlantUML's preprocessor passes over without a word, for example one of the two values in `!$x = 5 6`, a `!while`
-  without its `!endwhile`, a text behind the call of a macro of several lines, or the second turn of a loop inside a
-  `!startsub` part;
+- most of what PlantUML's preprocessor passes over without a word, for example one of the two values in `!$x = 5 6`, a
+  `!while` without its `!endwhile`, a text behind the call of a macro of several lines, or the second turn of a loop
+  inside a `!startsub` part;
 - pictures (`<img:...>`, `<qrcode:...>`), sprites, emoji (`<:smile:>`) and formulas (`<math>`, `<latex>`) in a text;
 - a block without its end, such as `loop` without `end`, and a second diagram in the same text;
 - statements that PlantUML reads but does not draw, for example a participant that gets another kind after its first

@@ -75,7 +75,9 @@ public class PackageTests
     [InlineData("such as `%upper(\"a\")`, `%splitstr(\"a,b\", \",\")` or `%json_add($x, \"name\", 1)`", "!$x = {}\nA -> B : %upper(\"a\") %splitstr(\"a,b\", \",\") %json_add($x, \"name\", 1)", "A -> B : A [\"a\",\"b\"] {\"name\":1}")]
     [InlineData("so `1.5 + 1` is `1.51`, and `10.5 > 9.5` is not true", "!$x = 1.5 + 1\n!if 10.5 > 9.5\nlost\n!else\nA -> B : $x\n!endif", "A -> B : 1.51")]
     [InlineData("`!else if x` is an `!else` with a remark, as in PlantUML. The word is `!elseif`", "!if 0\n!else if 0\nA -> B : a\n!endif\n!if 0\n!elseif 0\nlost\n!endif", "A -> B : a")]
-    [InlineData("`%upper(\"ſ\")` gives `ſ` there, and `S` in all others", "A -> B : %upper(\"ſ\")", "A -> B : S")]
+    [InlineData("a line of the diagram inside a `!function`", "!function $f()\nlost\n!return 1\n!endfunction\nA -> B : $f()", "A -> B : 1")]
+    [InlineData("the second name behind `!undef`; and words behind `!else`, `@pause` and the end of a block (`!endif x`)", "@pause x\n@unpause\n!$a = 1\n!$b = 2\n!undef $a $b\n!if 0\n!else x\nA -> B : $a $b\n!endif x", "A -> B : $a 2")]
+    [InlineData("`%upper(\"ſ\")` is `S`, but `ſ` there", "A -> B : %upper(\"ſ\")", "A -> B : S")]
     public void Readme_Preprocessor_GivesTheseLines(string words, string text, string lines)
     {
         Assert.Contains(words, Readme);
@@ -123,6 +125,24 @@ public class PackageTests
     {
         Assert.Contains(words, Readme);
         Assert.Equal(reason, Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@start{kind}\n{body}\n@end{kind}")).Message);
+    }
+
+    [Theory]
+    [InlineData("all diagrams of an included file but the first (`!include a.puml!NAME` takes another one)", "!include a.puml", "A -> B : 1")]
+    [InlineData("all diagrams of an included file but the first (`!include a.puml!NAME` takes another one)", "!include a.puml!NAME", "A -> B : 2")]
+    [InlineData("a second `!include` of the same file (`!include_many` takes it again)", "!include a.puml\n!include a.puml", "A -> B : 1")]
+    [InlineData("a second `!include` of the same file (`!include_many` takes it again)", "!include a.puml\n!include_many a.puml", "A -> B : 1\nA -> B : 1")]
+    public void Readme_IncludedFile_GivesTheseLines(string words, string text, string lines)
+    {
+        Assert.Contains(words, Readme);
+        Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{lines}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml", _ => "lost\n@startuml\nA -> B : 1\n@enduml\n@startuml(id=NAME)\nA -> B : 2\n@enduml"));
+    }
+
+    [Fact]
+    public void Readme_AuthorOfTheDiagram_CanReadAFileThatIsNoDiagram()
+    {
+        Assert.Contains("its text stands in the drawing, or in the message of a refusal", Readme);
+        Assert.Contains("a secret", Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\n!include a.txt\n@enduml", _ => "a secret")).Message, StringComparison.Ordinal);
     }
 
     // With a function for the files, which is never asked for these
