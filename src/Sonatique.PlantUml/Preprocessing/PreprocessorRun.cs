@@ -32,7 +32,7 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
     /// <summary>The variables that the lines see.</summary>
     private PreprocessorMemory _memory = new();
 
-    /// <summary>What the lines belong to that are carried out: a function, a procedure, or null for the text itself.</summary>
+    /// <summary>What the lines belong to that are carried out: a function, a procedure, a macro, or null for the text itself.</summary>
     private FunctionKind? _kind;
 
     /// <summary>The length of the expanded lines so far.</summary>
@@ -71,9 +71,10 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
         try
         {
             // The order is that of PlantUML's buildCodeIterator. The comments are gone already
-            LineReader reader = new ListReader(lines, this);
-            reader = new DeclarationReader(reader, this);
+            var bodies = new ListReader(lines, this);
+            LineReader reader = new DeclarationReader(bodies, this);
             reader = new ConditionReader(reader, this, memory.Conditions);
+            reader = new MacroReader(reader, bodies, this);
             reader = new WhileReader(reader, this);
             reader = new ForeachReader(reader, this);
             reader = new AssignmentReader(reader, this);

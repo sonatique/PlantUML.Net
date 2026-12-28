@@ -64,8 +64,6 @@ public class PackageTests
     [InlineData("mind maps", "* a", "'mindmap' diagrams are not drawn by this version", "mindmap")]
     [InlineData("`@startjson`", "{}", "'json' diagrams are not drawn by this version", "json")]
     [InlineData("`(*) --> \"a\"`", "(*) --> \"a\"", "activity diagrams of the old syntax are not drawn by this version")]
-    [InlineData("`!definelong`", "!definelong X\n!enddefinelong", "the preprocessor directive '!definelong' is not supported")]
-    [InlineData("macros with parameters", "!define X(a) a", "the macro 'X' has parameters, which are not supported")]
     [InlineData("`%date()`", "A -> B : %date()", "the built-in function '%date()' is not supported (the drawing would change with the time)")]
     [InlineData("`!theme`", "!theme plain\nA -> B", "'!theme' is not supported")]
     [InlineData("`<style>`", "<style>\n</style>\nA -> B", "<style> blocks are not supported")]

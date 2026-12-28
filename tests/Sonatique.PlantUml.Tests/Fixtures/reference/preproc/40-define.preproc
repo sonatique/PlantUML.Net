@@ -1,0 +1,41 @@
+@startuml
+title Macros with parameters
+note over A : BOX(1)
+X -> Y : XY fromto $X
+  X -> Y : XY fromto $X tail
+!define $foo##BAR = 5
+note over A
+[1-q-early] [1-2-early] [1-2-3]
+[x,y-3-early] [(1,2)-3-early] [-x-early] [q)- -early] [a b-c-early] [b=2-1 == 1-early] [-q-early] [it's "so"-2-early]
+none none ||
+x1y 11 z##z x2y 22 z##z##z ##x3y 33 z##z
+[<5>] <<2>> <[<<z>>]> <[<1>]>
+1 [2] [1] [2|1] 1 (3)
+(a) b xONE(1) _ONE(1) 5ONE(1) ONE ONEx ONE (1) {1} -{1} \n{1} "{1}" '{{2}}' ${1} one(1) TWO(1)
+end note
+note over A : 1 1 h 8 8 h 2 g 5 g
+note over A : |1   2 a $2|1.|
+note over A : [2-b-early]{10} 3 {6} 1 0
+note over A : [5] {"n":[5]}.n
+A -> B : there
+A -> B : BOX [1]
+A -> B : 11 1+2 {3}{3} {{4}{4}}
+A -> B : {ONE(1)} <ONE(1)>
+(A -> B : {1} <1>)
+before  after
+(A -> B : {2} <2>)
+
+(A -> B : {3} <3>)
+A -> B : []
+A -> B : 1.x HIDDEN(1)
+A -> B : 2.x HIDDEN(1)
+A -> B : 2.y but this one is
+A -> B : third
+A -> B : x by $n
+A -> B : 1
+B -> A : 1
+A -> B : 7 7
+A -> B : 1 /' in '/ 1
+A -> B : 5! größe_2
+A -> B : end
+@enduml

@@ -8,8 +8,9 @@ using Sonatique.PlantUml.Syntax;
 namespace Sonatique.PlantUml.Preprocessing;
 
 /// <content>
-///     The functions and the procedures: their declarations (PlantUML's <c>EaterDeclare*</c>), their calls
-///     (<c>EaterFunctionCall</c>, <c>TFunctionImpl</c>), and the built-in functions that need them.
+///     The functions, the procedures and the macros with parameters: their declarations (PlantUML's
+///     <c>EaterDeclare*</c>, <c>EaterLegacyDefine*</c>), their calls (<c>EaterFunctionCall</c>, <c>TFunctionImpl</c>), and
+///     the built-in functions that need them.
 /// </content>
 internal sealed partial class PreprocessorRun
 {
@@ -28,7 +29,7 @@ internal sealed partial class PreprocessorRun
     /// <summary>The lines of a text that <c>%eval</c> reads, whose places are the line -1.</summary>
     private static readonly SourceLines NoLines = new(string.Empty, string.Empty, new PlantUmlLocation(-1, 0));
 
-    /// <summary>The functions and the procedures of the text.</summary>
+    /// <summary>The functions, the procedures and the macros with parameters of the text.</summary>
     private readonly FunctionTable _functions = new();
 
     /// <summary>The number of calls that run inside each other.</summary>
@@ -53,7 +54,10 @@ internal sealed partial class PreprocessorRun
     /// <summary>
     ///     Reads a declaration with its lines, and adds the function.
     /// </summary>
-    /// <param name="line">The line, whose kind is <see cref="LineKind.Function"/> or <see cref="LineKind.Procedure"/>.</param>
+    /// <param name="line">
+    ///     The line, whose kind is <see cref="LineKind.Function"/>, <see cref="LineKind.Procedure"/>, <see cref="LineKind.Macro"/>
+    ///     or <see cref="LineKind.LongMacro"/>.
+    /// </param>
     /// <param name="source">The reader that stands at the line; moved to the last line of the body.</param>
     /// <exception cref="PlantUmlException">Thrown when the declaration or its body has a mistake, or there is no end.</exception>
     public void Declare(SourceStatement line, LineReader source)
@@ -63,7 +67,16 @@ internal sealed partial class PreprocessorRun
         cancellationToken.ThrowIfCancellationRequested();
         var function = ReadDeclaration(line);
         var body = function.Body.Count == 0 ? ReadBody(function, line, source) : function.Body;
-        _functions.Declare(function with { Body = WithoutComments(body) }, line.Location);
+        if (function.Kind == FunctionKind.LongMacro && body is [var only])
+        {
+            // As in PlantUML it is a text in the line of the call then, with the blanks at its ends
+            var text = only.WholeLine;
+            var origins = Enumerable.Range(0, text.Length + 1).Select(i => only.OriginOf(i - only.Indent.Length));
+            function = function with { Kind = FunctionKind.Macro };
+            body = [new SourceStatement(text, [.. origins], only.Lines)];
+        }
+
+        _functions.Declare(function with { Body = function.Kind == FunctionKind.Macro ? body : WithoutComments(body) }, line.Location);
     }
 
     /// <summary>
@@ -85,8 +98,8 @@ internal sealed partial class PreprocessorRun
         }
 
         var (function, values) = Choose(name, arguments, counted, location);
-        return function.Kind == FunctionKind.Procedure
-            ? throw NoValue(name, location)
+        return function.GivesLines
+            ? throw NoValue(name, location, function.IsMacro)
             : Run(function, values, location) ?? throw SvekSyntax.Error(
                 $"'{name}' came to its end without a '!return'", location, "write a '!return' behind the last '!endif' of the function");
 
@@ -204,7 +217,7 @@ internal sealed partial class PreprocessorRun
         }
 
         // (as in PlantUML the arguments decide which one it is, when a function and a procedure have one name)
-        return _functions.Named(name).Any(f => f.Kind == FunctionKind.Procedure) && Choose(name, arguments, arguments.Named, location) is { Function.Kind: FunctionKind.Procedure } found
+        return _functions.Named(name).Any(f => f.GivesLines) && Choose(name, arguments, arguments.Named, location) is { Function.GivesLines: true } found
             ? found
             : null;
     }
@@ -225,7 +238,7 @@ internal sealed partial class PreprocessorRun
             (name, arguments) = (arguments.Values[0].ToString(), WithoutFirst(arguments, location));
         }
 
-        return _functions.Named(name).Count > 0 && Choose(name, arguments, ReadOnlyDictionary<string, PreprocessorValue>.Empty, location) is { Function.Kind: FunctionKind.Procedure } found
+        return _functions.Named(name).Count > 0 && Choose(name, arguments, ReadOnlyDictionary<string, PreprocessorValue>.Empty, location) is { Function.GivesLines: true } found
             ? found
             : throw SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' is no procedure", location, "give the name of a procedure as a text, with its '$'");
     }
@@ -245,6 +258,12 @@ internal sealed partial class PreprocessorRun
         var declared = _functions.Named(name);
         Charge(UnitsOfCall + (UnitsOfParameter * declared.Sum(f => (long)f.Parameters.Count)), location);
         var function = _functions.Find(name, arguments.Values.Count, counted);
+        if (function?.Kind == FunctionKind.Macro && arguments.Named.Count > 0)
+        {
+            // PlantUML leaves them out in silence
+            throw SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' takes no argument with a name", location, "write the values alone, in their order");
+        }
+
         if (function?.Bind(arguments) is { } values)
         {
             return (function, values);
@@ -271,23 +290,45 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
-    ///     Runs the lines of a function or a procedure, with variables of its own.
+    ///     Runs the lines of a function or a procedure, or gets the text of a macro, with variables of its own.
     /// </summary>
     /// <param name="function">The function.</param>
     /// <param name="values">The values of its parameters.</param>
     /// <param name="location">The place of the call.</param>
-    /// <returns>The value of the <c>!return</c>, or null when the lines came to their end.</returns>
+    /// <returns>The value of the <c>!return</c> or of the macro, or null when the lines came to their end.</returns>
     private PreprocessorValue? Run(PreprocessorFunction function, Dictionary<string, PreprocessorValue> values, PlantUmlLocation location)
     {
         try
         {
             Enter(ref _calls, location);
             Charge(function.Body.Sum(ListReader.UnitsOf), location);
-            return Execute(function.Body, _memory.ForCall(values), function.Kind);
+            return function.Kind == FunctionKind.Macro
+                ? Expand(function.Body[0], _memory.ForCall(values))
+                : Execute(function.Body, _memory.ForCall(values), function.Kind);
         }
         finally
         {
             _calls--;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the text of a macro. A procedure that is called in it adds its lines to the diagram, and the text is empty then.
+    /// </summary>
+    /// <param name="text">The text as written.</param>
+    /// <param name="memory">The variables that it sees, with the parameters.</param>
+    /// <returns>The text with the values of its names and calls.</returns>
+    private PreprocessorValue Expand(SourceStatement text, PreprocessorMemory memory)
+    {
+        var outer = _memory;
+        _memory = memory;
+        try
+        {
+            return PreprocessorValue.Of(Replace(text, isExpression: false, canAddLines: true));
+        }
+        finally
+        {
+            _memory = outer;
         }
     }
 
@@ -337,6 +378,26 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
+    ///     Gets the texts beside the call of a macro with several lines. PlantUML takes the one before it as it is written,
+    ///     and loses the one behind it.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="start">The index of the name of the macro.</param>
+    /// <param name="end">The index behind the call.</param>
+    /// <returns>The texts.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a text stands behind the call.</exception>
+    private static (string Before, string Behind) BesideMacro(SourceStatement line, int start, int end)
+    {
+        var text = line.Text;
+        return string.IsNullOrWhiteSpace(text[end..])
+            ? (line.Indent + text[..start], string.Empty)
+            : throw SvekSyntax.Error(
+                $"the text '{DiagramDetector.Shorten(text[end..].Trim())}' cannot stand behind the call of '{DiagramDetector.Shorten(text[start..EndOfName(text, start)])}', which has several lines",
+                line.Locate(SkipBlanks(text, end)),
+                "write it on a line of its own");
+    }
+
+    /// <summary>
     ///     Reads the arguments of a call in a line (PlantUML's <c>EaterFunctionCall</c>).
     /// </summary>
     /// <param name="statement">The line.</param>
@@ -347,7 +408,7 @@ internal sealed partial class PreprocessorRun
     {
         var text = statement.Text;
         var declared = _functions.Named(name);
-        var isUnquoted = declared.Any(f => f.IsUnquoted);
+        var (isUnquoted, isMacro) = (declared.Any(f => f.IsUnquoted), declared.Any(f => f.IsMacro));
         var values = new List<PreprocessorValue>();
         var named = new Dictionary<string, PreprocessorValue>(StringComparer.Ordinal);
         index = SkipBlanks(text, index + 1);
@@ -369,7 +430,7 @@ internal sealed partial class PreprocessorRun
             var equals = SkipBlanks(text, end);
 
             // (as in PlantUML an emoji can stand in the name of a variable, but not in that of an argument)
-            var isNamed = end > start && equals < text.Length && text[equals] == '=' && !text.AsSpan(start, end - start).ContainsAnyInRange('\uD800', '\uDFFF');
+            var isNamed = !isMacro && end > start && equals < text.Length && text[equals] == '=' && !text.AsSpan(start, end - start).ContainsAnyInRange('\uD800', '\uDFFF');
             if (isNamed && equals + 1 < text.Length && text[equals + 1] == '=')
             {
                 // The built-in functions have no parameters with names, so there it can only be a comparison
@@ -397,7 +458,7 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
-    ///     Reads an argument of an <c>!unquoted</c> function: a text in quotes, or all up to the next <c>,</c> or <c>)</c>
+    ///     Reads an argument of an <c>!unquoted</c> function or a macro: a text in quotes, or all up to the next <c>,</c> or <c>)</c>
     ///     that stands in no parentheses. The names and the calls in it are replaced.
     /// </summary>
     /// <param name="statement">The line.</param>
@@ -451,24 +512,26 @@ internal sealed partial class PreprocessorRun
     ///     Reads the line of a declaration.
     /// </summary>
     /// <param name="line">The line.</param>
-    /// <returns>The function. Its body is empty, or the <c>!return</c> that stands in the line itself.</returns>
+    /// <returns>The function. Its body is empty, or what stands in the line itself: a <c>!return</c>, or the text of a macro.</returns>
     /// <exception cref="PlantUmlException">Thrown when the line has a mistake.</exception>
     private PreprocessorFunction ReadDeclaration(SourceStatement line)
     {
         var text = line.Text;
-        var (kind, index) = ReadDeclarationWords(text);
+        var kind = KindOf(text);
+        var index = kind is LineKind.Macro or LineKind.LongMacro ? EndOfName(text, 1) : ReadDeclarationWords(text).End;
         var words = CheckWord(line, text[1..index]).Split();
         var name = ReadName(line, ref index);
         index = SkipBlanks(text, index);
-        if (index == text.Length || text[index] != '(')
+        var hasParameters = index < text.Length && text[index] == '(';
+        if (!hasParameters && kind != LineKind.LongMacro)
         {
             throw SvekSyntax.Error($"the '(' behind the name '{name}' is missing", line.Locate(index), $"write '{name}()', also without parameters");
         }
 
-        index++;
+        index += hasParameters ? 1 : 0;
         var parameters = new List<FunctionParameter>();
         var names = new HashSet<string>(StringComparer.Ordinal);
-        while (true)
+        while (hasParameters)
         {
             // (as in PlantUML a comma may be missing, and there may be too many)
             while (index < text.Length && (char.IsWhiteSpace(text[index]) || text[index] == ','))
@@ -483,6 +546,7 @@ internal sealed partial class PreprocessorRun
 
             if (text[index] == ')')
             {
+                index++;
                 break;
             }
 
@@ -512,9 +576,14 @@ internal sealed partial class PreprocessorRun
             parameters.Add(new FunctionParameter(parameter, value));
         }
 
-        index = SkipBlanks(text, index + 1);
+        if (kind == LineKind.Macro)
+        {
+            return new PreprocessorFunction(name, FunctionKind.Macro, parameters, [ValueBehind(line, index)], IsUnquoted: true, IsFinal: false);
+        }
+
+        index = SkipBlanks(text, index);
         var rest = text.AsSpan(index);
-        var word = kind == LineKind.Procedure ? 0 : rest.StartsWith("return") ? "return".Length : rest.StartsWith("!return") ? "!return".Length : 0;
+        var word = kind != LineKind.Function ? 0 : rest.StartsWith("return") ? "return".Length : rest.StartsWith("!return") ? "!return".Length : 0;
         if (word == 0 && rest.Length > 0)
         {
             throw SvekSyntax.Error(
@@ -531,11 +600,17 @@ internal sealed partial class PreprocessorRun
             body = [statement.Build(line.Lines, line.OriginOf(text.Length))];
         }
 
-        return new PreprocessorFunction(name, kind == LineKind.Procedure ? FunctionKind.Procedure : FunctionKind.Return, parameters, body, words.Contains("unquoted"), words.Contains("final"));
+        var functionKind = kind switch
+        {
+            LineKind.Function => FunctionKind.Return,
+            LineKind.Procedure => FunctionKind.Procedure,
+            _ => FunctionKind.LongMacro,
+        };
+        return new PreprocessorFunction(name, functionKind, parameters, body, kind == LineKind.LongMacro || words.Contains("unquoted"), words.Contains("final"));
     }
 
     /// <summary>
-    ///     Reads the lines of a function or a procedure. Only their kinds are looked at before the call.
+    ///     Reads the lines of a function, a procedure or a macro. Only their kinds are looked at before the call.
     /// </summary>
     /// <param name="function">The function.</param>
     /// <param name="line">The line of its declaration.</param>
@@ -544,8 +619,13 @@ internal sealed partial class PreprocessorRun
     /// <exception cref="PlantUmlException">Thrown when there is no end, or a line cannot stand there.</exception>
     private static List<SourceStatement> ReadBody(PreprocessorFunction function, SourceStatement line, LineReader source)
     {
-        var isProcedure = function.Kind == FunctionKind.Procedure;
-        var word = isProcedure ? "procedure" : "function";
+        var isFunction = function.Kind == FunctionKind.Return;
+        var (word, end) = function.Kind switch
+        {
+            FunctionKind.Procedure => ("procedure", "!endprocedure"),
+            FunctionKind.LongMacro => ("macro", "!enddefinelong"),
+            _ => ("function", "!endfunction"),
+        };
         var body = new List<SourceStatement>();
         var hasReturn = false;
         while (true)
@@ -553,19 +633,19 @@ internal sealed partial class PreprocessorRun
             source.Next();
             if (source.Peek() is not { } next)
             {
-                throw SvekSyntax.Error($"the {word} '{function.Name}' has no '!end{word}'", line.Location, $"write '!end{word}' behind its last line");
+                throw SvekSyntax.Error($"the {word} '{DiagramDetector.Shorten(function.Name)}' has no '{end}'", line.Location, $"write '{end}' behind its last line");
             }
 
             switch (KindOf(next.Text))
             {
                 case LineKind.EndFunction:
-                    return isProcedure || hasReturn
+                    return !isFunction || hasReturn
                         ? body
                         : throw SvekSyntax.Error($"the function '{function.Name}' has no '!return'", next.Location, "write '!return' and a value, or declare it with '!procedure'");
-                case LineKind.Return when isProcedure:
+                case LineKind.Return when function.Kind == FunctionKind.Procedure:
                     throw SvekSyntax.Error("a procedure cannot have a '!return'", next.Location, "declare it with '!function', or take the line out");
-                case LineKind.Function when isProcedure:
-                    throw SvekSyntax.Error("a function cannot be declared in a procedure", next.Location, "declare it before the procedure");
+                case LineKind.Function when !isFunction:
+                    throw SvekSyntax.Error($"a function cannot be declared in a {word}", next.Location, $"declare it before the {word}");
                 case LineKind.Return:
                     hasReturn = true;
                     break;
@@ -655,7 +735,8 @@ internal sealed partial class PreprocessorRun
     /// </summary>
     /// <param name="name">Its name.</param>
     /// <param name="location">The place of the call.</param>
+    /// <param name="isMacro">Whether it is a macro.</param>
     /// <returns>The error.</returns>
-    private static PlantUmlException NoValue(string name, PlantUmlLocation location) =>
-        SvekSyntax.Error($"'{name}' is a procedure, which gives lines and no value", location, "call it in a line of the diagram, or get its lines as a text with %retrieve_procedure()");
+    private static PlantUmlException NoValue(string name, PlantUmlLocation location, bool isMacro = false) =>
+        SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' is {(isMacro ? "a macro of several lines" : "a procedure")}, which gives lines and no value", location, "call it in a line of the diagram, or get its lines as a text with %retrieve_procedure()");
 }

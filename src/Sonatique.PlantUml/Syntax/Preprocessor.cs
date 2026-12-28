@@ -62,15 +62,16 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///         them.
 ///     </para>
 ///     <para>
-///         <b>Directives.</b> <c>!define NAME [value]</c> (no parameters), <c>!undef NAME</c>, <c>!$name = expression</c>,
+///         <b>Directives.</b> <c>!define NAME [value]</c>, <c>!undef NAME</c>, <c>!$name = expression</c>,
 ///         <c>!$name ?= expression</c>, <c>!assert</c>, <c>!log</c>, <c>!dump_memory</c> and <c>!option</c> are carried
 ///         out, and so are the blocks of <c>!if</c>, <c>!ifdef</c>, <c>!ifndef</c>, <c>!while</c> and <c>!foreach</c>: a
 ///         branch that does not run is not looked at, and all loops together may go back 999 times, as in PlantUML.
-///         <c>!function</c> and <c>!procedure</c> declare what can be called, up to 200 calls inside each other. In every
-///         other line the names of the variables and the calls of functions are replaced, once: a value is not expanded
-///         again. The lines of a procedure take the place of its call.
+///         <c>!function</c>, <c>!procedure</c>, <c>!define NAME(a) text</c> and <c>!definelong</c> declare what can be
+///         called, up to 200 calls inside each other. In every other line the names of the variables and the calls of
+///         functions and macros are replaced, once: a value is not expanded again. The lines of a procedure and of a
+///         <c>!definelong</c> take the place of the call.
 ///         An include, in every form, is refused at its line, because a diagram reads no file. The other directives of
-///         PlantUML (<c>!theme</c>, <c>!definelong</c>, ...) are refused too, and so are the functions
+///         PlantUML (<c>!theme</c>, ...) are refused too, and so are the functions
 ///         whose result is not that of the text alone (<c>%date()</c>, ...). A line with another word behind its <c>!</c>
 ///         stays a statement: <see cref="CommonStatements"/> reads <c>!pragma</c> and <c>!assume</c>, and what no diagram
 ///         reads is a mistake there.

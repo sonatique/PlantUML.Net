@@ -1,0 +1,111 @@
+@startuml
+title Macros with parameters
+' A call before the declaration is a text
+note over A : BOX(1)
+' Whole words are replaced, also behind a $ (M3)
+!define ARROW(from, to) from -> to : from##to fromto $from
+ARROW(X, Y)
+  ARROW( X ,Y ) tail
+!define $foo##BAR = 5
+note over A
+' Defaults (M4) are worked out at the declaration
+!$x1 = "early"
+!define PAIR(a, b="q", c = $x1) [a-b-c]
+!$x1 = "late"
+PAIR(1) PAIR(1, 2) PAIR(1,2,3)
+' Arguments as they are written (M5): quotes, parentheses, empty ones, blanks, a sign that is no name of an argument
+PAIR("x,y", 3) PAIR((1,2),3) PAIR(,x) PAIR('q)', " ") PAIR( a b , c ) PAIR(b=2, 1 == 1) PAIR("") PAIR(it's "so", 2)
+!define NOTHING() none
+!define EMPTY(a)
+NOTHING() NOTHING( ) |EMPTY(1)|
+' ## beside a parameter goes (M6), and beside a call it stays
+!define GLUE(a) x##a##y a##a z##z
+GLUE(1) GLUE(2)##z ##GLUE(3)
+' A macro in a macro (M7), in both ways
+!define OUTER(b) [INNER(b)]
+!define INNER(a) <a>
+OUTER(5) INNER(INNER(2)) INNER(OUTER(INNER(z))) INNER("OUTER(1)")
+' The same name with and without parameters (M14)
+!define BOX 1
+!define BOX(a) [a]
+!define BOX(a, b) [a|b]
+BOX BOX(2) BOX(BOX) BOX(2, BOX) BOX (3)
+' Text that only looks like a call (M15, M16)
+!define VALUE (a) b
+!define ONE(a) {a}
+VALUE xONE(1) _ONE(1) 5ONE(1) ONE ONEx ONE (1) ONE(1) -ONE(1) \nONE(1) "ONE(1)" 'ONE("ONE(2)")' $ONE(1) one(1) TWO(1)
+end note
+' The body sees the variables of the text, and the parameters of its own call only
+!$g = 5
+!define SEES(g) g $g $h
+!define PASSES(a) SEES(8) a g $g
+!$h = "h"
+note over A : SEES(1) PASSES(2) g
+' Blanks behind the parenthesis go, and those at the end; a parameter may have a $, and the blank may be missing
+!define   WIDE($a, b)     $a   b a $b   
+!define TIGHT(a)a.
+note over A : |WIDE(1, 2)|TIGHT(1)|
+' It is a function like others in expressions, where the arguments are values
+!$v = PAIR(1 + 1, "b") + ONE($g * 2)
+note over A : $v %strlen(ONE(1)) %call_user_func("ONE", $g + 1) %function_exists("ONE") %function_exists("$ONE")
+!$o = {"n": [5]}
+!define MEMBER(j) j.n
+!$v = MEMBER($o)
+note over A : $v MEMBER($o)
+!ifdef ONE
+A -> B : there
+!endif
+' !undef takes only the one without parameters away
+!undef BOX
+A -> B : BOX BOX(1)
+' With functions and procedures, also of the same name
+!function plus(a) return a + 1
+!define plus(a, b) a+b
+!function $twice($a) return ONE($a) + ONE($a)
+A -> B : plus(1) plus(1, 2) $twice(3) ONE($twice(4))
+!procedure $line($a)
+A -> B : ONE($a) <$a>
+!endprocedure
+$line("ONE(1)")
+' A procedure in a macro adds its lines before the line of the call
+!define CALLS(a) ($line(a))
+before CALLS(1) after
+CALLS(2)
+!$v = CALLS(3)
+A -> B : [$v]
+' In a branch that does not run it is not declared, and in a loop with each turn
+!if 0
+!define HIDDEN(a) never
+!endif
+!foreach $i in [1, 2]
+!define TURN(a) $i.a
+A -> B : TURN(x) HIDDEN(1)
+!endfor
+!while 0
+!define SKIPPED(a) but this one is
+!endwhile
+A -> B : TURN(y) SKIPPED(1)
+' Declared again, also in place of a !final function
+!final function late(a) return "first"
+!define late(a) second
+!define late(a) third
+A -> B : late(1)
+' Declared by a call
+!procedure $declare($n)
+!define MADE(a) a by $n
+!endprocedure
+$declare(1)
+A -> B : MADE(x)
+' Marks of a line end, and an assignment in it
+!define BREAKS(a) a%breakline()B -> A : a
+A -> B : BREAKS(1)
+!define SETS(a) %set_variable_value("$made", a)a
+A -> B : SETS(7) $made
+' A comment at the end of the line is gone, and one in it is a text
+!define SAYS(a) a /' in '/ a /' c '/
+A -> B : SAYS(1)
+' A name with letters of other languages
+!define größe_2(ñ) ñ!
+A -> B : größe_2(5) größe_2
+A -> B : end
+@enduml

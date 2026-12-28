@@ -1,0 +1,68 @@
+@startuml
+title Macros of several lines
+A -> B : 1
+
+  B -> A : 1  
+    A -> C : two, 2
+
+  C -> A : two, 2  
+note over A
+$v 1: A -> B : 5
+
+  B -> A : 5  
+end note
+B -> C : auth
+C -> B : ok
+A -> B : AUTH
+  [C]   tail
+A -> B :   [1]    [  [2]  ]  
+A -> B : 1 /' stays '/ 
+A -> B : !$shown = 1 $shown
+
+A -> B : <>
+  A -> B : behind
+A -> B : 2 
+A -> B : 0 
+B -> A : none
+A -> B : 1.0
+A -> B : 2.0
+A -> B : 1.2
+A -> B : 2.2
+A -> B : $last
+A -> B : 1 1 1
+A -> B : $l $own 1
+A -> B : 3
+
+  B -> A : 3  
+
+- $v a A -> B : 4
+
+  B -> A : 4  
+
+A -> B : 5
+
+  B -> A : 5  
+    [5]   NESTEDx(1)
+A -> B : 5
+
+  B -> A : 5  
+
+A -> B : 6
+
+  B -> A : 6  
+A -> B : value
+pre A -> B : 7
+
+  B -> A : 7   post
+note over A : A -> Z : 8  Z -> A : 8  
+A -> B :   [9]  
+A -> B : yes
+A -> B : no
+A -> B : HIDDEN(1)
+A -> B : 1
+B -> A : 1
+A -> B : 1
+! enddefinelong
+B -> A : 1
+A -> B : end
+@enduml

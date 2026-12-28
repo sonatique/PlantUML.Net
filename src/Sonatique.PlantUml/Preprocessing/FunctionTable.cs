@@ -4,7 +4,7 @@ using Sonatique.PlantUml.Svek;
 namespace Sonatique.PlantUml.Preprocessing;
 
 /// <summary>
-///     The functions and the procedures that a text declares (PlantUML's <c>FunctionsSet</c>).
+///     The functions, the procedures and the macros with parameters that a text declares (PlantUML's <c>FunctionsSet</c>).
 /// </summary>
 /// <remarks>
 ///     Several of one name can stand beside each other when they have different numbers of parameters. An instance belongs
@@ -44,7 +44,8 @@ internal sealed class FunctionTable
         var earlier = functions.FindIndex(f => f.Parameters.Count == function.Parameters.Count);
         if (earlier >= 0)
         {
-            if (function.IsFinal || functions[earlier].IsFinal)
+            // (as in PlantUML a macro does not ask)
+            if (!function.IsMacro && (function.IsFinal || functions[earlier].IsFinal))
             {
                 throw SvekSyntax.Error(
                     $"'{function.Name}' is declared already with this number of parameters, and one of the two is '!final'",

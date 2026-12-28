@@ -246,8 +246,6 @@ public partial class PreprocessorRunTests
     [InlineData("@pause\n  * @unpause", -5, "an '@unpause' has to start its line")]
     [InlineData("!exit\n<b>\\unpause", -4, "an '@unpause' has to start its line")]
     [InlineData("@pause\nx @unpause", -3, "an '@unpause' has to start its line")]
-    [InlineData("!definelong F", 1, "the preprocessor directive '!definelong' is not supported")]
-    [InlineData("!define F(x) x", 1, "the macro 'F' has parameters, which are not supported")]
     [InlineData("!theme plain", 1, "'!theme' is not supported")]
     [InlineData("!include x.puml", 1, "'!include' is refused: a diagram reads no file")]
     [InlineData("!import x", 1, "'!import' is refused: a diagram reads no file")]

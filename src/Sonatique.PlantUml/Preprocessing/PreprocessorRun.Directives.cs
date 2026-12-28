@@ -68,6 +68,12 @@ internal enum LineKind
     /// <summary><c>!procedure</c>, in the same way.</summary>
     Procedure,
 
+    /// <summary><c>!define NAME(a) text</c>.</summary>
+    Macro,
+
+    /// <summary><c>!definelong NAME(a)</c>.</summary>
+    LongMacro,
+
     /// <summary><c>!endfunction</c>, <c>!endprocedure</c> or <c>!enddefinelong</c>: each of them ends every kind of body.</summary>
     EndFunction,
 
@@ -115,7 +121,9 @@ internal sealed partial class PreprocessorRun
         {
             case "define" when StartsName(text, end, canHaveDollar: false):
                 var name = EndOfName(text, SkipBlanks(text, end));
-                return name < text.Length && text[name] == '(' ? LineKind.Unsupported : LineKind.Define;
+                return name < text.Length && text[name] == '(' ? LineKind.Macro : LineKind.Define;
+            case "definelong" when StartsName(text, end, canHaveDollar: false):
+                return LineKind.LongMacro;
             case "undef":
                 return LineKind.Undef;
             case "assert":
@@ -152,7 +160,6 @@ internal sealed partial class PreprocessorRun
             case "function" or "procedure" or "unquoted" or "final":
                 return ReadDeclarationWords(text).Kind;
             case "theme" or "include" or "include_once" or "include_many" or "includeurl" or "includesub" or "includedef" or "import":
-            case "definelong" when StartsName(text, end, canHaveDollar: false):
                 return LineKind.Unsupported;
             default:
                 return LineKind.Plain;
@@ -450,14 +457,7 @@ internal sealed partial class PreprocessorRun
         CheckName(line, start);
         var end = EndOfName(text, start);
         var name = text[start..end];
-
-        // (as in PlantUML, a no-break space is a part of the value)
-        while (end < text.Length && char.IsWhiteSpace(text[end]) && text[end] is not ('\u00a0' or '\u2007' or '\u202f'))
-        {
-            end++;
-        }
-
-        var written = line.Slice(end, text.Length - end);
+        var written = ValueBehind(line, end);
         var result = new SourceStatement.Builder();
         var value = Replace(written, result, _ => TooLong(), isExpression: false) == true ? result.ToString() : written.Text;
 
@@ -475,6 +475,23 @@ internal sealed partial class PreprocessorRun
             PlantUmlDiagnosticCodes.LimitExceeded,
             string.Create(CultureInfo.InvariantCulture, $"the values of the '!define' lines are together longer than the limit of {limits.MaxTextSize} characters"),
             written.Location);
+    }
+
+    /// <summary>
+    ///     Gets the value of a <c>!define</c>, without the blanks before it.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="index">The index behind the name or the parameters.</param>
+    /// <returns>The value as written.</returns>
+    private static SourceStatement ValueBehind(SourceStatement line, int index)
+    {
+        // (as in PlantUML, a no-break space is a part of the value)
+        while (index < line.Text.Length && char.IsWhiteSpace(line.Text[index]) && line.Text[index] is not ('\u00a0' or '\u2007' or '\u202f'))
+        {
+            index++;
+        }
+
+        return line.Slice(index, line.Text.Length - index);
     }
 
     /// <summary>
@@ -661,29 +678,16 @@ internal sealed partial class PreprocessorRun
     private static PlantUmlException NotSupported(SourceStatement line)
     {
         var word = WordOf(line).ToLowerInvariant();
-        switch (word)
-        {
-            case "theme":
-                return new PlantUmlException(
-                    PlantUmlDiagnosticCodes.ThemeUnsupported,
-                    "'!theme' is not supported",
-                    line.Location,
-                    "remove '!theme' and set the look with 'skinparam' statements");
-            case "import" or ['i', 'n', 'c', 'l', 'u', 'd', 'e', ..]:
-                return new PlantUmlException(
-                    PlantUmlDiagnosticCodes.IncludeUnsupported,
-                    $"'!{word}' is refused: a diagram reads no file",
-                    line.Location,
-                    "copy what the file holds into the diagram");
-        }
-
-        var name = SkipBlanks(line.Text, 1 + word.Length);
-        return new PlantUmlException(
-            PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-            word == "define"
-                ? $"the macro '{DiagramDetector.Shorten(line.Text[name..EndOfName(line.Text, name)])}' has parameters, which are not supported"
-                : $"the preprocessor directive '!{word}' is not supported",
-            line.Location,
-            "write a '!function' or a '!procedure' instead");
+        return word == "theme"
+            ? new PlantUmlException(
+                PlantUmlDiagnosticCodes.ThemeUnsupported,
+                "'!theme' is not supported",
+                line.Location,
+                "remove '!theme' and set the look with 'skinparam' statements")
+            : new PlantUmlException(
+                PlantUmlDiagnosticCodes.IncludeUnsupported,
+                $"'!{word}' is refused: a diagram reads no file",
+                line.Location,
+                "copy what the file holds into the diagram");
     }
 }

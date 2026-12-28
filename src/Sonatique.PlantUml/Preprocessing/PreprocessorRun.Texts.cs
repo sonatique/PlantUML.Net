@@ -22,9 +22,10 @@ internal sealed partial class PreprocessorRun
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="isExpression">Whether it is a word of an expression.</param>
-    /// <returns>The text with the values.</returns>
+    /// <param name="canAddLines">Whether a procedure can be called in it.</param>
+    /// <returns>The text with the values, or an empty one when a procedure took it into its lines.</returns>
     /// <exception cref="PlantUmlException">Thrown when a call or a path has a mistake, or a limit is exceeded.</exception>
-    private string Replace(SourceStatement text, bool isExpression)
+    private string Replace(SourceStatement text, bool isExpression, bool canAddLines = false)
     {
         // A bracket in a path has a text of its own, so a character can be looked at many times
         Charge(text.Text.Length, text.Location);
@@ -40,8 +41,9 @@ internal sealed partial class PreprocessorRun
                     string.Create(CultureInfo.InvariantCulture, $"a value is longer than the limit of {limits.MaxTextSize} characters"),
                     text.Locate(index),
                     "make the value shorter"),
-                isExpression);
-            return isChanged == true ? result.ToString() : text.Text;
+                isExpression,
+                canAddLines);
+            return isChanged switch { true => result.ToString(), false => text.Text, null => string.Empty };
         }
         finally
         {
@@ -132,7 +134,7 @@ internal sealed partial class PreprocessorRun
     /// <param name="result">Receives the text; the characters of a value have the place of the name.</param>
     /// <param name="tooLong">Creates the error, for the index of a name, when the result exceeds <see cref="PlantUmlLimits.MaxTextSize"/>.</param>
     /// <param name="isExpression">Whether the text is a word of an expression, and not a line.</param>
-    /// <param name="canAddLines">Whether the text is a line of the diagram, where a procedure can be called.</param>
+    /// <param name="canAddLines">Whether a procedure can be called in the text: a line of the diagram, or the text of a macro.</param>
     /// <returns>True when something was replaced, false when nothing was, or null when a procedure took the text into its lines.</returns>
     /// <exception cref="PlantUmlException">Thrown when a call or a path has a mistake, or a limit is exceeded.</exception>
     private bool? Replace(SourceStatement statement, SourceStatement.Builder result, Func<int, PlantUmlException> tooLong, bool isExpression, bool canAddLines = false)
@@ -158,7 +160,10 @@ internal sealed partial class PreprocessorRun
                     var location = statement.Locate(i);
                     if (canAddLines && FindProcedure(name, arguments, location) is var (procedure, values))
                     {
-                        AddLinesOf(procedure, values, result.ToString(), text[end..] + statement.Trail, location);
+                        var (before, behind) = procedure.IsMacro && name != "%invoke_procedure"
+                            ? BesideMacro(statement, i, end)
+                            : (result.ToString(), text[end..] + statement.Trail);
+                        AddLinesOf(procedure, values, before, behind, location);
                         return null;
                     }
 

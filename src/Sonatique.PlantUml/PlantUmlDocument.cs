@@ -13,7 +13,7 @@ namespace Sonatique.PlantUml;
 ///     <para>
 ///         <b>Reading.</b> The first <c>@startuml</c> ... <c>@enduml</c> block of the text is the diagram (a text without
 ///         an <c>@start</c> tag is one diagram, as PlantUML reads a piped text). It is preprocessed (comments, continued
-///         lines, and the supported part of the preprocessor: variables, expressions, built-in functions, <c>!define</c>),
+///         lines, and the supported part of the preprocessor: variables, expressions, functions, procedures, macros),
 ///         its diagram type is detected as PlantUML detects it, and the diagram is parsed. Reading is fail-fast and
 ///         fail-closed: text that holds no diagram, a type that is not drawn, or a statement that cannot be read or
 ///         drawn throws a <see cref="PlantUmlException"/> with the line and column in the original text. Reading opens

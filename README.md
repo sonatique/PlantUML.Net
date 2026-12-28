@@ -93,9 +93,9 @@ Eight kinds of diagrams. The library knows a large part of what PlantUML 1.2026.
   name, a stereotype, a tag or `@unlinked`, in all kinds but sequence and activity diagrams.
 - `newpage`, in all kinds but activity and state diagrams, as in PlantUML.
 - Comments, and of the preprocessor: variables (`!$x = 1 + 2`, `!$x ?= "value"`), also with JSON values and their paths
-  (`$x.name[0]`), `!define NAME value`, `!undef`, `!assert`, conditions (`!if`, `!ifdef`, `!ifndef`, `!elseif`, `!else`),
-  loops (`!while`, `!foreach`), functions and procedures (`!function`, `!procedure`), and most built-in functions, such
-  as `%upper("a")`.
+  (`$x.name[0]`), macros with and without parameters (`!define NAME value`, `!define NAME(a) text`, `!definelong`),
+  `!undef`, `!assert`, conditions (`!if`, `!ifdef`, `!ifndef`, `!elseif`, `!else`), loops (`!while`, `!foreach`),
+  functions and procedures (`!function`, `!procedure`), and most built-in functions, such as `%upper("a")`.
 - A diagram inside a text: the lines from `{{` to `}}` in a note, a title, the body of a class and so on, up to three
   deep.
 
@@ -121,8 +121,8 @@ Refused are:
 
 - other kinds of diagrams (mind maps, Gantt, timing, `@startjson` and so on), and activity diagrams of the old syntax
   (`(*) --> "a"`);
-- the rest of the preprocessor (`!definelong`, macros with parameters, functions such as `%date()`), `!theme` and
-  `<style>`;
+- `!theme`, `<style>`, and functions of the preprocessor whose result is not that of the text alone, such as
+  `%date()`;
 - pictures (`<img:...>`, `<qrcode:...>`), sprites, emoji (`<:smile:>`) and formulas (`<math>`, `<latex>`) in a text;
 - a block without its end, such as `loop` without `end`, and a second diagram in the same text;
 - statements that PlantUML reads but does not draw, for example a participant that gets another kind after its first

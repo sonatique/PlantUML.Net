@@ -46,6 +46,16 @@ internal sealed record PreprocessorFunction(
     bool IsFinal)
 {
     /// <summary>
+    ///     Gets a value indicating whether it is a macro, whose arguments in a line are texts and have no names.
+    /// </summary>
+    public bool IsMacro => Kind is FunctionKind.Macro or FunctionKind.LongMacro;
+
+    /// <summary>
+    ///     Gets a value indicating whether a call gives lines of the diagram, and no value.
+    /// </summary>
+    public bool GivesLines => Kind is FunctionKind.Procedure or FunctionKind.LongMacro;
+
+    /// <summary>
     ///     Checks whether the arguments of a call and the defaults give each parameter a value (PlantUML's <c>canCover</c>).
     /// </summary>
     /// <param name="count">The number of arguments without a name.</param>

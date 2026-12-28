@@ -1,0 +1,130 @@
+@startuml
+title Macros of several lines
+!definelong BOTH(x, y="B")
+A -> y : x
+
+  y -> A : x  
+!enddefinelong
+BOTH(1)
+    BOTH("two, 2", C)
+' The text before a call goes to its first line, as it is written: its names stay (M8)
+!$v = 5
+note over A
+$v 1: BOTH($v)
+end note
+' Without parentheses (M9); the name alone is a text
+!definelong AUTH
+B -> C : auth
+C -> B : ok
+!enddefinelong
+AUTH()
+A -> B : AUTH
+' With one line it is a part of the line of the call, with its blanks and its comment (M10)
+!definelong ONE(a)
+  [a]  
+!enddefinelong
+ONE(C) tail
+A -> B : ONE(1)ONE(ONE(2))
+!definelong COMMENTED(a)
+' gone
+a /' stays '/ /' gone '/
+!enddefinelong
+A -> B : COMMENTED(1)
+!definelong SHOWS(a)
+!$shown = a
+!enddefinelong
+A -> B : SHOWS(1) $shown
+!definelong BLANK(a)
+
+!enddefinelong
+BLANK(1)
+A -> B : <BLANK(1)>
+!definelong NONE(a)
+!enddefinelong
+  NONE(1)
+A -> B : behind
+' Directives in it run, and comments are gone
+!definelong DOES(n)
+' gone
+A -> B : n /' gone '/ /' gone too '/
+!if n > 0
+!$last = n
+DOES(%eval("n - 1"))
+!else
+B -> A : none
+!endif
+!foreach $i in [1, 2]
+A -> B : $i.n
+!endfor
+!enddefinelong
+DOES(2)
+A -> B : $last
+' Its variables are those of a call
+!definelong OWN(a)
+!local $l = a
+!$own = a
+!global $all = a
+A -> B : $l $own $all
+!enddefinelong
+OWN(1)
+A -> B : $l $own $all
+' In a macro, and one in it, which leaves an empty line behind
+!define SHORT(a) BOTH(a)
+SHORT(3)
+!define WITH(a) - $v a BOTH(a)
+WITH(4)
+!definelong NESTED(a)
+BOTH(a)
+  ONE(a) NESTEDx(1)
+SHORT(a)
+!enddefinelong
+NESTED(5)
+' In a function, and by its name
+!function $calls($a)
+BOTH($a)
+!return "value"
+!endfunction
+A -> B : $calls(6)
+pre %invoke_procedure("BOTH", 7) post
+note over A : %retrieve_procedure("BOTH", 8, "Z")
+A -> B : %call_user_func("ONE", 9)
+' Its lines are read below the conditions: an !else in it is a line of it
+!if 1
+!definelong CROSSED(a)
+!if a
+A -> B : yes
+!else
+A -> B : no
+!endif
+!enddefinelong
+!else
+A -> B : lost
+!endif
+CROSSED(1)
+CROSSED("")
+' In a branch that does not run it is not declared
+!if 0
+!definelong HIDDEN(a)
+lost
+!enddefinelong
+!endif
+A -> B : HIDDEN(1)
+' A blank before the parenthesis, other ends, and a procedure in it
+!definelong SPACED (a)
+A -> B : a
+B -> A : a
+!end definelong
+SPACED(1)
+!definelong ENDS(a)
+A -> B : a
+! enddefinelong
+B -> A : a
+!endprocedure
+ENDS(1)
+!enddefinelong
+!definelong DECLARES(a)
+!procedure $made($b)
+A -> B : a $b
+!enddefinelong
+A -> B : end
+@enduml
