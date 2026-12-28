@@ -20,7 +20,7 @@ internal sealed class DeclarationReader(LineReader source, PreprocessorRun run) 
     {
         for (; Source.Peek() is { } line; Source.Next())
         {
-            if (PreprocessorRun.KindOf(line.Text) is not (LineKind.Function or LineKind.Procedure))
+            if (line.Kind is not (LineKind.Function or LineKind.Procedure))
             {
                 return line;
             }

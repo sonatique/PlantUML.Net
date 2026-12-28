@@ -10,6 +10,12 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// </content>
 internal sealed partial class PreprocessorRun
 {
+    /// <summary>The units of a text that is no line, such as a bracket in a path, on top of those for its characters.</summary>
+    private const long UnitsOfText = 20;
+
+    /// <summary>The units to put the value of a name into a text, on top of those for its characters: it can be empty.</summary>
+    private const long UnitsOfValue = 3;
+
     /// <inheritdoc/>
     public string ReplaceInExpression(SourceStatement text)
     {
@@ -28,7 +34,7 @@ internal sealed partial class PreprocessorRun
     private string Replace(SourceStatement text, bool isExpression, bool canAddLines = false)
     {
         // A bracket in a path has a text of its own, so a character can be looked at many times
-        Charge(text.Text.Length, text.Location);
+        Charge(UnitsOfText + text.Text.Length, text.Location);
         try
         {
             Enter(ref _texts, text.Location);
@@ -146,6 +152,8 @@ internal sealed partial class PreprocessorRun
             return false;
         }
 
+        // Each sign can be a name of its own, which is looked for in up to three places
+        Charge(text.AsSpan().Count('$') + text.AsSpan().Count('%'), statement.Location);
         var (start, isChanged) = (result.Length, false);
         for (var i = 0; i < text.Length;)
         {
@@ -207,7 +215,7 @@ internal sealed partial class PreprocessorRun
                 throw tooLong(index);
             }
 
-            Charge(1 + value.Length, statement.Locate(index));
+            Charge(UnitsOfValue + value.Length, statement.Locate(index));
             result.AppendInserted(value.ToString(), statement.OriginOf(index));
         }
     }
@@ -224,7 +232,7 @@ internal sealed partial class PreprocessorRun
     private PreprocessorValue? ValueOfPath(JsonValue value, SourceStatement statement, int start, ref int index, bool isExpression)
     {
         // A key is looked for one by one, which is quick beside the writing of a value of that length
-        Charge(value.Length / 64, statement.Locate(start));
+        Charge(value.Length / JsonText.LengthOfSearch, statement.Locate(start));
         return JsonText.Follow(value, statement, start, ref index, ReplaceInExpression, isExpression) is { } found ? PreprocessorValue.Of(found) : null;
     }
 

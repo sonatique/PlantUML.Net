@@ -23,6 +23,9 @@ internal sealed partial class PreprocessorRun
     /// <summary>The units of each argument and each parameter, which takes memory for its name and its value.</summary>
     private const long UnitsOfParameter = 10;
 
+    /// <summary>The units of each line that <c>%retrieve_procedure</c> joins, on top of those for its characters.</summary>
+    private const long UnitsOfRetrievedLine = 8;
+
     /// <summary>The lines of a text that <c>%eval</c> reads, whose places are the line -1.</summary>
     private static readonly SourceLines NoLines = new(string.Empty, string.Empty, new PlantUmlLocation(-1, 0));
 
@@ -140,6 +143,8 @@ internal sealed partial class PreprocessorRun
         try
         {
             Enter(ref _calls, location);
+            // (the text gets places of its own, on top of the work for its characters)
+            Charge(text.Length, location);
             var index = 0;
             return PreprocessorValue.Of(Expressions.Read(new SourceStatement(text, new int[text.Length + 1], NoLines), ref index).Number ?? 0);
         }
@@ -194,6 +199,8 @@ internal sealed partial class PreprocessorRun
         var (count, length) = (_lines.Count, _length);
         var (procedure, values) = ChooseProcedure(name, arguments, location);
         _ = Run(procedure, values, location);
+        // (a value of line feeds alone gives a line for each character)
+        Charge(UnitsOfRetrievedLine * (_lines.Count - count), location);
         var text = string.Join(LineMarks.Newline, _lines.Skip(count).Select(l => l.WholeLine));
         _lines.RemoveRange(count, _lines.Count - count);
         _length = length;
@@ -254,7 +261,7 @@ internal sealed partial class PreprocessorRun
         string name, CallArguments arguments, IReadOnlyDictionary<string, PreprocessorValue> counted, PlantUmlLocation location)
     {
         var declared = _functions.Named(name);
-        Charge(UnitsOfCall + (UnitsOfParameter * declared.Sum(f => (long)f.Parameters.Count)), location);
+        Charge(UnitsOfCall + declared.Sum(f => (UnitsOfParameter * f.Parameters.Count) + (f.NameLength / 16)), location);
         var function = _functions.Find(name, arguments.Values.Count, counted);
         if (function?.Kind == FunctionKind.Macro && arguments.Named.Count > 0)
         {
@@ -519,7 +526,7 @@ internal sealed partial class PreprocessorRun
     private PreprocessorFunction ReadDeclaration(SourceStatement line)
     {
         var text = line.Text;
-        var kind = KindOf(text);
+        var kind = line.Kind;
         var index = kind is LineKind.Macro or LineKind.LongMacro ? EndOfName(text, 1) : ReadDeclarationWords(text).End;
         var words = CheckWord(line, text[1..index]).Split();
         var name = ReadName(line, ref index);
@@ -638,7 +645,7 @@ internal sealed partial class PreprocessorRun
                 throw SvekSyntax.Error($"the {word} '{DiagramDetector.Shorten(function.Name)}' has no '{end}'", line.Location, $"write '{end}' behind its last line");
             }
 
-            switch (KindOf(next.Text))
+            switch (next.Kind)
             {
                 case LineKind.EndFunction:
                     return !isFunction || hasReturn

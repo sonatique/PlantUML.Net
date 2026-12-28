@@ -47,7 +47,7 @@ internal sealed class ConditionReader(LineReader source, PreprocessorRun run, St
         for (; Source.Peek() is { } line; Source.Next())
         {
             var isHidden = open.TryPeek(out var condition) && !condition.IsRunning;
-            var kind = PreprocessorRun.KindOf(line.Text);
+            var kind = line.Kind;
             if (kind == LineKind.If)
             {
                 var holds = !isHidden && run.Holds(line);

@@ -461,7 +461,7 @@ public class ExpressionReaderTests
         index = 0;
         var before = names.Charged;
         _ = new ExpressionReader(names).Read(Statement("$a.x"), ref index);
-        Assert.InRange(names.Charged - before, 30_002, 31_000);
+        Assert.InRange(names.Charged - before, 31_000, 33_000);
     }
 
     /// <summary>

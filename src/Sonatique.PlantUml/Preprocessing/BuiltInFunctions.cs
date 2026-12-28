@@ -202,12 +202,12 @@ internal static partial class BuiltInFunctions
         }),
         "%strlen" => PreprocessorValue.Of(a[0].Length),
         "%substr" => PreprocessorValue.Of(Part(a[0].ToString(), NumberOf(a[1]), a.Count > 2 ? NumberOf(a[2]) : int.MaxValue)),
-        "%strpos" => PreprocessorValue.Of(a[0].ToString().IndexOf(a[1].ToString(), StringComparison.Ordinal)),
+        "%strpos" => PreprocessorValue.Of(PlaceOf(a[0].ToString(), a[1].ToString(), charge)),
 
         // Java knows these letters, whose other case is no single letter or that of another language; C# does not
         "%upper" => PreprocessorValue.Of(a[0].ToString().ToUpperInvariant().Replace("\u00df", "SS", StringComparison.Ordinal).Replace('\u0131', 'I')),
-        "%lower" => PreprocessorValue.Of(LastSigma().Replace(a[0].ToString(), "\u03c2").ToLowerInvariant().Replace("\u0130", "i\u0307", StringComparison.Ordinal)),
-        "%splitstr" => ListOf(Split(a[0].ToString(), a[1].ToString()), charge),
+        "%lower" => PreprocessorValue.Of(Lower(a[0].ToString(), charge)),
+        "%splitstr" => ListOf(Split(a[0].ToString(), a[1].ToString(), charge), charge),
         "%splitstr_regex" => ListOf(new SplitPattern(a[1].ToString(), charge).Split(a[0].ToString()), charge),
         "%chr" => PreprocessorValue.Of(NumberOf(a[0]) is >= 0 and <= 0x10FFFF and var code
             ? code is >= 0xD800 and <= 0xDFFF ? ((char)code).ToString() : char.ConvertFromUtf32(code)
@@ -311,7 +311,7 @@ internal static partial class BuiltInFunctions
         long number = 0;
         foreach (var c in digits)
         {
-            var digit = char.IsAsciiHexDigit(c) ? Convert.ToInt32(c.ToString(), 16) : CharUnicodeInfo.GetDecimalDigitValue(c);
+            var digit = char.IsAsciiLetter(c) ? (c | 0x20) - 'a' + 10 : CharUnicodeInfo.GetDecimalDigitValue(c);
             number = (number * radix) + digit;
             if (digit < 0 || digit >= radix || number > 1L + int.MaxValue)
             {
@@ -344,13 +344,41 @@ internal static partial class BuiltInFunctions
     private static partial Regex LastSigma();
 
     /// <summary>
+    ///     Writes a text in small letters, as Java does.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="charge">Charges work to the budget of the call.</param>
+    /// <returns>The text in small letters.</returns>
+    private static string Lower(string text, Action<long> charge)
+    {
+        charge(text.AsSpan().Count('\u03a3'));
+        return LastSigma().Replace(text, "\u03c2").ToLowerInvariant().Replace("\u0130", "i\u0307", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Finds the first place of a text in another one.
+    /// </summary>
+    /// <param name="text">The text to look in.</param>
+    /// <param name="part">The text to look for.</param>
+    /// <param name="charge">Charges work to the budget of the call.</param>
+    /// <returns>The index, or -1.</returns>
+    private static int PlaceOf(string text, string part, Action<long> charge)
+    {
+        // At each place nearly the whole part can fit, so the work is the product of the lengths
+        charge(Math.Max(0L, text.Length - part.Length) * part.Length / 512);
+        return text.IndexOf(part, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Cuts a text at each of some characters (Java's <c>StringTokenizer</c>).
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="separators">The characters.</param>
+    /// <param name="charge">Charges work to the budget of the call.</param>
     /// <returns>The pieces that are not empty.</returns>
-    private static List<string> Split(string text, string separators)
+    private static List<string> Split(string text, string separators, Action<long> charge)
     {
+        charge(separators.Length);
         var cuts = separators.EnumerateRunes().ToHashSet();
         var pieces = new List<string>();
         var (start, index) = (0, 0);

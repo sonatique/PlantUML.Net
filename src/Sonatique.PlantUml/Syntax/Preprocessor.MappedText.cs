@@ -128,6 +128,9 @@ internal sealed class SourceStatement
     /// <summary>The offset in the original text of every character, plus one for the end of the statement.</summary>
     private readonly int[] _origins;
 
+    /// <summary>The kind of the line, or -1 before somebody asks. (One number, so two threads that ask get the same.)</summary>
+    private LineKind _kind = (LineKind)(-1);
+
     /// <summary>
     ///     Initializes a statement.
     /// </summary>
@@ -158,6 +161,11 @@ internal sealed class SourceStatement
     ///     Gets the statement text (trimmed, comments removed, variables and macros substituted).
     /// </summary>
     public string Text { get; }
+
+    /// <summary>
+    ///     Gets what the preprocessor does with the line. It is kept, since each of its readers asks for it in each turn.
+    /// </summary>
+    public LineKind Kind => _kind < 0 ? _kind = PreprocessorRun.KindOf(Text) : _kind;
 
     /// <summary>
     ///     Gets the white space that was before the statement, which counts in the lines of a text block.

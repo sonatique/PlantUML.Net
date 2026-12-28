@@ -17,8 +17,11 @@ internal static partial class JsonText
     /// <summary>The units of each character of a text that is read. The value of two characters takes about 80 bytes.</summary>
     public const long UnitsOfCharacter = 8;
 
+    /// <summary>The length of an object, as it is written, whose keys are looked at in one unit.</summary>
+    public const int LengthOfSearch = 16;
+
     /// <summary>The units of a text that starts as JSON and has a mistake, which is an exception.</summary>
-    private const long UnitsOfMistake = 300;
+    private const long UnitsOfMistake = 1_200;
 
     /// <summary>
     ///     Writes a value as PlantUML does: without blanks, with every key that is there twice, and numbers as they were
@@ -61,8 +64,20 @@ internal static partial class JsonText
     /// <param name="value">The object.</param>
     /// <param name="name">The key.</param>
     /// <returns>The member, or null when there is none or the value is no object.</returns>
-    public static JsonValue? Member(JsonValue value, string name) =>
-        (value as JsonObject)?.Members.LastOrDefault(m => m.Key.Text == name).Value;
+    public static JsonValue? Member(JsonValue value, string name)
+    {
+        // (a loop and no query, which would take more memory than the rest of a long path)
+        var members = (value as JsonObject)?.Members ?? [];
+        for (var i = members.Count - 1; i >= 0; i--)
+        {
+            if (members[i].Key.Text == name)
+            {
+                return members[i].Value;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     ///     Gets an item of an array.
@@ -107,11 +122,18 @@ internal static partial class JsonText
     }
 
     /// <summary>
-    ///     Gets the units of <see cref="Read"/>.
+    ///     Gets the units of <see cref="Read"/>, to charge before it.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>The units.</returns>
-    public static long UnitsOf(string text) => StartsAsJson(text) ? UnitsOfMistake + (UnitsOfCharacter * text.Length) : text.Length;
+    public static long UnitsOf(string text) => (StartsAsJson(text) ? UnitsOfCharacter : 1L) * text.Length;
+
+    /// <summary>
+    ///     Gets the units to charge when <see cref="Read"/> has found no value.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The units: 0 for a text that does not start as JSON, which needs no exception.</returns>
+    public static long UnitsOfNoValue(string text) => StartsAsJson(text) ? UnitsOfMistake : 0;
 
     /// <summary>
     ///     Finds what stands in a text for a name whose value is JSON: the value, or what the path behind the name leads

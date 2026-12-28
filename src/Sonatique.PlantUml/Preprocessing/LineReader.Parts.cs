@@ -33,7 +33,7 @@ internal sealed class PartReader(LineReader source, PreprocessorRun run) : Upper
     {
         while (!IsInPart)
         {
-            if (Source.Peek() is not { } line || PreprocessorRun.KindOf(line.Text) != LineKind.StartPart)
+            if (Source.Peek() is not { } line || line.Kind != LineKind.StartPart)
             {
                 return Source.Peek();
             }

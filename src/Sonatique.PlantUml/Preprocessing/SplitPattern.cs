@@ -24,8 +24,14 @@ internal sealed class SplitPattern
     /// <summary>The most forks that are remembered, 6 for each character of the longest text; one takes about 30 bytes.</summary>
     private const int MostTried = 320_000;
 
-    /// <summary>The units to remember a fork.</summary>
+    /// <summary>The units to remember a fork, on top of one for 8 groups that repeat, whose places are looked at.</summary>
     private const int UnitsOfTried = 2;
+
+    /// <summary>The units of a character of the pattern, for which a letter in any case takes 300 bytes and 400 ns.</summary>
+    private const long UnitsOfElement = 10;
+
+    /// <summary>The units of a step, which has 32 bytes and is copied while the lists grow.</summary>
+    private const long UnitsOfStep = 3;
 
     /// <summary>The names of the kinds of characters (<c>\p{Lu}</c>), in the order of <see cref="UnicodeCategory"/>.</summary>
     private static readonly string[] Categories =
@@ -83,7 +89,7 @@ internal sealed class SplitPattern
     {
         _pattern = pattern;
         _charge = charge;
-        charge(pattern.Length);
+        charge(UnitsOfElement * pattern.Length);
         _steps = ReadChoice();
         if (_index < pattern.Length)
         {
@@ -256,7 +262,7 @@ internal sealed class SplitPattern
             return true;
         }
 
-        _charge(UnitsOfTried);
+        _charge(UnitsOfTried + (_slots.Length / 8));
         var slots = 0UL;
         for (var i = 0; i < _slots.Length; i++)
         {
@@ -583,7 +589,7 @@ internal sealed class SplitPattern
         }
 
         _index++;
-        return new Step(Kind.Character, Accepts: Accepts, Work: 1 + (members.Count / 8));
+        return new Step(Kind.Character, Accepts: Accepts, Work: 1 + (members.Count / 6));
 
         bool Accepts(int code)
         {
@@ -705,7 +711,7 @@ internal sealed class SplitPattern
             throw SvekSyntax.Error($"the regular expression '{DiagramDetector.Shorten(_pattern)}' is too large", default, "use smaller counts in { }, or a shorter pattern");
         }
 
-        _charge(steps);
+        _charge(UnitsOfStep * steps);
         return (int)steps;
     }
 

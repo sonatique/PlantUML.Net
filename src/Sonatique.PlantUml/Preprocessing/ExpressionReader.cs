@@ -87,8 +87,8 @@ internal sealed class ExpressionReader(IExpressionNames names)
     /// <summary>What to write, for something that cannot stand in an expression.</summary>
     private const string Signs = "put a text in quotes; the signs are + - * / == != < <= > >= && ||";
 
-    /// <summary>The units for a value or a sign, and for a character of JSON: about 150 ns.</summary>
-    private const long UnitsOfStep = 5;
+    /// <summary>The units for a value or a sign, which takes about 100 bytes until the expression ends.</summary>
+    private const long UnitsOfStep = 10;
 
     /// <summary>The units for a word with a path: a text that looks like JSON and is none costs an exception, about 5 microseconds.</summary>
     private const long UnitsOfPath = 150;
@@ -498,7 +498,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
             var root = index == 0 ? null : names.Variable(word[..index]);
 
             // A key is looked for one by one, which is quick beside the writing of a value of that length
-            names.Charge(UnitsOfPath + ((root?.Length ?? 0) / 64), statement.Locate(first));
+            names.Charge(UnitsOfPath + ((root?.Length ?? 0) / JsonText.LengthOfSearch), statement.Locate(first));
             string text;
             if (root?.Json is null)
             {
@@ -518,7 +518,13 @@ internal sealed class ExpressionReader(IExpressionNames names)
             }
 
             names.Charge(JsonText.UnitsOf(text), statement.Locate(first));
-            return JsonText.Read(text, statement.Locate(first)) is { } json ? PreprocessorValue.Of(json) : PreprocessorValue.Of(text);
+            if (JsonText.Read(text, statement.Locate(first)) is { } json)
+            {
+                return PreprocessorValue.Of(json);
+            }
+
+            names.Charge(JsonText.UnitsOfNoValue(text), statement.Locate(first));
+            return PreprocessorValue.Of(text);
         }
 
         /// <summary>

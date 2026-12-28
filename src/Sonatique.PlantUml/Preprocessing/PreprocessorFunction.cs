@@ -46,6 +46,11 @@ internal sealed record PreprocessorFunction(
     bool IsFinal)
 {
     /// <summary>
+    ///     Gets the length of the names of all parameters, which each call looks up.
+    /// </summary>
+    public int NameLength { get; } = Parameters.Sum(p => p.Name.Length);
+
+    /// <summary>
     ///     Gets a value indicating whether it is a macro, whose arguments in a line are texts and have no names.
     /// </summary>
     public bool IsMacro => Kind is FunctionKind.Macro or FunctionKind.LongMacro;

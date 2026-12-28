@@ -103,8 +103,9 @@ internal sealed class PlantUmlLimits
     ///         it includes, each counted once, so that a hostile text is refused before it is preprocessed.
     ///     </para>
     ///     <para>
-    ///         One value of the preprocessor has at most the 50,000 characters of the default, a JSON value as it is written,
-    ///         and so have the values of all <c>!define</c> lines together. This bounds a value that doubles in a loop.
+    ///         One value of the preprocessor has at most the 50,000 characters of the default, a JSON value as it is
+    ///         written. A text whose names are replaced by their values, and the values of all <c>!define</c> lines
+    ///         together, have at most this limit. This bounds a value that doubles in a loop.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>
@@ -178,11 +179,11 @@ internal sealed class PlantUmlLimits
     ///         bounded by this too: at most about 6 bytes for a unit, 300 MB for the default.
     ///     </para>
     ///     <para>
-    ///         A unit stands for about 30 ns of the layout of a graph on a desktop computer, and for no more of the
-    ///         reading, so the default is about 1.5 seconds; the first diagrams of a process can take twice as long. A
-    ///         diagram of 200 linked elements without packages seldom needs more than 25,000,000 units, and the reading of
-    ///         a program with a large library of macros some 8,000,000. The same diagram always needs the same number, on
-    ///         every computer.
+    ///         A unit stands for about 30 ns of the layout of a graph on a desktop computer, and for 5 to 40 ns of the
+    ///         reading, so the default is at most about 2 seconds; the first diagrams of a process can take twice as long.
+    ///         A diagram of 200 linked elements without packages seldom needs more than 25,000,000 units, and the reading
+    ///         of a program with a large library of macros some 9,000,000. The same diagram always needs the same number,
+    ///         on every computer.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>

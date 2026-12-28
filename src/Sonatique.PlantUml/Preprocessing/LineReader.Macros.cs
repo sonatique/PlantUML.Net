@@ -20,7 +20,7 @@ internal sealed class MacroReader(LineReader source, LineReader bodies, Preproce
     {
         for (; Source.Peek() is { } line; Source.Next())
         {
-            if (PreprocessorRun.KindOf(line.Text) is not (LineKind.Macro or LineKind.LongMacro))
+            if (line.Kind is not (LineKind.Macro or LineKind.LongMacro))
             {
                 return line;
             }

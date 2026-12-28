@@ -516,18 +516,19 @@ public class PlantUmlHardeningTests
     [Theory]
     [InlineData("endless loop", "the loops go back more than 999 times")]
     [InlineData("1,000 lines in 1,000 turns", "the diagram is longer than the limit of 50000 characters after preprocessing")]
-    [InlineData("1,000 values in 1,000 turns", "the text needs too much work to expand", 750)]
+    [InlineData("1,000 values in 1,000 turns", "the text needs too much work to expand", 550)]
     [InlineData("a procedure that calls itself twice", "more than 200 calls stand inside each other")]
-    [InlineData("a procedure that calls itself twice, 190 deep", "the text needs too much work to expand", 700)]
+    [InlineData("a procedure that calls itself twice, 190 deep", "the text needs too much work to expand", 550)]
     [InlineData("doubled text", "a value is longer than the limit of 50000 characters")]
     [InlineData("doubled JSON", "a value is longer than the limit of 50000 characters")]
+    [InlineData("JSON with 46,000 blanks in a line of a loop", "the JSON value that starts here is still open, and the diagram is longer")]
     [InlineData("30 macros that use the last one twice", "a value is longer than the limit of 50000 characters")]
-    [InlineData("30 macros without a text", "the text needs too much work to expand", 700)]
+    [InlineData("30 macros without a text", "the text needs too much work to expand", 550)]
     [InlineData("files that include each other", "more than 32 files and parts stand inside each other")]
     [InlineData("files that include each other twice, 31 deep", "the text needs too much work to expand", 450)]
     [InlineData("1,000 files", "the diagram asks for more than 100 files")]
     [InlineData("5,000 functions of one name", "more than 200 calls stand inside each other")]
-    [InlineData("5,000 functions of one name in 990 turns", "the text needs too much work to expand", 1_100)]
+    [InlineData("5,000 functions of one name in 990 turns", "the text needs too much work to expand", 950)]
     [InlineData("50,000 signs", "the diagram is longer than the limit of 50000 characters after preprocessing")]
     public void PlantUmlHardening_EndlessOrGrowingProgram_IsRefused(string name, string words, int megabytes = 300)
     {
@@ -542,6 +543,7 @@ public class PlantUmlHardeningTests
             "a procedure that calls itself twice, 190 deep" => "!procedure $p($n)\n!if $n > 0\n$p($n - 1)\n$p($n - 1)\n!endif\n!endprocedure\n$p(190)",
             "doubled text" => "!$a = \"ab\"\n!while 1\n!$a = $a + $a\n!endwhile",
             "doubled JSON" => "!$j = {\"a\": 1}\n!while 1\n!$j = %json_add($j, \"x\", $j)\n!endwhile",
+            "JSON with 46,000 blanks in a line of a loop" => $"!$j = [\n!foreach $x in [{Repeat("1,", 960)}1]\n{new string(' ', 46_000)}1,\n!endfor\n1]",
             "30 macros that use the last one twice" => $"{Macros("aa")}A -> B : M30(1)",
             "30 macros without a text" => $"{Macros("")}A -> B : M30(1)",
             "files that include each other" => "!include_many a",
@@ -576,6 +578,84 @@ public class PlantUmlHardeningTests
     }
 
     /// <summary>
+    ///     Validates that the forms which take the most time or memory for their length are charged for it, so that the
+    ///     budget of work ends them in time: with fewer units, or more bytes for each, a short text could run for a minute
+    ///     or fill the memory.
+    /// </summary>
+    /// <param name="name">The name of the program.</param>
+    /// <param name="units">The least units, each of which stands for at most 40 ns. They are the same on every computer.</param>
+    /// <param name="bytes">The most bytes that it allocates for a unit.</param>
+    [Theory]
+    [InlineData("place of a text that nearly fits everywhere", 650_000)]
+    [InlineData("function whose parameter has a long name", 270_000)]
+    [InlineData("line of many words behind a '!'", 2_000_000)]
+    [InlineData("sign in a line", 800_000)]
+    [InlineData("object put into an object again and again", 2_390_000)]
+    [InlineData("object with a long key put into again and again", 2_190_000)]
+    [InlineData("member that is not there, in a line", 570_000)]
+    [InlineData("member that is not there, in an expression", 588_000)]
+    [InlineData("long path of names", 400_000, 20)]
+    [InlineData("long path of brackets", 2_540_000)]
+    [InlineData("many signs to split at", 270_000)]
+    [InlineData("long regular expression", 141_000)]
+    [InlineData("long set of a regular expression", 456_000)]
+    [InlineData("large count of a regular expression", 298_000)]
+    [InlineData("many groups of a regular expression", 840_000)]
+    [InlineData("lines of a procedure as a text", 291_000)]
+    [InlineData("small letters at the end of a word", 115_000)]
+    [InlineData("number of many zeros", 230_000)]
+    [InlineData("steps of an expression", 220_000)]
+    [InlineData("expression in a text", 484_000)]
+    [InlineData("names with an empty value", 600_000)]
+    [InlineData("JSON with a mistake deep in it", 154_000)]
+    public void PlantUmlHardening_DearForm_PaysForItsWork(string name, long units, int bytes = 50)
+    {
+        // Arrange
+        const string Members = "\"\":1,";
+        var text = name switch
+        {
+            "place of a text that nearly fits everywhere" => $"{Doubled("$a", "a", 14)}{Doubled("$b", "b", 14)}!$p = %substr($a, 0, 16000) + \"cb\"\n!$t = $a + $b\n!$x = %strpos($t, $p)",
+            "function whose parameter has a long name" => $"!function $f(${Repeat("b", 40_000)}=1, $a=2) return 1\n{Repeat("!$x = $f($a=1)\n", 100)}",
+            "line of many words behind a '!'" => Called(Repeat("!" + Repeat("FINAL ", 1_000) + "\n", 7), 50),
+            "sign in a line" => $"!$a = 1\n{Called(Repeat("$", 40_000), 10)}",
+            "object put into an object again and again" => $"!$a = {{\"\": {{{Repeat(Members, 5_000)}\"\":1}}}}\n!$b = {{{Repeat("\"\":{},", 100)}\"\":{{}}}}\n!$x = %json_set($a, $b)",
+            "object with a long key put into again and again" => $"!$a = {{\"\": {{\"{Repeat("a", 30_000)}\":1}}}}\n!$b = {{{Repeat("\"\":{},", 1_000)}\"\":{{}}}}\n!$x = %json_set($a, $b)",
+            "member that is not there, in a line" => $"!$o = {{{Repeat(Members, 8_000)}\"\":1}}\n{Repeat("$o.x ", 100)}",
+            "member that is not there, in an expression" => $"!$o = {{{Repeat(Members, 8_000)}\"\":1}}\n{Repeat("!$x = $o.x\n", 100)}",
+            "long path of names" => $"!$o = {Repeat("{\"a\":", 31)}1{Repeat("}", 31)}\n{Called($"!log {Repeat($"$o{Repeat(".a", 31)} ", 300)}", 10)}",
+            "long path of brackets" => $"!$l = {Repeat("[", 31)}1{Repeat("]", 31)}\n{Called($"!log {Repeat($"$l{Repeat("[0]", 31)} ", 300)}", 10)}",
+            "many signs to split at" => $"!$a = \"{string.Concat(Enumerable.Range(0x4E00, 20_000).Select(c => (char)c))}\"\n{Repeat("!$x = %splitstr(\"\", $a)\n", 10)}",
+            "long regular expression" => $"!$x = %splitstr_regex(\"\", \"{Repeat("a", 9_900)}\")",
+            "long set of a regular expression" => $"!$x = %splitstr_regex(\"\", \"[{Repeat("a", 40_000)}]\")",
+            "large count of a regular expression" => Repeat("!$x = %splitstr_regex(\"\", \"a{9900}\")\n", 10),
+            "many groups of a regular expression" => $"!$x = %splitstr_regex(\"{Repeat("a", 1_000)}\", \"{Repeat("(?:xy)?", 64)}z\")",
+            "lines of a procedure as a text" => $"{Doubled("$n", "a\" + %chr(10) + \"b", 14)}!procedure $p()\na$n\n!endprocedure\n!$x = %retrieve_procedure(\"$p\")",
+            "small letters at the end of a word" => $"{Doubled("$a", "\u03A3", 15)}!$x = %lower($a)",
+            "number of many zeros" => $"{Doubled("$a", "0", 15)}{Repeat("!$x = %intval($a)\n", 20)}",
+            "steps of an expression" => $"!$x = 1{Repeat("<1", 10_000)}",
+            "names with an empty value" => $"!$a = \"\"\n{Called(Repeat("$a", 20_000), 5)}",
+            "expression in a text" => $"{Doubled("$a", "(", 14)}{Doubled("$b", ")", 14)}!$c = $a + \"1\" + $b\n{Repeat("!$x = %eval($c)\n", 5)}",
+            "JSON with a mistake deep in it" => Repeat($"!$x = %str2json(\"{Repeat("[", 31)}x\")\n", 100),
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+        var used = 0L;
+
+        // Act
+        var (error, allocated) = OnSmallStack(token => used = Preprocessor.Run(text, PlantUmlLimits.Default, token).Work.Used);
+
+        // Assert
+        Assert.Null(error);
+        Assert.InRange(used, units, PlantUmlLimits.Default.MaxLayoutWork);
+        Assert.InRange(allocated, 0, bytes * used);
+
+        static string Repeat(string part, int count) => string.Concat(Enumerable.Repeat(part, count));
+
+        static string Doubled(string variable, string value, int times) => $"!{variable} = \"{value}\"\n{Repeat($"!{variable} = {variable} + {variable}\n", times)}";
+
+        static string Called(string body, int count) => $"!function $f()\n{body}\n!return 1\n!endfunction\n{Repeat("!$x = $f()\n", count)}";
+    }
+
+    /// <summary>
     ///     Validates that a cancel ends the reading: in a loop that would go on for days without a limit of work, and in
     ///     the function for the files, which is not called a second time.
     /// </summary>
@@ -590,7 +670,7 @@ public class PlantUmlHardeningTests
         var asked = 0;
 
         // Act
-        var (inLoop, _) = OnSmallStack(_ => Preprocessor.Run(Days, new PlantUmlLimits { MaxLayoutWork = long.MaxValue }, later.Token, CancelLater));
+        var (inLoop, _) = OnSmallStack(_ => Preprocessor.Run(Days, new PlantUmlLimits { MaxLayoutWork = 2_000_000_000 }, later.Token, CancelLater));
         var (inFunction, _) = OnSmallStack(_ => PlantUmlDiagram.ToSvg("@startuml\n!include a\n!include b\nA -> B\n@enduml", CancelNow, now.Token));
 
         // Assert
@@ -620,7 +700,7 @@ public class PlantUmlHardeningTests
     public void PlantUmlHardening_WorkOfReadingAndDrawing_IsOneBudget()
     {
         // Arrange
-        const string Program = "!$i = 0\n!while $i < 990\n!$i = $i + 1\n!endwhile\n";
+        const string Program = "!$i = 0\n!while $i < 800\n!$i = $i + 1\n!endwhile\n";
         var graph = string.Concat(Enumerable.Range(0, 48).Select(i => $"C{i} --> C{((i * 5) + 3) % 48}\n"));
         var limit = Preprocessor.Run(Program + graph, PlantUmlLimits.Default, default).Work.Used * 10 / 9;
 

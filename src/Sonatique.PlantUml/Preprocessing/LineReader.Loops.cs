@@ -26,7 +26,7 @@ internal abstract class LoopReader(LineReader source, PreprocessorRun run, LineK
         for (; Source.Peek() is { } line; Source.Next())
         {
             // (this method is on the stack twice for each call that stands in a condition, so it has few locals)
-            var kind = PreprocessorRun.KindOf(line.Text);
+            var kind = line.Kind;
             if (kind == start)
             {
                 Open(line);
@@ -121,7 +121,7 @@ internal abstract class LoopReader(LineReader source, PreprocessorRun run, LineK
                 return false;
             }
 
-            var kind = PreprocessorRun.KindOf(line.Text);
+            var kind = line.Kind;
             level += kind == start ? 1 : kind == end ? -1 : 0;
         }
 

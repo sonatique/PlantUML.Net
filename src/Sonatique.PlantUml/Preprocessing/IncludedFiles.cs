@@ -209,7 +209,7 @@ internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits 
         // (as in PlantUML a header has no meaning here, and a part in it is one)
         foreach (var line in RawLines.Read(file, 0, EndOf(file), joinsLines: true, hasTags: false, hasHeader: false))
         {
-            switch (PreprocessorRun.KindOf(line.Text))
+            switch (line.Kind)
             {
                 case LineKind.StartPart when open is not null:
                     throw PreprocessorRun.PartNotClosed(open, line);

@@ -132,7 +132,7 @@ internal sealed class AssignmentReader(LineReader source, PreprocessorRun run) :
     {
         while (Source.Peek() is { } line)
         {
-            if (PreprocessorRun.KindOf(line.Text) != LineKind.Assignment)
+            if (line.Kind != LineKind.Assignment)
             {
                 return line;
             }

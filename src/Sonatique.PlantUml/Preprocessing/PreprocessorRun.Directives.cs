@@ -412,7 +412,7 @@ internal sealed partial class PreprocessorRun
     /// <returns>The value of a <c>!return</c>, or null.</returns>
     private PreprocessorValue? Execute(SourceStatement line)
     {
-        var kind = KindOf(line.Text);
+        var kind = line.Kind;
         if (kind is LineKind.Define or LineKind.Undef or LineKind.Assert or LineKind.Log or LineKind.DumpMemory or LineKind.Option or LineKind.Return)
         {
             _ = CheckWord(line);
@@ -629,7 +629,7 @@ internal sealed partial class PreprocessorRun
 
         var joined = new SourceStatement.Builder();
         var last = line;
-        var length = line.Text.Length;
+        var length = line.WholeLength;
         var depths = (_calls, _texts);
         joined.Append(line);
         while (depth > 0)
@@ -639,7 +639,7 @@ internal sealed partial class PreprocessorRun
             {
                 source.Next();
                 next = source.Peek();
-                Charge(1 + (next?.Text.Length ?? 0), line.Location);
+                Charge(1 + (next?.WholeLength ?? 0), line.Location);
                 if (length > (long)limits.MaxTextSize * Preprocessor.SourceLengthFactor)
                 {
                     // (only a loop brings more characters than the whole text has)
@@ -664,7 +664,7 @@ internal sealed partial class PreprocessorRun
             }
 
             last = next;
-            length += next.Text.Length;
+            length += next.WholeLength;
             joined.Append(next);
             Follow(next.Text);
         }

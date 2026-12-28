@@ -31,7 +31,13 @@ internal static partial class BuiltInFunctions
     private static PreprocessorValue FromText(string text, Action<long> charge)
     {
         charge(JsonText.UnitsOf(text));
-        return JsonText.Read(text, default) is { } json ? PreprocessorValue.Of(json) : PreprocessorValue.Of(string.Empty);
+        if (JsonText.Read(text, default) is { } json)
+        {
+            return PreprocessorValue.Of(json);
+        }
+
+        charge(JsonText.UnitsOfNoValue(text));
+        return PreprocessorValue.Of(string.Empty);
     }
 
     /// <summary>
@@ -159,8 +165,8 @@ internal static partial class BuiltInFunctions
     /// <returns>The new object.</returns>
     private static JsonObject Merge(JsonObject first, IReadOnlyList<(JsonScalar Key, JsonValue Value)> second, bool deep, Action<long> charge)
     {
-        // The members are copied again for each member with the same key
-        charge(1L + first.Members.Count + second.Count);
+        // The members are copied, and their keys looked at, again for each member with the same key
+        charge(1L + (4L * (first.Members.Count + second.Count)) + (first.Length / JsonText.LengthOfSearch));
         var members = first.Members.ToList();
         var places = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (i, (key, _)) in members.Index())

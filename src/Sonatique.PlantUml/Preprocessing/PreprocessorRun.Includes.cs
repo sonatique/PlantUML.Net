@@ -51,7 +51,7 @@ internal sealed partial class PreprocessorRun
         for (source.Next(); source.Peek() is { } next; source.Next())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            switch (KindOf(next.Text))
+            switch (next.Kind)
             {
                 case LineKind.EndPart:
                     _parts[name] = lines;

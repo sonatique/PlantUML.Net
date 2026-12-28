@@ -91,7 +91,7 @@ public class JsonTextTests
 
     /// <summary>
     ///     Validates that a text which starts as a number and is none, such as a date, is found without an exception, whose
-    ///     time a loop would need again and again, and that a text which starts as JSON is charged for one.
+    ///     time a loop would need again and again, and that only a text which starts as JSON is charged for one.
     /// </summary>
     [Fact]
     public void JsonText_Read_NoNumber_ThrowsNoException()
@@ -111,7 +111,8 @@ public class JsonTextTests
         }
 
         Assert.Null(JsonText.Read(" [x", default));
-        Assert.Equal((10, 380), (JsonText.UnitsOf("2026-12-28"), JsonText.UnitsOf(" [ 1, 2 ]x")));
+        Assert.Equal((10, 80), (JsonText.UnitsOf("2026-12-28"), JsonText.UnitsOf(" [ 1, 2 ]x")));
+        Assert.Equal((0, 1_200), (JsonText.UnitsOfNoValue("2026-12-28"), JsonText.UnitsOfNoValue(" [ 1, 2 ]x")));
 
         void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e) => thrown += Environment.CurrentManagedThreadId == thread ? 1 : 0;
     }
