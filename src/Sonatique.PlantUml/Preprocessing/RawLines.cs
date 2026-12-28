@@ -230,14 +230,16 @@ internal static class RawLines
     }
 
     /// <summary>
-    ///     Skips blanks, but not a no-break space, which PlantUML does not take for one before a tag or an argument.
+    ///     Skips what Java takes for a blank, as PlantUML does before a tag or an argument: also U+001C to U+001F, but no
+    ///     no-break space and not U+0085.
     /// </summary>
     /// <param name="text">The line.</param>
     /// <param name="index">The place to start at.</param>
     /// <returns>The index of the next other character, or the length of the line.</returns>
     internal static int SkipBlanks(string text, int index = 0)
     {
-        while (index < text.Length && char.IsWhiteSpace(text[index]) && text[index] is not ('\u00a0' or '\u2007' or '\u202f' or '\u0085'))
+        while (index < text.Length && (text[index] is >= '\u001c' and <= '\u001f'
+            || (char.IsWhiteSpace(text[index]) && text[index] is not ('\u00a0' or '\u2007' or '\u202f' or '\u0085'))))
         {
             index++;
         }

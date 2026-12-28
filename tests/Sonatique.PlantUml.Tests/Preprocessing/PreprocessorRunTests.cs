@@ -152,6 +152,7 @@ public partial class PreprocessorRunTests
     [InlineData("/'''a'''/@pauselines\nb", "@pauselines", "b")]
     [InlineData("a\n@pause \\/' c '/\n@unpause\nb", "a", "b")]
     [InlineData("a\n\u00a0@pause\n!exit\u00a0\nb", "a", "@pause", "!exit", "b")]
+    [InlineData("a\n\u001c@pause\nb\n\u001f@unpause\nc\n\u001d!exit\u001e\nd", "a", "c")]
     [InlineData("a\n@pause\nx \\\n @unpause\nb", "a", "b")]
     [InlineData("a\n' b \\\n@pause\nc", "a")]
     [InlineData("a\n@pause\n/' x\n@unpause\nb\n/' y '/\nc", "a", "b", "c")]

@@ -445,7 +445,7 @@ internal sealed partial class PreprocessorRun
             }
 
             Charge(UnitsOfParameter, statement.Location);
-            index = isNamed ? equals + 1 : index;
+            index = isNamed ? RawLines.SkipBlanks(text, equals + 1) : index;
             var value = isUnquoted ? ReadUnquoted(statement, ref index) : Expressions.ReadArgument(statement, ref index);
             if (!isNamed)
             {

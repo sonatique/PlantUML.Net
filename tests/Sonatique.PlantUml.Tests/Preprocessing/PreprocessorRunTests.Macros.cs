@@ -291,13 +291,15 @@ public partial class PreprocessorRunTests
 
     /// <summary>
     ///     Validates that a no-break space before an argument without quotes is a part of it, as in PlantUML, also when the
-    ///     argument has nothing else. The other blanks go. A function without <c>!unquoted</c> takes it for a blank.
+    ///     argument has nothing else, and so is U+0085. The other blanks go, also behind the name of an argument. A function
+    ///     without <c>!unquoted</c> takes it for a blank.
     /// </summary>
     /// <param name="space">The space.</param>
     [Theory]
     [InlineData('\u00a0')]
     [InlineData('\u2007')]
     [InlineData('\u202f')]
+    [InlineData('\u0085')]
     public void PreprocessorRun_NoBreakSpaceBeforeAnArgument_IsAPartOfIt(char space)
     {
         const string Text = """
@@ -319,6 +321,7 @@ public partial class PreprocessorRunTests
         {
             ("M(#x)", "<#x>"), ("M( #x )", "<#x>"), ("M(#)", "<#>"), ("M(# )", "<#>"), ("M(#,#x)", "<#|#x>"), ("M(1, #)", "<1|#>"), ("M(#\"x\")", "<#\"x\">"),
             ("M(\u3000x,\u3000y)", "<x|y>"), ("$u(#x)", "<#x|2>"), ("$u(#)", "<#|2>"), ("$u(#$b=1)", "<#$b=1|2>"), ("$u(\u3000x,\u3000y)", "<x|y>"), ("$f(#\"x\",#3)", "<x|3>"),
+            ("$u(1, $b=#x)", "<1|#x>"), ("$u(1, $b=\u3000\"x\")", "<1|x>"), ("$u(1, $b=\u001f\"x\")", "<1|x>"), ("$u(1,\u001c$b=3)", "<1|3>"), ("$f(\u001f\"x\",\u001d3)", "<x|3>"),
         })
         {
             Assert.Equal($"B : {expected}".Replace('#', space), Assert.Single(Run($"{Text}B : {call}".Replace('#', space))).Text);
