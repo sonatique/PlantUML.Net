@@ -142,7 +142,7 @@ internal sealed partial class DescriptionParser
         if (MixingKeywords.Contains(word))
         {
             throw Error(
-                $"'{word}' is not an element of a {_type} diagram, which {_typeLine} makes this",
+                $"'{word}' is not an element of a {_type} diagram, which {_typeLine.NameFor(statement.Location)} makes this",
                 statement.Location,
                 MixingHint);
         }

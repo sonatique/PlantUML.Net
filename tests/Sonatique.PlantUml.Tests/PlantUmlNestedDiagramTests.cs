@@ -374,11 +374,15 @@ public class PlantUmlNestedDiagramTests
     /// </summary>
     /// <param name="opener">The line that opens the text, or the text and the diagram.</param>
     /// <param name="closer">The line that closes the text.</param>
+    /// <param name="second">The text in the second diagram, which can be the same as the first one.</param>
     [Theory]
-    [InlineData("component # [\n{{", "}}\n]")]
-    [InlineData("component # [{{", "}}]")]
-    [InlineData("note as #\n{{", "}}\nend note")]
-    public void PlantUmlNestedDiagram_TwoFromOnePlace_AreBothDrawn(string opener, string closer)
+    [InlineData("component # [\n{{", "}}\n]", "two")]
+    [InlineData("component # [{{", "}}]", "two")]
+    [InlineData("note as #\n{{", "}}\nend note", "two")]
+    [InlineData("component # [\n{{", "}}\n]", "one")]
+    [InlineData("component # [{{", "}}]", "one")]
+    [InlineData("note as #\n{{", "}}\nend note", "one")]
+    public void PlantUmlNestedDiagram_TwoFromOnePlace_AreBothDrawn(string opener, string closer, string second)
     {
         // Arrange
         (int, string)[] Turn(string name, string text) =>
@@ -389,11 +393,11 @@ public class PlantUmlNestedDiagramTests
         ];
 
         // Act
-        var scene = ParseStatements(null, [(1, "[C]"), .. Turn("A", "one"), .. Turn("B", "two")]).LayoutScene();
+        var scene = ParseStatements(null, [(1, "[C]"), .. Turn("A", "one"), .. Turn("B", second)]).LayoutScene();
         var error = Assert.Throws<PlantUmlException>(() => ParseStatements(null, [(1, "[C]"), .. Turn("A", "one"), .. Turn("B", "wrong")]).LayoutScene());
 
         // Assert
-        Assert.Equal("X X X X Y Y Y Y one two", WordsOf(scene.Items.Where(i => i.Role == "nested")));
+        Assert.Equal($"X X X X Y Y Y Y one {second}", WordsOf(scene.Items.Where(i => i.Role == "nested")));
         Assert.Equal((4, "'what is this' is not a statement of a sequence diagram"), (error.Line, error.Message));
     }
 

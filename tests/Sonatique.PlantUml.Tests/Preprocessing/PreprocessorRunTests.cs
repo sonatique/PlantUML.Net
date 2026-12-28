@@ -165,6 +165,9 @@ public partial class PreprocessorRunTests
     [InlineData("a \\\nb \\/' c '/\nd \\/' c '/\ne", "a b d e")]
     [InlineData("a\n!exit \\\n' c\nx\nb", "a", "!exit", "x", "b")]
     [InlineData("a\n!ex\\\nit\nb", "a", "!exit", "b")]
+    [InlineData("a\nb \\", "a", "b \\")]
+    [InlineData("a\n!exit \nb", "a")]
+    [InlineData("a\n@pause\n\\append x\n@unpause", "a", "x")]
     public void PreprocessorRun_WhatIsLeftOut_IsThatOfPlantUml(string text, params string[] expected) =>
         Assert.Equal(expected, Run(text).Select(s => s.Text));
 

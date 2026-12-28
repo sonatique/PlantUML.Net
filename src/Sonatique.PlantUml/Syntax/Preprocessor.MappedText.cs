@@ -196,7 +196,9 @@ internal sealed class SourceStatement
     public SourceLines Lines { get; }
 
     /// <summary>
-    ///     Gets the index that <see cref="WithIndex"/> gave the statement, for what needs an order: the places have none.
+    ///     Gets the index that <see cref="WithIndex"/> gave the statement, for what needs an order: the places have none. Only
+    ///     the statements that <see cref="DiagramDetector.Detect"/> made for itself have one; in the parsers and in
+    ///     <see cref="DiagramDetector.DetectNext"/> it is 0, and the index in their list stands for it.
     /// </summary>
     public int Index { get; private init; }
 

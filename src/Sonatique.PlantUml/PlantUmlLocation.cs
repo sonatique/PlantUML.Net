@@ -1,4 +1,5 @@
 using System.Globalization;
+using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml;
 
@@ -35,12 +36,15 @@ internal readonly record struct PlantUmlLocation(int Line, int Column)
     public FilePlace? InFile { get; init; }
 
     /// <summary>
-    ///     Gets the line in words, for a message that names a second place: <c>line 5</c>, or
-    ///     <c>line 3 of 'parts/a.puml'</c>.
+    ///     Gets the line in words, for the message of a mistake at another place: <c>line 5</c>,
+    ///     <c>line 3 of 'parts/a.puml'</c>, or <c>line 5 of the diagram</c> when the mistake is in a file, so that nobody looks
+    ///     for the line there.
     /// </summary>
-    public string Named => InFile is { } place
-        ? string.Create(CultureInfo.InvariantCulture, $"line {place.Line} of '{place.Name}'")
-        : string.Create(CultureInfo.InvariantCulture, $"line {Line}");
+    /// <param name="mistake">The place of the mistake.</param>
+    /// <returns>The words.</returns>
+    public string NameFor(PlantUmlLocation mistake) => InFile is { } place
+        ? string.Create(CultureInfo.InvariantCulture, $"line {place.Line} of '{DiagramDetector.Shorten(place.Name)}'")
+        : string.Create(CultureInfo.InvariantCulture, $"line {Line}{(mistake.InFile is null ? null : " of the diagram")}");
 }
 
 /// <summary>

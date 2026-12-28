@@ -30,7 +30,17 @@ internal static class PlantUmlTestHelpers
     public static PlantUmlDocument ParseStatements(SourceLines? lines, params (int Line, string Text)[] statements)
     {
         lines ??= new SourceLines(new string('\n', 20));
-        var made = statements.Select(s => new SourceStatement(s.Text, [.. Enumerable.Repeat(lines.StartOf(s.Line - 1), s.Text.Length + 1)], lines));
+        return ParseStatements([.. statements.Select(s => (lines, s.Line, s.Text))]);
+    }
+
+    /// <summary>
+    ///     Reads statements of several texts: the diagram and its included files.
+    /// </summary>
+    /// <param name="statements">The statements, each with its line table and its line.</param>
+    /// <returns>The document.</returns>
+    public static PlantUmlDocument ParseStatements(params (SourceLines Lines, int Line, string Text)[] statements)
+    {
+        var made = statements.Select(s => new SourceStatement(s.Text, [.. Enumerable.Repeat(s.Lines.StartOf(s.Line - 1), s.Text.Length + 1)], s.Lines));
         return PlantUmlDocument.ParseBlock(new DiagramBlock("uml", new PlantUmlLocation(1, 1), [.. made]), [], PlantUmlLimits.Default, default);
     }
 

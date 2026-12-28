@@ -71,6 +71,6 @@ public sealed class PlantUmlException : Exception
     /// <param name="location">The place of the reason.</param>
     /// <returns>The file and the place in it, or nothing for a place in the text that was given.</returns>
     private static string PlaceInFile(PlantUmlLocation location) => location.InFile is { } place
-        ? string.Create(CultureInfo.InvariantCulture, $"in '{place.Name}', line {place.Line}, column {place.Column}: ")
+        ? string.Create(CultureInfo.InvariantCulture, $"in '{DiagramDetector.Shorten(place.Name)}', line {place.Line}, column {place.Column}: ")
         : string.Empty;
 }

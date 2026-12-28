@@ -668,7 +668,7 @@ internal sealed partial class SequenceParser
         var since = _declared.Contains(index) ? "declared in" : "in use since";
         return new PlantUmlException(
             PlantUmlDiagnosticCodes.StatementUnsupported,
-            $"the participant '{Shorten(participant.Code)}' is {since} {participant.Location.Named}, {consequence}",
+            $"the participant '{Shorten(participant.Code)}' is {since} {participant.Location.NameFor(location)}, {consequence}",
             location,
             hint);
     }

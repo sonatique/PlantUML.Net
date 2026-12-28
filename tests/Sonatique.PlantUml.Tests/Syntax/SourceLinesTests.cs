@@ -26,9 +26,11 @@ public class SourceLinesTests
 
         // Assert
         Assert.Equal((7, 3, new FilePlace("parts/a.puml", 2, 2)), (place.Line, place.Column, place.InFile));
-        Assert.Equal("line 2 of 'parts/a.puml'", place.Named);
+        Assert.Equal("line 2 of 'parts/a.puml'", place.NameFor(place));
+        Assert.Equal("line 2 of 'parts/a.puml'", place.NameFor(new PlantUmlLocation(9, 1)));
         Assert.Null(new SourceLines("[A]\n[B]\n").Locate(5).InFile);
-        Assert.Equal("line 5", new PlantUmlLocation(5, 1).Named);
+        Assert.Equal("line 5", new PlantUmlLocation(5, 1).NameFor(new PlantUmlLocation(9, 1)));
+        Assert.Equal("line 5 of the diagram", new PlantUmlLocation(5, 1).NameFor(place));
     }
 
     /// <summary>
@@ -72,7 +74,8 @@ public class SourceLinesTests
     }
 
     /// <summary>
-    ///     Validates the messages that name the line of another statement: a line of a file has the name of the file.
+    ///     Validates the messages that name the line of another statement: a line of a file has the name of the file, and one
+    ///     of the text itself is not taken for a line of the file with the mistake.
     /// </summary>
     /// <param name="first">The statements before the mistake, from line 2 on.</param>
     /// <param name="mistake">The statement with the mistake.</param>
@@ -85,18 +88,23 @@ public class SourceLinesTests
     public void PlantUmlException_LineOfAnotherStatement_NamesItsFile(string first, string mistake, string reason)
     {
         // Arrange
+        var text = new SourceLines("\n\n\n\n");
         var file = new SourceLines("\n\n\n\n", "parts/a.puml", new PlantUmlLocation(9, 1));
         (int, string)[] statements = first == "goto b" ? [(1, ":a;"), (1, "label b"), (2, first), (4, mistake)] : [(2, first), (4, mistake)];
 
         // Act
         var inText = Assert.Throws<PlantUmlException>(() => ParseStatements(null, statements));
         var inFile = Assert.Throws<PlantUmlException>(() => ParseStatements(file, statements));
+        var inBoth = Assert.Throws<PlantUmlException>(() => ParseStatements([.. statements[..^1].Select(s => (text, s.Item1, s.Item2)), (file, 4, mistake)]));
 
         // Assert
         Assert.Equal((4, reason.Replace("#", "line 2", StringComparison.Ordinal)), (inText.Line, inText.Message));
         Assert.Equal(
             (9, "in 'parts/a.puml', line 4, column 1: " + reason.Replace("#", "line 2 of 'parts/a.puml'", StringComparison.Ordinal)),
             (inFile.Line, inFile.Message));
+        Assert.Equal(
+            (9, "in 'parts/a.puml', line 4, column 1: " + reason.Replace("#", "line 2 of the diagram", StringComparison.Ordinal)),
+            (inBoth.Line, inBoth.Message));
     }
 
     /// <summary>

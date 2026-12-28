@@ -37,6 +37,19 @@ public class PlantUmlRecordsAndExceptionsTests
     }
 
     /// <summary>
+    ///     Validates that a long name of a file is cut in a message, as other names are.
+    /// </summary>
+    [Fact]
+    public void PlantUmlException_LongNameOfAFile_IsCut()
+    {
+        var place = new PlantUmlLocation(4, 12) { InFile = new FilePlace(new string('a', 500) + ".puml", 3, 5) };
+        var cut = new string('a', 57) + "...";
+
+        Assert.Equal($"in '{cut}', line 3, column 5: no", new PlantUmlException(PlantUmlDiagnosticCodes.SyntaxError, "no", place).Message);
+        Assert.Equal($"line 3 of '{cut}'", place.NameFor(default));
+    }
+
+    /// <summary>
     ///     Validates that every code is a distinct <c>plantuml-*</c> identifier.
     /// </summary>
     [Fact]
