@@ -43,8 +43,8 @@ java -jar plantuml-mit-1.2026.10.jar -tsvg -charset UTF-8 -nometadata -Playout=s
 
 ## How the texts are expanded
 
-All sources in `Fixtures/preproc` were written for this library. The same program expands them. In that folder, with an
-absolute path for `<out>`:
+All sources in `Fixtures/preproc`, and the files in its folder `files` that they include, were written for this library.
+The same program expands them. In `Fixtures/preproc`, with an absolute path for `<out>`:
 
 ```
 java -Djava.awt.headless=true -jar plantuml-mit-1.2026.10.jar -preproc -charset UTF-8 -o <out> *.puml
@@ -52,5 +52,6 @@ sed -i 's/\r$//' <out>/*.preproc
 ```
 
 - The second command is for Windows, where the program ends its lines with CR and LF.
+- The program ends with the code 200, because some of these texts are no diagram that it can draw. They are whole.
 - A text that does not end with `@enduml` stands for a mistake in its source: the program stops there.
 - A test compares each line with a statement of ours. Blanks at the end of a line do not count.

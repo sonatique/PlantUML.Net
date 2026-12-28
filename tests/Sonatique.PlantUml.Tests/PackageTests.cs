@@ -58,6 +58,37 @@ public class PackageTests
         Assert.Contains(
             string.Create(CultureInfo.InvariantCulture, $"{limits.MaxTextSize:N0} characters for a diagram, {limits.MaxLabelLength:N0} for one of its texts, {limits.MaxNodes:N0} elements, {limits.MaxEdges} links or messages, {limits.MaxNestingDepth} levels of nesting, and {SceneSvgWriter.MaxSide:N0} pixels for a side"),
             Readme);
+        Assert.Contains(
+            string.Create(CultureInfo.InvariantCulture, $"at most {4 * limits.MaxTextSize:N0} characters together. There can be {PlantUmlLimits.MaxIncludes} files, {PlantUmlLimits.MaxIncludeDepth} of them inside each other, and {PlantUmlLimits.MaxCallDepth} calls inside each other"),
+            Readme);
+    }
+
+    // The two texts give the same drawing: that with the preprocessor, and its lines
+    [Theory]
+    [InlineData("`!$x = 1 + 2`, and `!$x ?= \"value\"` for one that has no value yet", "!$x = 1 + 2\n!$x ?= \"value\"\n!$y ?= \"value\"\nA -> B : $x $y", "A -> B : 3 value")]
+    [InlineData("`!global`, `!local` and `!undef`", "!procedure $p()\n!global $x = 1\n!local $y = 2\n!endprocedure\n$p()\nA -> B : $x $y\n!undef $x\nA -> B : $x", "A -> B : 1 $y\nA -> B : $x")]
+    [InlineData("JSON, which can take several lines, and `$x.name[0]` is a path into it", "!$x = {\n\"name\": [\"Ida\"]\n}\nA -> B : $x.name[0]", "A -> B : Ida")]
+    [InlineData("`!define NAME value`, `!define NAME(a, b=\"x\") text`, and `!definelong` for several lines", "!define N 1\n!define M(a, b=\"x\") a-b\n!definelong L(a)\nA -> B : a\nB -> A : a\n!enddefinelong\nA -> B : N M(2)\nL(3)", "A -> B : 1 2-x\nA -> B : 3\nB -> A : 3")]
+    [InlineData("`!while`, and `!foreach` over a list or the names in an object", "!$i = 0\n!while $i < 2\n!$i = $i + 1\nA -> B : $i\n!endwhile\n!foreach $j in [3]\nA -> B : $j\n!endfor\n!foreach $k in {\"a\": 4}\nA -> B : $k\n!endfor", "A -> B : 1\nA -> B : 2\nA -> B : 3\nA -> B : a")]
+    [InlineData("with defaults (`$a=1`), arguments by their names (`$p(1, $b=2)`), `!unquoted` and `!final`", "!function $f($a=1) return $a\n!final procedure $p($a, $b=1)\nA -> B : $a $b\n!endprocedure\n!unquoted procedure $u($a)\nA -> B : $a\n!endprocedure\n$p(1, $b=2)\n$u(x y)\nA -> B : $f()", "A -> B : 1 2\nA -> B : x y\nA -> B : 1")]
+    [InlineData("`!assert`, `!exit`, `@pause`, `@unpause` and `@append`. `!log` and `!dump_memory` are read, and write nothing", "!assert 1\n!log x\n!dump_memory\nA -> B\n@pause\nlost\n@append B -> A\n@unpause\n!exit\nlost", "A -> B\nB -> A")]
+    [InlineData("such as `%upper(\"a\")`, `%splitstr(\"a,b\", \",\")` or `%json_add($x, \"name\", 1)`", "!$x = {}\nA -> B : %upper(\"a\") %splitstr(\"a,b\", \",\") %json_add($x, \"name\", 1)", "A -> B : A [\"a\",\"b\"] {\"name\":1}")]
+    [InlineData("so `1.5 + 1` is `1.51`, and `10.5 > 9.5` is not true", "!$x = 1.5 + 1\n!if 10.5 > 9.5\nlost\n!else\nA -> B : $x\n!endif", "A -> B : 1.51")]
+    [InlineData("`!else if x` is an `!else` with a remark, as in PlantUML. The word is `!elseif`", "!if 0\n!else if 0\nA -> B : a\n!endif\n!if 0\n!elseif 0\nlost\n!endif", "A -> B : a")]
+    [InlineData("`%upper(\"ſ\")` gives `ſ` there, and `S` in all others", "A -> B : %upper(\"ſ\")", "A -> B : S")]
+    public void Readme_Preprocessor_GivesTheseLines(string words, string text, string lines)
+    {
+        Assert.Contains(words, Readme);
+        Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{lines}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml"));
+    }
+
+    [Fact]
+    public void Readme_MistakeInABodyOrAFile_HasThePlaceItSays()
+    {
+        Assert.Contains("A mistake in a function, a procedure or a macro has the line in it, not the one of the call. A mistake in a file has the line of its `!include`, and the message names the file and the line there", Readme);
+        Assert.Equal(3, Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\n!procedure $p()\n!$x = 1 / 0\n!endprocedure\n$p()\n@enduml")).Line);
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\n!include a.puml\n@enduml", _ => "A -> B\n!$x = 1 / 0"));
+        Assert.Equal((2, "in 'a.puml', line 2, column 9: a division by zero"), (ex.Line, ex.Message));
     }
 
     [Theory]
@@ -65,6 +96,16 @@ public class PackageTests
     [InlineData("`@startjson`", "{}", "'json' diagrams are not drawn by this version", "json")]
     [InlineData("`(*) --> \"a\"`", "(*) --> \"a\"", "activity diagrams of the old syntax are not drawn by this version")]
     [InlineData("`%date()`", "A -> B : %date()", "the built-in function '%date()' is not supported (the drawing would change with the time)")]
+    [InlineData("`%random()`", "A -> B : %random()", "the built-in function '%random()' is not supported (the drawing would change by chance)")]
+    [InlineData("`%getenv(\"X\")`", "A -> B : %getenv(\"X\")", "the built-in function '%getenv()' is not supported (it reads the environment of the computer)")]
+    [InlineData("`%load_json(\"x.json\")`", "A -> B : %load_json(\"x.json\")", "the built-in function '%load_json()' is not supported (the library opens no file by itself)")]
+    [InlineData("`%reverse_hsluv_color(\"red\")`", "A -> B : %reverse_hsluv_color(\"red\")", "the built-in function '%reverse_hsluv_color()' is not supported (it needs the colors of HSLuv; %reverse_color is supported)")]
+    [InlineData("those that ask for the themes and the files that PlantUML brings along", "A -> B : %get_all_theme()", "the built-in function '%get_all_theme()' is not supported yet")]
+    [InlineData("one of the two values in `!$x = 5 6`", "!$x = 5 6\nA -> B : $x", "two values stand side by side, without a sign before '6'")]
+    [InlineData("a `!while` without its `!endwhile`", "!while 1\nA -> B", "the '!while' has no '!endwhile'")]
+    [InlineData("a text behind the call of a macro of several lines", "!definelong M(a)\nA -> B\nB -> A\n!enddefinelong\nM(1) x", "the text 'x' cannot stand behind the call of 'M', which has several lines")]
+    [InlineData("the second turn of a loop inside a `!startsub` part", "!startsub X\n!foreach $i in [1, 2]\nA -> B : $i\n!endfor\n!endsub", "a loop cannot go back in a '!startsub' part, or into one")]
+    [InlineData("The loops of a text, a file or a body have about 1,000 turns together", "!while 1\nA -> B\n!endwhile", "the loops go back more than 999 times")]
     [InlineData("`!theme`", "!theme plain\nA -> B", "'!theme' is not supported")]
     [InlineData("`<style>`", "<style>\n</style>\nA -> B", "<style> blocks are not supported")]
     [InlineData("`<img:...>`", "A -> B : <img:x.png>", "the creole markup '<img:x.png>' is not supported")]
@@ -82,6 +123,21 @@ public class PackageTests
     {
         Assert.Contains(words, Readme);
         Assert.Equal(reason, Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@start{kind}\n{body}\n@end{kind}")).Message);
+    }
+
+    // With a function for the files, which is never asked for these
+    [Theory]
+    [InlineData("the files that PlantUML brings along (`!include <C4/C4>`)", "!include <C4/C4>", "'!include <C4/C4>' is not supported yet: the library brings no files")]
+    [InlineData("`!import`", "!import x.zip", "'!import' is not supported")]
+    [InlineData("`!includedef`", "!includedef x", "'!includedef' is not supported")]
+    [InlineData("An address, a drive, a path from the root and a name with a `:` are refused before your function is asked", "!include http://example.org/x", "'http://example.org/x' is no name that a diagram can include")]
+    [InlineData("An address, a drive, a path from the root and a name with a `:` are refused before your function is asked", "!include C:/x", "'C:/x' is no name that a diagram can include")]
+    [InlineData("An address, a drive, a path from the root and a name with a `:` are refused before your function is asked", "!include /x", "'/x' is no name that a diagram can include")]
+    [InlineData("An address, a drive, a path from the root and a name with a `:` are refused before your function is asked", "!include x:y", "'x:y' is no name that a diagram can include")]
+    public void Readme_IncludeThatIsRefused_IsNeverAskedFor(string words, string body, string reason)
+    {
+        Assert.Contains(words, Readme);
+        Assert.Equal(reason, Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{body}\n@enduml", _ => throw new InvalidOperationException())).Message);
     }
 
     // The two texts give the same drawing

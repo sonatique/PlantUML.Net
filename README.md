@@ -92,13 +92,35 @@ Eight kinds of diagrams. The library knows a large part of what PlantUML 1.2026.
 - `left to right direction`, `skinparam linetype ortho` and `polyline`, and `hide`, `show`, `remove` and `restore` by a
   name, a stereotype, a tag or `@unlinked`, in all kinds but sequence and activity diagrams.
 - `newpage`, in all kinds but activity and state diagrams, as in PlantUML.
-- Comments, and of the preprocessor: variables (`!$x = 1 + 2`, `!$x ?= "value"`), also with JSON values and their paths
-  (`$x.name[0]`), macros with and without parameters (`!define NAME value`, `!define NAME(a) text`, `!definelong`),
-  `!undef`, `!assert`, conditions (`!if`, `!ifdef`, `!ifndef`, `!elseif`, `!else`), loops (`!while`, `!foreach`),
-  functions and procedures (`!function`, `!procedure`), parts that are used again (`!startsub`, `!includesub`), files
-  that your program gives (`!include`), and most built-in functions, such as `%upper("a")`.
+- Comments, and the language of PlantUML's preprocessor, which the next part lists.
 - A diagram inside a text: the lines from `{{` to `}}` in a note, a title, the body of a class and so on, up to three
   deep.
+
+## The preprocessor
+
+The lines that start with `!` are worked out before the diagram is read, as in PlantUML:
+
+- Variables: `!$x = 1 + 2`, and `!$x ?= "value"` for one that has no value yet. `!global`, `!local` and `!undef`. A
+  value is a whole number, a text or JSON, which can take several lines, and `$x.name[0]` is a path into it.
+- Macros: `!define NAME value`, `!define NAME(a, b="x") text`, and `!definelong` for several lines.
+- Conditions: `!if`, `!ifdef`, `!ifndef`, `!elseif` and `!else`. Loops: `!while`, and `!foreach` over a list or the
+  names in an object.
+- `!function` and `!procedure`, with defaults (`$a=1`), arguments by their names (`$p(1, $b=2)`), `!unquoted` and
+  `!final`.
+- Parts that are used again (`!startsub`, `!includesub`), and files that your program gives (`!include`,
+  `!include_once`, `!include_many`).
+- `!assert`, `!exit`, `@pause`, `@unpause` and `@append`. `!log` and `!dump_memory` are read, and write nothing.
+- Most built-in functions, such as `%upper("a")`, `%splitstr("a,b", ",")` or `%json_add($x, "name", 1)`.
+
+What to know:
+
+- There are only whole numbers, as in PlantUML. A number with a full stop is a text, so `1.5 + 1` is `1.51`, and
+  `10.5 > 9.5` is not true.
+- `!else if x` is an `!else` with a remark, as in PlantUML. The word is `!elseif`.
+- A mistake in a function, a procedure or a macro has the line in it, not the one of the call. A mistake in a file has
+  the line of its `!include`, and the message names the file and the line there.
+- The case of letters comes from .NET. In a program with `InvariantGlobalization` a few rare letters keep theirs:
+  `%upper("ſ")` gives `ſ` there, and `S` in all others.
 
 ## Marks in texts
 
@@ -122,8 +144,13 @@ Refused are:
 
 - other kinds of diagrams (mind maps, Gantt, timing, `@startjson` and so on), and activity diagrams of the old syntax
   (`(*) --> "a"`);
-- `!theme`, `<style>`, and functions of the preprocessor whose result is not that of the text alone, such as
-  `%date()`;
+- `!theme`, `<style>`, the files that PlantUML brings along (`!include <C4/C4>`), `!import` and `!includedef`;
+- functions of the preprocessor whose result does not come from the text alone, such as `%date()`, `%random()`,
+  `%getenv("X")` and `%load_json("x.json")`, and a few others: `%reverse_hsluv_color("red")`, and those that ask for the
+  themes and the files that PlantUML brings along;
+- what PlantUML's preprocessor passes over without a word, for example one of the two values in `!$x = 5 6`, a `!while`
+  without its `!endwhile`, a text behind the call of a macro of several lines, or the second turn of a loop inside a
+  `!startsub` part;
 - pictures (`<img:...>`, `<qrcode:...>`), sprites, emoji (`<:smile:>`) and formulas (`<math>`, `<latex>`) in a text;
 - a block without its end, such as `loop` without `end`, and a second diagram in the same text;
 - statements that PlantUML reads but does not draw, for example a participant that gets another kind after its first
@@ -133,6 +160,11 @@ There are limits: 50,000 characters for a diagram, 4,096 for one of its texts, 2
 levels of nesting, and 8,192 pixels for a side of the picture. A diagram that needs too much work to lay out is refused
 too. In nested packages this begins at about 200 elements with 400 links. A diagram inside a text counts against the
 limits of the one around it, and a mistake in it refuses the whole text.
+
+The 50,000 characters are counted after the preprocessor. Before it, the text and its files have at most 200,000
+characters together. There can be 100 files, 32 of them inside each other, and 200 calls inside each other. The loops of
+a text, a file or a body have about 1,000 turns together, as in PlantUML. A text that needs too much work to expand is
+refused.
 
 ## Good to know
 
@@ -159,9 +191,38 @@ limits of the one around it, and a mistake in it refuses the whole text.
 ## No files, no network
 
 The library reads no file and no address. For an `!include` your program gives a function, which gets the name of a file
-and returns its text: `PlantUmlDiagram.ToSvg(source, include)`. The names come from the author of the diagram: the
-documentation of `ToSvg` says which ones to turn down, and has a function to copy that gives only the files of one folder.
-Without the function an `!include` is refused in every form.
+and returns its text, or null to refuse it. Without the function an `!include` is refused in every form.
+
+**The names come from the author of the diagram, so treat them as input from a stranger.** This function gives only the
+files in one folder and in those below it. It follows the links there. It reads no file of more than 800,000 bytes, which
+holds more characters than a diagram can take:
+
+```csharp
+static string? ReadInFolder(string folder, string? name)
+{
+    if (name is null || name.StartsWith("../", StringComparison.Ordinal))
+    {
+        return null;
+    }
+
+    // The folder ends with a separator, so that "docs" does not stand for "docs-old" too
+    var root = Path.GetFullPath(folder);
+    root = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+    var path = Path.GetFullPath(Path.Join(root, name));
+    if (!path.StartsWith(root, StringComparison.Ordinal) || !File.Exists(path))
+    {
+        return null;
+    }
+
+    // The length of the open file, because FileInfo gives the one of a link and not of its target
+    using var file = File.OpenText(path);
+    return file.BaseStream.Length <= 800_000 ? file.ReadToEnd() : null;
+}
+```
+
+Call it with `PlantUmlDiagram.ToSvg(source, name => ReadInFolder(folder, name))`. A name is a path from the folder of
+the diagram, with `/` between the folders. An address, a drive, a path from the root and a name with a `:` are refused
+before your function is asked. The documentation of `ToSvg` says more about the names and the exceptions.
 
 The SVG has no script and no links. An address written as `[[...]]` is never opened. In a text its label is drawn blue
 and underlined, but not as a link; in other places it is left out.

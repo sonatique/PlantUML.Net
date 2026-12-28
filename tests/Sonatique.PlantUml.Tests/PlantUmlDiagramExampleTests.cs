@@ -3,7 +3,7 @@ using System.Xml.Linq;
 namespace Sonatique.PlantUml.Tests;
 
 /// <summary>
-///     Tests of the function in the documentation of <see cref="PlantUmlDiagram"/>, which callers copy.
+///     Tests of the function in the documentation of <see cref="PlantUmlDiagram"/> and in the README, which callers copy.
 /// </summary>
 public class PlantUmlDiagramExampleTests
 {
@@ -43,6 +43,7 @@ public class PlantUmlDiagramExampleTests
         // Assert
         Assert.Contains("ToSvg(source, name => ReadInFolder(folder, name))", example.Element("c")!.Value, StringComparison.Ordinal);
         Assert.Contains(Trimmed(example.Element("code")!.Value), Trimmed(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "PlantUmlDiagramExampleTests.cs"))), StringComparison.Ordinal);
+        Assert.Contains(Trimmed(example.Element("code")!.Value), Trimmed(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Notices", "README.md"))), StringComparison.Ordinal);
 
         static string Trimmed(string code) => string.Join('\n', code.Split('\n').Select(line => line.Trim())).Trim();
     }
