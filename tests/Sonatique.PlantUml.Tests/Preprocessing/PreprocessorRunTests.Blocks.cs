@@ -148,6 +148,35 @@ public partial class PreprocessorRunTests
     }
 
     /// <summary>
+    ///     Validates that a path without its last name is refused in an expression, where it would choose another branch than
+    ///     in PlantUML, which takes it as an empty text or fails. In a line of text the full stop ends a sentence.
+    /// </summary>
+    /// <param name="text">The line, behind a line with a variable.</param>
+    /// <param name="column">The column, or zero when the line stays.</param>
+    [Theory]
+    [InlineData("!if $o.\nA\n!endif", 7)]
+    [InlineData("!while $o.a. == 5\n!endwhile", 12)]
+    [InlineData("!foreach $i in $o.b.\n!endfor", 20)]
+    [InlineData("!$x = lib.$o. + 1", 13)]
+    [InlineData("A %strlen($o.) x", 13)]
+    [InlineData("$o.a. x", 0)]
+    [InlineData("!define D $o.a. x\nD", 0)]
+    [InlineData("!log $o. x\n$o.a. x", 0)]
+    public void PreprocessorRun_FullStopWithoutAMember_IsRefusedInAnExpression(string text, int column)
+    {
+        text = $"!$o = {{\"a\": 5, \"b\": {{}}}}\n{text}";
+        if (column == 0)
+        {
+            Assert.Equal("5. x", Assert.Single(Run(text)).Text);
+            return;
+        }
+
+        var ex = Refused(text);
+        Assert.Equal((2, column, "the name of a member is missing behind this full stop"), (ex.Line, ex.Column, ex.Message));
+        Assert.NotNull(ex.Hint);
+    }
+
+    /// <summary>
     ///     Validates the refusal of an <c>!elseif</c>, which is read only when no branch before it was true.
     /// </summary>
     [Fact]

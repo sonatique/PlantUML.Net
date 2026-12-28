@@ -398,7 +398,7 @@ internal sealed partial class PreprocessorRun
                 break;
             case LineKind.Log:
                 // Nobody reads the log of a drawing, but a mistake in it is one
-                _ = Replace(line.Slice("!log".Length, line.Text.Length - "!log".Length));
+                _ = Replace(line.Slice("!log".Length, line.Text.Length - "!log".Length), isExpression: false);
                 break;
             case LineKind.Option:
                 // The options are a language, a style by hand, and texts beside the drawing: none of them changes ours

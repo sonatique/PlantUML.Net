@@ -24,7 +24,8 @@ internal interface IExpressionNames
     ///     Replaces the names in a text as in a line of the diagram, where a name counts only as its first assignment
     ///     wrote it. An expression asks for this in a word with a full stop or a bracket, as in <c>lib.$version</c>. The
     ///     method charges its work while it builds the text, and stops at <see cref="PlantUmlLimits.MaxTextSize"/>: a
-    ///     word may hold the name of a long value many times.
+    ///     word may hold the name of a long value many times. Other than in a line, a full stop behind a JSON value needs a
+    ///     key behind it.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with the values.</returns>
@@ -505,12 +506,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
             }
             else
             {
-                var found = JsonText.Follow(root.Json, slice, 0, ref index, names.Replace);
-                if (root.Json is not JsonScalar && word.AsSpan(index).StartsWith(".."))
-                {
-                    throw JsonText.NoKey(slice, index);
-                }
-
+                var found = JsonText.Follow(root.Json, slice, 0, ref index, names.Replace, isExpression: true);
                 if (index == word.Length && found is JsonObject or JsonArray)
                 {
                     return PreprocessorValue.Of(found);

@@ -157,7 +157,7 @@ public class ExpressionReaderTests
 
     /// <summary>
     ///     Validates that a word that begins with a digit is one text, where PlantUML loses its first digits, and that a
-    ///     full stop without a key behind it ends a path, where PlantUML fails or loses the value.
+    ///     full stop behind a number stays.
     /// </summary>
     /// <param name="text">The expression.</param>
     /// <param name="expected">The text of its value.</param>
@@ -170,8 +170,7 @@ public class ExpressionReaderTests
     [InlineData("2e - 3", "2e3")]
     [InlineData("3rd", "3rd")]
     [InlineData("1.$com", "1.5")]
-    [InlineData("$o.a.b.", "x.")]
-    [InlineData("$l[0].", "10.")]
+    [InlineData("$com. + 1", "5.1")]
     public void ExpressionReader_Read_WhatPlantUmlLoses_Stays(string text, string expected)
     {
         var value = Read(text);
@@ -243,11 +242,17 @@ public class ExpressionReaderTests
     [InlineData("$o.none.x", 8, "'.x' leads nowhere")]
     [InlineData("$l.x", 3, "'.x' leads nowhere")]
     [InlineData("\"\" + $true.x", 6, "'true' cannot stand alone")]
-    [InlineData("$o.a.[b] == \"x\"", 5, "'.[' leads nowhere")]
-    [InlineData("$l.[0] == 10", 3, "'.[' leads nowhere")]
-    [InlineData("1 + x$o.a.[b]", 10, "'.[' leads nowhere")]
-    [InlineData("$o..n == 5", 3, "'..' leads nowhere")]
-    [InlineData("$o.a.b..", 7, "'..' leads nowhere")]
+    [InlineData("$o.a.[b] == \"x\"", 5, "the name of a member is missing")]
+    [InlineData("$l.[0] == 10", 3, "the name of a member is missing")]
+    [InlineData("1 + x$o.a.[b]", 10, "the name of a member is missing")]
+    [InlineData("$o..n == 5", 3, "the name of a member is missing")]
+    [InlineData("$o.a.b..", 7, "the name of a member is missing")]
+    [InlineData("$o.", 3, "the name of a member is missing behind this full stop")]
+    [InlineData("$o. /2", 3, "the name of a member is missing")]
+    [InlineData("$o.a.b.", 7, "the name of a member is missing")]
+    [InlineData("1 + $l[0].+1", 10, "the name of a member is missing")]
+    [InlineData("$f($l.)", 6, "the name of a member is missing")]
+    [InlineData("lib.$o. + 1", 7, "the name of a member is missing")]
     public void ExpressionReader_Read_Mistake_IsRefusedAtItsPlace(string text, int column, string word)
     {
         var error = Assert.Throws<PlantUmlException>(() => Read(text));

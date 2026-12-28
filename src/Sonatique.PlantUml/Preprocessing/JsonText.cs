@@ -99,19 +99,21 @@ internal static class JsonText
     /// </summary>
     /// <remarks>
     ///     A path has parts <c>.key</c> and <c>[word]</c>, where the word is a number, a key, or a text with names in it. A
-    ///     full stop that no key follows ends the path, where PlantUML fails; before a <c>[</c> it is refused, because a
-    ///     path was meant. A text and a number have no path: what follows them is text.
+    ///     full stop that no key follows ends the path in a line, where it may end a sentence; before a <c>[</c> it is
+    ///     refused, because a path was meant. In an expression it always is: PlantUML fails there or takes an empty text, and
+    ///     <c>!if $o.</c> would choose another branch. A text and a number have no path: what follows them is text.
     /// </remarks>
     /// <param name="value">The value of the name.</param>
     /// <param name="text">The text.</param>
     /// <param name="start">The index of the name, which is the place of a value that cannot stand in a text.</param>
     /// <param name="index">The index behind the name; advanced behind the path.</param>
     /// <param name="replace">Replaces the names in the word between brackets.</param>
+    /// <param name="isExpression">Whether the text is a word of an expression, and not a line.</param>
     /// <returns>The value, or null for a key that is not there, which stands for an empty text.</returns>
     /// <exception cref="PlantUmlException">
     ///     Thrown when the value is <c>true</c>, <c>false</c>, or <c>null</c>, or a part of the path leads nowhere.
     /// </exception>
-    public static JsonValue? Follow(JsonValue value, SourceStatement text, int start, ref int index, Func<SourceStatement, string> replace)
+    public static JsonValue? Follow(JsonValue value, SourceStatement text, int start, ref int index, Func<SourceStatement, string> replace, bool isExpression = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(replace);
@@ -168,23 +170,17 @@ internal static class JsonText
             }
             else
             {
-                return line.AsSpan(index).StartsWith(".[") ? throw NoKey(text, index) : found;
+                return line[index] != '.' || !(isExpression || line.AsSpan(index).StartsWith(".["))
+                    ? found
+                    : throw SvekSyntax.Error(
+                        "the name of a member is missing behind this full stop",
+                        text.Locate(index),
+                        "write .key or [0] directly behind the value, or take the full stop out");
             }
         }
 
         return found;
     }
-
-    /// <summary>
-    ///     Creates the error of a full stop in a path that no key follows.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="index">The index of the full stop.</param>
-    /// <returns>The error.</returns>
-    public static PlantUmlException NoKey(SourceStatement text, int index) => SvekSyntax.Error(
-        $"'{text.Text.Substring(index, 2)}' leads nowhere: no key follows the full stop",
-        text.Locate(index),
-        "write .key or [0] directly behind the value");
 
     /// <summary>
     ///     Finds the bracket that closes a part of a path.

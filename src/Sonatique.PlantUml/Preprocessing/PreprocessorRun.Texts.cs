@@ -15,7 +15,18 @@ internal sealed partial class PreprocessorRun
     public string Replace(SourceStatement text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return Replace(text, isExpression: true);
+    }
 
+    /// <summary>
+    ///     Replaces the names and the calls of a text that becomes no line of the diagram.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="isExpression">Whether it is a word of an expression.</param>
+    /// <returns>The text with the values.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a call or a path has a mistake, or a limit is exceeded.</exception>
+    private string Replace(SourceStatement text, bool isExpression)
+    {
         // A bracket in a path has a text of its own, so a character can be looked at many times
         Charge(text.Text.Length, text.Location);
         var result = new SourceStatement.Builder();
@@ -23,7 +34,7 @@ internal sealed partial class PreprocessorRun
             PlantUmlDiagnosticCodes.LimitExceeded,
             string.Create(CultureInfo.InvariantCulture, $"a value is longer than the limit of {limits.MaxTextSize} characters"),
             text.Locate(index),
-            "make the value shorter"))
+            "make the value shorter"), isExpression)
             ? result.ToString()
             : text.Text;
     }
@@ -84,9 +95,10 @@ internal sealed partial class PreprocessorRun
     /// <param name="statement">The text.</param>
     /// <param name="result">Receives the text; the characters of a value have the place of the name.</param>
     /// <param name="tooLong">Creates the error, for the index of a name, when the result exceeds <see cref="PlantUmlLimits.MaxTextSize"/>.</param>
+    /// <param name="isExpression">Whether the text is a word of an expression, and not a line.</param>
     /// <returns>True when something was replaced.</returns>
     /// <exception cref="PlantUmlException">Thrown when a call or a path has a mistake, or a limit is exceeded.</exception>
-    private bool Replace(SourceStatement statement, SourceStatement.Builder result, Func<int, PlantUmlException> tooLong)
+    private bool Replace(SourceStatement statement, SourceStatement.Builder result, Func<int, PlantUmlException> tooLong, bool isExpression = false)
     {
         var text = statement.Text;
         if (_memory.IsEmpty && !text.Contains('%'))
@@ -114,7 +126,7 @@ internal sealed partial class PreprocessorRun
                 {
                     // ## beside a name parts it from the letters there, and goes with it
                     result.RemoveHashes();
-                    Insert(value.Json is { } json ? ValueOfPath(json, statement, i, ref end) : value, i);
+                    Insert(value.Json is { } json ? ValueOfPath(json, statement, i, ref end, isExpression) : value, i);
                     i = string.CompareOrdinal(text, end, "##", 0, 2) == 0 ? end + 2 : end;
                     continue;
                 }
@@ -155,12 +167,13 @@ internal sealed partial class PreprocessorRun
     /// <param name="statement">The text.</param>
     /// <param name="start">The index of the name.</param>
     /// <param name="index">The index behind the name; advanced behind the path.</param>
+    /// <param name="isExpression">Whether the text is a word of an expression, and not a line.</param>
     /// <returns>The value, or null for a key that is not there.</returns>
-    private PreprocessorValue? ValueOfPath(JsonValue value, SourceStatement statement, int start, ref int index)
+    private PreprocessorValue? ValueOfPath(JsonValue value, SourceStatement statement, int start, ref int index, bool isExpression)
     {
         // A key is looked for one by one, which is quick beside the writing of a value of that length
         Charge(value.Length / 64, statement.Locate(start));
-        return JsonText.Follow(value, statement, start, ref index, Replace) is { } found ? PreprocessorValue.Of(found) : null;
+        return JsonText.Follow(value, statement, start, ref index, Replace, isExpression) is { } found ? PreprocessorValue.Of(found) : null;
     }
 
     /// <summary>

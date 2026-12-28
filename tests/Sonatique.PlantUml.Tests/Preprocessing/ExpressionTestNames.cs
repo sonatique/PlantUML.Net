@@ -50,7 +50,7 @@ internal sealed class ExpressionTestNames(IReadOnlyDictionary<string, Preprocess
             }
             else
             {
-                result.Append(value.Json is null ? value : JsonText.Follow(value.Json, text, i, ref end, Replace) is { } found ? PreprocessorValue.Of(found) : "");
+                result.Append(value.Json is null ? value : JsonText.Follow(value.Json, text, i, ref end, Replace, isExpression: true) is { } found ? PreprocessorValue.Of(found) : "");
             }
 
             i = end;
