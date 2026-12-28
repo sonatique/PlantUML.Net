@@ -324,7 +324,7 @@ internal sealed partial class PreprocessorRun
         _memory = memory;
         try
         {
-            return PreprocessorValue.Of(Replace(text, isExpression: false, canAddLines: true));
+            return PreprocessorValue.Of(Replace(text, isExpression: false, canAddLines: true), text.Location);
         }
         finally
         {
@@ -419,7 +419,7 @@ internal sealed partial class PreprocessorRun
         var (isUnquoted, isMacro) = (declared.Any(f => f.IsUnquoted), declared.Any(f => f.IsMacro));
         var values = new List<PreprocessorValue>();
         var named = new Dictionary<string, PreprocessorValue>(StringComparer.Ordinal);
-        index = SkipBlanks(text, index + 1);
+        index = RawLines.SkipBlanks(text, index + 1);
         if (index < text.Length && text[index] == ')')
         {
             index++;
@@ -429,11 +429,7 @@ internal sealed partial class PreprocessorRun
         do
         {
             // (a no-break space is a part of an argument without quotes)
-            while (index < text.Length && text[index] <= ' ')
-            {
-                index++;
-            }
-
+            index = RawLines.SkipBlanks(text, index);
             var (start, end) = (index, IsNameStart(text, index) ? EndOfName(text, index + 1) : index);
             var equals = SkipBlanks(text, end);
 
@@ -512,7 +508,7 @@ internal sealed partial class PreprocessorRun
         }
 
         return index < text.Length
-            ? PreprocessorValue.Of(Replace(statement.Slice(start, end - start), isExpression: false))
+            ? PreprocessorValue.Of(Replace(statement.Slice(start, end - start), isExpression: false), statement.Locate(start))
             : throw SvekSyntax.Error("the ')' of the call is missing", statement.Locate(index), "close the call with ')'");
     }
 

@@ -149,10 +149,11 @@ internal sealed partial class PreprocessorRun
         var (start, isChanged) = (result.Length, false);
         for (var i = 0; i < text.Length;)
         {
-            // A name with a sign starts anywhere, and another one where a word starts, which the end of \n is too
+            // A name with a sign starts anywhere, and another one where a word starts, which the end of \n is too. (A variable
+            // that %set_variable_value gives no name stands nowhere)
             var isSign = text[i] is '$' or '%';
             var end = EndOfName(text, isSign ? i + 1 : i);
-            if (isSign || i == 0 || !IsNamePart(text[i - 1]) || IsLineBreak(text, i - 1))
+            if (end > i && (isSign || i == 0 || !IsNamePart(text[i - 1]) || IsLineBreak(text, i - 1)))
             {
                 var name = text[i..end];
                 if (end < text.Length && text[end] == '(' && IsFunction(name))

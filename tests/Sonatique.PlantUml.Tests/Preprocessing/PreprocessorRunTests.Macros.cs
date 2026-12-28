@@ -72,6 +72,12 @@ public partial class PreprocessorRunTests
         Assert.Equal(["A : A -> B : 5|", "B -> A : 5|"], Run(Macros + "A : BOTH(5) \t").Select(s => $"{s.Text}{s.Trail}|"));
         Assert.Equal("A : {5} tail {6}", Assert.Single(Run(Macros + "A : ONE(5) tail ONE(6)")).Text);
 
+        // (what stands beside a call goes by the one that is called, and not by another one with its name)
+        const string Two = "!define L(a) <a>\n!definelong L(a, b)\nB : a\nC : b\n!enddefinelong\n!procedure G($a)\nB : $a\nC : $a\n!endprocedure\n!define G(a, b) <a>\n";
+        Assert.Equal("A : <1> tail", Assert.Single(Run(Two + "A : L(1) tail")).Text);
+        Assert.Equal("the text 'tail' cannot stand behind the call of 'L', which has several lines", Refused(Two + "A : L(1, 2) tail").Message);
+        Assert.Equal(["A : B : x", "C : x tail"], Run(Two + "A : G(\"x\") tail").Select(s => s.Text));
+
         // (PlantUML keeps it here)
         Assert.Equal(["A : A -> B : 5", "B -> A : 5 tail"], Run(Macros + "A : %invoke_procedure(\"BOTH\", 5) tail").Select(s => s.Text));
     }
@@ -282,6 +288,104 @@ public partial class PreprocessorRunTests
     [Fact]
     public void PreprocessorRun_NoBreakSpaceInAMacro_Stays() =>
         Assert.Equal("|\u00a0x 1|", Run("!define M(a) \u00a0x a\u00a0\n|M(1)|")[^1].Text);
+
+    /// <summary>
+    ///     Validates that a no-break space before an argument without quotes is a part of it, as in PlantUML, also when the
+    ///     argument has nothing else. The other blanks go. A function without <c>!unquoted</c> takes it for a blank.
+    /// </summary>
+    /// <param name="space">The space.</param>
+    [Theory]
+    [InlineData('\u00a0')]
+    [InlineData('\u2007')]
+    [InlineData('\u202f')]
+    public void PreprocessorRun_NoBreakSpaceBeforeAnArgument_IsAPartOfIt(char space)
+    {
+        const string Text = """
+            !define M(a) <a>
+            !define M(a, b) <a|b>
+            !definelong L(a)
+            B : <a>
+            !enddefinelong
+            !unquoted function $u($a, $b=2) return "<" + $a + "|" + $b + ">"
+            !function $f($a, $b=2) return "<" + $a + "|" + $b + ">"
+            !unquoted procedure $p($a)
+            B : <$a>
+            !endprocedure
+            !function $none() return 1
+            !define NONE() 1
+
+            """;
+        foreach (var (call, expected) in new[]
+        {
+            ("M(#x)", "<#x>"), ("M( #x )", "<#x>"), ("M(#)", "<#>"), ("M(# )", "<#>"), ("M(#,#x)", "<#|#x>"), ("M(1, #)", "<1|#>"), ("M(#\"x\")", "<#\"x\">"),
+            ("M(\u3000x,\u3000y)", "<x|y>"), ("$u(#x)", "<#x|2>"), ("$u(#)", "<#|2>"), ("$u(#$b=1)", "<#$b=1|2>"), ("$u(\u3000x,\u3000y)", "<x|y>"), ("$f(#\"x\",#3)", "<x|3>"),
+        })
+        {
+            Assert.Equal($"B : {expected}".Replace('#', space), Assert.Single(Run($"{Text}B : {call}".Replace('#', space))).Text);
+        }
+
+        Assert.Equal([$"B : <{space}x>", $"B : <{space}>", $"B : <{space}x>", $"B : <{space}>"], Run($"{Text}L(#x)\nL(#)\n$p(#x)\n$p(#)".Replace('#', space)).Select(s => s.Text));
+
+        foreach (var (call, words) in new[]
+        {
+            ("$f(#)", "the expression is missing"), ("$none(#)", "the expression is missing"), ("%true(#)", "the expression is missing"), ("NONE(#)", "'NONE' is not declared with 1 argument"),
+        })
+        {
+            Assert.Equal(words, Refused($"{Text}B : {call}".Replace('#', space)).Message);
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a refusal by a limit has a place in the text, for each kind of call that can bring it. (Only the
+    ///     limit of the whole diagram has none.)
+    /// </summary>
+    /// <param name="name">The name of what goes over the limit.</param>
+    /// <param name="words">Words of the reason.</param>
+    [Theory]
+    [InlineData("text of a macro", "a value is longer than the limit of 50000 characters")]
+    [InlineData("text of a macro behind a value", "a value is longer than the limit of 50000 characters")]
+    [InlineData("argument", "a value is longer than the limit of 50000 characters")]
+    [InlineData("argument in an argument", "a value is longer than the limit of 50000 characters")]
+    [InlineData("argument of an unquoted function", "a value is longer than the limit of 50000 characters")]
+    [InlineData("value of a function", "a value is longer than the limit of 50000 characters")]
+    [InlineData("text of a procedure", "a value is longer than the limit of 50000 characters")]
+    [InlineData("calls", "more than 200 calls stand inside each other")]
+    [InlineData("work", "the text needs too much work to expand")]
+    public void PreprocessorRun_Limit_InEachKindOfCall_HasAPlace(string name, string words)
+    {
+        var (half, whole) = (new string('x', 30_000), new string('x', 50_001));
+        var (declaration, call) = name switch
+        {
+            "text of a macro" => ($"!define M(a) {whole}", "M(1)"),
+            "text of a macro behind a value" => ($"!define M(a) a {whole[3..]}", "M(123)"),
+            "argument" => ("!define M(a) x", $"M({whole})"),
+            "argument in an argument" => ("!define M(a) x", $"M(M({whole}))"),
+            "argument of an unquoted function" => ("!unquoted function $u($a) return 1", $"$u({whole})"),
+            "value of a function" => ($"!function $f($a) return $a + $a\n!$h = \"{half}\"", "$f($h)"),
+            "text of a procedure" => ($"!procedure $q()\n{half}\n{Repeat($"{half[..19]}\n", 1_040)}!endprocedure", "%retrieve_procedure(\"$q\")"),
+            "calls" => ("!define M(a) M(a)", "M(1)"),
+            _ => ($"!define M0(a)\n{string.Concat(Enumerable.Range(1, 60).Select(n => $"!define M{n}(a) M{n - 1}(a)M{n - 1}(a)\n"))}", "M60(1)"),
+        };
+
+        var limits = new PlantUmlLimits { MaxLayoutWork = name == "work" ? 100_000 : PlantUmlLimits.Default.MaxLayoutWork };
+        foreach (var form in new[]
+        {
+            "A : #", "#", "!$v = #", "!define V #", "!log #", "!assert #", "!if #\n!endif", "!while #\n!endwhile", "!foreach $e in #\n!endfor", "!$v = [\n!if #\n!endif\n1]",
+            "!define W(a) a\nA : W(#)", "!define W(a) #\nA : W(1)", "!define W(a=#) a\nA : W()", "!definelong W(a)\nB\nA : #\n!enddefinelong\nW(1)",
+            "!function $w($a) return 1\nA : $w(#)", "!function $w()\nA : #\n!return 1\n!endfunction\nA : $w()", "!function $w()\n!return #\n!endfunction\n!$v = $w()",
+            "!procedure $w($a)\n!endprocedure\n$w(#)", "!procedure $w()\nA : #\n!endprocedure\n$w()", "!procedure $w()\nA : #\n!endprocedure\nA : %retrieve_procedure(\"$w\")",
+            "!procedure $w($a)\n!endprocedure\n%invoke_procedure(\"$w\", #)", "!function $w($a) return 1\nA : %call_user_func(\"$w\", #)", "!function $w()\n!return #\n!endfunction\nA : %eval(\"$w()\")",
+            "!$z = [1]\nA : $z[#]", "!$v = %strlen(#)",
+        })
+        {
+            var ex = Refused($"{declaration}\n{form.Replace("#", call, StringComparison.Ordinal)}", limits);
+            Assert.Contains(words, ex.Message, StringComparison.Ordinal);
+            Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, true), (ex.Code, ex is { Line: > 0, Column: > 0 }));
+        }
+
+        // (a value has its own limit when that of the text is higher)
+        Assert.True(Refused($"{declaration}\nA : {call}", new PlantUmlLimits { MaxTextSize = 200_000, MaxLayoutWork = limits.MaxLayoutWork }).Line > 0);
+    }
 
     /// <summary>
     ///     Validates that the text of a macro is read as a line and not as an expression: a full stop behind a JSON value

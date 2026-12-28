@@ -64,12 +64,13 @@ internal sealed class PreprocessorValue
     ///     Creates a text.
     /// </summary>
     /// <param name="value">The text.</param>
+    /// <param name="location">The place that a refusal gets, or none when the caller gives it one.</param>
     /// <returns>The value.</returns>
-    /// <exception cref="PlantUmlException">Thrown, without a place, when the text is too long.</exception>
-    public static PreprocessorValue Of(string value)
+    /// <exception cref="PlantUmlException">Thrown when the text is too long.</exception>
+    public static PreprocessorValue Of(string value, PlantUmlLocation location = default)
     {
         ArgumentNullException.ThrowIfNull(value);
-        CheckLength(value.Length);
+        CheckLength(value.Length, location);
         return new PreprocessorValue(null, null, value);
     }
 
@@ -82,7 +83,7 @@ internal sealed class PreprocessorValue
     public static PreprocessorValue Of(JsonValue value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        CheckLength(value.Length);
+        CheckLength(value.Length, default);
         if (value.Depth > PlantUmlLimits.Default.MaxNestingDepth)
         {
             throw new PlantUmlException(
@@ -111,15 +112,16 @@ internal sealed class PreprocessorValue
     ///     Refuses a value that is too long.
     /// </summary>
     /// <param name="length">The length.</param>
+    /// <param name="location">The place that the refusal gets.</param>
     /// <exception cref="PlantUmlException">Thrown when the length exceeds the limit.</exception>
-    private static void CheckLength(long length)
+    private static void CheckLength(long length, PlantUmlLocation location)
     {
         if (length > PlantUmlLimits.Default.MaxTextSize)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
                 string.Create(CultureInfo.InvariantCulture, $"a value is longer than the limit of {PlantUmlLimits.Default.MaxTextSize} characters"),
-                default,
+                location,
                 "make the value shorter");
         }
     }

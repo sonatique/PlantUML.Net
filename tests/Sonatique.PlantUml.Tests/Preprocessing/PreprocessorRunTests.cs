@@ -387,6 +387,14 @@ public partial class PreprocessorRunTests
     }
 
     /// <summary>
+    ///     Validates that a variable without a name stands nowhere, as in PlantUML. (It stood between all signs without end,
+    ///     until the limit of the whole diagram, which has no place.)
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_VariableWithoutAName_StandsNowhere() =>
+        Assert.Equal(@"A : $ 5 \n $b", Assert.Single(Run("!$x = %set_variable_value(\"\", 7)\nA : $ 5 \\n $b")).Text);
+
+    /// <summary>
     ///     Validates that a line feed for each character of a value counts, though its lines are empty.
     /// </summary>
     [Fact]
