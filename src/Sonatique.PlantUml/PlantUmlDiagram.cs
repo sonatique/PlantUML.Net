@@ -47,12 +47,17 @@ public static class PlantUmlDiagram
     ///         relative to the folder of the diagram, also for a file that another file includes: an
     ///         <c>!include ../b.puml</c> in <c>sub/a.puml</c> asks for <c>b.puml</c>. It has <c>/</c> between the folders,
     ///         and no <c>.</c> as a folder. A <c>..</c> stands only at its start, and then the file is outside the folder of
-    ///         the diagram: return null for a name that starts with <c>../</c>, unless the author may read what is there. A
-    ///         link in the folder can lead out of it too; the library cannot see that. The name is not escaped, so escape it
-    ///         before it becomes a part of an address. Never asked for, but refused, are an address, a path from the root, a
-    ///         drive, a name with a <c>:</c>, a control character or a character for private use, one that starts with
-    ///         <c>~</c>, one in <c>&lt;&gt;</c> or <c>[]</c>, a device of Windows such as <c>NUL</c>, a part of a path that
-    ///         ends with a blank or a full stop, and more than 1,000 characters.
+    ///         the diagram: return null for a name that starts with <c>../</c>, unless the author may read what is there.
+    ///         Compare with <see cref="StringComparison.Ordinal"/>: a comparison by the rules of a language does not find the
+    ///         <c>../</c> before some characters. A link in the folder can lead out of it too; the library cannot see that.
+    ///     </para>
+    ///     <para>
+    ///         Never asked for, but refused, are an address, a path from the root, a drive, a name with a <c>:</c>, a control
+    ///         character or a character for private use, one that starts with <c>~</c>, one in <c>&lt;&gt;</c> or <c>[]</c>, a
+    ///         device of Windows such as <c>NUL</c>, a part of a path that ends with a blank or a full stop, and more than
+    ///         1,000 characters. All others can come: a name can have <c>*</c>, <c>?</c>, <c>|</c>, <c>"</c> and <c>%</c>, and
+    ///         characters that nobody sees or that turn the direction of the writing, such as U+200B and U+202E. So do not
+    ///         search with it, escape it before it becomes a part of an address or a command, and take care where you show it.
     ///     </para>
     ///     <para>
     ///         <b>Each name is asked for once in a call</b>, one after the other on the thread of the call, and at most 100
@@ -61,6 +66,25 @@ public static class PlantUmlDiagram
     ///         good. The diagram and all its files have at most 200,000 characters together.
     ///     </para>
     /// </remarks>
+    /// <example>
+    ///     This function gives the files in one folder and in those below it, and follows the links there. Call it with
+    ///     <c>PlantUmlDiagram.ToSvg(source, name =&gt; ReadInFolder(folder, name))</c>.
+    ///     <code>
+    ///     static string? ReadInFolder(string folder, string? name)
+    ///     {
+    ///         if (name is null || name.StartsWith("../", StringComparison.Ordinal))
+    ///         {
+    ///             return null;
+    ///         }
+    ///
+    ///         // The folder ends with a separator, so that "docs" does not stand for "docs-old" too
+    ///         var root = Path.GetFullPath(folder);
+    ///         root = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+    ///         var path = Path.GetFullPath(Path.Join(root, name));
+    ///         return path.StartsWith(root, StringComparison.Ordinal) &amp;&amp; File.Exists(path) ? File.ReadAllText(path) : null;
+    ///     }
+    ///     </code>
+    /// </example>
     /// <param name="source">The PlantUML text.</param>
     /// <param name="include">
     ///     Gets the name of a file and returns its text, or null when there is no such file or it may not be read, which

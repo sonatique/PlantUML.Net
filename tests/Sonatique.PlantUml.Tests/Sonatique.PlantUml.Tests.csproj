@@ -24,6 +24,7 @@
     <!-- Tests compare the documents with the library, and the notices with the first lines of its files -->
     <None Include="..\..\README.md" Link="Notices\README.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\Sonatique.PlantUml\**\*.cs" Exclude="..\..\src\Sonatique.PlantUml\bin\**;..\..\src\Sonatique.PlantUml\obj\**" Link="Sources\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Update="PlantUmlDiagramExampleTests.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\licenses\LICENSE-*.txt" Link="Notices\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\.github\workflows\release.yml" Link="Notices\release.yml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\NOTICES.md" Link="Notices\third-party-provenance.txt" CopyToOutputDirectory="PreserveNewest" />

@@ -159,8 +159,9 @@ limits of the one around it, and a mistake in it refuses the whole text.
 ## No files, no network
 
 The library reads no file and no address. For an `!include` your program gives a function, which gets the name of a file
-and returns its text: `PlantUmlDiagram.ToSvg(source, include)`. The names come from the author of the diagram, so read in
-the documentation of `ToSvg` which ones to turn down. Without the function an `!include` is refused in every form.
+and returns its text: `PlantUmlDiagram.ToSvg(source, include)`. The names come from the author of the diagram: the
+documentation of `ToSvg` says which ones to turn down, and has a function to copy that gives only the files of one folder.
+Without the function an `!include` is refused in every form.
 
 The SVG has no script and no links. An address written as `[[...]]` is never opened. In a text its label is drawn blue
 and underlined, but not as a link; in other places it is left out.
