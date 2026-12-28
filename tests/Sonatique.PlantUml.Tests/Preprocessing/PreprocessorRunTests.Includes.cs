@@ -106,10 +106,12 @@ public partial class PreprocessorRunTests
         ["sub/a.puml"] = "sub a\n!include b.puml\n!include ../a.puml\n!procedure $late()\n!include b.puml\n!endprocedure\n",
         ["sub/b.puml"] = "sub b\n",
         ["b.puml"] = "b\n",
+        ["we!rd.puml"] = "w\n",
         ["open.puml"] = "!if 0\n",
         ["close.puml"] = "!endif\n",
         ["empty.puml"] = "",
         ["while.puml"] = "!while 1\n",
+        ["json.puml"] = "x\n!$o = [1,\n!while 1\n!endwhile\n",
         ["end.puml"] = "!endwhile\n",
         ["loop.puml"] = "!startsub L\n!$i = 0\n!while $i < 3\n!$i = $i + 1\ni $i\n!endwhile\n!endsub\n",
         ["return.puml"] = "x\n!return 1\n",
@@ -136,6 +138,7 @@ public partial class PreprocessorRunTests
     [InlineData("!$x = 1\n!includeurl a.puml\n!include a.puml", "a 1")] // I5
     [InlineData("!include blocks.puml\n!include blocks.puml!0\n!include blocks.puml!00\n!include blocks.puml!1\n!include blocks.puml!one", "zero|zero|zero|one|two 5 three|one|two 5 three")] // I6, I7
     [InlineData("!$x = 1\n!include a.puml!7\n!include a.puml!\n!include a.puml", "a 1|a 1|a 1")]
+    [InlineData("!include we!rd.puml!1", "w")]
     [InlineData("!$x = 1\n!include sub/a.puml\n$late()", "sub a|sub b|a 1|b")] // I10
     [InlineData("!$d = \"sub\"\n!$n = 1\n!include $d/b.puml\n!include blocks.puml!$n", "sub b|one|two 5 three")] // I12
     [InlineData("!function $f() return \"b\"\n!include $f().puml\n!include %lower(\"B.PUML\")", "b")]
@@ -188,6 +191,7 @@ public partial class PreprocessorRunTests
     [InlineData("!includesub blocks.puml!P!1", 2, 1, "'blocks.puml' has no part 'P!1'")]
     [InlineData("!includesub P", 2, 13, "there is no part 'P' before this line")]
     [InlineData("!include while.puml\n!endwhile", 2, 1, "in 'while.puml', line 1, column 1: the '!while' has no '!endwhile'")]
+    [InlineData("!include json.puml\n]", 2, 1, "in 'json.puml', line 2, column 7: the JSON value that starts here is still open, and the loops go back more than 999 times (line 4 of 'json.puml')")]
     [InlineData("!while 1\n!include end.puml\n!endwhile", 3, 1, "in 'end.puml', line 1, column 1: no '!while' is open for this '!endwhile'")]
     [InlineData("!include loop.puml", 2, 1, "in 'loop.puml', line 6, column 1: a loop cannot go back in a '!startsub' part, or into one")]
     [InlineData("!function $f()\n!include return.puml\n!return 2\n!endfunction\nx $f()", 3, 1, "in 'return.puml', line 2, column 1: a '!return' stands only in a function")]

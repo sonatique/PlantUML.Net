@@ -673,7 +673,7 @@ internal sealed partial class PreprocessorRun
 
         static PlantUmlException StillOpen(PlantUmlException e, PlantUmlLocation location) => new(
             e.Code,
-            $"the JSON value that starts here is still open, and {e.Reason}{(e.Line > 0 ? $" (line {e.Line})" : null)}",
+            $"the JSON value that starts here is still open, and {e.Reason}{(e.Line > 0 ? $" ({e.Location.NameFor(location)})" : null)}",
             location,
             "close each '{' and '[' of the value, or check the loops in it and around it");
 

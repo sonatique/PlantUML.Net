@@ -28,6 +28,7 @@ public sealed class PlantUmlException : Exception
     {
         Code = code;
         Reason = reason;
+        Location = location;
         Line = location.Line;
         Column = location.Column;
         Hint = hint;
@@ -53,6 +54,11 @@ public sealed class PlantUmlException : Exception
     ///     Gets the reason without its place.
     /// </summary>
     internal string Reason { get; }
+
+    /// <summary>
+    ///     Gets the place of the reason with that in an included file, for a message that names it again.
+    /// </summary>
+    internal PlantUmlLocation Location { get; }
 
     /// <summary>
     ///     Gets the suggested fix, or null.

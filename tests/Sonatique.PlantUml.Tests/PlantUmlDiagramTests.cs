@@ -1332,6 +1332,9 @@ public class PlantUmlDiagramTests
             PlantUmlDiagram.ToSvg(Text.Replace("!include a.puml", Included, StringComparison.Ordinal)),
             PlantUmlDiagram.ToSvg(Text, _ => Included));
 
+        // The character that marks a nested diagram in the library brings none from a file either
+        Assert.Contains("{{\uFFFD0\uFFFD", PlantUmlDiagram.ToSvg("!include a.puml", _ => "A -> B : {{\uFDEF0\uFDEF"), StringComparison.Ordinal);
+
         var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(Text, _ => Included.Replace("X -> Y : #", "X -> Y\nactor X", StringComparison.Ordinal)));
         Assert.StartsWith("in 'a.puml', line 4, column 1: the participant 'X' is in use since line 3 of 'a.puml'", ex.Message, StringComparison.Ordinal);
         Assert.Equal((3, 1), (ex.Line, ex.Column));
