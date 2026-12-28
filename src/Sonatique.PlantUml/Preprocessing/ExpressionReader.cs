@@ -30,7 +30,7 @@ internal interface IExpressionNames
     /// <param name="text">The text.</param>
     /// <returns>The text with the values.</returns>
     /// <exception cref="PlantUmlException">Thrown when a path behind a name leads nowhere, or the text gets too long.</exception>
-    string Replace(SourceStatement text);
+    string ReplaceInExpression(SourceStatement text);
 
     /// <summary>
     ///     Checks whether there is a function.
@@ -423,7 +423,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
             var rest = Index;
             Index = EndOfWord(rest);
             CheckWord(rest, Index);
-            Add(PreprocessorValue.Of(names.Replace(statement.Slice(first, Index - first))));
+            Add(PreprocessorValue.Of(names.ReplaceInExpression(statement.Slice(first, Index - first))));
         }
 
         /// <summary>
@@ -502,11 +502,11 @@ internal sealed class ExpressionReader(IExpressionNames names)
             string text;
             if (root?.Json is null)
             {
-                text = root is null ? names.Replace(slice) : $"{root}{names.Replace(slice.Slice(index, word.Length - index))}";
+                text = root is null ? names.ReplaceInExpression(slice) : $"{root}{names.ReplaceInExpression(slice.Slice(index, word.Length - index))}";
             }
             else
             {
-                var found = JsonText.Follow(root.Json, slice, 0, ref index, names.Replace, isExpression: true);
+                var found = JsonText.Follow(root.Json, slice, 0, ref index, names.ReplaceInExpression, isExpression: true);
                 if (index == word.Length && found is JsonObject or JsonArray)
                 {
                     return PreprocessorValue.Of(found);
@@ -514,7 +514,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
 
                 // "##" divides a name from the text behind it
                 index += word.AsSpan(index).StartsWith("##") ? 2 : 0;
-                text = $"{(found is null ? null : PreprocessorValue.Of(found))}{names.Replace(slice.Slice(index, word.Length - index))}";
+                text = $"{(found is null ? null : PreprocessorValue.Of(found))}{names.ReplaceInExpression(slice.Slice(index, word.Length - index))}";
             }
 
             names.Charge(text.Length, statement.Locate(first));

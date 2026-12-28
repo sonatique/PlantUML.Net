@@ -12,7 +12,7 @@ namespace Sonatique.PlantUml.Preprocessing;
 internal sealed partial class PreprocessorRun
 {
     /// <inheritdoc/>
-    public string Replace(SourceStatement text)
+    public string ReplaceInExpression(SourceStatement text)
     {
         ArgumentNullException.ThrowIfNull(text);
         return Replace(text, isExpression: true);
@@ -71,7 +71,7 @@ internal sealed partial class PreprocessorRun
         var end = line.OriginOf(line.Text.Length);
         var text = new SourceStatement.Builder();
         text.AppendInserted(line.Indent, line.OriginOf(0));
-        if (!Replace(line, text, _ => TooLong()))
+        if (!Replace(line, text, _ => TooLong(), isExpression: false))
         {
             Count(line.Text.Length);
             _lines.Add(line);
@@ -98,7 +98,7 @@ internal sealed partial class PreprocessorRun
     /// <param name="isExpression">Whether the text is a word of an expression, and not a line.</param>
     /// <returns>True when something was replaced.</returns>
     /// <exception cref="PlantUmlException">Thrown when a call or a path has a mistake, or a limit is exceeded.</exception>
-    private bool Replace(SourceStatement statement, SourceStatement.Builder result, Func<int, PlantUmlException> tooLong, bool isExpression = false)
+    private bool Replace(SourceStatement statement, SourceStatement.Builder result, Func<int, PlantUmlException> tooLong, bool isExpression)
     {
         var text = statement.Text;
         if (_memory.IsEmpty && !text.Contains('%'))
@@ -173,7 +173,7 @@ internal sealed partial class PreprocessorRun
     {
         // A key is looked for one by one, which is quick beside the writing of a value of that length
         Charge(value.Length / 64, statement.Locate(start));
-        return JsonText.Follow(value, statement, start, ref index, Replace, isExpression) is { } found ? PreprocessorValue.Of(found) : null;
+        return JsonText.Follow(value, statement, start, ref index, ReplaceInExpression, isExpression) is { } found ? PreprocessorValue.Of(found) : null;
     }
 
     /// <summary>

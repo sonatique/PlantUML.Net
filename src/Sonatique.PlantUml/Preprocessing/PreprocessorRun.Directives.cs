@@ -433,7 +433,7 @@ internal sealed partial class PreprocessorRun
 
         var written = line.Slice(end, text.Length - end);
         var result = new SourceStatement.Builder();
-        var value = Replace(written, result, _ => TooLong()) ? result.ToString() : written.Text;
+        var value = Replace(written, result, _ => TooLong(), isExpression: false) ? result.ToString() : written.Text;
 
         // (macros that double the one before would fill the memory)
         _defined += value.Length - _definedLengths.GetValueOrDefault(name);
@@ -577,9 +577,9 @@ internal sealed partial class PreprocessorRun
                 // An open value takes the lines of the loops behind it, also those that end them
                 throw new PlantUmlException(
                     e.Code,
-                    $"the JSON value that starts here is still open, and {e.Reason}",
+                    $"the JSON value that starts here is still open, and {e.Reason}{(e.Line > 0 ? $" (line {e.Line})" : null)}",
                     line.Locate(start),
-                    "close each '{' and '[' of the value, or check the loops in it");
+                    "close each '{' and '[' of the value, or check the loops in it and around it");
             }
 
             if (next is null)

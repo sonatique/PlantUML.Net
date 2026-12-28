@@ -30,7 +30,7 @@ internal sealed class ExpressionTestNames(IReadOnlyDictionary<string, Preprocess
         _variables.GetValueOrDefault(name) ?? _variables.GetValueOrDefault(name.StartsWith('$') ? name[1..] : "$" + name);
 
     /// <inheritdoc/>
-    public string Replace(SourceStatement text)
+    public string ReplaceInExpression(SourceStatement text)
     {
         var line = text.Text;
         var result = new StringBuilder();
@@ -50,7 +50,7 @@ internal sealed class ExpressionTestNames(IReadOnlyDictionary<string, Preprocess
             }
             else
             {
-                result.Append(value.Json is null ? value : JsonText.Follow(value.Json, text, i, ref end, Replace, isExpression: true) is { } found ? PreprocessorValue.Of(found) : "");
+                result.Append(value.Json is null ? value : JsonText.Follow(value.Json, text, i, ref end, ReplaceInExpression, isExpression: true) is { } found ? PreprocessorValue.Of(found) : "");
             }
 
             i = end;
