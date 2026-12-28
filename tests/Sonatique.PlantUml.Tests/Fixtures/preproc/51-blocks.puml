@@ -1,0 +1,26 @@
+@startuml
+' One diagram of a file, and the parts of a file (I6 to I8, P3, P4, R5)
+!include files/blocks.puml
+!include files/blocks.puml!0
+!include files/blocks.puml!1
+!include files/blocks.puml!third
+!include files/blocks.puml!02
+!$n = 1
+!include_many files/blocks.puml!$n
+!include files/mindmap.puml
+!include files/no-end.puml!1
+
+' in a file without @startuml the choice is passed over, but it makes another file of it
+!include files/plain.puml!5
+!include files/plain.puml
+!include files/plain.puml
+
+' only the lines of the part, from each diagram of the file
+!$only = "of the diagram"
+!includesub files/blocks.puml!P
+!includesub files/blocks.puml!P
+!includesub files/loop.puml!TURNS
+!include files/blocks.puml
+!$part = "Q"
+!includesub files/blocks.puml!$part
+@enduml

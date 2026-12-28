@@ -77,7 +77,7 @@ public class PackageTests
     [InlineData("a second diagram in the same text", "A -> B\n@enduml\n@startuml\nA -> B", "the text holds more than one diagram")]
     [InlineData("a participant that gets another kind after its first message", "A -> B\nactor A", "the participant 'A' is in use since line 2, so its kind cannot change")]
     [InlineData("an arrow with two texts (`then (yes)` and then `-> x;`)", "if (a?) then (yes)\n-> x;\n:b;\nendif", "an arrow has room for one text: 'x' comes after 'yes'")]
-    [InlineData("An `!include` in the diagram, in every form, is refused", "!include x.puml\nA -> B", "'!include' is refused: a diagram reads no file")]
+    [InlineData("Without the function an `!include` is refused in every form", "!include x.puml\nA -> B", "'!include' is refused: a diagram reads no file")]
     public void Readme_WhatIsRefused_IsRefused(string words, string body, string reason, string kind = "uml")
     {
         Assert.Contains(words, Readme);

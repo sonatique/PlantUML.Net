@@ -2,6 +2,7 @@
 // Beside each file goes <name>.ours with its statements, or <name>.refused with "line:column reason". An error that is no
 // refusal goes to <name>.failed. started.log has the names in the order in which they began: after an error that ends the
 // program, such as a stack overflow, it is one of those without a result.
+// An included file is read from the folder; one outside of it is not there.
 // Usage: dotnet run tools/expand.cs -- <folder>
 #:project ../src/Sonatique.PlantUml/Sonatique.PlantUml.csproj
 // The library shows its internal types to the assembly with this name
@@ -34,7 +35,7 @@ Parallel.ForEach(Directory.GetFiles(args[0], "*.puml"), new ParallelOptions { Ma
     try
     {
         using var limit = new CancellationTokenSource(10_000);
-        var statements = Preprocessor.Run(File.ReadAllText(file), PlantUmlLimits.Default, limit.Token).Block.Statements;
+        var statements = Preprocessor.Run(File.ReadAllText(file), PlantUmlLimits.Default, limit.Token, Include).Block.Statements;
 
         // A line end inside a statement is a fault, so it must not look like two statements
         var lines = statements.Select(s => (s.Indent + s.Text + s.Trail).Replace('\n', '\u240A') + "\n");
@@ -52,3 +53,5 @@ Parallel.ForEach(Directory.GetFiles(args[0], "*.puml"), new ParallelOptions { Ma
     void Write(string ending, string text) => File.WriteAllBytes(Path.ChangeExtension(file, ending), utf8.GetBytes(text));
 });
 return 0;
+
+string? Include(string name) => !name.StartsWith("../", StringComparison.Ordinal) && Path.Join(args[0], name) is var path && File.Exists(path) ? File.ReadAllText(path) : null;

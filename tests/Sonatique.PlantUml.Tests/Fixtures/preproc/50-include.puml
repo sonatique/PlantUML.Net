@@ -1,0 +1,55 @@
+@startuml
+' The lines of a file in the place of an include (I1 to I5, I9, I11, I12, I19, I23, R5, C10)
+!$who = "Alice"
+!include files/lines.puml
+Bob -> $who : $greeting $twice("a") WIDE(x)
+
+' a second time it is passed over, but not by !include_many
+!include ./files/lines.puml
+!$who = "Carol"
+!include_many files/lines.puml
+!includeurl files/lines.puml
+!include_once files/plain.puml
+
+' names and calls in the name
+!$folder = "files"
+!function $name($n) return "plain" + $n
+!include $folder/$name(2).puml
+
+' in a text, a procedure, a part and a function
+note over Bob
+    !include_many files/plain.puml
+end note
+!procedure $hello($who)
+!include_many files/lines.puml
+!endprocedure
+$hello("Dave")
+!startsub TWICE
+!include_many files/plain.puml
+!endsub
+!includesub TWICE
+!function $value()
+Bob -> Bob : not drawn
+!include_many files/plain.puml
+!return 7
+!endfunction
+Bob -> Bob : $value()
+
+' a condition over the border of a file
+!include files/open.puml
+Bob -> Bob : never
+!endif
+!if 0
+!include files/not-there.puml
+!endif
+!if 1
+!include files/close.puml
+
+' files that include each other
+!include files/ring1.puml
+
+' without lines
+!include files/empty.puml
+!include files/comments.puml
+Bob -> Bob : end
+@enduml

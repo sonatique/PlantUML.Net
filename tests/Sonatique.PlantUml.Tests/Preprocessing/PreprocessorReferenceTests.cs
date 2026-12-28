@@ -29,7 +29,7 @@ public class PreprocessorReferenceTests
         var expected = File.ReadAllText(Path.Join(folder, "reference", "preproc", name + ".preproc")).ReplaceLineEndings("\n").Split('\n');
 
         // Act
-        var statements = Preprocessor.Run(source, PlantUmlLimits.Default, CancellationToken.None).Block.Statements;
+        var statements = Preprocessor.Run(source, PlantUmlLimits.Default, CancellationToken.None, file => File.ReadAllText(Path.Join(folder, "preproc", file))).Block.Statements;
 
         // Assert
         // (PlantUML stops at a mistake, and then there is no end)

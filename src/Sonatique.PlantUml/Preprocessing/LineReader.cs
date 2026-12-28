@@ -59,8 +59,8 @@ internal sealed class ListReader(IReadOnlyList<SourceStatement> lines, Preproces
     private int _jumps;
 
     /// <summary>
-    ///     Gets the units of a line that is read again: in the next turn of a loop, or in a call. Its blanks count too,
-    ///     because they are copied with it.
+    ///     Gets the units of a line that is read again: in the next turn of a loop, in a call, or by an include. Its blanks
+    ///     count too, because they are copied with it.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <returns>The units.</returns>

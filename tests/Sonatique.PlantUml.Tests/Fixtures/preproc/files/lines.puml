@@ -1,0 +1,7 @@
+' a file without @startuml
+!$greeting = "hello " + $who
+!function $twice($t) return $t + $t
+!define WIDE(t) <b>t</b>
+$who -> Bob : hello /' a comment '/
+  Bob -> $who : one line \
+Bob -> $who : and another

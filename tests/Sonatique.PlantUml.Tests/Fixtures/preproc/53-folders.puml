@@ -1,0 +1,10 @@
+@startuml
+' Each name starts from the folder of the file that has it (I10, I21)
+!include files/sub/a.puml
+!include files/b.puml
+!include files/sub/../sub/b.puml
+!include files/../files/sub/./b.puml
+' a procedure starts from the folder of its caller
+$late()
+!includesub files/sub/part.puml!FAR
+@enduml

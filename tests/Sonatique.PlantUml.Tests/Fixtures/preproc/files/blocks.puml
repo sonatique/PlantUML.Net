@@ -1,0 +1,24 @@
+text before
+@startuml
+A -> B : first \
+goes on
+@enduml
+text between
+@startuml(id=second)
+!$only = "of the second"
+A -> B : second
+!startsub P
+A -> B : $only
+' a comment
+!endsub
+@enduml
+@startuml(id=third)
+A -> B : third
+!startsub P
+A -> B : joined \
+here too
+!endsub
+!startsub Q
+A -> B : Q
+!endsub
+@enduml

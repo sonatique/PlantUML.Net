@@ -1,0 +1,3 @@
+!startsub FAR
+!include_many b.puml
+!endsub

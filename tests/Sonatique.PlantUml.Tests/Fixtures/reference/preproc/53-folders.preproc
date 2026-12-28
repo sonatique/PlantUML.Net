@@ -1,0 +1,11 @@
+@startuml
+A -> B : files/sub/a
+A -> B : files/sub/b
+Bob -> Bob : plain
+A -> B : files/sub/deep/c
+Bob -> Bob : plain two
+
+A -> B : files/b
+A -> B : files/b
+A -> B : files/sub/b
+@enduml

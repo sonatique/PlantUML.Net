@@ -1108,4 +1108,232 @@ public class PlantUmlDiagramTests
     [Fact]
     public void ToSvg_NullSource_NamesTheParameter() =>
         Assert.Equal("source", Assert.Throws<ArgumentNullException>(() => PlantUmlDiagram.ToSvg(null!)).ParamName);
+
+    /// <summary>
+    ///     Validates that the function gets each name once, in the order of the text, in the form that its documentation
+    ///     promises, and the one that is not there too.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_Include_AsksOnceForEachName()
+    {
+        // Arrange
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["sub/a.puml"] = "!include ../b.puml\n!include_many ../../c.puml\n",
+            ["b.puml"] = "!include_many sub\\a.puml\n",
+            ["../c.puml"] = "A -> B : same\n",
+            ["parts.puml"] = "!startsub P\nB -> A : part\n!endsub\n",
+        };
+        var asked = new List<string>();
+        const string Body = "@startuml\n!if 0\n!include false.puml\n!endif\n!include ./sub/a.puml\n!includesub parts.puml!P\n!includesub parts.puml!P\n!include_many ../c.puml";
+
+        // Act
+        var svg = PlantUmlDiagram.ToSvg($"{Body}\n@enduml", Ask);
+        var drawn = asked.ToArray();
+        asked.Clear();
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"{Body}\n!include no.puml\n!include later.puml\n@enduml", Ask));
+
+        // Assert
+        Assert.Equal(["sub/a.puml", "b.puml", "../c.puml", "parts.puml"], drawn);
+        Assert.Equal([.. drawn, "no.puml"], asked);
+        Assert.Equal((9, 1, "'no.puml' is not there, or may not be read"), (ex.Line, ex.Column, ex.Message));
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B : same\nA -> B : same\nB -> A : part\nB -> A : part\nA -> B : same\n@enduml"), svg);
+
+        string? Ask(string name)
+        {
+            asked.Add(name);
+            return files.GetValueOrDefault(name);
+        }
+    }
+
+    /// <summary>
+    ///     Validates that every include is refused where no function gives files, and that one in a branch that does not run
+    ///     does no harm.
+    /// </summary>
+    /// <param name="line">The include.</param>
+    [Theory]
+    [InlineData("!include x.puml")]
+    [InlineData("!include_once x.puml")]
+    [InlineData("!include_many x.puml")]
+    [InlineData("!includeurl x.puml")]
+    [InlineData("!include <x>")]
+    [InlineData("!include http://example.org/x")]
+    [InlineData("!include")]
+    [InlineData("!includesub x.puml!A")]
+    [InlineData("!includedef x.puml")]
+    [InlineData("!import x.zip")]
+    public void PlantUmlDiagram_ToSvg_WithoutAFunction_RefusesEveryInclude(string line)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\nA -> B\n {line}\n@enduml"));
+        Assert.Equal((3, 2, $"'{line.Split(' ')[0]}' is refused: a diagram reads no file"), (ex.Line, ex.Column, ex.Message));
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\nA -> B\n!if 0\n{line}\n!endif\n@enduml"));
+    }
+
+    /// <summary>
+    ///     Validates the argument contract of both functions.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_NullArgument_Throws()
+    {
+        Assert.Equal("source", Assert.Throws<ArgumentNullException>(() => PlantUmlDiagram.ToSvg(null!, _ => null)).ParamName);
+        Assert.Equal("include", Assert.Throws<ArgumentNullException>(() => PlantUmlDiagram.ToSvg("A -> B", null!)).ParamName);
+
+        // (this call compiled before there was a second function, and means the same)
+        Assert.Equal(PlantUmlDiagram.ToSvg("A -> B"), PlantUmlDiagram.ToSvg("A -> B", default));
+    }
+
+    /// <summary>
+    ///     Validates that an exception of the function is the inner one of ours, at the include, and that a cancel comes out
+    ///     as it is.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_FunctionThatThrows_IsOnePlantUmlException()
+    {
+        // Arrange
+        const string Text = "@startuml\nA -> B\n!include a.puml\n@enduml";
+        var denied = new UnauthorizedAccessException("no right to read it");
+        var refusal = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nx y z\n@enduml"));
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(Text, _ => throw denied));
+        var inFile = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(Text, name => name == "a.puml" ? "\n !include b.puml" : throw refusal));
+
+        // Assert
+        Assert.Equal((3, 1, "'a.puml' cannot be read: no right to read it"), (ex.Line, ex.Column, ex.Message));
+        Assert.Same(denied, ex.InnerException);
+        Assert.Equal((3, 1, $"in 'a.puml', line 2, column 2: 'b.puml' cannot be read: {refusal.Message}"), (inFile.Line, inFile.Column, inFile.Message));
+        Assert.Same(refusal, inFile.InnerException);
+
+        // A cancel of any kind is no refusal
+        var canceled = new TaskCanceledException();
+        Assert.Same(canceled, Assert.Throws<TaskCanceledException>(() => PlantUmlDiagram.ToSvg(Text, _ => throw canceled)));
+        using var source = new CancellationTokenSource();
+        Assert.ThrowsAny<OperationCanceledException>(() => PlantUmlDiagram.ToSvg(Text, Cancel, source.Token));
+
+        string Cancel(string name)
+        {
+            source.Cancel();
+            return "A -> B";
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the function may draw another diagram, also with itself, and that one which never ends doing so is
+    ///     refused.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_FunctionThatDraws_Works()
+    {
+        // Arrange
+        const string Text = "@startuml\n!$x = 1\n!include {0}\nA -> B : $x\n@enduml";
+        var inner = string.Empty;
+
+        // Act
+        var svg = PlantUmlDiagram.ToSvg(Text.Replace("{0}", "a", StringComparison.Ordinal), Draw);
+        var (error, _) = OnSmallStack(token => PlantUmlDiagram.ToSvg(Text, Again, token));
+
+        // Assert
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B : 2\n@enduml"), svg);
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B : 3\n@enduml"), inner);
+        Assert.StartsWith("'{0}' cannot be read: ", Assert.IsType<PlantUmlException>(error).Message, StringComparison.Ordinal);
+
+        string? Draw(string name)
+        {
+            inner = name == "a" ? PlantUmlDiagram.ToSvg(Text.Replace("{0}", "b", StringComparison.Ordinal), Draw) : inner;
+            return name == "a" ? "!$x = 2" : "!$x = 3";
+        }
+
+        string? Again(string name) => PlantUmlDiagram.ToSvg(Text, Again);
+    }
+
+    /// <summary>
+    ///     Validates a mistake that the reading of the diagram finds in a file of a file: the line of the outer include, and
+    ///     the inner file with its line in the message.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_MistakeInAFileInAFile_NamesBoth()
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(
+            "@startuml\nA -> B\n  !include one.puml\n@enduml",
+            name => name == "one.puml" ? "B -> A\n!include sub/two.puml" : "@startuml\nA -> A\n  actor A\n@enduml"));
+
+        Assert.Equal(
+            (3, 3, "in 'sub/two.puml', line 3, column 3: the participant 'A' is in use since line 2 of the diagram, so its kind cannot change"),
+            (ex.Line, ex.Column, ex.Message));
+        Assert.Null(ex.InnerException);
+    }
+
+    /// <summary>
+    ///     Validates that a file of 10 MB is refused at its include before anything is made of it.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_LargeFile_IsRefusedAtTheInclude()
+    {
+        // The documentation promises 200,000 characters
+        const string Text = "@startuml\nA -> B\n!include a.puml\n@enduml";
+        var most = 200_000 - Text.Length;
+        Assert.Equal(PlantUmlDiagram.ToSvg("A -> B"), PlantUmlDiagram.ToSvg(Text, _ => "'".PadRight(most)));
+        Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(Text, _ => "'".PadRight(most + 1)));
+
+        var file = string.Concat(Enumerable.Repeat("A\n", 5_000_000));
+        var (error, bytes) = OnSmallStack(token => PlantUmlDiagram.ToSvg(Text, _ => file, token));
+
+        var ex = Assert.IsType<PlantUmlException>(error);
+        Assert.Equal((3, 1, "with 'a.puml' the diagram and its files are longer than 4 times the limit of 50000 characters"), (ex.Line, ex.Column, ex.Message));
+        Assert.InRange(bytes, 0, 1_000_000);
+    }
+
+    /// <summary>
+    ///     Validates that a Turkish computer includes the same files, and draws the same: there the small letter of I is not i.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_TurkishCulture_IncludesAndExpandsTheSame()
+    {
+        // Arrange
+        const string Text = "@startuml\n!$I = %upper(\"i\")\n!include SIDI/I.puml!ID\n!includesub SIDI/I.puml!PI\nIda -> Bob : $I %lower(\"I\")\n@enduml";
+        const string Included = "@startuml(id=ID)\nIda -> Bob : i\n@enduml\n@STARTUML\n!startsub PI\nBob -> Ida : I\n!endsub\n@ENDUML\n";
+        var before = CultureInfo.CurrentCulture;
+        var asked = new List<string>();
+        var plain = Draw();
+
+        // Act / Assert
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+            Assert.Equal(plain, Draw());
+            foreach (var name in new[] { "FILE:x", "HTTP://I/i", "PRN.I", "conin$" })
+            {
+                Assert.Contains("is no name that a diagram can include", Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"!include {name}", _ => throw new InvalidOperationException())).Message);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+
+        Assert.Equal(["SIDI/I.puml", "SIDI/I.puml"], asked);
+
+        string Draw() => PlantUmlDiagram.ToSvg(Text, name =>
+        {
+            asked.Add(name);
+            return Included;
+        });
+    }
+
+    /// <summary>
+    ///     Validates that a diagram in a text of an included file is drawn, and that a mistake in it has its place.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_NestedDiagramInAFile_IsDrawn()
+    {
+        const string Included = "note as N\n{{\nX -> Y : #\n}}\nend note";
+        const string Text = "@startuml\ncomponent C\n!include a.puml\n@enduml";
+        Assert.Equal(
+            PlantUmlDiagram.ToSvg(Text.Replace("!include a.puml", Included, StringComparison.Ordinal)),
+            PlantUmlDiagram.ToSvg(Text, _ => Included));
+
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(Text, _ => Included.Replace("X -> Y : #", "X -> Y\nactor X", StringComparison.Ordinal)));
+        Assert.StartsWith("in 'a.puml', line 4, column 1: the participant 'X' is in use since line 3 of 'a.puml'", ex.Message, StringComparison.Ordinal);
+        Assert.Equal((3, 1), (ex.Line, ex.Column));
+    }
 }

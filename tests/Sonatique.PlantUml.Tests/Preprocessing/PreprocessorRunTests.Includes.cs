@@ -96,4 +96,190 @@ public partial class PreprocessorRunTests
         Assert.Contains(words, Assert.IsType<PlantUmlException>(error).Message, StringComparison.Ordinal);
         Assert.InRange(bytes, 0, 1_000_000_000);
     }
+    /// <summary>The files for the tests of includes.</summary>
+    private static readonly Dictionary<string, string> Files = new(StringComparer.Ordinal)
+    {
+        ["a.puml"] = "a $x\n",
+        ["A.puml"] = "large\n",
+        ["set.puml"] = "!$x = 2\n!function $f($v) return $v + 1\n!define M(v) <v>\n!startsub P\np $x\n!endsub\n",
+        ["blocks.puml"] = "@startuml\nzero\n@enduml\n@startuml(id=one)\n!$only = 5\none\n!startsub P\ntwo $only \\\nthree\n!endsub\n!startsub E\n' c\n!endsub\n@enduml\n",
+        ["sub/a.puml"] = "sub a\n!include b.puml\n!include ../a.puml\n!procedure $late()\n!include b.puml\n!endprocedure\n",
+        ["sub/b.puml"] = "sub b\n",
+        ["b.puml"] = "b\n",
+        ["open.puml"] = "!if 0\n",
+        ["close.puml"] = "!endif\n",
+        ["empty.puml"] = "",
+        ["while.puml"] = "!while 1\n",
+        ["end.puml"] = "!endwhile\n",
+        ["loop.puml"] = "!startsub L\n!$i = 0\n!while $i < 3\n!$i = $i + 1\ni $i\n!endwhile\n!endsub\n",
+        ["return.puml"] = "x\n!return 1\n",
+        ["bad.puml"] = "x\n  !assert 0\n",
+        ["sub/bad.puml"] = "x\ny\n !include ../bad.puml\n",
+        ["bom.puml"] = "\ufeff---\nname: x\n---\nx\n",
+        ["cycle.puml"] = "x\n!include cycle.puml\ny\n",
+        ["self.puml"] = "!include_many self.puml\n",
+    };
+
+    /// <summary>
+    ///     Validates what an include gives: the lines of the file in its place, with the same variables, functions, parts and
+    ///     conditions before and after it (I1 to I14, I19, C10).
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="expected">The lines of the diagram.</param>
+    [Theory]
+    [InlineData("!$x = 1\n!include a.puml\ny", "a 1|y")] // I1
+    [InlineData("!include set.puml\nx $x $f(2) M(3)\n!includesub P", "p 2|x 2 3 <3>|p 2")]
+    [InlineData("!$x = 1\n!include a.puml\n!include ./a.puml\n!include .\\a.puml\n!include x/../a.puml", "a 1")] // I2
+    [InlineData("!$x = 1\n!include a.puml\n!$x = 2\n!include_many a.puml\n!include a.puml", "a 1|a 2")] // I3
+    [InlineData("!$x = 1\n!include_many a.puml\n!include a.puml", "a 1")]
+    [InlineData("!$x = 1\n!include_once a.puml\n!include a.puml", "a 1")] // I4
+    [InlineData("!$x = 1\n!includeurl a.puml\n!include a.puml", "a 1")] // I5
+    [InlineData("!include blocks.puml\n!include blocks.puml!0\n!include blocks.puml!00\n!include blocks.puml!1\n!include blocks.puml!one", "zero|zero|zero|one|two 5 three|one|two 5 three")] // I6, I7
+    [InlineData("!$x = 1\n!include a.puml!7\n!include a.puml!\n!include a.puml", "a 1|a 1|a 1")]
+    [InlineData("!$x = 1\n!include sub/a.puml\n$late()", "sub a|sub b|a 1|b")] // I10
+    [InlineData("!$d = \"sub\"\n!$n = 1\n!include $d/b.puml\n!include blocks.puml!$n", "sub b|one|two 5 three")] // I12
+    [InlineData("!function $f() return \"b\"\n!include $f().puml\n!include %lower(\"B.PUML\")", "b")]
+    [InlineData("!include a.puml\n!include A.puml", "a $x|large")] // I22
+    [InlineData("!include_many empty.puml\n!include_many empty.puml\nx", "x")]
+    [InlineData("!include open.puml\nlost\n!endif\nx\n!if 0\n!include nothing\n!include close.puml\n!endif\ny", "x|y")] // C10
+    [InlineData("!if 1\n!include close.puml\nx", "x")]
+    [InlineData("!include cycle.puml", "x|y")] // I11
+    [InlineData("!include bom.puml", "x")]
+    [InlineData("note over A\n  !include b.puml\nend note", "note over A|b|end note")] // I19
+    [InlineData("!procedure $p($x)\n!include_many a.puml\n!endprocedure\n$p(1)\n$p(2)", "a 1|a 2")]
+    [InlineData("!function $f()\nx\n!include b.puml\n!return 1\n!endfunction\ny $f()", "b|y 1")]
+    [InlineData("!startsub Q\n!include_many b.puml\n!endsub\n!includesub Q", "b|b")]
+    [InlineData("!includesub blocks.puml!P\n!include_once blocks.puml\n!includesub ./blocks.puml!P\n!includesub blocks.puml!E\nx", "two $only three|zero|two $only three|x")] // P3
+    [InlineData("!includesub loop.puml!L", "i 1|i 2|i 3")] // Ruling 12
+    [InlineData("!includeurlx a\n!include_x a\n! include a", "!includeurlx a|!include_x a|! include a")]
+    [InlineData("!include a.puml /' c '/ ", "a $x")]
+    public void PreprocessorRun_Include_GivesTheLinesOfTheFile(string text, string expected) =>
+        Assert.Equal(expected.Split('|'), Run(text, include: Files.GetValueOrDefault).Select(s => s.Text));
+
+    /// <summary>
+    ///     Validates the refusals of an include, at its place, and those in a file: at the place of the outermost include,
+    ///     with the file and the place in it in the message.
+    /// </summary>
+    /// <param name="text">The text, which stands from line 2 on.</param>
+    /// <param name="line">The line of the refusal.</param>
+    /// <param name="column">Its column.</param>
+    /// <param name="message">The message.</param>
+    [Theory]
+    [InlineData("x\n !include no.puml", 3, 2, "'no.puml' is not there, or may not be read")] // I14
+    [InlineData("!include \"a.puml\"", 2, 1, "'\"a.puml\"' is not there, or may not be read")] // I13
+    [InlineData("!include a.puml ' c", 2, 1, "'a.puml ' c' is not there, or may not be read")]
+    [InlineData("!include sub", 2, 1, "'sub' is not there, or may not be read")] // I24
+    [InlineData("!include", 2, 9, "the '!include' has no name")]
+    [InlineData("!include_many /' c '/", 2, 22, "the '!include_many' has no name")]
+    [InlineData("!INCLUDE a.puml", 2, 1, "'!INCLUDE' is not written in small letters")]
+    [InlineData("!include a.puml\n!include_once ./a.puml", 3, 1, "'a.puml' is included already")]
+    [InlineData("!include_once a.puml\n!include_once a.puml", 3, 1, "'a.puml' is included already")]
+    [InlineData("!include blocks.puml!2", 2, 1, "'blocks.puml' has no diagram '2'")]
+    [InlineData("!include blocks.puml !1", 2, 1, "'blocks.puml ' is no name that a diagram can include")]
+    [InlineData("!include http://example.org/x!0", 2, 1, "'http://example.org/x' is no name that a diagram can include")]
+    [InlineData("!includesub C:/x!A", 2, 1, "'C:/x' is no name that a diagram can include")]
+    [InlineData("!include !1", 2, 1, "'' is no name that a diagram can include")]
+    [InlineData("!include <C4/C4_Context>", 2, 1, "'!include <C4/C4_Context>' is not supported yet: the library brings no files")]
+    [InlineData("!includesub <C4/C4>!A", 2, 1, "'!includesub <C4/C4>' is not supported yet: the library brings no files")]
+    [InlineData("!includedef a.puml", 2, 1, "'!includedef' is not supported")]
+    [InlineData("!import a.zip", 2, 1, "'!import' is not supported")]
+    [InlineData("!theme plain", 2, 1, "'!theme' is not supported")]
+    [InlineData("!includesub blocks.puml!X", 2, 1, "'blocks.puml' has no part 'X'")]
+    [InlineData("!includesub blocks.puml!P!1", 2, 1, "'blocks.puml' has no part 'P!1'")]
+    [InlineData("!includesub P", 2, 13, "there is no part 'P' before this line")]
+    [InlineData("!include while.puml\n!endwhile", 2, 1, "in 'while.puml', line 1, column 1: the '!while' has no '!endwhile'")]
+    [InlineData("!while 1\n!include end.puml\n!endwhile", 3, 1, "in 'end.puml', line 1, column 1: no '!while' is open for this '!endwhile'")]
+    [InlineData("!include loop.puml", 2, 1, "in 'loop.puml', line 6, column 1: a loop cannot go back in a '!startsub' part, or into one")]
+    [InlineData("!function $f()\n!include return.puml\n!return 2\n!endfunction\nx $f()", 3, 1, "in 'return.puml', line 2, column 1: a '!return' stands only in a function")]
+    [InlineData("!include bad.puml", 2, 1, "in 'bad.puml', line 2, column 3: the '!assert' does not hold")] // E2
+    [InlineData("!procedure $p()\n  !include sub/bad.puml\n!endprocedure\nx\n$p()", 3, 3, "in 'bad.puml', line 2, column 3: the '!assert' does not hold")]
+    [InlineData("!include open.puml\nx", 2, 1, "in 'open.puml', line 1, column 1: the '!if' has no '!endif'")]
+    [InlineData("!include self.puml", 2, 1, "in 'self.puml', line 1, column 1: more than 32 files and parts stand inside each other")]
+    public void PreprocessorRun_IncludeWithAMistake_IsRefused(string text, int line, int column, string message)
+    {
+        var ex = Refused($"' c\n{text}", include: Files.GetValueOrDefault);
+        Assert.Equal((line, column, message), (ex.Line, ex.Column, ex.Message));
+        Assert.NotNull(ex.Hint);
+        Assert.Null(ex.InnerException);
+    }
+
+    /// <summary>
+    ///     Validates that the function gets the name that a value has with its values replaced, and never one that is too
+    ///     long.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_LongName_IsNeverAskedFor()
+    {
+        var asked = new List<string>();
+        Assert.Contains("is longer than 1000 characters", Refused($"!$x = \"{new string('x', 990)}\"\n!include $x/$x!1", include: Ask).Message, StringComparison.Ordinal);
+        Assert.Contains("is longer than 1000 characters", Refused($"!includesub {new string('x', 1_001)}", include: Ask).Message, StringComparison.Ordinal);
+        Assert.Empty(asked);
+        Assert.Contains($"'{new string('x', 57)}...' is not there", Refused($"!include {new string('x', 1_000)}", include: Ask).Message, StringComparison.Ordinal);
+        Assert.Equal([new string('x', 1_000)], asked);
+
+        string? Ask(string name)
+        {
+            asked.Add(name);
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Validates the limits of decision 8: 100 names, and four times the length of a diagram for the text and all its
+    ///     files, each counted once.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_FilesOverTheLimit_AreRefusedAtTheInclude()
+    {
+        const string Loop = "!$i = 0\n!while $i < {0}\n!$i = $i + 1\n!include f$i\n!endwhile\nx";
+        Assert.Equal("x", Assert.Single(Run(string.Format(null, Loop, 100), include: _ => string.Empty)).Text);
+        var many = Refused(string.Format(null, Loop, 101), include: _ => string.Empty);
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 4, 1, "the diagram asks for more than 100 files"), (many.Code, many.Line, many.Column, many.Message));
+
+        const string Twice = "!include a\n!include_many a\n!include b\nx";
+        var limits = new PlantUmlLimits { MaxTextSize = 100 };
+        Assert.Equal("x", Assert.Single(Run(Twice, limits, name => Comment(name == "a" ? 300 : 100 - Twice.Length))).Text);
+        var large = Refused(Twice, limits, name => Comment(name == "a" ? 300 : 101 - Twice.Length));
+        Assert.Equal(
+            (PlantUmlDiagnosticCodes.LimitExceeded, 3, 1, "with 'b' the diagram and its files are longer than 4 times the limit of 100 characters"),
+            (large.Code, large.Line, large.Column, large.Message));
+
+        static string Comment(int length) => "'" + new string('c', length - 1);
+    }
+
+    /// <summary>
+    ///     Validates that a text whose files make much work ends on a small stack with little memory, though the text is
+    ///     short.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="words">The reason.</param>
+    [Theory]
+    [InlineData("!include twice", "the text needs too much work to expand")]
+    [InlineData("!include_many long\n!while 1\n!include_many long\n!endwhile", "the text needs too much work to expand")]
+    [InlineData("!while 1\n!include_many lines\n!endwhile", "the text needs too much work to expand")]
+    [InlineData("!while 1\n!include_many lines!1\n!endwhile", "the text needs too much work to expand")]
+    [InlineData("!while 1\n!includesub lines!A\n!endwhile", "the text needs too much work to expand")]
+    [InlineData("!while 1\n!include_many empty\n!endwhile", "the loops go back more than 999 times")]
+    [InlineData("!while 1\n!include long\n!endwhile", "the loops go back more than 999 times")]
+    [InlineData("!$i = 0\n!while $i < 1000\n!$i = $i + 1\n!include f$i\n!endwhile", "the diagram asks for more than 100 files")]
+    [InlineData("!procedure $p()\n!include_many call\n!endprocedure\n$p()", "more than 32 files and parts stand inside each other")]
+    [InlineData("!include_many down/deep", "more than 32 files and parts stand inside each other")]
+    public void PreprocessorRun_FilesThatGrow_EndOnASmallStack(string text, string words)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["twice"] = "!$n = $n + 1\n!if $n < 31\n!include_many twice\n!include_many twice\n!endif\n!$n = $n - 1\n",
+            ["long"] = "'" + new string('c', 190_000),
+            ["lines"] = $"@startuml\n@enduml\n@startuml\n{string.Concat(Enumerable.Repeat("'\n", 40_000))}!startsub A\n!endsub\n@enduml",
+            ["empty"] = string.Empty,
+            ["call"] = "$p()",
+        };
+        var (error, bytes) = PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(
+            $"!$n = 1\n{text}",
+            PlantUmlLimits.Default,
+            token,
+            name => name.EndsWith("deep", StringComparison.Ordinal) ? "!include_many down/deep" : files.GetValueOrDefault(name, string.Empty)));
+        Assert.Contains(words, Assert.IsType<PlantUmlException>(error).Message, StringComparison.Ordinal);
+        Assert.InRange(bytes, 0, 1_000_000_000);
+    }
 }

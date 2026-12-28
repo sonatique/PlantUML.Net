@@ -11,7 +11,7 @@ namespace Sonatique.PlantUml;
 ///     The text is not PlantUML, it uses something this library does not draw, or it is too large. The place is one in
 ///     the text that was given, the lines before <c>@startuml</c> and the comments included. For a reason in an included
 ///     file it is that of the <c>!include</c>, and the message starts with the file and the place in it. An inner exception
-///     means a defect of this library.
+///     is that of the caller's function for the files, or it means a defect of this library, and the message asks to report it.
 /// </remarks>
 public sealed class PlantUmlException : Exception
 {
@@ -22,7 +22,7 @@ public sealed class PlantUmlException : Exception
     /// <param name="reason">The reason, without its place.</param>
     /// <param name="location">The place of the reason, or <c>default</c> when it has none.</param>
     /// <param name="hint">The suggested fix, or null.</param>
-    /// <param name="innerException">The defect that ended the drawing, or null.</param>
+    /// <param name="innerException">What ended the drawing: an exception of the caller's function for the files, or a defect; or null.</param>
     internal PlantUmlException(string code, string reason, PlantUmlLocation location, string? hint = null, Exception? innerException = null)
         : base(PlaceInFile(location) + LineMarks.Shown(NestedDiagrams.Shown(reason)), innerException)
     {

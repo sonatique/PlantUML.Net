@@ -16,7 +16,8 @@ public static class PlantUmlDiagram
     ///     does not draw, or that is too large, ends in a <see cref="PlantUmlException"/> that says why and where. Only
     ///     some details of the look are passed over, such as shadows or a <c>skinparam</c> that this library does not
     ///     know. The drawing does not depend on the culture, the machine or the installed fonts, and several threads can
-    ///     draw at once. Nothing opens a file or a connection.
+    ///     draw at once. Nothing opens a file or a connection: a text that includes a file is refused. The function with the
+    ///     same name that takes an <c>include</c> gets the files from its caller.
     /// </remarks>
     /// <param name="source">The PlantUML text.</param>
     /// <param name="cancellationToken">A token that stops the work, from the reading of the text to the writing of the SVG.</param>
@@ -30,12 +31,69 @@ public static class PlantUmlDiagram
     public static string ToSvg(string source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return WrapDefects(() =>
-        {
-            var document = PlantUmlDocument.Parse(source, cancellationToken: cancellationToken);
-            return SceneSvgWriter.Write(document.LayoutScene(cancellationToken), document.Title, cancellationToken);
-        });
+        return Draw(source, null, cancellationToken);
     }
+
+    /// <summary>
+    ///     Draws a diagram as SVG, with the files that its <c>!include</c> and <c>!includesub</c> lines name.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The library opens no file. It asks <paramref name="include"/> for the text of each one, and draws as
+    ///         <see cref="ToSvg(string, CancellationToken)"/> does.
+    ///     </para>
+    ///     <para>
+    ///         <b>The name is written by the author of the diagram, so treat it as input from a stranger.</b> It is a path
+    ///         relative to the folder of the diagram, also for a file that another file includes: an
+    ///         <c>!include ../b.puml</c> in <c>sub/a.puml</c> asks for <c>b.puml</c>. It has <c>/</c> between the folders,
+    ///         and no <c>.</c> as a folder. A <c>..</c> stands only at its start, and then the file is outside the folder of
+    ///         the diagram: return null for a name that starts with <c>../</c>, unless the author may read what is there. A
+    ///         link in the folder can lead out of it too; the library cannot see that. The name is not escaped, so escape it
+    ///         before it becomes a part of an address. Never asked for, but refused, are an address, a path from the root, a
+    ///         drive, a name with a <c>:</c>, a control character or a character for private use, one that starts with
+    ///         <c>~</c>, one in <c>&lt;&gt;</c> or <c>[]</c>, a device of Windows such as <c>NUL</c>, a part of a path that
+    ///         ends with a blank or a full stop, and more than 1,000 characters.
+    ///     </para>
+    ///     <para>
+    ///         <b>Each name is asked for once in a call</b>, one after the other on the thread of the call, and at most 100
+    ///         names. Large and small letters make two names. The names that the function got are the files that the result
+    ///         depends on, also one that was not there: who keeps a drawing compares their texts to see whether it is still
+    ///         good. The diagram and all its files have at most 200,000 characters together.
+    ///     </para>
+    /// </remarks>
+    /// <param name="source">The PlantUML text.</param>
+    /// <param name="include">
+    ///     Gets the name of a file and returns its text, or null when there is no such file or it may not be read, which
+    ///     refuses the diagram. It may draw another diagram. It has to watch <paramref name="cancellationToken"/> itself.
+    /// </param>
+    /// <param name="cancellationToken">A token that stops the work, from the reading of the text to the writing of the SVG.</param>
+    /// <returns>The SVG document as text, as <see cref="ToSvg(string, CancellationToken)"/> returns it.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="include"/> is null.</exception>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown when the diagram cannot be drawn, or a file is not there. When <paramref name="include"/> throws, its
+    ///     exception is the inner one, and its message is a part of this one. The place is always one in
+    ///     <paramref name="source"/>: for a reason in a file it is that of the <c>!include</c>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">Thrown when the token is canceled, or by <paramref name="include"/>.</exception>
+    public static string ToSvg(string source, Func<string, string?> include, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(include);
+        return Draw(source, include, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Draws a text.
+    /// </summary>
+    /// <param name="source">The text.</param>
+    /// <param name="include">Gives the files, or null when every include is refused.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <returns>The SVG document.</returns>
+    private static string Draw(string source, Func<string, string?>? include, CancellationToken cancellationToken) => WrapDefects(() =>
+    {
+        var document = PlantUmlDocument.Parse(source, cancellationToken: cancellationToken, include: include);
+        return SceneSvgWriter.Write(document.LayoutScene(cancellationToken), document.Title, cancellationToken);
+    });
 
     /// <summary>
     ///     Draws, and turns an exception that says nothing about the diagram into the one kind a caller has to show.

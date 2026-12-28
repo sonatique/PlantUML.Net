@@ -71,18 +71,19 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///         functions and macros are replaced, once: a value is not expanded again. The lines of a procedure and of a
 ///         <c>!definelong</c> take the place of the call. The lines between <c>!startsub</c> and <c>!endsub</c> run again
 ///         at each <c>!includesub</c> with their name.
-///         An include, in every form, is refused at its line, because a diagram reads no file. The other directives of
-///         PlantUML (<c>!theme</c>, ...) are refused too, and so are the functions
-///         whose result is not that of the text alone (<c>%date()</c>, ...). A line with another word behind its <c>!</c>
+///         An <c>!include</c> and an <c>!includesub</c> of a file run the lines that the caller gives for its name
+///         (<see cref="IncludedFiles"/>); without a caller that gives files they are refused at their line. The other
+///         directives of PlantUML (<c>!theme</c>, ...) are refused, and so are the functions whose result is not that of
+///         the text alone (<c>%date()</c>, ...). A line with another word behind its <c>!</c>
 ///         stays a statement: <see cref="CommonStatements"/> reads <c>!pragma</c> and <c>!assume</c>, and what no diagram
 ///         reads is a mistake there.
 ///     </para>
 ///     <para>
-///         <b>Limits.</b> The original text may be at most <see cref="SourceLengthFactor"/> times
+///         <b>Limits.</b> The original text with all its files may be at most <see cref="SourceLengthFactor"/> times
 ///         <see cref="PlantUmlLimits.MaxTextSize"/> and the statements at most <see cref="PlantUmlLimits.MaxTextSize"/>;
 ///         so may the values of all <c>!define</c> lines together, where a name counts once. The work counts for the
 ///         drawing (<see cref="PreprocessedSource.Work"/>).
-///         No regular expression runs on the text and no file is read. The class is stateless and safe for concurrent
+///         No regular expression runs on the text, and nothing here opens a file. The class is stateless and safe for concurrent
 ///         use.
 ///     </para>
 /// </remarks>
@@ -97,12 +98,13 @@ internal static class Preprocessor
     /// <param name="text">The original text.</param>
     /// <param name="limits">The limits of the call.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <param name="include">Gives the text of a file that the text includes, or null when every include is refused.</param>
     /// <returns>The preprocessed source.</returns>
     /// <exception cref="PlantUmlException">
     ///     Thrown when the text or its statements are too long, the block has no end tag or is not the only one, or a
-    ///     directive is not supported.
+    ///     directive is not supported or has a mistake.
     /// </exception>
-    public static PreprocessedSource Run(string text, PlantUmlLimits limits, CancellationToken cancellationToken)
+    public static PreprocessedSource Run(string text, PlantUmlLimits limits, CancellationToken cancellationToken, Func<string, string?>? include = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(limits);
@@ -121,7 +123,7 @@ internal static class Preprocessor
         var lines = new SourceLines(text);
         var (tag, tagLocation, first, end, inComment) = Frame(lines);
         var work = new LayoutWork();
-        var statements = new PreprocessorRun(limits, work, cancellationToken).Run(RawLines.Read(lines, first, end, joinsLines: true, inComment));
+        var statements = new PreprocessorRun(limits, work, cancellationToken, new IncludedFiles(include, limits, text.Length)).Run(RawLines.Read(lines, first, end, joinsLines: true, inComment));
         return new PreprocessedSource(new DiagramBlock(tag, tagLocation, statements)) { Work = work };
     }
 
@@ -219,7 +221,7 @@ internal static class Preprocessor
     /// <param name="inComment">Whether a block comment is open at <paramref name="from"/>; updated past the line found (or the last line).</param>
     /// <param name="openedAt">The line index that last opened a block comment; updated as lines are scanned.</param>
     /// <returns>The index of the tag line, or -1 when there is none.</returns>
-    private static int FindTag(SourceLines lines, int from, string prefix, ref bool inComment, ref int openedAt)
+    internal static int FindTag(SourceLines lines, int from, string prefix, ref bool inComment, ref int openedAt)
     {
         var isPaused = false;
         for (var i = from; i < lines.Count; i++)

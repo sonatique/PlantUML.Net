@@ -1,0 +1,8 @@
+@startuml
+A -> B : not this
+@enduml
+@startuml
+---
+x: y
+---
+A -> B : without an end

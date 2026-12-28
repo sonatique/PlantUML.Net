@@ -1,0 +1,2 @@
+A -> B : files/sub/deep/c
+!include ../../../files/plain2.puml

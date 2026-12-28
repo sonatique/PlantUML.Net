@@ -1,0 +1,28 @@
+@startuml
+A -> B : first goes on
+A -> B : first goes on
+A -> B : second
+A -> B : of the second
+A -> B : third
+A -> B : joined here too
+A -> B : Q
+A -> B : third
+A -> B : joined here too
+A -> B : Q
+A -> B : second
+A -> B : of the second
+A -> B : of any kind
+A -> B : without an end
+
+Bob -> Bob : plain
+Bob -> Bob : plain
+
+A -> B : of the diagram
+A -> B : joined here too
+A -> B : of the diagram
+A -> B : joined here too
+A -> B : turn 1
+A -> B : turn 2
+A -> B : turn 3
+A -> B : Q
+@enduml

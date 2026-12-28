@@ -16,17 +16,20 @@ public partial class PreprocessorRunTests
     /// </summary>
     /// <param name="text">The text, with or without <c>@startuml</c>.</param>
     /// <param name="limits">The limits, or null for the defaults.</param>
+    /// <param name="include">The function that gives the files, or null for none.</param>
     /// <returns>The statements.</returns>
-    private static IReadOnlyList<SourceStatement> Run(string text, PlantUmlLimits? limits = null) =>
-        Preprocessor.Run(text, limits ?? PlantUmlLimits.Default, CancellationToken.None).Block.Statements;
+    private static IReadOnlyList<SourceStatement> Run(string text, PlantUmlLimits? limits = null, Func<string, string?>? include = null) =>
+        Preprocessor.Run(text, limits ?? PlantUmlLimits.Default, CancellationToken.None, include).Block.Statements;
 
     /// <summary>
     ///     Gets the refusal of a text.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="limits">The limits, or null for the defaults.</param>
+    /// <param name="include">The function that gives the files, or null for none.</param>
     /// <returns>The error.</returns>
-    private static PlantUmlException Refused(string text, PlantUmlLimits? limits = null) => Assert.Throws<PlantUmlException>(() => Run(text, limits));
+    private static PlantUmlException Refused(string text, PlantUmlLimits? limits = null, Func<string, string?>? include = null) =>
+        Assert.Throws<PlantUmlException>(() => Run(text, limits, include));
 
     /// <summary>
     ///     Validates that a word behind a <c>!</c> that is no directive is a text in a note, and a mistake outside one

@@ -41,6 +41,9 @@ internal enum LineKind
     /// <summary><c>!endsub</c>.</summary>
     EndPart,
 
+    /// <summary><c>!include</c>, <c>!include_once</c>, <c>!include_many</c> or <c>!includeurl</c>.</summary>
+    Include,
+
     /// <summary><c>!includesub</c>.</summary>
     IncludePart,
 
@@ -144,6 +147,8 @@ internal sealed partial class PreprocessorRun
                 return LineKind.StartPart;
             case "endsub":
                 return LineKind.EndPart;
+            case "include" or "include_once" or "include_many" or "includeurl":
+                return LineKind.Include;
             case "includesub":
                 return LineKind.IncludePart;
             case "if" or "ifdef" or "ifndef":
@@ -169,7 +174,7 @@ internal sealed partial class PreprocessorRun
                 return LineKind.EndFunction;
             case "function" or "procedure" or "unquoted" or "final":
                 return ReadDeclarationWords(text).Kind;
-            case "theme" or "include" or "include_once" or "include_many" or "includeurl" or "includedef" or "import":
+            case "theme" or "includedef" or "import":
                 return LineKind.Unsupported;
             default:
                 return LineKind.Plain;
@@ -441,6 +446,9 @@ internal sealed partial class PreprocessorRun
                 break;
             case LineKind.EndPart:
                 throw NotOpen(line, "startsub");
+            case LineKind.Include:
+                Include(line);
+                break;
             case LineKind.IncludePart:
                 IncludePart(line);
                 break;
@@ -687,11 +695,11 @@ internal sealed partial class PreprocessorRun
     private static string WordOf(SourceStatement line) => line.Text[1..EndOfName(line.Text, 1)];
 
     /// <summary>
-    ///     Creates the error of a directive that is not supported.
+    ///     Creates the error of a directive that is not supported, or not without files.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <returns>The error.</returns>
-    private static PlantUmlException NotSupported(SourceStatement line)
+    private PlantUmlException NotSupported(SourceStatement line)
     {
         var word = WordOf(line).ToLowerInvariant();
         return word == "theme"
@@ -702,7 +710,7 @@ internal sealed partial class PreprocessorRun
                 "remove '!theme' and set the look with 'skinparam' statements")
             : new PlantUmlException(
                 PlantUmlDiagnosticCodes.IncludeUnsupported,
-                $"'!{word}' is refused: a diagram reads no file",
+                _files.CanRead ? $"'!{word}' is not supported" : $"'!{word}' is refused: a diagram reads no file",
                 line.Location,
                 "copy what the file holds into the diagram");
     }

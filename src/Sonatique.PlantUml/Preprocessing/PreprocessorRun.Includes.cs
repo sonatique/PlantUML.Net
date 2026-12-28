@@ -6,18 +6,37 @@ using Sonatique.PlantUml.Syntax;
 namespace Sonatique.PlantUml.Preprocessing;
 
 /// <content>
-///     The parts of a text (PlantUML's <c>EaterStartsub</c> and <c>EaterIncludesub</c>).
+///     The parts of a text and the included files (PlantUML's <c>EaterStartsub</c>, <c>EaterIncludesub</c> and
+///     <c>EaterInclude</c>).
 /// </content>
 internal sealed partial class PreprocessorRun
 {
     /// <summary>How many files and parts can stand inside each other.</summary>
     private const int MaxIncludes = 32;
 
+    /// <summary>The units of an include, on top of those for its lines.</summary>
+    private const long UnitsOfInclude = 500;
+
+    /// <summary>The units of each character of a file: a line of it is made anew, character by character.</summary>
+    private const long UnitsOfReadCharacter = 4;
+
+    /// <summary>The units of each line of a file, on top of those for its characters.</summary>
+    private const long UnitsOfReadLine = 100;
+
     /// <summary>The parts so far, by their names.</summary>
     private readonly Dictionary<string, IReadOnlyList<SourceStatement>> _parts = new(StringComparer.Ordinal);
 
+    /// <summary>The files that were included, each with what was chosen of it: the choice makes another file of it.</summary>
+    private readonly HashSet<(string Name, string? Choice)> _included = [];
+
     /// <summary>The number of files and parts that run inside each other.</summary>
     private int _includes;
+
+    /// <summary>
+    ///     The folder of the file whose lines run, as <see cref="IncludedFiles.Combine"/> takes it. The lines of a procedure
+    ///     run in the folder of its caller, as in PlantUML.
+    /// </summary>
+    private string _folder = string.Empty;
 
     /// <summary>
     ///     Reads a part and keeps it. A later part takes the place of one with the same name.
@@ -83,31 +102,84 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
-    ///     Carries out <c>!includesub NAME</c>: the lines of the part run again, with the values of now.
+    ///     Carries out <c>!include file</c> or <c>!include file!choice</c>, and the same with <c>!include_many</c>,
+    ///     <c>!include_once</c> and <c>!includeurl</c>: the lines of the file run in its place.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    private void Include(SourceStatement line)
+    {
+        if (!_files.CanRead)
+        {
+            throw NotSupported(line);
+        }
+
+        var word = CheckWord(line);
+        var written = ReadIncluded(line);
+        var end = written.LastIndexOf('!');
+        var (name, choice) = end < 0 ? (PathOf(line, written), null) : (PathOf(line, written[..end]), written[(end + 1)..]);
+        if (!_included.Add((name, choice)) && word != "include_many")
+        {
+            // Only !include_once finds a mistake in it. The others pass over a file that was read
+            if (word == "include_once")
+            {
+                throw SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' is included already", line.Location, "write '!include', which passes over a file that was included");
+            }
+
+            return;
+        }
+
+        RunIncluded(line, FolderOf(name), () => IncludedFiles.Block(Open(line, name), choice, line.Location));
+    }
+
+    /// <summary>
+    ///     Carries out <c>!includesub NAME</c>, where the lines of a part run again, with the values of now, and
+    ///     <c>!includesub file!NAME</c>, where only those of the part of a file run, each time.
     /// </summary>
     /// <param name="line">The line.</param>
     private void IncludePart(SourceStatement line)
     {
         _ = CheckWord(line);
-        var name = ReadIncluded(line);
-        if (name.Contains('!'))
+        var written = ReadIncluded(line);
+        if (written.IndexOf('!') is >= 0 and var end)
         {
-            throw NotSupported(line);
+            if (!_files.CanRead)
+            {
+                throw NotSupported(line);
+            }
+
+            var name = PathOf(line, written[..end]);
+            RunIncluded(line, FolderOf(name), () => IncludedFiles.Part(Open(line, name), written[(end + 1)..], line.Location));
+            return;
         }
 
         // As in PlantUML the comments are looked for a second time
-        RunIncluded(line, () => WithoutComments(_parts.TryGetValue(name, out var part)
+        RunIncluded(line, _folder, () => WithoutComments(_parts.TryGetValue(written, out var part)
             ? part
-            : throw SvekSyntax.Error($"there is no part '{DiagramDetector.Shorten(name)}' before this line", PlaceOfName(line), "write the part between '!startsub' and '!endsub' before it")));
+            : throw SvekSyntax.Error($"there is no part '{DiagramDetector.Shorten(written)}' before this line", PlaceOfName(line), "write the part between '!startsub' and '!endsub' before it")));
+    }
+
+    /// <summary>
+    ///     Gets a file, and charges the reading of all its lines. This counts each time, because each time makes them anew.
+    /// </summary>
+    /// <param name="line">The include.</param>
+    /// <param name="name">The name of the file.</param>
+    /// <returns>Its lines.</returns>
+    private SourceLines Open(SourceStatement line, string name)
+    {
+        var file = _files.Open(name, line.Location);
+        Charge((UnitsOfReadCharacter * file.Text.Length) + (UnitsOfReadLine * file.Count), line.Location);
+        return file;
     }
 
     /// <summary>
     ///     Runs lines in the place of an include, with the variables that the line of it sees.
     /// </summary>
     /// <param name="line">The include.</param>
+    /// <param name="folder">The folder from which the names in the lines start.</param>
     /// <param name="read">Gets the lines.</param>
-    private void RunIncluded(SourceStatement line, Func<IReadOnlyList<SourceStatement>> read)
+    private void RunIncluded(SourceStatement line, string folder, Func<IReadOnlyList<SourceStatement>> read)
     {
+        var outer = _folder;
         try
         {
             Enter(ref _includes, line.Location);
@@ -121,12 +193,14 @@ internal sealed partial class PreprocessorRun
             }
 
             var lines = read();
-            Charge(UnitsOfCall + lines.Sum(ListReader.UnitsOf), line.Location);
+            Charge(UnitsOfInclude + lines.Sum(ListReader.UnitsOf), line.Location);
+            _folder = folder;
             _ = Execute(lines, _memory);
         }
         finally
         {
             _includes--;
+            _folder = outer;
         }
     }
 
@@ -135,12 +209,41 @@ internal sealed partial class PreprocessorRun
     /// </summary>
     /// <param name="line">The line.</param>
     /// <returns>The text behind the word of the directive.</returns>
+    /// <exception cref="PlantUmlException">Thrown when there is none, or it is too long for a name.</exception>
     private string ReadIncluded(SourceStatement line)
     {
         var start = 1 + WordOf(line).Length;
         var name = Replace(line.Slice(start, line.Text.Length - start), isExpression: false).Trim();
-        return name.Length > 0 ? name : throw NoName(line);
+        return name.Length == 0 ? throw NoName(line)
+            : name.Length <= IncludedFiles.MaxNameLength ? name
+            : throw new PlantUmlException(
+                PlantUmlDiagnosticCodes.LimitExceeded,
+                string.Create(CultureInfo.InvariantCulture, $"the name '{DiagramDetector.Shorten(name)}' is longer than {IncludedFiles.MaxNameLength} characters"),
+                line.Location,
+                "write a shorter name");
     }
+
+    /// <summary>
+    ///     Gets the name of a file for the caller.
+    /// </summary>
+    /// <param name="line">The include.</param>
+    /// <param name="name">The name in it.</param>
+    /// <returns>The path of the file from the diagram.</returns>
+    /// <exception cref="PlantUmlException">Thrown for a name that the caller is never asked for.</exception>
+    private string PathOf(SourceStatement line, string name) => IncludedFiles.Combine(_folder, name) ?? throw new PlantUmlException(
+        PlantUmlDiagnosticCodes.IncludeUnsupported,
+        name is ['<', .., '>']
+            ? $"'!{WordOf(line)} {DiagramDetector.Shorten(name)}' is not supported yet: the library brings no files"
+            : $"'{DiagramDetector.Shorten(name)}' is no name that a diagram can include",
+        line.Location,
+        "write the path of a file from the folder of the file that includes it, such as 'parts/a.puml': an address, a drive, '/' or '~' at the start, and a blank or a full stop at the end cannot stand in it");
+
+    /// <summary>
+    ///     Gets the folder of a file.
+    /// </summary>
+    /// <param name="name">Its path.</param>
+    /// <returns>The path up to its last <c>/</c>, or an empty text.</returns>
+    private static string FolderOf(string name) => name[..Math.Max(0, name.LastIndexOf('/'))];
 
     /// <summary>
     ///     Gets the place of what stands behind the word of a directive.

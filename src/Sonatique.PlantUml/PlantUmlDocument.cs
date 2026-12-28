@@ -17,7 +17,7 @@ namespace Sonatique.PlantUml;
 ///         its diagram type is detected as PlantUML detects it, and the diagram is parsed. Reading is fail-fast and
 ///         fail-closed: text that holds no diagram, a type that is not drawn, or a statement that cannot be read or
 ///         drawn throws a <see cref="PlantUmlException"/> with the line and column in the original text. Reading opens
-///         no file and no connection.
+///         no file and no connection: the texts of included files come from the caller.
 ///     </para>
 ///     <para>
 ///         <b>Thread safety.</b> A document is immutable and safe for concurrent use: it can be laid out from
@@ -94,17 +94,18 @@ internal sealed class PlantUmlDocument
     /// <param name="text">The diagram text. Must not be null.</param>
     /// <param name="limits">The limits; <see langword="null"/> uses the defaults.</param>
     /// <param name="cancellationToken">A token that stops the reading.</param>
+    /// <param name="include">Gives the text of an included file; <see langword="null"/> refuses every include.</param>
     /// <returns>The parsed document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
     /// <exception cref="PlantUmlException">Thrown when the text holds no diagram that can be drawn, or exceeds a limit.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
-    public static PlantUmlDocument Parse(string text, PlantUmlLimits? limits = null, CancellationToken cancellationToken = default)
+    public static PlantUmlDocument Parse(string text, PlantUmlLimits? limits = null, CancellationToken cancellationToken = default, Func<string, string?>? include = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         limits ??= PlantUmlLimits.Default;
 
         // The pipeline of PlantUML's reading: frame and preprocess, detect the type, then parse it
-        var read = Preprocessor.Run(NestedDiagrams.WithoutMarks(text), limits, cancellationToken);
+        var read = Preprocessor.Run(NestedDiagrams.WithoutMarks(text), limits, cancellationToken, include);
         return ParseBlock(read.Block, [], limits, cancellationToken, read.Work);
     }
 

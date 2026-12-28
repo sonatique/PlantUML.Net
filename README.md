@@ -95,8 +95,8 @@ Eight kinds of diagrams. The library knows a large part of what PlantUML 1.2026.
 - Comments, and of the preprocessor: variables (`!$x = 1 + 2`, `!$x ?= "value"`), also with JSON values and their paths
   (`$x.name[0]`), macros with and without parameters (`!define NAME value`, `!define NAME(a) text`, `!definelong`),
   `!undef`, `!assert`, conditions (`!if`, `!ifdef`, `!ifndef`, `!elseif`, `!else`), loops (`!while`, `!foreach`),
-  functions and procedures (`!function`, `!procedure`), parts that are used again (`!startsub`, `!includesub`), and
-  most built-in functions, such as `%upper("a")`.
+  functions and procedures (`!function`, `!procedure`), parts that are used again (`!startsub`, `!includesub`), files
+  that your program gives (`!include`), and most built-in functions, such as `%upper("a")`.
 - A diagram inside a text: the lines from `{{` to `}}` in a note, a title, the body of a class and so on, up to three
   deep.
 
@@ -158,9 +158,12 @@ limits of the one around it, and a mistake in it refuses the whole text.
 
 ## No files, no network
 
-The library reads no file and no address. An `!include` in the diagram, in every form, is refused. The SVG has no script
-and no links. An address written as `[[...]]` is never opened. In a text its label is drawn blue and underlined, but not
-as a link; in other places it is left out.
+The library reads no file and no address. For an `!include` your program gives a function, which gets the name of a file
+and returns its text: `PlantUmlDiagram.ToSvg(source, include)`. The names come from the author of the diagram, so read in
+the documentation of `ToSvg` which ones to turn down. Without the function an `!include` is refused in every form.
+
+The SVG has no script and no links. An address written as `[[...]]` is never opened. In a text its label is drawn blue
+and underlined, but not as a link; in other places it is left out.
 
 The SVG text does not depend on the culture, the machine or the installed fonts. Several threads can draw at once.
 

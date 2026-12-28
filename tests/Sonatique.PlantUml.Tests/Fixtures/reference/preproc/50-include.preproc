@@ -1,0 +1,35 @@
+@startuml
+Alice -> Bob : hello 
+  Bob -> Alice : one line \
+Bob -> Alice : and another
+Bob -> Alice : hello Alice aa <b>x</b>
+
+Carol -> Bob : hello 
+  Bob -> Carol : one line \
+Bob -> Carol : and another
+Bob -> Bob : plain
+
+Bob -> Bob : plain two
+
+
+note over Bob
+Bob -> Bob : plain
+end note
+Dave -> Bob : hello 
+  Bob -> Dave : one line \
+Bob -> Dave : and another
+Bob -> Bob : plain
+Bob -> Bob : plain
+Bob -> Bob : plain
+Bob -> Bob : 7
+
+Bob -> Bob : before
+Bob -> Bob : behind
+
+Bob -> Bob : ring 1
+Bob -> Bob : ring 2
+Bob -> Bob : ring 2 again
+Bob -> Bob : ring 1 again
+
+Bob -> Bob : end
+@enduml

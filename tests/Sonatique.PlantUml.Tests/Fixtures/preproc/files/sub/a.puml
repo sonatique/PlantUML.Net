@@ -1,0 +1,7 @@
+A -> B : files/sub/a
+!include b.puml
+!include ../plain.puml
+!include deep\c.puml
+!procedure $late()
+!include_many files/b.puml
+!endprocedure

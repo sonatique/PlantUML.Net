@@ -47,7 +47,8 @@ internal static class PlantUmlDiagnosticCodes
     public const string PreprocessorUnsupported = "plantuml-preprocessor-unsupported";
 
     /// <summary>
-    ///     The text includes another file: a diagram reads no file.
+    ///     The text includes a file that cannot be read: the caller gives no files or not this one, or its name is none
+    ///     that the caller is asked for.
     /// </summary>
     public const string IncludeUnsupported = "plantuml-include-unsupported";
 

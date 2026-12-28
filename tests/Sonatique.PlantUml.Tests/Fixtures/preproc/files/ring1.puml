@@ -1,0 +1,3 @@
+Bob -> Bob : ring 1
+!include ring2.puml
+Bob -> Bob : ring 1 again

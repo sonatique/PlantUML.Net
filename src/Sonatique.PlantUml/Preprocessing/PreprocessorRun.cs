@@ -15,8 +15,8 @@ namespace Sonatique.PlantUml.Preprocessing;
 ///         outside one. What a value brings into a line is never read again, neither for names nor for directives.
 ///     </para>
 ///     <para>
-///         Work and memory are bounded: an expression, a call, a value that is put into a text, and the lines of each
-///         further turn of a loop are charged to the budget of the picture before they take memory, and the lines have at
+///         Work and memory are bounded: an expression, a call, an include, a value that is put into a text, and the lines
+///         of each further turn of a loop are charged to the budget of the picture before they take memory, and the lines have at
 ///         most <see cref="PlantUmlLimits.MaxTextSize"/> characters. Outside a loop, a line in which nothing is replaced
 ///         costs nothing. An instance expands one text on one thread.
 ///     </para>
@@ -24,8 +24,12 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// <param name="limits">The limits of the call.</param>
 /// <param name="work">The work of the picture, which its layout goes on with.</param>
 /// <param name="cancellationToken">A token that stops the work.</param>
-internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork work, CancellationToken cancellationToken) : IExpressionNames
+/// <param name="files">The files that the text can include, or null for none.</param>
+internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork work, CancellationToken cancellationToken, IncludedFiles? files = null) : IExpressionNames
 {
+    /// <summary>The files that the text can include.</summary>
+    private readonly IncludedFiles _files = files ?? new IncludedFiles(null, limits);
+
     /// <summary>The expanded lines so far.</summary>
     private readonly List<SourceStatement> _lines = [];
 

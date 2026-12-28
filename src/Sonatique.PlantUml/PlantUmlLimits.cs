@@ -65,8 +65,8 @@ internal sealed class PlantUmlLimits
     ///     <para>
     ///         The limit applies to the statements of the diagram after the preprocessor removed the comments and the
     ///         directives and substituted the variables and macros, so comments do not count but text that a macro
-    ///         produces does. The whole text, as supplied, may be at most four times the limit, so that a hostile text is
-    ///         refused before it is preprocessed.
+    ///         produces does. The whole text, as supplied, may be at most four times the limit together with the files that
+    ///         it includes, so that a hostile text is refused before it is preprocessed.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>
