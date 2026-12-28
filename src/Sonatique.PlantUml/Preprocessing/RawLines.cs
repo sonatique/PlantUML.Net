@@ -1,4 +1,5 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
+using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
 
 namespace Sonatique.PlantUml.Preprocessing;
@@ -10,8 +11,8 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// </summary>
 /// <remarks>
 ///     PlantUML joins the lines first, and loses the line after a comment that ends with <c>\</c>. Here the comments go
-///     first, so nothing is lost. The tags alone are looked for in the line that PlantUML joins, with its comments. The
-///     class is stateless and safe for concurrent use.
+///     first, so nothing is lost. A tag counts when it starts its line as it is written. The class is stateless and safe
+///     for concurrent use.
 /// </remarks>
 internal static class RawLines
 {
@@ -28,54 +29,52 @@ internal static class RawLines
     /// <param name="inComment">Whether the first line is in a comment that began before it.</param>
     /// <param name="hasTags">Whether <c>@pause</c>, <c>@append</c> and <c>!exit</c> are obeyed, and are no lines of the diagram.</param>
     /// <returns>The lines, the empty ones included, because a note keeps them.</returns>
-    /// <exception cref="PlantUmlException">Thrown at a comment without an end, because the lines behind it would be lost.</exception>
+    /// <exception cref="PlantUmlException">
+    ///     Thrown at a comment without an end, and at an <c>@unpause</c> behind something else, because the lines behind it
+    ///     would be lost.
+    /// </exception>
     public static List<SourceStatement> Read(SourceLines lines, int first, int end, bool joinsLines, bool inComment = false, bool hasTags = true)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var result = new List<SourceStatement>();
-        var (statement, written) = (new SourceStatement.Builder(), new SourceStatement.Builder());
-        var (isContinued, isBroken, isPaused) = (false, false, false);
-        var (signs, openedAt) = (string.Empty, first);
+        var statement = new SourceStatement.Builder();
+        var (isContinued, isPaused, openedAt) = (false, false, first);
         for (var i = first; i < end; i++)
         {
             var (start, line) = (lines.StartOf(i), lines.LineText(i));
+            if (hasTags && !isContinued && !inComment && (isPaused || IsPause(line)))
+            {
+                // In a pause no comment starts, and only @append adds a line
+                isPaused = !IsUnpause(line);
+                if (isPaused && Math.Max(line.IndexOf("@unpause", StringComparison.Ordinal), line.IndexOf(@"\unpause", StringComparison.Ordinal)) is >= 0 and var index)
+                {
+                    throw SvekSyntax.Error("an '@unpause' has to start its line", lines.Locate(start + index), "take away what stands before it");
+                }
+
+                if (Appended(line) is not { } rest)
+                {
+                    continue;
+                }
+
+                (start, line) = (start + rest, line[rest..]);
+            }
+
             openedAt = inComment ? openedAt : i;
-
-            // As in PlantUML, the signs before the last @unpause are taken off every line behind it too
-            signs = isPaused && FindUnpause(line) is >= 0 and var count ? line[..count] : signs;
-            var skipped = line.StartsWith(signs, StringComparison.Ordinal) ? signs.Length : signs.StartsWith(line, StringComparison.Ordinal) ? line.Length : 0;
-            (start, line) = (start + skipped, line[skipped..]);
-
-            // No comment starts in a pause, but what continues a line there is read without comments, and /'/ is one then
             var part = new SourceStatement.Builder();
-            var isComment = false;
-            if (isPaused && !isContinued)
-            {
-                part.Append(line, start);
-            }
-            else
-            {
-                isComment = ScanComments(line, start, ref inComment, part) || ((isContinued || isBroken) && line.AsSpan().Trim().SequenceEqual("/'/"));
-            }
+            var isComment = ScanComments(line, start, ref inComment, part);
 
+            // A comment that starts in an @append would hide the @unpause
+            Preprocessor.ThrowIfOpen(lines, inComment && isPaused, openedAt);
+
+            // A comment ends the line that goes on in it, but not that of an @append, whose rest would be lost in the pause
             if (isComment && (!isContinued || (isPaused && i + 1 < end)))
             {
-                isBroken |= !isPaused && line.EndsWith('\\') && !line.EndsWith(@"\\", StringComparison.Ordinal);
                 continue;
             }
 
-            if (isContinued || isBroken)
+            // (as in PlantUML, a \ with a comment behind it goes on only in a line that was continued itself)
+            if (joinsLines && (isContinued || line.EndsWith('\\')) && part.EndsWithContinuation() && i + 1 < end)
             {
-                written.AppendFrom(part);
-            }
-            else
-            {
-                written.Append(line, start);
-            }
-
-            if (joinsLines && written.EndsWithContinuation() && i + 1 < end)
-            {
-                written.RemoveLast();
                 part.RemoveLast();
                 statement.AppendFrom(part);
                 isContinued = true;
@@ -84,23 +83,9 @@ internal static class RawLines
 
             var trail = part.TrimEnd();
             statement.AppendFrom(part);
-            var read = statement.Build(lines, start + line.Length, trail: trail);
-            var text = hasTags && !isBroken ? written.ToString() : string.Empty;
-            (statement, written) = (new SourceStatement.Builder(), new SourceStatement.Builder());
-
-            // (a comment before or behind a \ ends the line here, but not in PlantUML, where the next line cannot start with a tag)
-            (isContinued, isBroken) = (false, isComment);
-            isPaused |= IsPause(text) && !(isComment && IsExit(text));
-            if (!isPaused)
-            {
-                result.Add(read);
-            }
-            else if (Appended(read) is { } appended)
-            {
-                result.Add(appended);
-            }
-
-            isPaused &= !IsTag(text, SkipBlanks(text), "unpause");
+            result.Add(statement.Build(lines, start + line.Length, trail: trail));
+            statement = new SourceStatement.Builder();
+            isContinued = false;
         }
 
         Preprocessor.ThrowIfOpen(lines, inComment, openedAt);
@@ -124,38 +109,18 @@ internal static class RawLines
     public static bool IsPause(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return IsTag(line, SkipBlanks(line), "pause") || IsExit(line);
+        return IsTag(line, "pause") || IsExit(line);
     }
 
     /// <summary>
-    ///     Finds an <c>@unpause</c> with nothing but signs and tags of HTML before it, as in the comments of a program.
+    ///     Decides whether a line ends a pause.
     /// </summary>
     /// <param name="line">The line as it is written.</param>
-    /// <returns>The index of the <c>@</c>, or -1 when there is none.</returns>
-    public static int FindUnpause(string line)
+    /// <returns>True when it does.</returns>
+    public static bool IsUnpause(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var inHtml = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (IsTag(line, i, "unpause"))
-            {
-                return i;
-            }
-
-            if (IsWordPart(line[i]))
-            {
-                i = inHtml ? line.IndexOfAny(['<', '>'], i) : -1;
-                if (i < 0 || line[i] == '<')
-                {
-                    return -1;
-                }
-            }
-
-            inHtml = line[i] == '<' || (inHtml && line[i] != '>');
-        }
-
-        return -1;
+        return IsTag(line, "unpause");
     }
 
     /// <summary>
@@ -240,14 +205,16 @@ internal static class RawLines
     }
 
     /// <summary>
-    ///     Decides whether a tag such as <c>@pause</c> stands at a place in a line.
+    ///     Decides whether a line starts with a tag such as <c>@pause</c>.
     /// </summary>
     /// <param name="text">The line.</param>
-    /// <param name="index">The place.</param>
     /// <param name="name">The name of the tag. As in PlantUML, other letters may follow it.</param>
     /// <returns>True when it does.</returns>
-    private static bool IsTag(string text, int index, string name) =>
-        index < text.Length && text[index] is '@' or '\\' && string.CompareOrdinal(text, index + 1, name, 0, name.Length) == 0;
+    private static bool IsTag(string text, string name)
+    {
+        var index = SkipBlanks(text);
+        return index < text.Length && text[index] is '@' or '\\' && string.CompareOrdinal(text, index + 1, name, 0, name.Length) == 0;
+    }
 
     /// <summary>
     ///     Decides whether a line is <c>!exit</c>.
@@ -277,14 +244,12 @@ internal static class RawLines
     }
 
     /// <summary>
-    ///     Gets what a line in a pause adds to the text all the same: <c>@append x</c> or <c>@a x</c>, also after signs.
+    ///     Finds what a line in a pause adds to the text all the same: <c>@append x</c> or <c>@a x</c>, also after signs.
     /// </summary>
-    /// <param name="line">The line, with its comments.</param>
-    /// <returns>The rest of the line without its comments, or null when it adds nothing.</returns>
-    /// <exception cref="PlantUmlException">Thrown when a comment starts in the rest and does not end there.</exception>
-    private static SourceStatement? Appended(SourceStatement line)
+    /// <param name="text">The line.</param>
+    /// <returns>The index of the text that is added, or null when it adds nothing.</returns>
+    private static int? Appended(string text)
     {
-        var text = line.Text;
         var start = 0;
         while (start < text.Length && !IsWordPart(text[start]))
         {
@@ -297,30 +262,9 @@ internal static class RawLines
             end++;
         }
 
-        if (start == 0 || text[start - 1] is not ('@' or '\\') || text[start..end].ToUpperInvariant() is not ("APPEND" or "A"))
-        {
-            return null;
-        }
-
-        var rest = text.Length - text.AsSpan(end).TrimStart().Length;
-        var part = new SourceStatement.Builder();
-        var inComment = false;
-        var isComment = ScanComments(text[rest..], rest, ref inComment, part);
-        Preprocessor.ThrowIfOpen(line.Lines, inComment, line.Lines.IndexOf(line.OriginOf(rest)));
-        if (isComment)
-        {
-            return null;
-        }
-
-        // (the characters have the offsets of the line so far)
-        var kept = part.Build(line.Lines, text.Length);
-        var added = new SourceStatement.Builder();
-        for (var i = 0; i < kept.Text.Length; i++)
-        {
-            added.Append(kept.Text[i], line.OriginOf(kept.OriginOf(i)));
-        }
-
-        return added.Build(line.Lines, line.OriginOf(text.Length));
+        return start == 0 || text[start - 1] is not ('@' or '\\') || text[start..end].ToUpperInvariant() is not ("APPEND" or "A")
+            ? null
+            : text.Length - text.AsSpan(end).TrimStart().Length;
     }
 
     /// <summary>

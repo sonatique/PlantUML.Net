@@ -54,8 +54,9 @@ public partial class PreprocessorRunTests
     [InlineData("see $o.a. Then", "see x. Then")]
     [InlineData("$l[0].", "5.")]
     [InlineData("$o.a.", "x.")]
+    [InlineData("$o.c.", "{\"b\":2}.")]
     public void PreprocessorRun_NameInAMember_EndsAtAFullStop(string text, string expected) =>
-        Assert.Equal(expected, Assert.Single(Run($"!$o = {{\"a\": \"x\"}}\n!$l = [5]\n{text}")).Text);
+        Assert.Equal(expected, Assert.Single(Run($"!$o = {{\"a\": \"x\", \"c\": {{\"b\": 2}}}}\n!$l = [5]\n{text}")).Text);
 
     /// <summary>
     ///     Validates that what a function makes is no call for the diagram in a text, nor for a text of one line (R16).
@@ -129,8 +130,8 @@ public partial class PreprocessorRunTests
     }
 
     /// <summary>
-    ///     Validates what a pause, <c>!exit</c> and a header leave out (R9 to R11): the tags count as they are written,
-    ///     before the comments are taken out, and a header without an end, or behind another line, is none.
+    ///     Validates what a pause, <c>!exit</c> and a header leave out (R9 to R11): a tag counts when it starts its line as
+    ///     it is written, where PlantUML joins the lines first, and a header without an end, or behind another line, is none.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="expected">The lines.</param>
@@ -148,25 +149,22 @@ public partial class PreprocessorRunTests
     [InlineData("/'''a'''/@pauselines\nb", "@pauselines", "b")]
     [InlineData("a\n@pause \\/' c '/\n@unpause\nb", "a", "b")]
     [InlineData("a\n\u00a0@pause\n!exit\u00a0\nb", "a", "@pause", "!exit", "b")]
-    [InlineData("a\n@pause\nx\n' @unpause\nb\n' c\n'\nd", "a", "b", "c", "", "d")]
-    [InlineData("a\n@pause\nx\n* @unpause\nb\n* c\n(d", "a", "b", "c", "(d")]
-    [InlineData("a\n@pause\nx\n(@unpause\n((b", "a", "(b")]
-    [InlineData("a\n@pause\n* @unpause \\\nx\n* b", "a", "b")]
-    [InlineData("' a \\\n@pause\nb", "@pause", "b")]
-    [InlineData("a\n@pause\nx\n<b><!-- p@unpause -->\n @unpause\nb", "a", "b")]
-    [InlineData("a\n@pause\nx\n<!-- p --> <b>@unpause\n<!-- p --> <b>b", "a", "b")]
-    [InlineData("a\n@pause\nx @unpause\nb\n@unpause\nc", "a", "c")]
+    [InlineData("a\n@pause\nx \\\n @unpause\nb", "a", "b")]
+    [InlineData("a\n' b \\\n@pause\nc", "a")]
     [InlineData("a\n@pause\n/' x\n@unpause\nb\n/' y '/\nc", "a", "b", "c")]
     [InlineData("@startuml\na\n@pause\n/' x\n@unpause\nb\n@enduml", "a", "b")]
+    [InlineData("@startuml\n@pause\n@unpause\n/' x\n@enduml\n'/\nb\n@enduml", "b")]
+    [InlineData("@startuml\n/' x\n@pause\n'/\n/' y\n@enduml\n'/\nb\n@enduml", "b")]
+    [InlineData("@pause\n' @unpause\n@startuml\nb\n@enduml\n@pause\n' @unpause", "b")]
     [InlineData("a\n@pause\n@append ' x\n' @a /' c '/ y /'''m'''/ z\n@unpause\nb", "a", "y  z", "b")]
-    [InlineData("a\n@pause\n@app\\\nend x \\\n' c\ny\n@unp\\\nause\nb", "a", "x y", "b")]
+    [InlineData("a\n@pause\n@append x \\\n' c\ny\n@unpause\nb", "a", "x y", "b")]
+    [InlineData("a\n@pause\n@append x \\\n@unpause\ny", "a", "x @unpause")]
     [InlineData("a\n@pause\n@append b \\\n' c", "a", "b")]
-    [InlineData("a \\\n' c\n@pause\nb", "a", "@pause", "b")]
-    [InlineData("a \\\n/'/\n@pause\nb", "a", "@pause", "b")]
-    [InlineData("' a \\\n/'/\n@pause\nb", "@pause", "b")]
-    [InlineData("a\n@pause\n@append b \\\n/'/\nc\n@unpause", "a", "b c")]
+    [InlineData("a \\\n@pause\nb", "a @pause", "b")]
+    [InlineData("a \\\n' c\n@pause\nb", "a")]
+    [InlineData("a \\\nb \\/' c '/\nd \\/' c '/\ne", "a b d e")]
     [InlineData("a\n!exit \\\n' c\nx\nb", "a", "!exit", "x", "b")]
-    [InlineData("a\n!ex\\\nit\nb", "a")]
+    [InlineData("a\n!ex\\\nit\nb", "a", "!exit", "b")]
     public void PreprocessorRun_WhatIsLeftOut_IsThatOfPlantUml(string text, params string[] expected) =>
         Assert.Equal(expected, Run(text).Select(s => s.Text));
 
@@ -199,7 +197,8 @@ public partial class PreprocessorRunTests
     [InlineData("!$o = [1,\n  2", 2, 4)]
     [InlineData("a\n@pause\n @append /' c\n@unpause", 3, 10)]
     [InlineData("a\n@pause\n' @append b %upper()\n@unpause", 3, 13)]
-    [InlineData("a\n@pause\n' @unpause\nb\n' /' c\nd", 5, 3)]
+    [InlineData("a\n@pause\n@append b \\\n /' c\n@unpause\nd '/", 4, 2)]
+    [InlineData("a \\\n@pause\n /' b\n@unpause\nc", 3, 2)]
     [InlineData("!define X a \\\n %upper()", 2, 2)]
     public void PreprocessorRun_Refusal_NamesTheColumn(string text, int line, int column)
     {
@@ -245,6 +244,10 @@ public partial class PreprocessorRunTests
     [InlineData("!$b = [1,\n  \n2]", -3, "an empty line stands in a JSON value")]
     [InlineData("!$b = {\"a\":\nA -> B", -1, "a value is missing before 'A -> B")]
     [InlineData("!$b = [1, 2]]", 13, "']' cannot follow the JSON value")]
+    [InlineData("@pause\n' @unpause", -3, "an '@unpause' has to start its line")] // R10
+    [InlineData("@pause\n  * @unpause", -5, "an '@unpause' has to start its line")]
+    [InlineData("!exit\n<b>\\unpause", -4, "an '@unpause' has to start its line")]
+    [InlineData("@pause\nx @unpause", -3, "an '@unpause' has to start its line")]
     [InlineData("!return 1", 1, "the preprocessor directive '!return' is not supported")]
     [InlineData("!unquoted final procedure $p()", 1, "the preprocessor directive '!unquoted' is not supported")]
     [InlineData("!end function", 1, "the preprocessor directive '!end' is not supported")]

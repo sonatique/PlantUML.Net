@@ -232,7 +232,7 @@ internal static class Preprocessor
                 RawLines.ScanComments(isTag ? line.TrimStart()[(prefix.Length + TagOf(line, prefix)!.Length)..] : line, 0, ref inComment, null);
             }
 
-            isPaused = isPaused && RawLines.FindUnpause(line) < 0;
+            isPaused = isPaused && !RawLines.IsUnpause(line);
             if (inComment && !wasInComment)
             {
                 openedAt = i;
