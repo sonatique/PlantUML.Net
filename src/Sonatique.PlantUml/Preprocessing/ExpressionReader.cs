@@ -557,7 +557,10 @@ internal sealed class ExpressionReader(IExpressionNames names)
             {
                 if (_text[Index] is not ('"' or '\'' or '('))
                 {
-                    CheckWord(Index, EndOfWord(Index));
+                    // The '[' behind a name is no wrong sign: a path begins there
+                    var close = EndOfWord(Index);
+                    var path = _text.IndexOf('[', Index, close - Index);
+                    CheckWord(Index, path > Index ? path : close);
                 }
 
                 throw Error($"two values stand side by side, without a sign before '{DiagramDetector.Shorten(_text[Index..])}'", Index, "join two texts with '+'; " + Signs);

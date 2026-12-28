@@ -225,6 +225,8 @@ public partial class PreprocessorRunTests
     [InlineData("!$a-b = 1", 4, "'-' cannot stand in a name")]
     [InlineData("!$b = ", 7, "the expression is missing")]
     [InlineData("!$b = 5 6", 9, "two values stand side by side")] // D6
+    [InlineData("!$b = 5 $o[$k]", 9, "two values stand side by side")]
+    [InlineData("!$b = 5 $o|[$k]", 11, "'|' cannot stand in an expression")]
     [InlineData("!$b = 3 ' c", 9, "two values stand side by side")] // R3
     [InlineData("!undef", 7, "the '!undef' has no name")] // V10
     [InlineData("!undef 5", 8, "the '!undef' has no name")]
