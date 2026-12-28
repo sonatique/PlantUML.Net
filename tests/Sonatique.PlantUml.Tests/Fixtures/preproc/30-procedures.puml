@@ -1,0 +1,103 @@
+@startuml
+title Procedures
+' A call before the declaration is a text (F22)
+note over A : $hello("early")
+!procedure $hello($name)
+A -> B : hello $name
+B --> A : bye $name
+!endprocedure
+$hello("Ann")
+' The text around a call goes to the first and to the last line (F10)
+note over A
+before $hello("Bob") after
+end note
+' The blanks before a call count for its first line only (R17), and blank lines stay (R18)
+!procedure $text()
+
+first
+  second
+
+!endprocedure
+note over A
+    $text()
+end note
+' A second call behind the first one is a text (F11)
+note over A
+$hello(1) $hello(2)
+end note
+' Both kinds of ends, and an end alone (F25)
+!procedure $short ( $x )
+A -> B : $x
+!end function
+$short(1)
+!procedure $shorter($x)
+A -> B : <$x>
+! endprocedure
+!end procedure whatever
+$shorter(2)
+!endfunction
+!endprocedure
+! end function
+' One procedure calls another one, declared after it
+!procedure $outer($x)
+$inner($x + 1)
+A -> B : outer $x
+  $inner($x)
+!endprocedure
+!procedure $inner($x)
+A -> B : inner $x
+!endprocedure
+$outer(1)
+' It calls itself
+!procedure $count($n)
+A -> B : down $n
+!if $n > 0
+$count($n - 1)
+!endif
+A -> B : up $n
+!endprocedure
+$count(2)
+' Without lines, and with blanks only around it (F12)
+!procedure $set($x)
+!global $value = $x
+!endprocedure
+$set(5)
+A -> B : $value
+' In a loop and in a condition; the declaration stands in the loop too
+!foreach $i in [1, 2]
+!procedure $turn($x)
+!if $x == 1
+A -> B : one $i
+!else
+A -> B : other $i
+!endif
+!endprocedure
+$turn($i)
+!endfor
+' A condition that a call leaves open ends with it (C10)
+!procedure $open($x)
+!if $x
+A -> B : open $x
+!endprocedure
+$open(1)
+$open(2)
+!if 1
+$open(3)
+A -> B : behind
+!endif
+' A declaration in a branch that does not run counts all the same (R1)
+!if 0
+!procedure $hidden()
+A -> B : not hidden
+!endprocedure
+A -> B : never
+!endif
+$hidden()
+!while 0
+!procedure $hiddenToo()
+A -> B : not hidden either
+!endprocedure
+!endwhile
+$hiddenToo()
+A -> B : end
+@enduml

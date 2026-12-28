@@ -58,6 +58,13 @@ internal sealed class ListReader(IReadOnlyList<SourceStatement> lines, Preproces
     /// <summary>How often the loops went back.</summary>
     private int _jumps;
 
+    /// <summary>
+    ///     Gets the units of a line that is read again: in the next turn of a loop, or in a call.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The units.</returns>
+    public static long UnitsOf(SourceStatement line) => UnitsOfLine + line.Text.Length;
+
     /// <inheritdoc/>
     public override int Position => _index;
 
@@ -83,7 +90,7 @@ internal sealed class ListReader(IReadOnlyList<SourceStatement> lines, Preproces
         var units = 0L;
         for (var i = position; i < _index; i++)
         {
-            units += UnitsOfLine + lines[i].Text.Length;
+            units += UnitsOf(lines[i]);
         }
 
         run.Charge(units, location);

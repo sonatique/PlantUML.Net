@@ -1,5 +1,4 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
-using System.Collections.ObjectModel;
 using System.Globalization;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Syntax;
@@ -29,14 +28,25 @@ internal sealed partial class PreprocessorRun
     {
         // A bracket in a path has a text of its own, so a character can be looked at many times
         Charge(text.Text.Length, text.Location);
-        var result = new SourceStatement.Builder();
-        return Replace(text, result, index => new PlantUmlException(
-            PlantUmlDiagnosticCodes.LimitExceeded,
-            string.Create(CultureInfo.InvariantCulture, $"a value is longer than the limit of {limits.MaxTextSize} characters"),
-            text.Locate(index),
-            "make the value shorter"), isExpression)
-            ? result.ToString()
-            : text.Text;
+        try
+        {
+            Enter(ref _texts, text.Location);
+            var result = new SourceStatement.Builder();
+            var isChanged = Replace(
+                text,
+                result,
+                index => new PlantUmlException(
+                    PlantUmlDiagnosticCodes.LimitExceeded,
+                    string.Create(CultureInfo.InvariantCulture, $"a value is longer than the limit of {limits.MaxTextSize} characters"),
+                    text.Locate(index),
+                    "make the value shorter"),
+                isExpression);
+            return isChanged == true ? result.ToString() : text.Text;
+        }
+        finally
+        {
+            _texts--;
+        }
     }
 
     /// <summary>
@@ -63,7 +73,8 @@ internal sealed partial class PreprocessorRun
     internal static bool IsNamePart(char c) => char.IsLetter(c) || char.IsAsciiDigit(c) || c == '_' || char.IsSurrogate(c);
 
     /// <summary>
-    ///     Adds a line of the diagram with the values of its names and calls. The line feeds in the values divide it.
+    ///     Adds a line of the diagram with the values of its names and calls. The line feeds in the values divide it. A line
+    ///     of a function is not drawn, but its calls run, as in PlantUML.
     /// </summary>
     /// <param name="line">The line.</param>
     private void AddPlain(SourceStatement line)
@@ -71,19 +82,44 @@ internal sealed partial class PreprocessorRun
         var end = line.OriginOf(line.Text.Length);
         var text = new SourceStatement.Builder();
         text.AppendInserted(line.Indent, line.OriginOf(0));
-        if (!Replace(line, text, _ => TooLong(), isExpression: false))
+        var isChanged = Replace(line, text, _ => TooLong(), isExpression: false, canAddLines: true);
+        if (isChanged is null || _kind == FunctionKind.Return)
         {
-            Count(line.Text.Length);
-            _lines.Add(line);
             return;
         }
 
-        // The blanks and the line feeds of the values count too: a value can have nothing else
-        Count(text.Length - line.Indent.Length);
+        if (isChanged == true)
+        {
+            // The blanks and the line feeds of the values count too: a value can have nothing else
+            Count(text.Length - line.Indent.Length);
+            text.AppendInserted(line.Trail, end);
+        }
+        else
+        {
+            Count(line.Text.Length);
+            if (string.IsNullOrEmpty(_pending.Text))
+            {
+                _lines.Add(line);
+                return;
+            }
+
+            text = new SourceStatement.Builder();
+            text.Append(line);
+        }
+
+        if (_pending.Text is { Length: > 0 } before)
+        {
+            Count(before.Length);
+            var whole = new SourceStatement.Builder();
+            whole.AppendInserted(before, line.OriginOf(0));
+            whole.AppendFrom(text);
+            text = whole;
+        }
+
+        _pending = default;
 
         // A function can make characters that the reading takes out of a source: the mark of a nested diagram, and a
         // carriage return, which PlantUML writes into its drawing, where it is shown as a blank
-        text.AppendInserted(line.Trail, end);
         text.Replace(NestedDiagrams.Mark, '\uFFFD');
         text.Replace('\r', ' ');
         _lines.AddRange(text.BuildLines(line.Lines, end));
@@ -96,12 +132,13 @@ internal sealed partial class PreprocessorRun
     /// <param name="result">Receives the text; the characters of a value have the place of the name.</param>
     /// <param name="tooLong">Creates the error, for the index of a name, when the result exceeds <see cref="PlantUmlLimits.MaxTextSize"/>.</param>
     /// <param name="isExpression">Whether the text is a word of an expression, and not a line.</param>
-    /// <returns>True when something was replaced.</returns>
+    /// <param name="canAddLines">Whether the text is a line of the diagram, where a procedure can be called.</param>
+    /// <returns>True when something was replaced, false when nothing was, or null when a procedure took the text into its lines.</returns>
     /// <exception cref="PlantUmlException">Thrown when a call or a path has a mistake, or a limit is exceeded.</exception>
-    private bool Replace(SourceStatement statement, SourceStatement.Builder result, Func<int, PlantUmlException> tooLong, bool isExpression)
+    private bool? Replace(SourceStatement statement, SourceStatement.Builder result, Func<int, PlantUmlException> tooLong, bool isExpression, bool canAddLines = false)
     {
         var text = statement.Text;
-        if (_memory.IsEmpty && !text.Contains('%'))
+        if (_memory.IsEmpty && _functions.IsEmpty && !text.Contains('%'))
         {
             return false;
         }
@@ -117,7 +154,15 @@ internal sealed partial class PreprocessorRun
                 var name = text[i..end];
                 if (end < text.Length && text[end] == '(' && IsFunction(name))
                 {
-                    Insert(Call(statement, i, ref end), i);
+                    var arguments = ReadArguments(statement, name, ref end);
+                    var location = statement.Locate(i);
+                    if (canAddLines && FindProcedure(name, arguments, location) is var (procedure, values))
+                    {
+                        AddLinesOf(procedure, values, result.ToString(), text[end..] + statement.Trail, location);
+                        return null;
+                    }
+
+                    Insert(Call(name, arguments, arguments.Named, location), i);
                     i = end;
                     continue;
                 }
@@ -174,34 +219,6 @@ internal sealed partial class PreprocessorRun
         // A key is looked for one by one, which is quick beside the writing of a value of that length
         Charge(value.Length / 64, statement.Locate(start));
         return JsonText.Follow(value, statement, start, ref index, ReplaceInExpression, isExpression) is { } found ? PreprocessorValue.Of(found) : null;
-    }
-
-    /// <summary>
-    ///     Reads and carries out a call in a text.
-    /// </summary>
-    /// <param name="statement">The text.</param>
-    /// <param name="start">The index of the name.</param>
-    /// <param name="index">The index of the <c>(</c>; advanced behind the <c>)</c>.</param>
-    /// <returns>The result.</returns>
-    private PreprocessorValue Call(SourceStatement statement, int start, ref int index)
-    {
-        var (text, name) = (statement.Text, statement.Text[start..index]);
-        var arguments = new List<PreprocessorValue>();
-        index = SkipBlanks(text, index + 1);
-        if (index < text.Length && text[index] == ')')
-        {
-            index++;
-        }
-        else
-        {
-            do
-            {
-                arguments.Add(Expressions.ReadArgument(statement, ref index));
-            }
-            while (text[index++] == ',');
-        }
-
-        return Call(name, new CallArguments(arguments, ReadOnlyDictionary<string, PreprocessorValue>.Empty), statement.Locate(start));
     }
 
     /// <summary>

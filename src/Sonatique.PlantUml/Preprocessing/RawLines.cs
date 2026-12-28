@@ -134,8 +134,9 @@ internal static class RawLines
     /// <param name="start">The offset of the line in the original text.</param>
     /// <param name="inComment">Whether a block comment is open at the start of the line; updated to its end.</param>
     /// <param name="builder">The builder that receives the text outside the comments, or null to only follow them.</param>
+    /// <param name="read">The statement whose <see cref="SourceStatement.WholeLine"/> the line is, or null for a line of the original text.</param>
     /// <returns>True when the line is only a comment. (<c>/'/</c> is none: PlantUML leaves an empty line of it.)</returns>
-    public static bool ScanComments(string line, int start, ref bool inComment, SourceStatement.Builder? builder)
+    public static bool ScanComments(string line, int start, ref bool inComment, SourceStatement.Builder? builder, SourceStatement? read = null)
     {
         ArgumentNullException.ThrowIfNull(line);
         var text = line.AsSpan().Trim();
@@ -176,7 +177,7 @@ internal static class RawLines
                 continue;
             }
 
-            builder?.Append(line[i], start + i);
+            builder?.Append(line[i], read?.OriginOf(i - read.Indent.Length) ?? start + i);
         }
 
         return false;

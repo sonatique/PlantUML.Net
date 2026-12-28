@@ -1,0 +1,79 @@
+@startuml
+title Arguments
+!procedure $p($a, $b="d", $c=3+4)
+A -> B : $a, $b, $c
+!endprocedure
+$p("x")
+$p("x", "y")
+$p("x", "y", "z")
+' By name, in any order (F5)
+$p("x", $c=9)
+$p($c = 9, "x")
+$p($b="z", "x", 1 + 1)
+$p($a=(1 == 1))
+$p($b=2,$c=3,$a=1)
+' By a name that is a variable too
+!$b = "outside"
+$p(1, $b=$b + "!")
+' Several of one name (F6): the exact number first, then the defaults
+!procedure $q()
+A -> B : none
+!endprocedure
+!procedure $q($a)
+A -> B : one $a
+!endprocedure
+!procedure $q($a, $b, $c="c", $d="d")
+A -> B : more $a $b $c $d
+!endprocedure
+$q()
+$q(1)
+$q(1, 2)
+$q(1, 2, 3)
+' Declared again: the later one counts (F7)
+!procedure $q($a)
+A -> B : again $a
+!endprocedure
+$q(1)
+!final function $last($a) return "last " + $a
+!function $last() return "without"
+A -> B : $last(1) $last()
+' Defaults are worked out at the declaration, where an earlier parameter is a name (F4)
+!$v = 1
+!function $late($a, $b = $a, $c = $v) return $a + "/" + $b + "/" + $c
+!$v = 2
+A -> B : $late("x")
+' Odd lists of parameters
+!procedure $odd(,$a $b, , c,)
+A -> B : $a $b c
+!endprocedure
+$odd(1, 2, 3)
+' Without quotes (F8, F9)
+!unquoted procedure $g($a, $c="none")
+A -> B : [$a] [$c]
+!endprocedure
+$g(hello world, "a, b")
+$g($c = 5+5, z)
+$g('it, s')
+$g(a (b, c) d, )
+$g(,)
+$g(  a  b  ,	"q"  )
+$g(a "b, c")
+$g($v, <$b>)
+$g("$v", $c="<$b>")
+$g(%upper("a, b"), $late(1))
+$g($g)
+!unquoted function $u($a) return "<" + $a + ">"
+A -> B : $u(a b) $u($u(x)) $u("$u(y)")
+!final unquoted function $fu($a) return "fu " + $a
+!unquoted final procedure $up($a)
+A -> B : up $a
+!endprocedure
+$up($fu(b c))
+' In an expression the arguments are expressions always
+!$x = $u("a" + 1)
+A -> B : $x
+' Expressions, and words that stand for themselves (F20)
+!function $f($a) return "(" + $a + ")"
+A -> B : $f("a, b") $f((1 + 2) * 3) $f(abc) $f($f("x")) $f( 5 ) $f('"') $f(-1) $f($v + 1) $f("a" == a) $f(")")
+A -> B : $f(3 == $v) $f(($v == 3))
+@enduml

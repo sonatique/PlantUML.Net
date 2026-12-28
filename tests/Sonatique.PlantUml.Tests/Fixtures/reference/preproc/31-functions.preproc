@@ -1,0 +1,22 @@
+@startuml
+title Functions
+A -> B : 8 and "a*2"
+A -> B : 9
+A -> B : 3 -1 s ["a",{"b":2}]
+A -> B : minus zero plus
+A -> B : 1 -1 1 0
+A -> B : Bob x 2 {"first":"x","both":[1,2]}
+A -> B : 1024
+A -> B : p café if 1 a function ["Ann","Bob","Cid"] smile $p
+A -> B : x1 xplain() 525 \np \n3 $same ("a") plain (1) "q" 1##x $Same(1)
+A -> B : $same(1) a "b" c
+A -> B : yes
+A -> B : a
+A -> B : {"b":2}
+A -> B : 42
+B -> A : line 1
+note over A : B -> A : line 2
+A -> B : value
+A -> B : known
+A -> B : $made() maker made
+@enduml

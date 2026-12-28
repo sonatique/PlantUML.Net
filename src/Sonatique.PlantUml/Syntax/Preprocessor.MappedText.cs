@@ -173,12 +173,17 @@ internal sealed class SourceStatement
     /// <summary>
     ///     Gets the number of blanks at the start of the line.
     /// </summary>
-    public int Blanks => Text.Length > 0 ? Indent.Length : LineBlanks ?? Lines.LineText(Lines.IndexOf(OriginOf(0))).Length;
+    public int Blanks => Text.Length > 0 ? Indent.Length : LineBlanks?.Length ?? Lines.LineText(Lines.IndexOf(OriginOf(0))).Length;
 
     /// <summary>
-    ///     Gets the number of blanks of a line of blanks alone, or null when it is that of the source.
+    ///     Gets the line with the white space at its ends, also when it has nothing else.
     /// </summary>
-    private int? LineBlanks { get; init; }
+    public string WholeLine => Text.Length > 0 ? Indent + Text + Trail : LineBlanks ?? string.Empty;
+
+    /// <summary>
+    ///     Gets the blanks of a line of blanks alone, or null when they are those of the source.
+    /// </summary>
+    private string? LineBlanks { get; init; }
 
     /// <summary>
     ///     Gets the line table of the text that has the statement: the original text or an included file.
@@ -254,7 +259,7 @@ internal sealed class SourceStatement
         return new SourceStatement(string.Empty, [_origins[end]], Lines, trail: blanks.AsSpan().ContainsAnyExcept(" \t") ? blanks : string.Empty)
         {
             Index = Index,
-            LineBlanks = blanks.Length,
+            LineBlanks = blanks,
         };
     }
 
@@ -495,13 +500,11 @@ internal sealed class SourceStatement
         public void Append(SourceStatement line)
         {
             ArgumentNullException.ThrowIfNull(line);
-            AppendInserted(line.Indent, line.OriginOf(0));
-            for (var i = 0; i < line.Text.Length; i++)
+            var text = line.WholeLine;
+            for (var i = 0; i < text.Length; i++)
             {
-                Append(line.Text[i], line.OriginOf(i));
+                Append(text[i], line.OriginOf(i - line.Indent.Length));
             }
-
-            AppendInserted(line.Trail, line.OriginOf(line.Text.Length));
         }
 
         /// <summary>

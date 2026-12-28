@@ -62,6 +62,18 @@ internal enum LineKind
     /// <summary><c>!endfor</c>.</summary>
     EndFor,
 
+    /// <summary><c>!function</c>, also behind <c>!unquoted</c> and <c>!final</c>.</summary>
+    Function,
+
+    /// <summary><c>!procedure</c>, in the same way.</summary>
+    Procedure,
+
+    /// <summary><c>!endfunction</c>, <c>!endprocedure</c> or <c>!enddefinelong</c>: each of them ends every kind of body.</summary>
+    EndFunction,
+
+    /// <summary><c>!return</c>.</summary>
+    Return,
+
     /// <summary>A directive of PlantUML that is not supported.</summary>
     Unsupported,
 }
@@ -132,12 +144,15 @@ internal sealed partial class PreprocessorRun
                 return LineKind.Foreach;
             case "endfor":
                 return LineKind.EndFor;
-            case "return" or "endfunction" or "endprocedure" or "enddefinelong" or
-                "theme" or "include" or "include_once" or "include_many" or "includeurl" or "includesub" or "includedef" or "import":
-            case "definelong" when StartsName(text, end, canHaveDollar: false):
-            case "function" or "procedure" when StartsName(text, end, canHaveDollar: true):
-            case "unquoted" or "final" when DeclaresFunction(text, end):
+            case "return":
+                return LineKind.Return;
+            case "endfunction" or "endprocedure" or "enddefinelong":
             case "end" when text[SkipBlanks(text, end)..EndOfName(text, SkipBlanks(text, end))].ToLowerInvariant() is "function" or "procedure" or "definelong":
+                return LineKind.EndFunction;
+            case "function" or "procedure" or "unquoted" or "final":
+                return ReadDeclarationWords(text).Kind;
+            case "theme" or "include" or "include_once" or "include_many" or "includeurl" or "includesub" or "includedef" or "import":
+            case "definelong" when StartsName(text, end, canHaveDollar: false):
                 return LineKind.Unsupported;
             default:
                 return LineKind.Plain;
@@ -343,39 +358,40 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
-    ///     Checks whether <c>function</c> or <c>procedure</c> with a name follows the words <c>unquoted</c> and <c>final</c>.
+    ///     Reads the words before the name in a declaration: <c>unquoted</c> and <c>final</c>, then <c>function</c> or
+    ///     <c>procedure</c>.
     /// </summary>
-    /// <param name="text">The line.</param>
-    /// <param name="index">The index behind the first word.</param>
-    /// <returns>True when it does.</returns>
-    private static bool DeclaresFunction(string text, int index)
+    /// <param name="text">The line, which starts with <c>!</c>.</param>
+    /// <returns>The kind, and the index behind the last word; <see cref="LineKind.Plain"/> when no name follows.</returns>
+    private static (LineKind Kind, int End) ReadDeclarationWords(string text)
     {
-        while (index < text.Length && char.IsWhiteSpace(text[index]))
+        for (var start = 1; ;)
         {
-            var end = EndOfName(text, index + 1);
-            switch (text[(index + 1)..end].ToLowerInvariant())
+            var end = EndOfName(text, start);
+            switch (text[start..end].ToLowerInvariant())
             {
-                case "unquoted" or "final":
-                    index = end;
+                case "function" when StartsName(text, end, canHaveDollar: true):
+                    return (LineKind.Function, end);
+                case "procedure" when StartsName(text, end, canHaveDollar: true):
+                    return (LineKind.Procedure, end);
+                case "unquoted" or "final" when end < text.Length && char.IsWhiteSpace(text[end]):
+                    start = end + 1;
                     break;
-                case "function" or "procedure":
-                    return StartsName(text, end, canHaveDollar: true);
                 default:
-                    return false;
+                    return (LineKind.Plain, 0);
             }
         }
-
-        return false;
     }
 
     /// <summary>
     ///     Carries out a line that is no assignment.
     /// </summary>
     /// <param name="line">The line.</param>
-    private void Execute(SourceStatement line)
+    /// <returns>The value of a <c>!return</c>, or null.</returns>
+    private PreprocessorValue? Execute(SourceStatement line)
     {
         var kind = KindOf(line.Text);
-        if (kind is LineKind.Define or LineKind.Undef or LineKind.Assert or LineKind.Log or LineKind.DumpMemory or LineKind.Option)
+        if (kind is LineKind.Define or LineKind.Undef or LineKind.Assert or LineKind.Log or LineKind.DumpMemory or LineKind.Option or LineKind.Return)
         {
             _ = CheckWord(line);
         }
@@ -407,9 +423,19 @@ internal sealed partial class PreprocessorRun
             case LineKind.DumpMemory or LineKind.PartMark:
                 // The marks of the parts that !includesub takes from a file draw nothing
                 break;
+            case LineKind.EndFunction:
+                // (as in PlantUML an end alone is passed over, such as one behind a function on one line)
+                break;
+            case LineKind.Return when _kind == FunctionKind.Return:
+                var index = "!return".Length;
+                return Expressions.Read(line, ref index);
+            case LineKind.Return:
+                throw SvekSyntax.Error("a '!return' stands only in a function", line.Location, "take the line out, or declare a function around it");
             default:
                 throw NotSupported(line);
         }
+
+        return null;
     }
 
     /// <summary>
@@ -433,7 +459,7 @@ internal sealed partial class PreprocessorRun
 
         var written = line.Slice(end, text.Length - end);
         var result = new SourceStatement.Builder();
-        var value = Replace(written, result, _ => TooLong(), isExpression: false) ? result.ToString() : written.Text;
+        var value = Replace(written, result, _ => TooLong(), isExpression: false) == true ? result.ToString() : written.Text;
 
         // (macros that double the one before would fill the memory)
         _defined += value.Length - _definedLengths.GetValueOrDefault(name);
@@ -480,9 +506,17 @@ internal sealed partial class PreprocessorRun
     /// <param name="line">The line.</param>
     /// <returns>The word without its <c>!</c>.</returns>
     /// <exception cref="PlantUmlException">Thrown when it has large ones.</exception>
-    private static string CheckWord(SourceStatement line)
+    private static string CheckWord(SourceStatement line) => CheckWord(line, WordOf(line));
+
+    /// <summary>
+    ///     Refuses large letters in the words of a directive.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="word">The words without the <c>!</c>.</param>
+    /// <returns>The words.</returns>
+    /// <exception cref="PlantUmlException">Thrown when they have large letters.</exception>
+    private static string CheckWord(SourceStatement line, string word)
     {
-        var word = WordOf(line);
         return word.Any(char.IsUpper)
             ? throw SvekSyntax.Error($"'!{word}' is not written in small letters", line.Location, $"write '!{word.ToLowerInvariant()}'")
             : word;
@@ -557,6 +591,7 @@ internal sealed partial class PreprocessorRun
         var joined = new SourceStatement.Builder();
         var last = line;
         var length = line.Text.Length;
+        var depths = (_calls, _texts);
         joined.Append(line);
         while (depth > 0)
         {
@@ -572,9 +607,10 @@ internal sealed partial class PreprocessorRun
                     throw TooLong();
                 }
             }
-            catch (PlantUmlException e) when (e.Code == PlantUmlDiagnosticCodes.LimitExceeded)
+            catch (PlantUmlException e) when (e.Code == PlantUmlDiagnosticCodes.LimitExceeded && (_calls, _texts) == depths)
             {
-                // An open value takes the lines of the loops behind it, also those that end them
+                // An open value takes the lines of the loops behind it, also those that end them. (A limit in a function that a
+                // condition calls is not meant: the filter runs before the calls are counted back.)
                 throw new PlantUmlException(
                     e.Code,
                     $"the JSON value that starts here is still open, and {e.Reason}{(e.Line > 0 ? $" (line {e.Line})" : null)}",
@@ -648,6 +684,6 @@ internal sealed partial class PreprocessorRun
                 ? $"the macro '{DiagramDetector.Shorten(line.Text[name..EndOfName(line.Text, name)])}' has parameters, which are not supported"
                 : $"the preprocessor directive '!{word}' is not supported",
             line.Location,
-            "use only variables, expressions, built-in functions, and '!define' without parameters");
+            "write a '!function' or a '!procedure' instead");
     }
 }

@@ -35,15 +35,16 @@ internal static class PlantUmlTestHelpers
     }
 
     /// <summary>
-    ///     Does work on a thread with a stack of 1 MB.
+    ///     Does work on a thread with a small stack.
     /// </summary>
     /// <remarks>
     ///     The memory stands for the time, which a test on a busy machine cannot rely on. The token only ends a test that
     ///     would run for very long.
     /// </remarks>
     /// <param name="work">The work.</param>
+    /// <param name="size">The size of the stack in bytes: 1 MB, which a caller has at least.</param>
     /// <returns>The error, or null, and the bytes that the work allocated.</returns>
-    public static (Exception? Error, long Bytes) OnSmallStack(Action<CancellationToken> work)
+    public static (Exception? Error, long Bytes) OnSmallStack(Action<CancellationToken> work, int size = 1 << 20)
     {
         (Exception? Error, long Bytes) result = default;
         var thread = new Thread(
@@ -53,7 +54,7 @@ internal static class PlantUmlTestHelpers
                 var error = Record.Exception(() => work(limit.Token));
                 result = (error, GC.GetAllocatedBytesForCurrentThread());
             },
-            1 << 20);
+            size);
         thread.Start();
         thread.Join();
         return result;

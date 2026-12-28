@@ -32,6 +32,9 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
     /// <summary>The variables that the lines see.</summary>
     private PreprocessorMemory _memory = new();
 
+    /// <summary>What the lines belong to that are carried out: a function, a procedure, or null for the text itself.</summary>
+    private FunctionKind? _kind;
+
     /// <summary>The length of the expanded lines so far.</summary>
     private long _length;
 
@@ -46,7 +49,7 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
     /// <exception cref="PlantUmlException">Thrown when a directive or a call has a mistake or is not supported, or a limit is exceeded.</exception>
     public List<SourceStatement> Run(IReadOnlyList<SourceStatement> lines)
     {
-        Execute(lines, _memory);
+        _ = Execute(lines, _memory);
         CheckConditions();
 
         // As in PlantUML this comes last, so that a cut line can still be one with what stands before and after it
@@ -58,49 +61,47 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
     /// </summary>
     /// <param name="lines">The lines.</param>
     /// <param name="memory">The variables that they see.</param>
-    /// <exception cref="PlantUmlException">Thrown as by <see cref="Run"/>.</exception>
-    public void Execute(IReadOnlyList<SourceStatement> lines, PreprocessorMemory memory)
+    /// <param name="kind">What the lines are the body of, or null for lines of the text.</param>
+    /// <returns>The value of a <c>!return</c>, which ends the lines, or null when they came to their end.</returns>
+    /// <exception cref="PlantUmlException">Thrown as by <see cref="Run(IReadOnlyList{SourceStatement})"/>.</exception>
+    public PreprocessorValue? Execute(IReadOnlyList<SourceStatement> lines, PreprocessorMemory memory, FunctionKind? kind = null)
     {
-        var outer = _memory;
-        _memory = memory;
-
-        // The order is that of PlantUML's buildCodeIterator. The comments are gone already
-        LineReader reader = new ListReader(lines, this);
-        reader = new ConditionReader(reader, this, memory.Conditions);
-        reader = new WhileReader(reader, this);
-        reader = new ForeachReader(reader, this);
-        reader = new AssignmentReader(reader, this);
-        for (; reader.Peek() is { } line; reader.Next())
+        var outer = (_memory, _kind);
+        (_memory, _kind) = (memory, kind);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            Execute(line);
-        }
+            // The order is that of PlantUML's buildCodeIterator. The comments are gone already
+            LineReader reader = new ListReader(lines, this);
+            reader = new DeclarationReader(reader, this);
+            reader = new ConditionReader(reader, this, memory.Conditions);
+            reader = new WhileReader(reader, this);
+            reader = new ForeachReader(reader, this);
+            reader = new AssignmentReader(reader, this);
+            for (; reader.Peek() is { } line; reader.Next())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Execute(line) is { } value)
+                {
+                    return value;
+                }
+            }
 
-        _memory = outer;
+            if (kind is not null)
+            {
+                // The conditions of a call end with it, so a part that they hide is lost
+                CheckConditions();
+            }
+
+            return null;
+        }
+        finally
+        {
+            (_memory, _kind) = outer;
+        }
     }
 
     /// <inheritdoc/>
     public PreprocessorValue? Variable(string name) => _memory.Get(name);
-
-    /// <inheritdoc/>
-    public bool IsFunction(string name) => BuiltInFunctions.IsKnown(name);
-
-    /// <inheritdoc/>
-    public PreprocessorValue Call(string name, CallArguments arguments, PlantUmlLocation location)
-    {
-        // These need the functions and the procedures of the text
-        if (name is "%call_user_func" or "%eval" or "%function_exists" or "%get_variable_value" or "%invoke_procedure" or
-            "%retrieve_procedure" or "%set_variable_value" or "%variable_exists")
-        {
-            throw new PlantUmlException(
-                PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                $"the built-in function '{name}()' is not supported",
-                location,
-                "write the value in the diagram instead of calling the function");
-        }
-
-        return BuiltInFunctions.Call(name, arguments, location, units => Charge(units, location));
-    }
 
     /// <inheritdoc/>
     public void Charge(long units, PlantUmlLocation location)

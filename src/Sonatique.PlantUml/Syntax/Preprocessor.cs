@@ -66,10 +66,11 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///         <c>!$name ?= expression</c>, <c>!assert</c>, <c>!log</c>, <c>!dump_memory</c> and <c>!option</c> are carried
 ///         out, and so are the blocks of <c>!if</c>, <c>!ifdef</c>, <c>!ifndef</c>, <c>!while</c> and <c>!foreach</c>: a
 ///         branch that does not run is not looked at, and all loops together may go back 999 times, as in PlantUML.
-///         In every other line the names of the variables and the calls of the built-in functions are replaced, once: a
-///         value is not expanded again.
+///         <c>!function</c> and <c>!procedure</c> declare what can be called, up to 200 calls inside each other. In every
+///         other line the names of the variables and the calls of functions are replaced, once: a value is not expanded
+///         again. The lines of a procedure take the place of its call.
 ///         An include, in every form, is refused at its line, because a diagram reads no file. The other directives of
-///         PlantUML (<c>!theme</c>, <c>!function</c>, <c>!procedure</c>, ...) are refused too, and so are the functions
+///         PlantUML (<c>!theme</c>, <c>!definelong</c>, ...) are refused too, and so are the functions
 ///         whose result is not that of the text alone (<c>%date()</c>, ...). A line with another word behind its <c>!</c>
 ///         stays a statement: <see cref="CommonStatements"/> reads <c>!pragma</c> and <c>!assume</c>, and what no diagram
 ///         reads is a mistake there.

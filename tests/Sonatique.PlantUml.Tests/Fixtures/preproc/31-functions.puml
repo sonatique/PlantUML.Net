@@ -1,0 +1,110 @@
+@startuml
+title Functions
+!function $double($x)
+!return $x * 2
+!endfunction
+A -> B : $double(4) and "$double("a")"
+!$sum = $double($double(2)) + 1
+A -> B : $sum
+' On one line (F3)
+!function $add($x, $y) return $x + $y
+!function $sub($x, $y)!return $x - $y
+!function $same($x) return($x)
+!function $list() return ["a", {"b": 2}]
+A -> B : $add(1, 2) $sub(1, 2) $same("s") $list()
+!endfunction
+' Several lines, and lines of the diagram that are not drawn (F16)
+!function $sign($x)
+A -> B : never $x
+
+!if $x < 0
+!return "minus"
+!elseif $x == 0
+!return "zero"
+!endif
+!return "plus"
+text behind it
+!endfunction
+A -> B : $sign(-5) $sign(0) $sign(7)
+' A return out of loops (F13)
+!function $find($list, $what)
+!$n = 0
+!while $n < %size($list)
+!if $list[$n] == $what
+!return $n
+!endif
+!$n = $n + 1
+!endwhile
+!return -1
+!endfunction
+!function $has($list, $what)
+!foreach $item in $list
+!if $item == $what
+!return %true()
+!endif
+!endfor
+!return %false()
+!endfunction
+!$names = ["Ann", "Bob", "Cid"]
+A -> B : $find($names, "Bob") $find($names, "Dan") $has($names, "Cid") $has($names, "Dan")
+' JSON in and out (J12)
+!function $second($list) return $list[1]
+!function $pair($a, $b)
+!return {"first": "x", "both": [1, 2]}
+!endfunction
+!$pair = $pair(1, 2)
+A -> B : $second($names) $pair.first $second($pair.both) $pair(1, 2)
+' It calls itself (F23)
+!function $power($base, $n)
+!if $n == 0
+!return 1
+!endif
+!return $base * $power($base, $n - 1)
+!endfunction
+A -> B : $power(2, 10)
+' Names (F18, F27)
+!function plain() return "p"
+!function $añadir($x) return $x + "é"
+!function $if($x) return "if " + $x
+!function $names() return "a function"
+!function $😀() return "smile"
+A -> B : plain() $añadir("caf") $if(1) $names() $names $😀() $plain()
+' Beside other letters (F19): with a $ everywhere, without one only as a word
+A -> B : x$same(1) xplain() 5$same(2)5 \nplain() \n$same(3) $same ("a") plain (1) "$same("q")" $same(1)##x $Same(1)
+' Text in a text is not read again
+A -> B : $same("$same(1)") $same('a "b" c')
+' In a condition, a loop and a directive
+!if $double(1) == 2 && $has($names, "Ann")
+A -> B : yes
+!endif
+!foreach $i in $list()
+A -> B : $i
+!endfor
+!define DEFINED $double(21)
+!assert $double(1) == 2 : "no"
+!log $double(1)
+A -> B : DEFINED
+' A procedure in a function gives its lines before the line of the call
+!procedure $line($x)
+B -> A : line $x
+!endprocedure
+!function $withLines($x)
+$line($x)
+note over A : $line(2)
+!return "value"
+!endfunction
+A -> B : $withLines(1)
+' Known by !ifdef (C2)
+!ifdef $double & plain & !$nope
+A -> B : known
+!endif
+!ifndef $double
+A -> B : never
+!endif
+' One in another, which counts when the outer one has run (F24)
+!function $maker()
+!function $made() return "made"
+!return "maker"
+!endfunction
+A -> B : $made() $maker() $made()
+@enduml

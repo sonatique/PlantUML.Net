@@ -453,8 +453,8 @@ public class PreprocessorTests
     }
 
     /// <summary>
-    ///     Validates that an unsupported directive is refused at its line: a macro with parameters, a function, a theme,
-    ///     and a built-in function.
+    ///     Validates that an unsupported directive is refused at its line: a macro with parameters or with several lines, a
+    ///     theme, and a built-in function.
     /// </summary>
     /// <param name="line">The line.</param>
     /// <param name="code">The code.</param>
@@ -462,7 +462,7 @@ public class PreprocessorTests
     /// <param name="reason">The reason.</param>
     [Theory]
     [InlineData("!define F(x) x", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the macro 'F' has parameters, which are not supported")]
-    [InlineData("!function $f()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!function' is not supported")]
+    [InlineData("!definelong F", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 1, "the preprocessor directive '!definelong' is not supported")]
     [InlineData("!theme cerulean", PlantUmlDiagnosticCodes.ThemeUnsupported, 1, "'!theme' is not supported")]
     [InlineData("B -> C : %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 10, "the built-in function '%date()' is not supported (the drawing would change with the time)")]
     [InlineData("!define X a %date()", PlantUmlDiagnosticCodes.PreprocessorUnsupported, 13, "the built-in function '%date()' is not supported (the drawing would change with the time)")]
