@@ -16,7 +16,8 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// <param name="read">Gives the text of a file, or null when there is none; null when the caller gives no files.</param>
 /// <param name="limits">The limits of the call.</param>
 /// <param name="length">The length of the text that includes the files, which counts for the limit too.</param>
-internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits limits, int length = 0)
+/// <param name="cancellationToken">A token that stops the run.</param>
+internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits limits, int length = 0, CancellationToken cancellationToken = default)
 {
     /// <summary>The length of the longest name that the caller is asked for.</summary>
     public const int MaxNameLength = 1_000;
@@ -89,6 +90,7 @@ internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits 
     /// <param name="location">The place of the include.</param>
     /// <returns>The lines, whose places have the include and the file.</returns>
     /// <exception cref="PlantUmlException">Thrown at the include when the file cannot be read, or a limit is exceeded.</exception>
+    /// <exception cref="OperationCanceledException">Thrown by the caller, or when the token is canceled behind the caller's work.</exception>
     public SourceLines Open(string name, PlantUmlLocation location)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -209,7 +211,9 @@ internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits 
         var lines = new List<SourceStatement>();
         var isFound = false;
         SourceStatement? open = null;
-        foreach (var line in RawLines.Read(file, 0, EndOf(file), joinsLines: true, hasTags: false))
+
+        // (as in PlantUML a header has no meaning here, and a part in it is one)
+        foreach (var line in RawLines.Read(file, 0, EndOf(file), joinsLines: true, hasTags: false, hasHeader: false))
         {
             switch (PreprocessorRun.KindOf(line.Text))
             {
@@ -278,25 +282,28 @@ internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits 
     /// <param name="location">The place of the include.</param>
     /// <returns>Its text.</returns>
     /// <exception cref="PlantUmlException">Thrown when there is none, and around an exception of the caller.</exception>
+    /// <exception cref="OperationCanceledException">Thrown by the caller, or when the token is canceled now.</exception>
     private string Read(string name, PlantUmlLocation location)
     {
+        string? text = null;
         Exception? mistake = null;
         try
         {
-            if (read!(name) is { } text)
-            {
-                return text;
-            }
+            text = read!(name);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             mistake = e;
         }
 
+        // A function that sees the cancel can end with no text or another exception, and that says nothing about the file
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // The message of the caller's exception can hold a path of the computer, so it stays in the inner one
         // (a throw in the catch keeps the stack of this step, and a function that draws can come here again and again)
-        throw new PlantUmlException(
+        return text ?? throw new PlantUmlException(
             PlantUmlDiagnosticCodes.IncludeUnsupported,
-            mistake is null ? $"'{DiagramDetector.Shorten(name)}' is not there, or may not be read" : $"'{DiagramDetector.Shorten(name)}' cannot be read: {mistake.Message}",
+            mistake is null ? $"'{DiagramDetector.Shorten(name)}' is not there, or may not be read" : $"'{DiagramDetector.Shorten(name)}' cannot be read",
             location,
             "write the path of the file from the folder of the file that includes it, without quotes and without a comment behind it",
             mistake);

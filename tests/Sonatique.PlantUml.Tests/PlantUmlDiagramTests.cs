@@ -1183,8 +1183,8 @@ public class PlantUmlDiagramTests
     }
 
     /// <summary>
-    ///     Validates that an exception of the function is the inner one of ours, at the include, and that a cancel comes out
-    ///     as it is.
+    ///     Validates that an exception of the function is the inner one of ours, at the include, that its message, which can
+    ///     hold a path, is no part of ours, and that a cancel comes out as it is.
     /// </summary>
     [Fact]
     public void PlantUmlDiagram_ToSvg_FunctionThatThrows_IsOnePlantUmlException()
@@ -1199,22 +1199,28 @@ public class PlantUmlDiagramTests
         var inFile = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg(Text, name => name == "a.puml" ? "\n !include b.puml" : throw refusal));
 
         // Assert
-        Assert.Equal((3, 1, "'a.puml' cannot be read: no right to read it"), (ex.Line, ex.Column, ex.Message));
+        Assert.Equal((3, 1, "'a.puml' cannot be read"), (ex.Line, ex.Column, ex.Message));
         Assert.Same(denied, ex.InnerException);
-        Assert.Equal((3, 1, $"in 'a.puml', line 2, column 2: 'b.puml' cannot be read: {refusal.Message}"), (inFile.Line, inFile.Column, inFile.Message));
+        Assert.Equal((3, 1, "in 'a.puml', line 2, column 2: 'b.puml' cannot be read"), (inFile.Line, inFile.Column, inFile.Message));
         Assert.Same(refusal, inFile.InnerException);
 
         // A cancel of any kind is no refusal
         var canceled = new TaskCanceledException();
         Assert.Same(canceled, Assert.Throws<TaskCanceledException>(() => PlantUmlDiagram.ToSvg(Text, _ => throw canceled)));
-        using var source = new CancellationTokenSource();
-        Assert.ThrowsAny<OperationCanceledException>(() => PlantUmlDiagram.ToSvg(Text, Cancel, source.Token));
 
-        string Cancel(string name)
+        // It is one too when the function cancels, whatever it does then
+        Func<string?>[] endings = [() => "A -> B", () => null, () => new string('x', 1_000_000), () => throw denied];
+        Assert.All(endings, ending =>
         {
-            source.Cancel();
-            return "A -> B";
-        }
+            using var source = new CancellationTokenSource();
+            Assert.ThrowsAny<OperationCanceledException>(() => PlantUmlDiagram.ToSvg(Text, Cancel, source.Token));
+
+            string? Cancel(string name)
+            {
+                source.Cancel();
+                return ending();
+            }
+        });
     }
 
     /// <summary>
@@ -1235,7 +1241,7 @@ public class PlantUmlDiagramTests
         // Assert
         Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B : 2\n@enduml"), svg);
         Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B : 3\n@enduml"), inner);
-        Assert.StartsWith("'{0}' cannot be read: ", Assert.IsType<PlantUmlException>(error).Message, StringComparison.Ordinal);
+        Assert.Equal("'{0}' cannot be read", Assert.IsType<PlantUmlException>(error).Message);
 
         string? Draw(string name)
         {

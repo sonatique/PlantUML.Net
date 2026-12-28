@@ -123,7 +123,7 @@ internal static class Preprocessor
         var lines = new SourceLines(text);
         var (tag, tagLocation, first, end, inComment) = Frame(lines);
         var work = new LayoutWork();
-        var statements = new PreprocessorRun(limits, work, cancellationToken, new IncludedFiles(include, limits, text.Length)).Run(RawLines.Read(lines, first, end, joinsLines: true, inComment));
+        var statements = new PreprocessorRun(limits, work, cancellationToken, new IncludedFiles(include, limits, text.Length, cancellationToken)).Run(RawLines.Read(lines, first, end, joinsLines: true, inComment));
         return new PreprocessedSource(new DiagramBlock(tag, tagLocation, statements)) { Work = work };
     }
 

@@ -14,10 +14,10 @@ internal sealed partial class PreprocessorRun
     /// <summary>How many files and parts can stand inside each other.</summary>
     private const int MaxIncludes = 32;
 
-    /// <summary>The units of an include, on top of those for its lines.</summary>
+    /// <summary>The units of an include, also of one that passes over a file, on top of those for its path and its lines.</summary>
     private const long UnitsOfInclude = 500;
 
-    /// <summary>The units of each character of a file: a line of it is made anew, character by character.</summary>
+    /// <summary>The units of each character of a file or a path: a line of it is made anew, character by character.</summary>
     private const long UnitsOfReadCharacter = 4;
 
     /// <summary>The units of each line of a file, on top of those for its characters.</summary>
@@ -152,10 +152,17 @@ internal sealed partial class PreprocessorRun
             return;
         }
 
-        // As in PlantUML the comments are looked for a second time
-        RunIncluded(line, _folder, () => WithoutComments(_parts.TryGetValue(written, out var part)
-            ? part
-            : throw SvekSyntax.Error($"there is no part '{DiagramDetector.Shorten(written)}' before this line", PlaceOfName(line), "write the part between '!startsub' and '!endsub' before it")));
+        RunIncluded(line, _folder, () =>
+        {
+            if (!_parts.TryGetValue(written, out var part))
+            {
+                throw SvekSyntax.Error($"there is no part '{DiagramDetector.Shorten(written)}' before this line", PlaceOfName(line), "write the part between '!startsub' and '!endsub' before it");
+            }
+
+            // As in PlantUML the comments are looked for a second time, which reads also the lines that it takes away
+            Charge(part.Sum(ListReader.UnitsOf), line.Location);
+            return WithoutComments(part);
+        });
     }
 
     /// <summary>
@@ -193,7 +200,7 @@ internal sealed partial class PreprocessorRun
             }
 
             var lines = read();
-            Charge(UnitsOfInclude + lines.Sum(ListReader.UnitsOf), line.Location);
+            Charge(lines.Sum(ListReader.UnitsOf), line.Location);
             _folder = folder;
             _ = Execute(lines, _memory);
         }
@@ -209,11 +216,14 @@ internal sealed partial class PreprocessorRun
     /// </summary>
     /// <param name="line">The line.</param>
     /// <returns>The text behind the word of the directive.</returns>
-    /// <exception cref="PlantUmlException">Thrown when there is none, or it is too long for a name.</exception>
+    /// <exception cref="PlantUmlException">Thrown when there is none, it is too long for a name, or the work is used up.</exception>
     private string ReadIncluded(SourceStatement line)
     {
+        Charge(UnitsOfInclude, line.Location);
         var start = 1 + WordOf(line).Length;
-        var name = Replace(line.Slice(start, line.Text.Length - start), isExpression: false).Trim();
+
+        // (%chr can make the mark of a nested diagram, which would cut a message)
+        var name = NestedDiagrams.WithoutMarks(Replace(line.Slice(start, line.Text.Length - start), isExpression: false).Trim());
         return name.Length == 0 ? throw NoName(line)
             : name.Length <= IncludedFiles.MaxNameLength ? name
             : throw new PlantUmlException(
@@ -229,14 +239,19 @@ internal sealed partial class PreprocessorRun
     /// <param name="line">The include.</param>
     /// <param name="name">The name in it.</param>
     /// <returns>The path of the file from the diagram.</returns>
-    /// <exception cref="PlantUmlException">Thrown for a name that the caller is never asked for.</exception>
-    private string PathOf(SourceStatement line, string name) => IncludedFiles.Combine(_folder, name) ?? throw new PlantUmlException(
-        PlantUmlDiagnosticCodes.IncludeUnsupported,
-        name is ['<', .., '>']
-            ? $"'!{WordOf(line)} {DiagramDetector.Shorten(name)}' is not supported yet: the library brings no files"
-            : $"'{DiagramDetector.Shorten(name)}' is no name that a diagram can include",
-        line.Location,
-        "write the path of a file from the folder of the file that includes it, such as 'parts/a.puml': an address, a drive, '/' or '~' at the start, and a blank or a full stop at the end cannot stand in it");
+    /// <exception cref="PlantUmlException">Thrown for a name that the caller is never asked for, and when the work is used up.</exception>
+    private string PathOf(SourceStatement line, string name)
+    {
+        // The folder can be much longer than the line
+        Charge(UnitsOfReadCharacter * (_folder.Length + name.Length), line.Location);
+        return IncludedFiles.Combine(_folder, name) ?? throw new PlantUmlException(
+            PlantUmlDiagnosticCodes.IncludeUnsupported,
+            name is ['<', .., '>']
+                ? $"'!{WordOf(line)} {DiagramDetector.Shorten(name)}' is not supported yet: the library brings no files"
+                : $"'{DiagramDetector.Shorten(name)}' is no name that a diagram can include",
+            line.Location,
+            "write the path of a file from the folder of the file that includes it, such as 'parts/a.puml': an address, a drive, '/' or '~' at the start, and a blank or a full stop at the end cannot stand in it");
+    }
 
     /// <summary>
     ///     Gets the folder of a file.

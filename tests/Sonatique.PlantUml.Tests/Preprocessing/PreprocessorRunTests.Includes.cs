@@ -21,8 +21,9 @@ public partial class PreprocessorRunTests
     [InlineData("!startsub A\nx\n!endsub\n!function $f()\n!includesub A\n!return 1\n!endfunction\ny $f()", "x|x|y 1")]
     [InlineData("!startsub A\n!if 0\n!endsub\nlost\n!endif\n!includesub A\nlost\n!endif\ny", "y")]
     [InlineData("!startsub A\nx\n!endsub\n!startsub B\ny\n!endsub\nz", "x|y|z")]
+    [InlineData("!startsub A\nx\n!endsub\n!startsub a\ny\n!endsub\n!includesub A", "x|y|x")]
     [InlineData("!$n = \"A\"\n!startsub A\nx\n!endsub\n!includesub $n", "x|x")]
-    [InlineData("a\n!startsub 5\n' c\n!endsub\nb\n!includesub 5\nc", "a|b|c")] // Ruling 12
+    [InlineData("a\n!startsub 5\n' c\n!endsub\nb\n!includesub 5\nc", "a|b|c")] // (a part without lines does not end the text, as it does in PlantUML)
     [InlineData("!startsub\tA /' c '/\nx\n!ENDSUB foo\n!includesub  A \nz", "x|x|z")]
     [InlineData("!startsubA\nx", "!startsubA|x")]
     [InlineData("!foreach $i in [1, 2]\n!startsub A\nv $i\n!endsub\n!endfor\n!includesub A", "v 1|v 2|v 2")]
@@ -82,20 +83,27 @@ public partial class PreprocessorRunTests
     ///     Validates that parts which read themselves end on a small stack with little memory: at 32 inside each other, or
     ///     when the work is used up.
     /// </summary>
-    /// <param name="text">The text, in which <c>#</c> stands for many letters.</param>
+    /// <param name="text">The text, in which <c>#</c> stands for many letters, <c>~</c> for many lines, and <c>*</c> for many includes of a part.</param>
     /// <param name="words">The reason.</param>
     [Theory]
     [InlineData("!startsub A\n!if $n > 0\n!includesub A\n!endif\n!endsub", "more than 32 files and parts stand inside each other")]
     [InlineData("!startsub A\n!$n = $n + 1\n!if $n < 31\n!includesub A\n!includesub A\n!endif\n!$n = $n - 1\n!endsub", "the text needs too much work to expand")]
     [InlineData("!startsub A\n!if 0\n#\n!endif\n!endsub\n!while 1\n!includesub A\n!endwhile", "the text needs too much work to expand")]
+    [InlineData("!if 0\n!startsub A\n/' '/ /' x\n~z'/\n!endsub\n!endif\n!while 1\n!includesub A\n!endwhile", "the text needs too much work to expand")]
+    [InlineData("!startsub A\n!endsub\n!while 1\n*!endwhile", "the text needs too much work to expand")]
+    [InlineData("!if 0\n!startsub A\n!if 0\n*****!endif\n!endsub\n!endif\n!while 1\n!includesub A\n!endwhile", "the text needs too much work to expand")]
     [InlineData("!startsub A\n$p()\n!endsub\n!procedure $p()\n!includesub A\n!endprocedure\n$p()", "more than 32 files and parts stand inside each other")]
     public void PreprocessorRun_PartsThatGrow_EndOnASmallStack(string text, string words)
     {
-        text = "!$n = 1\n" + text.Replace("#", new string('x', 100_000), StringComparison.Ordinal);
+        text = "!$n = 1\n" + text
+            .Replace("#", new string('x', 100_000), StringComparison.Ordinal)
+            .Replace("~", string.Concat(Enumerable.Repeat("a\n", 45_000)), StringComparison.Ordinal)
+            .Replace("*", string.Concat(Enumerable.Repeat("!includesub A\n", 200)), StringComparison.Ordinal);
         var (error, bytes) = PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(text, PlantUmlLimits.Default, token));
         Assert.Contains(words, Assert.IsType<PlantUmlException>(error).Message, StringComparison.Ordinal);
         Assert.InRange(bytes, 0, 1_000_000_000);
     }
+
     /// <summary>The files for the tests of includes.</summary>
     private static readonly Dictionary<string, string> Files = new(StringComparer.Ordinal)
     {
@@ -120,6 +128,8 @@ public partial class PreprocessorRunTests
         ["bom.puml"] = "\ufeff---\nname: x\n---\nx\n",
         ["cycle.puml"] = "x\n!include cycle.puml\ny\n",
         ["self.puml"] = "!include_many self.puml\n",
+        ["deep.puml"] = "!$n = $n + 1\n!if $n < $most\n!include_many deep.puml\n!else\nx $n\n!endif\n",
+        ["sub/part.puml"] = "!startsub Q\n!include_many b.puml\n!endsub\n!includesub Q\n",
     };
 
     /// <summary>
@@ -152,8 +162,10 @@ public partial class PreprocessorRunTests
     [InlineData("!procedure $p($x)\n!include_many a.puml\n!endprocedure\n$p(1)\n$p(2)", "a 1|a 2")]
     [InlineData("!function $f()\nx\n!include b.puml\n!return 1\n!endfunction\ny $f()", "b|y 1")]
     [InlineData("!startsub Q\n!include_many b.puml\n!endsub\n!includesub Q", "b|b")]
+    [InlineData("!include sub/part.puml\n!includesub Q", "sub b|sub b|b")]
+    [InlineData("!$n = 0\n!$most = 32\n!include deep.puml", "x 32")]
     [InlineData("!includesub blocks.puml!P\n!include_once blocks.puml\n!includesub ./blocks.puml!P\n!includesub blocks.puml!E\nx", "two $only three|zero|two $only three|x")] // P3
-    [InlineData("!includesub loop.puml!L", "i 1|i 2|i 3")] // Ruling 12
+    [InlineData("!includesub loop.puml!L", "i 1|i 2|i 3")] // (the lines of the part alone are a text, so its loop can go back)
     [InlineData("!includeurlx a\n!include_x a\n! include a", "!includeurlx a|!include_x a|! include a")]
     [InlineData("!include a.puml /' c '/ ", "a $x")]
     public void PreprocessorRun_Include_GivesTheLinesOfTheFile(string text, string expected) =>
@@ -198,6 +210,9 @@ public partial class PreprocessorRunTests
     [InlineData("!include bad.puml", 2, 1, "in 'bad.puml', line 2, column 3: the '!assert' does not hold")] // E2
     [InlineData("!procedure $p()\n  !include sub/bad.puml\n!endprocedure\nx\n$p()", 3, 3, "in 'bad.puml', line 2, column 3: the '!assert' does not hold")]
     [InlineData("!include open.puml\nx", 2, 1, "in 'open.puml', line 1, column 1: the '!if' has no '!endif'")]
+    [InlineData("!$n = 0\n!$most = 33\n!include deep.puml", 4, 1, "in 'deep.puml', line 3, column 1: more than 32 files and parts stand inside each other")]
+    [InlineData("!include a%chr(65007)b.puml", 2, 1, "'a\ufffdb.puml' is no name that a diagram can include")]
+    [InlineData("!includesub a%chr(65007)b", 2, 13, "there is no part 'a\ufffdb' before this line")]
     [InlineData("!include self.puml", 2, 1, "in 'self.puml', line 1, column 1: more than 32 files and parts stand inside each other")]
     public void PreprocessorRun_IncludeWithAMistake_IsRefused(string text, int line, int column, string message)
     {
@@ -255,9 +270,10 @@ public partial class PreprocessorRunTests
     ///     Validates that a text whose files make much work ends on a small stack with little memory, though the text is
     ///     short.
     /// </summary>
-    /// <param name="text">The text.</param>
+    /// <param name="text">The text, in which <c>#</c> stands for many folders.</param>
     /// <param name="words">The reason.</param>
     [Theory]
+    [InlineData("!include #far", "the text needs too much work to expand")]
     [InlineData("!include twice", "the text needs too much work to expand")]
     [InlineData("!include_many long\n!while 1\n!include_many long\n!endwhile", "the text needs too much work to expand")]
     [InlineData("!while 1\n!include_many lines\n!endwhile", "the text needs too much work to expand")]
@@ -279,10 +295,12 @@ public partial class PreprocessorRunTests
             ["call"] = "$p()",
         };
         var (error, bytes) = PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(
-            $"!$n = 1\n{text}",
+            "!$n = 1\n" + text.Replace("#", string.Concat(Enumerable.Repeat("a/", 490)), StringComparison.Ordinal),
             PlantUmlLimits.Default,
             token,
-            name => name.EndsWith("deep", StringComparison.Ordinal) ? "!include_many down/deep" : files.GetValueOrDefault(name, string.Empty)));
+            name => name.EndsWith("deep", StringComparison.Ordinal) ? "!include_many down/deep"
+                : name.EndsWith("far", StringComparison.Ordinal) ? $"!while 1\n{string.Concat(Enumerable.Repeat("!include b\n", 1_000))}!endwhile"
+                : files.GetValueOrDefault(name, string.Empty)));
         Assert.Contains(words, Assert.IsType<PlantUmlException>(error).Message, StringComparison.Ordinal);
         Assert.InRange(bytes, 0, 1_000_000_000);
     }

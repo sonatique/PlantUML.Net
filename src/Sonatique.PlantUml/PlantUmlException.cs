@@ -11,7 +11,8 @@ namespace Sonatique.PlantUml;
 ///     The text is not PlantUML, it uses something this library does not draw, or it is too large. The place is one in
 ///     the text that was given, the lines before <c>@startuml</c> and the comments included. For a reason in an included
 ///     file it is that of the <c>!include</c>, and the message starts with the file and the place in it. An inner exception
-///     is that of the caller's function for the files, or it means a defect of this library, and the message asks to report it.
+///     is that of the caller's function for the files, or it means a defect of this library. The message then says that the
+///     file cannot be read, without the words of the inner one, which can hold a path; or it asks to report the defect.
 /// </remarks>
 public sealed class PlantUmlException : Exception
 {

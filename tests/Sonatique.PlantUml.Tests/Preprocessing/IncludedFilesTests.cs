@@ -87,6 +87,7 @@ public class IncludedFilesTests
     [InlineData("", "com1.tar.gz", null)]
     [InlineData("", "Lpt\u00b2", null)]
     [InlineData("", "CONIN$", null)]
+    [InlineData("", "conout$.x", null)]
     public void IncludedFiles_Combine_GivesTheNameForTheCaller(string folder, string name, string? expected) =>
         Assert.Equal(expected, IncludedFiles.Combine(folder, name));
 
@@ -169,6 +170,7 @@ public class IncludedFilesTests
     [InlineData("---\ntitle: x\n---\na", null, "[a]")] // I23
     [InlineData("---\na", null, "[---][a]")]
     [InlineData("a\n@pause\nb\n!exit\nc", null, "[a][@pause][b][!exit][c]")]
+    [InlineData("@startuml\na\n@pause\nb\n!exit\nc\n@enduml", null, "[a][@pause][b][!exit][c]")]
     [InlineData("a", "7", "[a]")]
     [InlineData("a", "x", "[a]")]
     [InlineData("a\n@startuml\nb \\\nc\n@enduml\nd", null, "[b c]")] // I8
@@ -182,6 +184,7 @@ public class IncludedFilesTests
     [InlineData("@startuml\na\n@startuml\nb\n@enduml", null, "[a][@startuml][b]")]
     [InlineData("@startuml\na\n@startuml\nb\n@enduml", "1", "[b]")]
     [InlineData("@startuml(id=xy)\na\n@enduml\n@startuml(id=xy,id=x)\nb\n@enduml", "x", "[b]")]
+    [InlineData("@startuml(id=\u0660)\na\n@enduml", "\u0660", "[a]")] // (a digit of another script is a letter of a name)
     public void IncludedFiles_Block_GivesTheLinesOfTheFile(string text, string? choice, string expected) =>
         Assert.Equal(expected, string.Concat(IncludedFiles.Block(FileOf(text), choice, new PlantUmlLocation(7, 3)).Select(s => $"[{s.Text}]")));
 
@@ -196,6 +199,8 @@ public class IncludedFilesTests
     [InlineData("!startsub B\nx\n!startsub A\na\n!endsub", "[a]")]
     [InlineData("!startsub A\n' c\n!endsub", "")]
     [InlineData("!if 0\n!startsub A\n!endif\n!endsub", "[!endif]")]
+    [InlineData("@pause\n!startsub A\na\n@pause\nb\n!exit\nc\n!endsub", "[a][@pause][b][!exit][c]")]
+    [InlineData("---\n!startsub A\na\n!endsub\n---\n!startsub A\nb\n!endsub", "[a][b]")] // (a header is none here)
     public void IncludedFiles_Part_GivesTheLinesOfThePart(string text, string expected) =>
         Assert.Equal(expected, string.Concat(IncludedFiles.Part(FileOf(text), "A", new PlantUmlLocation(7, 3)).Select(s => $"[{s.Text}]")));
 
@@ -210,6 +215,7 @@ public class IncludedFilesTests
     [InlineData("@startuml\na\n@enduml", "99999999999999999999", "'d/f.puml' has no diagram '99999999999999999999'")]
     [InlineData("@startuml\na\n@enduml", "", "'d/f.puml' has no diagram ''")]
     [InlineData("@startuml\na\n@enduml", "-0", "'d/f.puml' has no diagram '-0'")]
+    [InlineData("@startuml(id=x_y)\na", "x", "'d/f.puml' has no diagram 'x'")]
     [InlineData("@startuml id=x\na\n@startuml y\n@startuml(id=x2)", "x", "'d/f.puml' has no diagram 'x'")]
     [InlineData("a\n @enduml\nb", null, "in 'd/f.puml', line 2, column 2: '@enduml' ends a diagram that no '@start' begins")] // I25
     [InlineData("a\nb /' c\n/' d\ne", null, "in 'd/f.puml', line 3, column 1: the comment that starts here with /' has no end")]

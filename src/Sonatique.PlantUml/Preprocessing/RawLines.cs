@@ -28,12 +28,13 @@ internal static class RawLines
     /// <param name="joinsLines">Whether a line that ends with <c>\</c>, without a blank after it, goes on in the next one.</param>
     /// <param name="inComment">Whether the first line is in a comment that began before it.</param>
     /// <param name="hasTags">Whether <c>@pause</c>, <c>@append</c> and <c>!exit</c> are obeyed, and are no lines of the diagram.</param>
+    /// <param name="hasHeader">Whether a header in YAML at the start is left out.</param>
     /// <returns>The lines, the empty ones included, because a note keeps them.</returns>
     /// <exception cref="PlantUmlException">
     ///     Thrown at a comment without an end, and at an <c>@unpause</c> behind something else, because the lines behind it
     ///     would be lost.
     /// </exception>
-    public static List<SourceStatement> Read(SourceLines lines, int first, int end, bool joinsLines, bool inComment = false, bool hasTags = true)
+    public static List<SourceStatement> Read(SourceLines lines, int first, int end, bool joinsLines, bool inComment = false, bool hasTags = true, bool hasHeader = true)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var result = new List<SourceStatement>();
@@ -91,7 +92,7 @@ internal static class RawLines
         Preprocessor.ThrowIfOpen(lines, inComment, openedAt);
 
         // A header starts on the very first line, and without an end it is none
-        if (result.Count > 0 && IsHeaderMark(result[0]) && lines.IndexOf(result[0].OriginOf(0)) == first && result.FindIndex(1, IsHeaderMark) is > 0 and var close)
+        if (hasHeader && result.Count > 0 && IsHeaderMark(result[0]) && lines.IndexOf(result[0].OriginOf(0)) == first && result.FindIndex(1, IsHeaderMark) is > 0 and var close)
         {
             result.RemoveRange(0, close + 1);
         }

@@ -71,10 +71,14 @@ public static class PlantUmlDiagram
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="include"/> is null.</exception>
     /// <exception cref="PlantUmlException">
     ///     Thrown when the diagram cannot be drawn, or a file is not there. When <paramref name="include"/> throws, its
-    ///     exception is the inner one, and its message is a part of this one. The place is always one in
-    ///     <paramref name="source"/>: for a reason in a file it is that of the <c>!include</c>.
+    ///     exception is the inner one, and the message says only that the file cannot be read: that of the inner one can hold
+    ///     a path of the computer. The place is always one in <paramref name="source"/>: for a reason in a file it is that of
+    ///     the <c>!include</c>.
     /// </exception>
-    /// <exception cref="OperationCanceledException">Thrown when the token is canceled, or by <paramref name="include"/>.</exception>
+    /// <exception cref="OperationCanceledException">
+    ///     Thrown when the token is canceled, also when <paramref name="include"/> then ends in another way, or by
+    ///     <paramref name="include"/>.
+    /// </exception>
     public static string ToSvg(string source, Func<string, string?> include, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
