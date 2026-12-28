@@ -8,8 +8,8 @@ using Sonatique.PlantUml.Syntax;
 namespace Sonatique.PlantUml.Preprocessing;
 
 /// <content>
-///     The functions and the procedures: their declarations (PlantUML's <c>EaterDeclare*</c>), and their calls
-///     (<c>EaterFunctionCall</c>, <c>TFunctionImpl</c>).
+///     The functions and the procedures: their declarations (PlantUML's <c>EaterDeclare*</c>), their calls
+///     (<c>EaterFunctionCall</c>, <c>TFunctionImpl</c>), and the built-in functions that need them.
 /// </content>
 internal sealed partial class PreprocessorRun
 {
@@ -24,6 +24,9 @@ internal sealed partial class PreprocessorRun
 
     /// <summary>The units of each argument and each parameter, which takes memory for its name and its value.</summary>
     private const long UnitsOfParameter = 10;
+
+    /// <summary>The lines of a text that <c>%eval</c> reads, whose places are the line -1.</summary>
+    private static readonly SourceLines NoLines = new(string.Empty, string.Empty, new PlantUmlLocation(-1, 0));
 
     /// <summary>The functions and the procedures of the text.</summary>
     private readonly FunctionTable _functions = new();
@@ -78,15 +81,7 @@ internal sealed partial class PreprocessorRun
     {
         if (_functions.Named(name).Count == 0)
         {
-            // These need the variables, the functions, or the lines of the text
-            return name is "%call_user_func" or "%eval" or "%function_exists" or "%get_variable_value" or "%invoke_procedure" or
-                "%retrieve_procedure" or "%set_variable_value" or "%variable_exists"
-                ? throw new PlantUmlException(
-                    PlantUmlDiagnosticCodes.PreprocessorUnsupported,
-                    $"the built-in function '{name}()' is not supported",
-                    location,
-                    "write the value in the diagram instead of calling the function")
-                : BuiltInFunctions.Call(name, arguments, location, units => Charge(units, location));
+            return BuiltInFunctions.Call(name, arguments, location, units => Charge(units, location), CallWithText);
         }
 
         var (function, values) = Choose(name, arguments, counted, location);
@@ -94,10 +89,108 @@ internal sealed partial class PreprocessorRun
             ? throw NoValue(name, location)
             : Run(function, values, location) ?? throw SvekSyntax.Error(
                 $"'{name}' came to its end without a '!return'", location, "write a '!return' behind the last '!endif' of the function");
+
+        // Those that need the variables, the functions, or the lines of the text
+        PreprocessorValue CallWithText(IReadOnlyList<PreprocessorValue> values)
+        {
+            var first = values[0].ToString();
+            switch (name)
+            {
+                case "%variable_exists":
+                    return PreprocessorValue.Of(_memory.Get(first) is not null);
+                case "%get_variable_value":
+                    return _memory.Get(first) ?? PreprocessorValue.Of(string.Empty);
+                case "%set_variable_value":
+                    _memory.Set(first, values[1], VariableScope.Global);
+                    return PreprocessorValue.Of(string.Empty);
+                case "%function_exists":
+                    return PreprocessorValue.Of(IsFunction(first));
+                case "%eval":
+                    return Evaluate(first, location);
+                case "%call_user_func":
+                    return CallByName(first, WithoutFirst(arguments, location), location);
+                case "%retrieve_procedure":
+                    return Retrieve(first, WithoutFirst(arguments, location), location);
+                default:
+                    throw NoValue(name, location);
+            }
+        }
     }
 
     /// <summary>
-    ///     Finds the procedure that a call in a line means.
+    ///     Works out a text as an expression (<c>%eval</c>).
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="location">The place of the call.</param>
+    /// <returns>The number that comes out; 0 for a text and for a JSON value, as in PlantUML.</returns>
+    private PreprocessorValue Evaluate(string text, PlantUmlLocation location)
+    {
+        PlantUmlException mistake;
+        try
+        {
+            Enter(ref _calls, location);
+            var index = 0;
+            return PreprocessorValue.Of(Expressions.Read(new SourceStatement(text, new int[text.Length + 1], NoLines), ref index).Number ?? 0);
+        }
+        catch (PlantUmlException e) when (e.Line < 0)
+        {
+            // A mistake in the text itself, and not in the body of a function that it calls
+            mistake = e;
+        }
+        finally
+        {
+            _calls--;
+        }
+
+        // (a throw in the catch keeps the stack of this step, and there can be 200)
+        throw new PlantUmlException(mistake.Code, mistake.Reason, location, mistake.Hint, mistake.InnerException);
+    }
+
+    /// <summary>
+    ///     Calls the function that a value names (<c>%call_user_func</c>).
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="location">The place of the call.</param>
+    /// <returns>The value.</returns>
+    private PreprocessorValue CallByName(string name, CallArguments arguments, PlantUmlLocation location)
+    {
+        if (!IsFunction(name))
+        {
+            throw SvekSyntax.Error($"there is no function '{DiagramDetector.Shorten(name)}'", location, "give the name of a function as a text, with its '$' or '%'");
+        }
+
+        try
+        {
+            Enter(ref _calls, location);
+            return Call(name, arguments, location);
+        }
+        finally
+        {
+            _calls--;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the lines of a procedure as one text (<c>%retrieve_procedure</c>).
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="location">The place of the call.</param>
+    /// <returns>The lines, with the mark of <c>%newline()</c> between them.</returns>
+    private PreprocessorValue Retrieve(string name, CallArguments arguments, PlantUmlLocation location)
+    {
+        var (count, length) = (_lines.Count, _length);
+        var (procedure, values) = ChooseProcedure(name, arguments, location);
+        _ = Run(procedure, values, location);
+        var text = string.Join(LineMarks.Newline, _lines.Skip(count).Select(l => l.WholeLine));
+        _lines.RemoveRange(count, _lines.Count - count);
+        _length = length;
+        return PreprocessorValue.Of(text);
+    }
+
+    /// <summary>
+    ///     Finds the procedure that a call in a line means, also by <c>%invoke_procedure</c>.
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="arguments">The arguments.</param>
@@ -105,10 +198,36 @@ internal sealed partial class PreprocessorRun
     /// <returns>The procedure and the values of its parameters, or null when the name is that of a function.</returns>
     private (PreprocessorFunction Procedure, Dictionary<string, PreprocessorValue> Values)? FindProcedure(string name, CallArguments arguments, PlantUmlLocation location)
     {
+        if (name == "%invoke_procedure")
+        {
+            return ChooseProcedure(name, arguments, location);
+        }
+
         // (as in PlantUML the arguments decide which one it is, when a function and a procedure have one name)
         return _functions.Named(name).Any(f => f.Kind == FunctionKind.Procedure) && Choose(name, arguments, arguments.Named, location) is { Function.Kind: FunctionKind.Procedure } found
             ? found
             : null;
+    }
+
+    /// <summary>
+    ///     Finds the procedure that a value names.
+    /// </summary>
+    /// <param name="name">The name, which can be <c>%invoke_procedure</c> again.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="location">The place of the call.</param>
+    /// <returns>The procedure and the values of its parameters.</returns>
+    /// <exception cref="PlantUmlException">Thrown when the name is that of no procedure.</exception>
+    private (PreprocessorFunction Procedure, Dictionary<string, PreprocessorValue> Values) ChooseProcedure(string name, CallArguments arguments, PlantUmlLocation location)
+    {
+        while (name == "%invoke_procedure")
+        {
+            BuiltInFunctions.CheckArguments(name, arguments, location);
+            (name, arguments) = (arguments.Values[0].ToString(), WithoutFirst(arguments, location));
+        }
+
+        return _functions.Named(name).Count > 0 && Choose(name, arguments, ReadOnlyDictionary<string, PreprocessorValue>.Empty, location) is { Function.Kind: FunctionKind.Procedure } found
+            ? found
+            : throw SvekSyntax.Error($"'{DiagramDetector.Shorten(name)}' is no procedure", location, "give the name of a procedure as a text, with its '$'");
     }
 
     /// <summary>
@@ -490,7 +609,21 @@ internal sealed partial class PreprocessorRun
     }
 
     /// <summary>
-    ///     Goes one step deeper. The caller counts the step back, also behind a refusal.
+    ///     Takes the name out of the arguments of a function such as <c>%call_user_func</c>.
+    /// </summary>
+    /// <param name="arguments">The arguments, of which there is at least one without a name.</param>
+    /// <param name="location">The place of the call.</param>
+    /// <returns>The other ones.</returns>
+    private CallArguments WithoutFirst(CallArguments arguments, PlantUmlLocation location)
+    {
+        Charge(arguments.Values.Count, location);
+        return arguments with { Values = [.. arguments.Values.Skip(1)] };
+    }
+
+    /// <summary>
+    ///     Goes one step deeper. The caller counts the step back, also behind a refusal. On 1 MB of stack there is room for
+    ///     all steps of the usual calls, and for fewer when each has a text without quotes and one of
+    ///     <c>%retrieve_procedure</c> too.
     /// </summary>
     /// <param name="depth">The number of steps.</param>
     /// <param name="location">The place of the call.</param>
@@ -524,5 +657,5 @@ internal sealed partial class PreprocessorRun
     /// <param name="location">The place of the call.</param>
     /// <returns>The error.</returns>
     private static PlantUmlException NoValue(string name, PlantUmlLocation location) =>
-        SvekSyntax.Error($"'{name}' is a procedure, which gives lines and no value", location, "call it in a line of the diagram");
+        SvekSyntax.Error($"'{name}' is a procedure, which gives lines and no value", location, "call it in a line of the diagram, or get its lines as a text with %retrieve_procedure()");
 }

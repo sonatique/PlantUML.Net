@@ -1,0 +1,95 @@
+@startuml
+title Scopes
+!$g = "global"
+!procedure $show()
+A -> B : [$g] [$p] [$own] [$loc]
+!endprocedure
+!procedure $p($p)
+!$g = "changed by " + $p
+!$own = "own"
+!local $loc = "local"
+A -> B : $g $p $own $loc
+$show()
+!$p = "a parameter"
+!local $g = "hides the global one"
+A -> B : $g $p
+!$g = "still local"
+!global $g = "the global one"
+A -> B : $g
+!undef $g
+A -> B : $g
+!undef $g
+A -> B : $g
+!endprocedure
+$p("p")
+A -> B : [$g] [$p] [$own] [$loc]
+' Both spellings of a name (V9)
+!word = "w"
+!procedure $spell($par, plain)
+!par = "changed"
+!$plain = plain + "!"
+!$word = "x"
+!new = 1
+!$new = new + 1
+A -> B : $par par $plain plain $word word $new new
+!endprocedure
+$spell(1, 2)
+A -> B : word $word $par plain new
+' Always global: !define, the variable of !foreach, and %set_variable_value (V8, L10)
+!procedure $all()
+!define DEFINED here
+!foreach $item in [1, 2]
+A -> B : $item
+!endfor
+%set_variable_value("$byName", 5)
+!local $item = "local"
+!foreach $item in [3]
+A -> B : $item
+!endfor
+!$n = 0
+!while $n < 2
+!$n = $n + 1
+!endwhile
+A -> B : $n
+!endprocedure
+$all()
+A -> B : DEFINED $item $byName $n
+' A local value comes after a global one that is made later
+!procedure $global($x)
+!global $late = $x
+!endprocedure
+!procedure $order()
+!$late = "own"
+$global("global")
+A -> B : $late
+!$late = "whose"
+A -> B : $late
+!endprocedure
+$order()
+A -> B : $late
+' With ?=, and in a function
+!function $once($x)
+!$x ?= "never"
+!$fresh ?= "fresh"
+!$g ?= "g"
+!return $x + $fresh + $g
+!endfunction
+A -> B : $once(1) $fresh $g
+' Each call has its own
+!procedure $deep($n)
+!local $mine = "m" + $n
+!if $n > 0
+$deep($n - 1)
+!endif
+A -> B : $n $mine
+!endprocedure
+$deep(2)
+' A function that changes a variable does not change the rest of its expression
+!$i = 1
+!function $next()
+!$i = $i + 1
+!return $i
+!endfunction
+!$row = $i + "," + $next() + "," + $next() + "," + $i
+A -> B : $row $i $next() $i
+@enduml

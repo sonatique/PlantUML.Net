@@ -123,27 +123,37 @@ internal static partial class BuiltInFunctions
         Counts.TryGetValue(name, out var counts) && count >= counts.Least && count <= counts.Most;
 
     /// <summary>
-    ///     Calls a function. Those that need the variables, functions, and lines of the text, such as <c>%eval</c> and
-    ///     <c>%variable_exists</c>, are not answered here.
+    ///     Calls a function.
     /// </summary>
     /// <param name="name">The name, for which <see cref="IsKnown"/> is true.</param>
     /// <param name="arguments">The arguments.</param>
     /// <param name="location">The place of the call, which every refusal gets.</param>
     /// <param name="charge">Charges work to the budget of the call.</param>
+    /// <param name="callWithText">
+    ///     Answers the functions that need the variables, the functions, or the lines of the text, such as <c>%eval</c> and
+    ///     <c>%variable_exists</c>, for their arguments; null when there is no text.
+    /// </param>
     /// <returns>The result.</returns>
     /// <exception cref="PlantUmlException">Thrown when the arguments do not fit, or the function is not supported.</exception>
-    public static PreprocessorValue Call(string name, CallArguments arguments, PlantUmlLocation location, Action<long> charge)
+    public static PreprocessorValue Call(
+        string name,
+        CallArguments arguments,
+        PlantUmlLocation location,
+        Action<long> charge,
+        Func<IReadOnlyList<PreprocessorValue>, PreprocessorValue>? callWithText = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(charge);
         try
         {
-            CheckArguments(name, arguments);
+            CheckArguments(name, arguments, location);
 
             // These four look at no more than a length, so a loop over a long text stays cheap. A list has to be written first
             var isShort = name is "%size" or "%strlen" or "%get_json_type" || (name == "%substr" && arguments.Values[0].Json is null or JsonScalar);
             charge(1 + (isShort ? 0 : arguments.Values.Sum(value => (long)value.Length) / CharactersOfUnit));
-            var result = Call(name, arguments.Values, charge);
+            var needsText = name is "%call_user_func" or "%eval" or "%function_exists" or "%get_variable_value" or "%invoke_procedure" or
+                "%retrieve_procedure" or "%set_variable_value" or "%variable_exists";
+            var result = needsText && callWithText is not null ? callWithText(arguments.Values) : Call(name, arguments.Values, charge);
             charge(result.Length / CharactersOfUnit);
             return result;
         }
@@ -239,13 +249,15 @@ internal static partial class BuiltInFunctions
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="arguments">The arguments.</param>
-    /// <exception cref="PlantUmlException">Thrown, without a place, when their number is wrong, or one has a name.</exception>
-    private static void CheckArguments(string name, CallArguments arguments)
+    /// <param name="location">The place of the call.</param>
+    /// <exception cref="PlantUmlException">Thrown when their number is wrong, or one has a name that is not for another function.</exception>
+    public static void CheckArguments(string name, CallArguments arguments, PlantUmlLocation location)
     {
-        if (arguments.Named.Count > 0)
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (arguments.Named.Count > 0 && name is not ("%call_user_func" or "%invoke_procedure"))
         {
             // PlantUML leaves them out in silence
-            throw Error($"'{name}' takes no argument with a name", "write the values alone, in their order");
+            throw SvekSyntax.Error($"'{name}' takes no argument with a name", location, "write the values alone, in their order");
         }
 
         if (Takes(name, arguments.Values.Count))
@@ -260,7 +272,7 @@ internal static partial class BuiltInFunctions
             (var least, Any) => $"at least {least} argument{(least == 1 ? "" : "s")}",
             var (least, most) => $"{least}{(least == most ? "" : $" to {most}")} arguments",
         };
-        throw Error($"'{name}' takes {takes}, and not {arguments.Values.Count}", "write one value for each, with commas between them");
+        throw SvekSyntax.Error($"'{name}' takes {takes}, and not {arguments.Values.Count}", location, "write one value for each, with commas between them");
     }
 
     /// <summary>
@@ -385,7 +397,7 @@ internal static partial class BuiltInFunctions
         "write the value in the diagram instead of calling the function");
 
     /// <summary>
-    ///     Creates a refusal that <see cref="Call(string, CallArguments, PlantUmlLocation, Action{long})"/> gives its place.
+    ///     Creates a refusal without a place, which the caller gives it.
     /// </summary>
     /// <param name="description">The description.</param>
     /// <param name="hint">The hint.</param>

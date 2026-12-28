@@ -1,0 +1,60 @@
+@startuml
+title Calls by name
+!function $f($a, $b="d") return "<" + $a + $b + ">"
+!procedure $p($a, $b="d")
+A -> B : $a
+B -> A : $b
+!endprocedure
+!unquoted procedure $raw($a)
+A -> B : [$a]
+!endprocedure
+' %call_user_func (B55)
+!$name = "$f"
+A -> B : %call_user_func($name, 1) %call_user_func("$f", 1, 2) %call_user_func("$f", 1, $b="n") %call_user_func("%upper", "ab")
+A -> B : %call_user_func("%call_user_func", "$" + "f", 3)
+!$x = %call_user_func("$f", $f(1))
+A -> B : $x
+' %invoke_procedure (B56)
+%invoke_procedure("$p", 1)
+note over A
+pre %invoke_procedure("$p", 1, $b="n") post
+end note
+%invoke_procedure("$raw", "a b")
+%invoke_procedure("%invoke_procedure", "$raw", 5)
+' %retrieve_procedure (B57)
+note over A : %retrieve_procedure("$p", 1)
+note over A : [%retrieve_procedure("$p", 1, 2)] $f(1)
+!$lines = %retrieve_procedure("$p", "x")
+A -> B : %strlen($lines) %size(%splitstr($lines, %newline()))
+!procedure $nothing()
+!endprocedure
+A -> B : [%retrieve_procedure("$nothing")]
+' %eval (B58)
+!$n = 4
+!$text = "$n * 2"
+A -> B : %eval("1 + 2 * 3") %eval($text) %eval("$n == 4") %eval("%strlen('abc')") %eval("abc") %eval(5)
+!function $seven() return 7
+!$y = %eval("$seven() + $n") + 1
+A -> B : $y
+' Variables by their names (B51 to B53)
+A -> B : %variable_exists("$n") %variable_exists("n") %variable_exists("$nope") %variable_exists("$f")
+A -> B : [%get_variable_value("$n")] [%get_variable_value("n")] [%get_variable_value("$nope")]
+%set_variable_value("$n", "new")
+%set_variable_value("$fresh", $f(2))
+A -> B : $n $fresh [%set_variable_value("$n", 6)] $n
+!$o = {"k": [1, 2]}
+!$copy = %get_variable_value("$o")
+A -> B : $copy.k[1]
+!foreach $i in [1, 2]
+%set_variable_value("$row" + $i, $i * 10)
+!endfor
+A -> B : $row1 $row2 %get_variable_value("$row" + 2)
+' Any text can be such a name
+%set_variable_value("two words", "words")
+A -> B : %variable_exists("two words") %get_variable_value("two words")
+' %function_exists (B54)
+A -> B : %function_exists("$f") %function_exists("f") %function_exists("$p") %function_exists("%upper") %function_exists("%nope")
+!if %function_exists("$f") && %not(%variable_exists("$nope"))
+A -> B : both
+!endif
+@enduml

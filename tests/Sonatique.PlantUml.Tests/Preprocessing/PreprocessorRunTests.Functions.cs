@@ -84,7 +84,25 @@ public partial class PreprocessorRunTests
     [InlineData("!log $p(1)", 6, "'$p' is a procedure, which gives lines and no value")]
     [InlineData("A : $l[$p(1)]", 8, "'$p' is a procedure, which gives lines and no value")]
     [InlineData("A : %upper($p(1))", 12, "'$p' is a procedure, which gives lines and no value")]
+    [InlineData("A : %call_user_func(\"$p\", 1)", 5, "'$p' is a procedure, which gives lines and no value")]
+    [InlineData("!$y = %invoke_procedure(\"$p\", 1)", 7, "'%invoke_procedure' is a procedure, which gives lines and no value")]
+    [InlineData("A : %call_user_func(\"$nope\", 1)", 5, "there is no function '$nope'")]
+    [InlineData("A : %call_user_func(\"$g\")", 5, "'$g' is not declared with 0 arguments")]
+    [InlineData("A : %call_user_func(\"$g\", $a=1)", 5, "'$g' is not declared with 0 arguments and '$a'")]
+    [InlineData("A : %call_user_func()", 5, "'%call_user_func' takes at least 1 argument, and not 0")]
     [InlineData("A : %upper(\"a\", $x=1)", 5, "'%upper' takes no argument with a name")]
+    [InlineData("%invoke_procedure(\"$f\", 1)", 1, "'$f' is no procedure")]
+    [InlineData("%invoke_procedure(\"%upper\", 1)", 1, "'%upper' is no procedure")]
+    [InlineData("%invoke_procedure(\"$nope\")", 1, "'$nope' is no procedure")]
+    [InlineData("%invoke_procedure()", 1, "'%invoke_procedure' takes at least 1 argument, and not 0")]
+    [InlineData("%invoke_procedure(\"$p\", 1, 2)", 1, "'$p' is not declared with 2 arguments")]
+    [InlineData("A : %retrieve_procedure(\"$f\", 1)", 5, "'$f' is no procedure")]
+    [InlineData("A : %retrieve_procedure(\"$p\", $a=1)", 5, "'%retrieve_procedure' takes no argument with a name")]
+    [InlineData("A : %eval(\"1 +\")", 5, "a value is missing at the end")]
+    [InlineData("A : %eval(\"1 2\")", 5, "two values stand side by side")]
+    [InlineData("A : %eval(\"\")", 5, "the expression is missing")]
+    [InlineData("A : %eval(\"$g()\")", 5, "'$g' is not declared with 0 arguments")]
+    [InlineData("A : %eval(\"%eval('$l[9]')\")", 5, "'[9]' leads nowhere")]
     public void PreprocessorRun_Call_ThatDoesNotFit_IsRefusedAtTheCall(string text, int column, string words)
     {
         var ex = Refused(Declared + text);
@@ -175,16 +193,19 @@ public partial class PreprocessorRunTests
 
     /// <summary>
     ///     Validates that a mistake in a body has the place in the body, and not that of the call (E1): in a function in a
-    ///     procedure, and for a line that the kind of the diagram cannot read.
+    ///     procedure, by <c>%eval</c> too, and for a line that the kind of the diagram cannot read.
     /// </summary>
     [Fact]
     public void PreprocessorRun_MistakeInABody_HasTheLineOfTheBody()
     {
-        const string Text = "!function $f($a)\n!$b = 6 / $a\n  !return $b + \n!endfunction\n!procedure $p($a)\nA -> B : $f($a)\n!endprocedure\n$p(1)\n$p(0)";
-        var ex = Refused(Text);
-        Assert.Equal((3, 16, "a value is missing at the end"), (ex.Line, ex.Column, ex.Message));
-        ex = Refused(Text.Replace("$b + ", "$b", StringComparison.Ordinal));
-        Assert.Equal((2, 9, "a division by zero"), (ex.Line, ex.Column, ex.Message));
+        const string Text = "!function $f($a)\n!$b = 6 / $a\n  !return $b + \n!endfunction\n!procedure $p($a)\nA -> B : #\n!endprocedure\n$p(1)\n$p(0)";
+        foreach (var call in new[] { "$f($a)", "%eval(\"$f($a)\")", "%call_user_func(\"$f\", $a)" })
+        {
+            var ex = Refused(Text.Replace("#", call, StringComparison.Ordinal));
+            Assert.Equal((3, 16, "a value is missing at the end"), (ex.Line, ex.Column, ex.Message));
+            ex = Refused(Text.Replace("#", call, StringComparison.Ordinal).Replace("$b + ", "$b", StringComparison.Ordinal));
+            Assert.Equal((2, 9, "a division by zero"), (ex.Line, ex.Column, ex.Message));
+        }
 
         var error = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\nA -> B\n!procedure $p($a)\n  $a\n!endprocedure\n$p(\"A -> B\")\n$p(\"nope\")\n@enduml"));
         Assert.Equal((4, 3, "'nope' is not a statement of a sequence diagram"), (error.Line, error.Column, error.Message));
@@ -212,8 +233,12 @@ public partial class PreprocessorRunTests
     [InlineData("function")]
     [InlineData("procedure")]
     [InlineData("condition")]
+    [InlineData("eval")]
     [InlineData("value")]
     [InlineData("argument")]
+    [InlineData("by name")]
+    [InlineData("invoke")]
+    [InlineData("retrieve")]
     [InlineData("mixed")]
     [InlineData("brackets")]
     public void PreprocessorRun_TwoHundredCallsDeep_OnASmallStack(string name)
@@ -231,11 +256,46 @@ public partial class PreprocessorRunTests
             "function" => $"!function $f($n)\n!if $n == 0\n!return 0\n!endif\n!return 1 + $f($n - 1)\n!endfunction\n!$x = $f({depth - 1})\n!assert $x == {depth - 1}",
             "procedure" => $"!procedure $p($n)\n!if $n > 0\n$p($n - 1)\n!else\nA\n!endif\n!endprocedure\n$p({depth - 1})",
             "condition" => $"!function $f($n)\n!if $n == 0\n!return 1\n!endif\n!if $f($n - 1)\n!return 1\n!endif\n!return 0\n!endfunction\n!$x = $f({depth - 1})",
+            "eval" => $"!function $f($n)\n!if $n == 0\n!return 0\n!endif\n!return %eval(\"1 + $f($n - 1)\")\n!endfunction\n!$x = {(depth % 2 == 0 ? $"%eval(\"$f({(depth / 2) - 1})\")" : $"$f({depth / 2})")}",
             "value" => $"!function $f($n)\n!$x = {{\"a\":\n!if $n > 0\n!if $f($n - 1)\n!endif\n!endif\n1}}\n!return 1\n!endfunction\n!$x = $f({depth - 1})",
             "argument" => $"!unquoted function $u($a) return $a\nA : {Repeat("$u(", depth)}x{Repeat(")", depth)}",
+            "by name" => $"A : %call_user_func({Repeat("\"%call_user_func\", ", depth - 1)}\"%upper\", \"a\")",
+            "invoke" => $"!procedure $p($n)\n!if $n > 0\n%invoke_procedure(\"$p\", $n - 1)\n!else\nA\n!endif\n!endprocedure\n%invoke_procedure(\"$p\", {depth - 1})",
+            "retrieve" => $"!procedure $p($n)\n!if $n > 0\nA %retrieve_procedure(\"$p\", $n - 1)\n!else\nA\n!endif\n!endprocedure\n$p({depth - 1})",
             "mixed" => $"!unquoted function $u($a) return $a\n!function $f($n)\n!if $n == 0\n!return 0\n!endif\n$p($n - 1)\n!return $m\n!endfunction\n!procedure $p($n)\n!if $n > 0\nA : $u($u($f($n - 1)))\n!endif\n!global $m = 1\nA -> B\n!endprocedure\n$p({depth - 1})",
             _ => $"!$l = [0]\n!function $f($n)\n!if $n > 0\n$l[$l[$l[$f($n - 1)]]]\n!endif\n!return 0\n!endfunction\n!$x = $f({(depth == 200 ? 66 : 67)})",
         };
+    }
+
+    /// <summary>
+    ///     Validates that a text which <c>%eval</c> works out again and again, without another call, comes to the same end.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_EvalOfItself_IsRefused()
+    {
+        var ex = Refused("!$e = \"%eval($e)\"\nA : %eval($e)");
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 2, "more than 200 calls stand inside each other"), (ex.Code, ex.Line, ex.Message));
+    }
+
+    /// <summary>
+    ///     Validates that the lines of <c>%retrieve_procedure</c> do not count as lines of the diagram.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_RetrievedLines_AreNotPartOfTheDiagram()
+    {
+        var text = $"!procedure $p()\n{new string('x', 1_000)}\n!endprocedure\n!$n = 0\n!while $n < 200\n!$x = %retrieve_procedure(\"$p\")\n!$n = $n + 1\n!endwhile\nA : %strlen($x)";
+        Assert.Equal("A : 1000", Assert.Single(Run(text)).Text);
+    }
+
+    /// <summary>
+    ///     Validates that calls for which the stack is too short are refused, and do not end the process.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_CallsThatNeedALongStack_AreRefused()
+    {
+        const string Text = "!unquoted function $u($a) return $a\n!procedure $p($n)\n!if $n > 0\n$u(%strlen(%upper(%retrieve_procedure(\"$p\", $n - 1))))\n!endif\n!endprocedure\n$p(199)";
+        var ex = Assert.IsType<PlantUmlException>(PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(Text, PlantUmlLimits.Default, token), 1 << 18).Error);
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 4, "the calls inside each other need more stack than the thread has"), (ex.Code, ex.Line, ex.Message));
     }
 
     /// <summary>
@@ -257,9 +317,12 @@ public partial class PreprocessorRunTests
     [InlineData("many functions of one name", false)]
     [InlineData("doubling value", false)]
     [InlineData("doubling text", false)]
+    [InlineData("doubling eval", false)]
     [InlineData("long argument passed on", true)]
     [InlineData("arguments in arguments", true)]
+    [InlineData("retrieved again and again", false)]
     [InlineData("endless", false)]
+    [InlineData("names of names", false)]
     public void PreprocessorRun_GrowingCalls_EndOnASmallStack(string name, bool isDrawn)
     {
         const string Loop = "!$i = 0\n!while $i < 990\n!$i = $i + 1\n";
@@ -277,10 +340,12 @@ public partial class PreprocessorRunTests
             "many functions of one name" => $"{string.Concat(Enumerable.Range(1, 200).Select(n => $"!function $f({Numbers("$a#=1", n)}) return 1\n"))}{Loop}!$y = {Repeat("$f()+", 2_000)}1\n!endwhile",
             "doubling value" => "!function $f($n, $v)\n!if $n == 0\n!return $v\n!endif\n!return $f($n - 1, $v + $v)\n!endfunction\nA : $f(100, \"ab\")",
             "doubling text" => "!unquoted function $u($v) return $v\n!function $f($n, $v)\n!if $n == 0\n!return $v\n!endif\n!$w = $u(\"a\")\n!define W $u($v $v)\n!return $f($n - 1, W)\n!endfunction\nA : $f(100, \"ab\")",
+            "doubling eval" => "!function $f($n) return %eval(\"$f($n + 1) + $f($n + 1)\")\nA : $f(1)",
             "long argument passed on" => $"!procedure $p($n, $v)\n!if $n > 0\n$p($n - 1, $v)\n!endif\n!endprocedure\n!$v = \"{new string('x', 40_000)}\"\n$p(190, $v)",
             "arguments in arguments" => $"!function $f($v) return $v\nA : {Repeat("$f(", 5_000)}1{Repeat(")", 5_000)}",
+            "retrieved again and again" => $"!procedure $p()\n{Repeat("A -> B\n", 5_000)}!endprocedure\n{Loop}!$y = %retrieve_procedure(\"$p\")\n!endwhile",
             "endless" => "!procedure $p()\n$q()\n!endprocedure\n!procedure $q()\n$p()\n!endprocedure\n$q()",
-            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+            _ => $"{Loop}!$y = %call_user_func({Repeat("\"%call_user_func\",", 190)}\"%and\",{Repeat("\"\",", 50_000)}1)\n!endwhile",
         };
 
         var (error, bytes) = PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(text, PlantUmlLimits.Default, token));
@@ -321,13 +386,14 @@ public partial class PreprocessorRunTests
 
     /// <summary>
     ///     Validates that the blanks and the tabs of an empty line at the end of a procedure stay before the text behind the
-    ///     call.
+    ///     call, and those in a text of <c>%retrieve_procedure</c>.
     /// </summary>
     [Fact]
     public void PreprocessorRun_EmptyLineOfAProcedure_KeepsItsBlanks()
     {
         const string Text = "!procedure $p()\nA\n \t \n!endprocedure\n";
         Assert.Equal([("", "A"), (" \t  ", "post")], Run(Text + "$p() post").Select(s => (s.Indent, s.Text)));
+        Assert.Equal($"[A{LineMarks.Newline} \t ]", Assert.Single(Run(Text + "[%retrieve_procedure(\"$p\")]")).Text);
     }
 
     /// <summary>

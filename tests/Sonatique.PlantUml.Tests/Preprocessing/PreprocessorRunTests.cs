@@ -236,8 +236,6 @@ public partial class PreprocessorRunTests
     [InlineData("!assert 0 : \"a", 13, "the text is not closed")]
     [InlineData("!log a %upper()", 8, "'%upper' takes 1 argument, and not 0")] // D1
     [InlineData("A -> B : %upper(\"a\"", 20, "the ')' of the call is missing")]
-    [InlineData("A -> B : %eval(\"1\")", 10, "the built-in function '%eval()' is not supported")]
-    [InlineData("!$b = %variable_exists(\"$a\")", 7, "the built-in function '%variable_exists()' is not supported")]
     [InlineData("A -> B : $o.x", 12, "'.x' leads nowhere")] // J9
     [InlineData("A -> B : $o[9]", 12, "'[9]' leads nowhere")]
     [InlineData("!$b = [1,\n\n2]", -1, "an empty line stands in a JSON value")] // J2
