@@ -355,8 +355,16 @@ internal sealed partial class PreprocessorRun
             return;
         }
 
+        if (behind.Length == 0)
+        {
+            return;
+        }
+
         Count(behind.Length);
+
+        // (each of the calls inside each other can write one long line again)
         var last = _lines[^1];
+        Charge(last.WholeLength, location);
         var end = last.OriginOf(last.Text.Length);
         var line = new SourceStatement.Builder();
         line.Append(last);
@@ -702,8 +710,8 @@ internal sealed partial class PreprocessorRun
 
     /// <summary>
     ///     Goes one step deeper. The caller counts the step back, also behind a refusal. On 1 MB of stack there is room for
-    ///     all steps of the usual calls, and for fewer when each has a text without quotes and one of
-    ///     <c>%retrieve_procedure</c> too.
+    ///     all steps of the usual calls. As long as the code is not optimized there are fewer when each step needs much, such
+    ///     as a call in an <c>!if</c> inside a JSON value.
     /// </summary>
     /// <param name="depth">The number of steps.</param>
     /// <param name="location">The place of the call.</param>

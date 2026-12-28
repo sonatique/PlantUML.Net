@@ -25,31 +25,15 @@ internal abstract class LoopReader(LineReader source, PreprocessorRun run, LineK
     {
         for (; Source.Peek() is { } line; Source.Next())
         {
+            // (this method is on the stack twice for each call that stands in a condition, so it has few locals)
             var kind = PreprocessorRun.KindOf(line.Text);
             if (kind == start)
             {
-                var startTurn = Begin(line);
-                _open.Push((line, Source.Position, startTurn));
-                if (!startTurn() && FindEnd())
-                {
-                    _open.Pop();
-                }
+                Open(line);
             }
             else if (kind == end)
             {
-                if (!_open.TryPeek(out var loop))
-                {
-                    throw PreprocessorRun.NotOpen(line, WordOf(start));
-                }
-
-                if (loop.StartTurn())
-                {
-                    Source.GoTo(loop.Position, line.Location);
-                }
-                else
-                {
-                    _open.Pop();
-                }
+                StartTurnOrClose(line);
             }
             else
             {
@@ -57,14 +41,56 @@ internal abstract class LoopReader(LineReader source, PreprocessorRun run, LineK
             }
         }
 
+        CheckEnd();
+        return null;
+    }
+
+    /// <summary>
+    ///     Starts the first turn of a loop, or passes over its lines.
+    /// </summary>
+    /// <param name="line">The line that starts it.</param>
+    private void Open(SourceStatement line)
+    {
+        var startTurn = Begin(line);
+        _open.Push((line, Source.Position, startTurn));
+        if (!startTurn() && FindEnd())
+        {
+            _open.Pop();
+        }
+    }
+
+    /// <summary>
+    ///     Goes back to the start of the last loop, or closes it when it has no turn any more.
+    /// </summary>
+    /// <param name="line">The line that ends it.</param>
+    private void StartTurnOrClose(SourceStatement line)
+    {
+        if (!_open.TryPeek(out var loop))
+        {
+            throw PreprocessorRun.NotOpen(line, WordOf(start));
+        }
+
+        if (loop.StartTurn())
+        {
+            Source.GoTo(loop.Position, line.Location);
+        }
+        else
+        {
+            _open.Pop();
+        }
+    }
+
+    /// <summary>
+    ///     Checks at the end of the lines that no loop is open.
+    /// </summary>
+    private void CheckEnd()
+    {
         if (_open.TryPeek(out var last))
         {
             // The end can stand in an !if that hides it
             run.CheckConditions();
             throw PreprocessorRun.NotClosed(last.Line, WordOf(end));
         }
-
-        return null;
     }
 
     /// <summary>

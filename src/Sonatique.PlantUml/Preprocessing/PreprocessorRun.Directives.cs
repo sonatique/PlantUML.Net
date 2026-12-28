@@ -628,11 +628,7 @@ internal sealed partial class PreprocessorRun
             {
                 // An open value takes the lines of the loops behind it, also those that end them. (A limit in a function that a
                 // condition calls is not meant: the filter runs before the calls are counted back.)
-                throw new PlantUmlException(
-                    e.Code,
-                    $"the JSON value that starts here is still open, and {e.Reason}{(e.Line > 0 ? $" (line {e.Line})" : null)}",
-                    line.Locate(start),
-                    "close each '{' and '[' of the value, or check the loops in it and around it");
+                throw StillOpen(e, line.Locate(start));
             }
 
             if (next is null)
@@ -652,6 +648,12 @@ internal sealed partial class PreprocessorRun
         }
 
         return joined.Build(line.Lines, last.OriginOf(last.Text.Length));
+
+        static PlantUmlException StillOpen(PlantUmlException e, PlantUmlLocation location) => new(
+            e.Code,
+            $"the JSON value that starts here is still open, and {e.Reason}{(e.Line > 0 ? $" (line {e.Line})" : null)}",
+            location,
+            "close each '{' and '[' of the value, or check the loops in it and around it");
 
         void Follow(ReadOnlySpan<char> text)
         {

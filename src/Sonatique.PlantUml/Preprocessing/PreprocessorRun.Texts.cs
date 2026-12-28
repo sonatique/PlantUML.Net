@@ -112,6 +112,7 @@ internal sealed partial class PreprocessorRun
         if (_pending.Text is { Length: > 0 } before)
         {
             Count(before.Length);
+            Charge(before.Length + text.Length, line.Location);
             var whole = new SourceStatement.Builder();
             whole.AppendInserted(before, line.OriginOf(0));
             whole.AppendFrom(text);

@@ -181,6 +181,11 @@ internal sealed class SourceStatement
     public string WholeLine => Text.Length > 0 ? Indent + Text + Trail : LineBlanks ?? string.Empty;
 
     /// <summary>
+    ///     Gets the length of <see cref="WholeLine"/>, without making it.
+    /// </summary>
+    public int WholeLength => Text.Length > 0 ? Indent.Length + Text.Length + Trail.Length : LineBlanks?.Length ?? 0;
+
+    /// <summary>
     ///     Gets the blanks of a line of blanks alone, or null when they are those of the source.
     /// </summary>
     private string? LineBlanks { get; init; }

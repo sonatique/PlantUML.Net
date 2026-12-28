@@ -226,29 +226,40 @@ public partial class PreprocessorRunTests
 
     /// <summary>
     ///     Validates that 200 calls can stand inside each other on a stack of 1 MB, and no more (decision 8), whatever they
-    ///     are: a function, a procedure, an argument that is replaced in an argument, and all of them mixed.
+    ///     are: a function, a procedure, an argument that is replaced in an argument, and all of them mixed. The forms that
+    ///     need more than 800 KB as long as the code is not optimized have 2 MB, and end without a crash on 1 MB.
     /// </summary>
     /// <param name="name">The name of the text.</param>
+    /// <param name="megabytes">The size of the stack.</param>
     [Theory]
-    [InlineData("function")]
-    [InlineData("procedure")]
-    [InlineData("condition")]
-    [InlineData("eval")]
-    [InlineData("value")]
-    [InlineData("argument")]
-    [InlineData("by name")]
-    [InlineData("invoke")]
-    [InlineData("retrieve")]
-    [InlineData("mixed")]
-    [InlineData("brackets")]
-    public void PreprocessorRun_TwoHundredCallsDeep_OnASmallStack(string name)
+    [InlineData("function", 1)]
+    [InlineData("procedure", 1)]
+    [InlineData("condition", 1)]
+    [InlineData("eval", 1)]
+    [InlineData("value", 2)]
+    [InlineData("argument", 1)]
+    [InlineData("by name", 1)]
+    [InlineData("invoke", 1)]
+    [InlineData("retrieve", 2)]
+    [InlineData("mixed", 2)]
+    [InlineData("brackets", 1)]
+    public void PreprocessorRun_TwoHundredCallsDeep_OnASmallStack(string name, int megabytes)
     {
-        Assert.Null(On(200));
-        var ex = Assert.IsType<PlantUmlException>(On(201));
-        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, "more than 200 calls stand inside each other"), (ex.Code, ex.Message));
-        Assert.True(ex.Line > 0);
+        Assert.Null(On(200, megabytes));
+        CheckRefusal(On(201, megabytes), "more than 200 calls stand inside each other");
+        if (megabytes > 1 && On(200, 1) is { } error)
+        {
+            CheckRefusal(error, "the calls inside each other need more stack than the thread has");
+        }
 
-        Exception? On(int depth) => PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(TextOf(depth), PlantUmlLimits.Default, token)).Error;
+        static void CheckRefusal(Exception? error, string reason)
+        {
+            var ex = Assert.IsType<PlantUmlException>(error);
+            Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, reason), (ex.Code, ex.Message));
+            Assert.True(ex.Line > 0);
+        }
+
+        Exception? On(int depth, int size) => PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(TextOf(depth), PlantUmlLimits.Default, token), size << 20).Error;
 
         // ($n is the number of the calls that are still to come)
         string TextOf(int depth) => name switch
@@ -321,6 +332,12 @@ public partial class PreprocessorRunTests
     [InlineData("long argument passed on", true)]
     [InlineData("arguments in arguments", true)]
     [InlineData("retrieved again and again", false)]
+    [InlineData("line handed outwards", false)]
+    [InlineData("long line handed outwards", false)]
+    [InlineData("text behind each call", false)]
+    [InlineData("text before each call", false)]
+    [InlineData("blanks before each call", false)]
+    [InlineData("blanks before each value", false)]
     [InlineData("endless", false)]
     [InlineData("names of names", false)]
     public void PreprocessorRun_GrowingCalls_EndOnASmallStack(string name, bool isDrawn)
@@ -344,6 +361,12 @@ public partial class PreprocessorRunTests
             "long argument passed on" => $"!procedure $p($n, $v)\n!if $n > 0\n$p($n - 1, $v)\n!endif\n!endprocedure\n!$v = \"{new string('x', 40_000)}\"\n$p(190, $v)",
             "arguments in arguments" => $"!function $f($v) return $v\nA : {Repeat("$f(", 5_000)}1{Repeat(")", 5_000)}",
             "retrieved again and again" => $"!procedure $p()\n{Repeat("A -> B\n", 5_000)}!endprocedure\n{Loop}!$y = %retrieve_procedure(\"$p\")\n!endwhile",
+            "line handed outwards" => $"!$v = \"0123456789\"\n!while %strlen($v) < 40000\n!$v = $v + $v\n!endwhile\n{Outwards("$p($n - 1)", "$v")}",
+            "long line handed outwards" => $"!$v = \"{new string('x', 40_000)}\"\n{Outwards("$p($n - 1)", "$v")}",
+            "text behind each call" => Outwards($"$p($n - 1) {new string('z', 250)}", "A"),
+            "text before each call" => $"!procedure $one()\nA\n!endprocedure\n!procedure $p()\n{new string('x', 40_000)} $one()\n!endprocedure\n{Loop}{Repeat("!$y = %strlen(%retrieve_procedure(\"$p\"))\n", 50)}!endwhile",
+            "blanks before each call" => $"!procedure $none()\n!endprocedure\n!procedure $p()\n{new string(' ', 40_000)}$none()\n!endprocedure\n{Loop}{Repeat("$p()\n", 50)}!endwhile",
+            "blanks before each value" => $"!$one = 1\n!procedure $p()\n{new string(' ', 40_000)}$one\n!endprocedure\n{Loop}{Repeat("$p()\n", 45)}!endwhile",
             "endless" => "!procedure $p()\n$q()\n!endprocedure\n!procedure $q()\n$p()\n!endprocedure\n$q()",
             _ => $"{Loop}!$y = %call_user_func({Repeat("\"%call_user_func\",", 190)}\"%and\",{Repeat("\"\",", 50_000)}1)\n!endwhile",
         };
@@ -351,10 +374,42 @@ public partial class PreprocessorRunTests
         var (error, bytes) = PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(text, PlantUmlLimits.Default, token));
 
         Assert.Equal(isDrawn ? null : PlantUmlDiagnosticCodes.LimitExceeded, error is null ? null : Assert.IsType<PlantUmlException>(error).Code);
-        // (all that was allocated, most of it for one call only)
-        Assert.InRange(bytes, 0, 1_000_000_000);
+        // (all that was allocated, most of it for one call only: the limit allows 50 million characters, each copied with its place)
+        Assert.InRange(bytes, 0, 1_500_000_000);
+
+        static string Outwards(string call, string end) =>
+            $"!procedure $p($n)\n!if $n > 0\n{call}\n!else\n{end}\n!endif\n!endprocedure\n{Loop}!$y = %strlen(%retrieve_procedure(\"$p\", 190))\n!endwhile";
 
         static string Numbers(string pattern, int count) => string.Join(',', Enumerable.Range(1, count).Select(n => pattern.Replace("#", $"{n}", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    ///     Validates that only the calls inside each other have a limit, and not those one after the other, whatever they are.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_ManyCallsOneAfterTheOther_HaveNoLimit()
+    {
+        const string Functions = "!$l = [7]\n!function $f() return 0\n!procedure $p()\nB\n!endprocedure\n!unquoted function $u($a) return $a\n!$i = 0\n!while $i < 300\n!$i = $i + 1\n";
+        foreach (var call in new[] { "$f()", "$p()", "$u($i)", "$l[$f()]", "%eval(\"$f()\")", "%call_user_func(\"$f\")", "%invoke_procedure(\"$p\")", "%retrieve_procedure(\"$p\")" })
+        {
+            var lines = Run($"{Functions}{call}\n!endwhile\nA : $i");
+            Assert.Equal((301, "A : 300"), (lines.Count, lines[^1].Text));
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the text beside the call of a procedure counts for the limit of the whole text.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_TextBesideACall_CountsForTheLimit()
+    {
+        var (before, behind) = (new string('x', 40) + " ", " " + new string('y', 40));
+        foreach (var (text, length) in new[] { (before + "$p()", 42), ("$p()" + behind, 42), (before + "$p()" + behind, 83) })
+        {
+            var whole = $"!procedure $p()\nA\n!endprocedure\n{text}";
+            Assert.Equal(length, Assert.Single(Preprocessor.Run(whole, new PlantUmlLimits { MaxTextSize = length }, default).Block.Statements).Text.Length);
+            Assert.Contains($"longer than the limit of {length - 1} characters after", Refused(whole, new PlantUmlLimits { MaxTextSize = length - 1 }).Message, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>
