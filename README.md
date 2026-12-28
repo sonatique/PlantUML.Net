@@ -95,7 +95,8 @@ Eight kinds of diagrams. The library knows a large part of what PlantUML 1.2026.
 - Comments, and of the preprocessor: variables (`!$x = 1 + 2`, `!$x ?= "value"`), also with JSON values and their paths
   (`$x.name[0]`), macros with and without parameters (`!define NAME value`, `!define NAME(a) text`, `!definelong`),
   `!undef`, `!assert`, conditions (`!if`, `!ifdef`, `!ifndef`, `!elseif`, `!else`), loops (`!while`, `!foreach`),
-  functions and procedures (`!function`, `!procedure`), and most built-in functions, such as `%upper("a")`.
+  functions and procedures (`!function`, `!procedure`), parts that are used again (`!startsub`, `!includesub`), and
+  most built-in functions, such as `%upper("a")`.
 - A diagram inside a text: the lines from `{{` to `}}` in a note, a title, the body of a class and so on, up to three
   deep.
 

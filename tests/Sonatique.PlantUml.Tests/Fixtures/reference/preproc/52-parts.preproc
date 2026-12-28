@@ -1,0 +1,26 @@
+@startuml
+  Alice -> Bob : hello
+  Carol -> Bob : hello
+  Carol -> Bob : hello
+
+Carol -> Bob : again
+Carol -> Bob : again
+
+Bob -> Bob : hidden
+
+Bob -> Carol : early
+Bob -> Carol : late
+
+note over Bob
+Carol -> Bob : again
+  2
+end note
+
+Bob -> Bob : turn 1
+Bob -> Bob : turn 2
+Bob -> Bob : turn 2
+Bob -> Bob : once
+
+Bob -> Bob : turn 2
+Bob -> Bob : f
+@enduml

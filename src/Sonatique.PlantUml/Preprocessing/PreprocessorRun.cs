@@ -71,7 +71,7 @@ internal sealed partial class PreprocessorRun(PlantUmlLimits limits, LayoutWork 
         try
         {
             // The order is that of PlantUML's buildCodeIterator. The comments are gone already
-            var bodies = new ListReader(lines, this);
+            var bodies = new PartReader(new ListReader(lines, this), this);
             LineReader reader = new DeclarationReader(bodies, this);
             reader = new ConditionReader(reader, this, memory.Conditions);
             reader = new MacroReader(reader, bodies, this);

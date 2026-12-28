@@ -35,8 +35,14 @@ internal enum LineKind
     /// <summary><c>!option</c>.</summary>
     Option,
 
-    /// <summary><c>!startsub</c> or <c>!endsub</c>.</summary>
-    PartMark,
+    /// <summary><c>!startsub</c>.</summary>
+    StartPart,
+
+    /// <summary><c>!endsub</c>.</summary>
+    EndPart,
+
+    /// <summary><c>!includesub</c>.</summary>
+    IncludePart,
 
     /// <summary><c>!if</c>, <c>!ifdef</c> or <c>!ifndef</c>.</summary>
     If,
@@ -134,8 +140,12 @@ internal sealed partial class PreprocessorRun
                 return LineKind.DumpMemory;
             case "option":
                 return LineKind.Option;
-            case "startsub" or "endsub":
-                return LineKind.PartMark;
+            case "startsub":
+                return LineKind.StartPart;
+            case "endsub":
+                return LineKind.EndPart;
+            case "includesub":
+                return LineKind.IncludePart;
             case "if" or "ifdef" or "ifndef":
                 return LineKind.If;
             case "elseif":
@@ -159,7 +169,7 @@ internal sealed partial class PreprocessorRun
                 return LineKind.EndFunction;
             case "function" or "procedure" or "unquoted" or "final":
                 return ReadDeclarationWords(text).Kind;
-            case "theme" or "include" or "include_once" or "include_many" or "includeurl" or "includesub" or "includedef" or "import":
+            case "theme" or "include" or "include_once" or "include_many" or "includeurl" or "includedef" or "import":
                 return LineKind.Unsupported;
             default:
                 return LineKind.Plain;
@@ -427,8 +437,12 @@ internal sealed partial class PreprocessorRun
                 // The options are a language, a style by hand, and texts beside the drawing: none of them changes ours
                 CheckName(line, SkipBlanks(line.Text, "!option".Length));
                 break;
-            case LineKind.DumpMemory or LineKind.PartMark:
-                // The marks of the parts that !includesub takes from a file draw nothing
+            case LineKind.DumpMemory:
+                break;
+            case LineKind.EndPart:
+                throw NotOpen(line, "startsub");
+            case LineKind.IncludePart:
+                IncludePart(line);
                 break;
             case LineKind.EndFunction:
                 // (as in PlantUML an end alone is passed over, such as one behind a function on one line)

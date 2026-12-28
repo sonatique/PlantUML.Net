@@ -1,0 +1,73 @@
+@startuml
+' Parts of a text (P1, P2, P6): drawn where they stand, and again with the values of now
+!$who = "Alice"
+!startsub GREET
+  $who -> Bob : hello
+!endsub
+!$who = "Carol"
+!includesub GREET
+!$name = "GREET"
+!includesub $name
+
+' a second part of the name takes the place of the first
+!startsub GREET
+$who -> Bob : again
+' a comment
+!endsub /' the end '/
+!includesub GREET
+
+' a part in a branch that does not run is kept
+!if 0
+!startsub HIDDEN
+Bob -> Bob : hidden
+!endsub
+!endif
+!includesub HIDDEN
+
+' so is one in a body, before the call
+!procedure $talk($what)
+!startsub TALK
+Bob -> $who : $what
+!endsub
+!endprocedure
+!$what = "early"
+!includesub TALK
+$talk("late")
+
+' a condition goes on behind the part, and a value over several lines too
+!startsub OPEN
+!if 0
+Bob -> Bob : never
+!endsub
+Bob -> Bob : never either
+!endif
+!startsub VALUE
+!$map = {"a": 1,
+!endsub
+"b": 2}
+note over Bob
+  !includesub GREET
+  $map.b
+end note
+
+' a loop around a part, and one turn in a part
+!foreach $i in [1, 2]
+!startsub TURN
+Bob -> Bob : turn $i
+!endsub
+!endfor
+!includesub TURN
+!startsub ONE
+!foreach $j in ["once"]
+Bob -> Bob : $j
+!endfor
+!endsub
+
+' a part of a function draws its lines, which the function does not
+!function $f()
+Bob -> Bob : not drawn
+!includesub TURN
+!return "f"
+!endfunction
+Bob -> Bob : $f()
+@enduml

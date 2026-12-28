@@ -69,7 +69,8 @@ internal sealed record PreprocessedSource(DiagramBlock Block)
 ///         <c>!function</c>, <c>!procedure</c>, <c>!define NAME(a) text</c> and <c>!definelong</c> declare what can be
 ///         called, up to 200 calls inside each other. In every other line the names of the variables and the calls of
 ///         functions and macros are replaced, once: a value is not expanded again. The lines of a procedure and of a
-///         <c>!definelong</c> take the place of the call.
+///         <c>!definelong</c> take the place of the call. The lines between <c>!startsub</c> and <c>!endsub</c> run again
+///         at each <c>!includesub</c> with their name.
 ///         An include, in every form, is refused at its line, because a diagram reads no file. The other directives of
 ///         PlantUML (<c>!theme</c>, ...) are refused too, and so are the functions
 ///         whose result is not that of the text alone (<c>%date()</c>, ...). A line with another word behind its <c>!</c>
