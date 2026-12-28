@@ -1345,4 +1345,210 @@ public class PlantUmlDiagramTests
         Assert.StartsWith("in 'a.puml', line 4, column 1: the participant 'X' is in use since line 3 of 'a.puml'", ex.Message, StringComparison.Ordinal);
         Assert.Equal((3, 1), (ex.Line, ex.Column));
     }
+
+    /// <summary>
+    ///     Validates one text that uses every part of the preprocessor, on a Turkish computer, with the line ends of Windows
+    ///     and a stack of 1 MB: the drawing is that of the lines that PlantUML makes of the text.
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_EveryPartOfThePreprocessor_SameDrawingAsItsLines()
+    {
+        // Arrange
+        const string Text = """
+            ---
+            owner: Ida
+            ---
+            @startuml(id=a) one two
+            /' a comment
+            over two lines '/
+            ' and a line
+            !$I = 1 + 2 * 3
+            !$I ?= 9
+            !$text = 'a' + \
+              "b"
+            !$o = {
+              "list": [1, "two", {"k": "v"}],
+            ' in a value
+              "i": "I"
+            }
+            !global $g = $o.list[1]
+            !define FLAG
+            !define NAME Ida
+            !define ARROW(a, b="Bob") a -> b
+            !definelong BOTH(x)
+            NAME -> x : first
+            x -> NAME : second
+            !enddefinelong
+            !function $twice($n, $by=2) return $n * $by
+            !final function $find($list, $what)
+            !foreach $e in $list
+            !if $e == $what
+            !return "found"
+            !endif
+            !endfor
+            !return "no"
+            !END FUNCTION
+            !procedure $say($from, $to, $what="hi")
+            !local $said = %upper($what)
+            $from -> $to : $said $g
+            !endprocedure
+            !unquoted procedure $plain($words)
+            NAME -> Bob : $words
+            !endprocedure
+            title %lower("TITLE I") $I $text
+            !ifdef FLAG && !OTHER
+            ARROW(NAME) : one
+            !endif
+            !ifndef FLAG
+            lost
+            !else
+            ARROW(NAME, Bob) : two /' c '/
+            !endif
+            !if $I > 7
+            lost
+            !elseif $I == 7 && %not(0)
+            Ida -> Bob : $o.i $o.list[2].k $twice(4) $twice(4, $by=3)
+            !ENDIF
+            !$i = 0
+            !while $i < 2
+            !$i = $i + 1
+            Ida -> Bob : turn $i
+            !endwhile
+            BOTH(Bob)
+            $say("Ida", "Bob")
+            $say("Ida", "Bob", $what="i")
+            $plain(hello world)
+            %invoke_procedure("$say", "Bob", "Ida", "called")
+            Ida -> Bob : %call_user_func("$twice", 5) %eval("1 + 1") $find($o.list, "two")
+            !startsub PART
+            Bob -> Ida : part $i
+            !endsub
+            !$i = 5
+            !includesub PART
+            !include parts/I.puml
+            !include parts/I.puml
+            !include_many parts/I.puml
+            !includesub parts/I.puml!SUB
+            !undef NAME
+            !assert $i == 5 : "no"
+            !log said $i
+            !dump_memory now
+            !option handwritten false
+            note over Ida
+            %retrieve_procedure("$say", "Ida", "Bob", "in")
+            {{
+            class I$i
+            }}
+            end note
+            @pause
+            lost
+            @append Ida -> Bob : later
+            @unpause
+            NAME -> Bob : last
+            !exit
+            lost
+            @enduml
+            """;
+        const string Included = """
+            @startuml
+            Ida -> Bob : from a file $i %strlen("İI")
+            !startsub SUB
+            Bob --> Ida : a part of it
+            !endsub
+            @enduml
+            """;
+        const string Lines = """
+            @startuml
+            title title i 7 ab
+            Ida -> Bob : one
+            Ida -> Bob : two
+            Ida -> Bob : I v 8 12
+            Ida -> Bob : turn 1
+            Ida -> Bob : turn 2
+            Ida -> Bob : first
+            Bob -> Ida : second
+            Ida -> Bob : HI two
+            Ida -> Bob : I two
+            Ida -> Bob : hello world
+            Bob -> Ida : CALLED two
+            Ida -> Bob : 10 2 found
+            Bob -> Ida : part 2
+            Bob -> Ida : part 5
+            Ida -> Bob : from a file 5 2
+            Bob --> Ida : a part of it
+            Ida -> Bob : from a file 5 2
+            Bob --> Ida : a part of it
+            Bob --> Ida : a part of it
+            note over Ida
+            Ida -> Bob : IN two
+            {{
+            class I5
+            }}
+            end note
+            Ida -> Bob : later
+            NAME -> Bob : last
+            @enduml
+            """;
+        string? drawn = null;
+
+        // Act
+        var (error, _) = OnSmallStack(token =>
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+            drawn = PlantUmlDiagram.ToSvg(Text.ReplaceLineEndings("\r\n"), name => name == "parts/I.puml" ? Included.ReplaceLineEndings("\r\n") : null, token);
+        });
+
+        // Assert
+        Assert.Null(error);
+        Assert.Equal(PlantUmlDiagram.ToSvg(Lines), drawn);
+    }
+
+    /// <summary>
+    ///     Validates the reason for each part of the preprocessor that is refused: what would not depend on the text alone,
+    ///     what would open a file or an address, and what is not there yet. The function for the files is never asked.
+    /// </summary>
+    /// <param name="line">The line of the text.</param>
+    /// <param name="column">The column of the refusal.</param>
+    /// <param name="message">The reason.</param>
+    [Theory]
+    [InlineData("A -> B : %reverse_hsluv_color(\"red\")", 10, "the built-in function '%reverse_hsluv_color()' is not supported (it needs the colors of HSLuv; %reverse_color is supported)")] // B59
+    [InlineData("A -> B : %xargs()", 10, "the built-in function '%xargs()' is not supported (it reads the rest of the line of @startuml)")] // B60
+    [InlineData("A -> B : %random()", 10, "the built-in function '%random()' is not supported (the drawing would change by chance)")] // B61
+    [InlineData("A -> B : %now()", 10, "the built-in function '%now()' is not supported (the drawing would change with the time)")] // B62
+    [InlineData("A -> B : %date(\"yyyy\", 0, \"UTC\")", 10, "the built-in function '%date()' is not supported (the drawing would change with the time)")] // B63
+    [InlineData("A -> B : %getenv(\"X\")", 10, "the built-in function '%getenv()' is not supported (it reads the environment of the computer)")] // B64
+    [InlineData("A -> B : %filename()", 10, "the built-in function '%filename()' is not supported (the text of the diagram has no file here)")] // B65
+    [InlineData("A -> B : %filename_no_extension()", 10, "the built-in function '%filename_no_extension()' is not supported (the text of the diagram has no file here)")] // B66
+    [InlineData("A -> B : %dirpath()", 10, "the built-in function '%dirpath()' is not supported (the text of the diagram has no file here)")] // B67
+    [InlineData("A -> B : %filedate()", 10, "the built-in function '%filedate()' is not supported (the text of the diagram has no file here)")] // B68
+    [InlineData("A -> B : %file_exists(\"x\")", 10, "the built-in function '%file_exists()' is not supported (the library opens no file by itself)")] // B69
+    [InlineData("A -> B : %load_json(\"x.json\")", 10, "the built-in function '%load_json()' is not supported (the library opens no file by itself)")] // B70
+    [InlineData("A -> B : %get_current_theme()", 10, "the built-in function '%get_current_theme()' is not supported yet")] // B71
+    [InlineData("A -> B : %get_all_theme()", 10, "the built-in function '%get_all_theme()' is not supported yet")] // B72
+    [InlineData("A -> B : %get_all_stdlib()", 10, "the built-in function '%get_all_stdlib()' is not supported yet")] // B73
+    [InlineData("A -> B : %get_stdlib(\"x\")", 10, "the built-in function '%get_stdlib()' is not supported yet")] // B74
+    [InlineData("!import x.zip", 1, "'!import' is not supported")] // D5
+    [InlineData("!theme plain", 1, "'!theme' is not supported")] // D6
+    [InlineData("!include <C4/C4>", 1, "'!include <C4/C4>' is not supported yet: the library brings no files")] // I15
+    [InlineData("!include http://example.org/x.puml", 1, "'http://example.org/x.puml' is no name that a diagram can include")] // I16
+    [InlineData("!includeurl https://example.org/x.puml", 1, "'https://example.org/x.puml' is no name that a diagram can include")]
+    [InlineData("!include C:/x.puml", 1, "'C:/x.puml' is no name that a diagram can include")] // I17
+    [InlineData("!include /x.puml", 1, "'/x.puml' is no name that a diagram can include")]
+    [InlineData("!include ~/x.puml", 1, "'~/x.puml' is no name that a diagram can include")]
+    [InlineData("!include ::/x.puml", 1, "'::/x.puml' is no name that a diagram can include")]
+    [InlineData("!include [x]", 1, "'[x]' is no name that a diagram can include")]
+    [InlineData("!includedef name", 1, "'!includedef' is not supported")] // I18
+    public void PlantUmlDiagram_ToSvg_PartOfThePreprocessorThatIsRefused_SaysWhy(string line, int column, string message)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\nA -> B\n{line}\n@enduml", _ => throw new InvalidOperationException()));
+        Assert.Equal((3, column, message), (ex.Line, ex.Column, ex.Message));
+        Assert.Null(ex.InnerException);
+    }
+
+    /// <summary>
+    ///     Validates that what stands behind <c>@startuml</c> changes nothing (R20).
+    /// </summary>
+    [Fact]
+    public void PlantUmlDiagram_ToSvg_TextBehindTheStart_ChangesNothing() =>
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B\n@enduml"), PlantUmlDiagram.ToSvg("@startuml(id=a) one\nA -> B\n@enduml"));
 }

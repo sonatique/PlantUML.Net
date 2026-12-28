@@ -270,10 +270,11 @@ public partial class PreprocessorRunTests
     ///     Validates that a text whose files make much work ends on a small stack with little memory, though the text is
     ///     short.
     /// </summary>
-    /// <param name="text">The text, in which <c>#</c> stands for many folders.</param>
+    /// <param name="text">The text, in which <c>#</c> stands for many folders, and <c>~</c> for a way into one and out again, many times.</param>
     /// <param name="words">The reason.</param>
     [Theory]
     [InlineData("!include #far", "the text needs too much work to expand")]
+    [InlineData("!$x = \"~x\"\n!include near", "the text needs too much work to expand")]
     [InlineData("!include twice", "the text needs too much work to expand")]
     [InlineData("!include_many long\n!while 1\n!include_many long\n!endwhile", "the text needs too much work to expand")]
     [InlineData("!while 1\n!include_many lines\n!endwhile", "the text needs too much work to expand")]
@@ -293,9 +294,10 @@ public partial class PreprocessorRunTests
             ["lines"] = $"@startuml\n@enduml\n@startuml\n{string.Concat(Enumerable.Repeat("'\n", 40_000))}!startsub A\n!endsub\n@enduml",
             ["empty"] = string.Empty,
             ["call"] = "$p()",
+            ["near"] = $"!while 1\n{string.Concat(Enumerable.Repeat("!include $x\n", 1_000))}!endwhile",
         };
         var (error, bytes) = PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(
-            "!$n = 1\n" + text.Replace("#", string.Concat(Enumerable.Repeat("a/", 490)), StringComparison.Ordinal),
+            "!$n = 1\n" + text.Replace("#", string.Concat(Enumerable.Repeat("a/", 490)), StringComparison.Ordinal).Replace("~", string.Concat(Enumerable.Repeat("a/../", 196)), StringComparison.Ordinal),
             PlantUmlLimits.Default,
             token,
             name => name.EndsWith("deep", StringComparison.Ordinal) ? "!include_many down/deep"
