@@ -11,9 +11,6 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// </content>
 internal sealed partial class PreprocessorRun
 {
-    /// <summary>How many files and parts can stand inside each other.</summary>
-    private const int MaxIncludes = 32;
-
     /// <summary>The units of an include, also of one that passes over a file, on top of those for its path and its lines.</summary>
     private const long UnitsOfInclude = 500;
 
@@ -190,11 +187,11 @@ internal sealed partial class PreprocessorRun
         try
         {
             Enter(ref _includes, line.Location);
-            if (_includes > MaxIncludes)
+            if (_includes > PlantUmlLimits.MaxIncludeDepth)
             {
                 throw new PlantUmlException(
                     PlantUmlDiagnosticCodes.LimitExceeded,
-                    string.Create(CultureInfo.InvariantCulture, $"more than {MaxIncludes} files and parts stand inside each other"),
+                    string.Create(CultureInfo.InvariantCulture, $"more than {PlantUmlLimits.MaxIncludeDepth} files and parts stand inside each other"),
                     line.Location,
                     "check that no file or part includes itself");
             }
@@ -225,10 +222,10 @@ internal sealed partial class PreprocessorRun
         // (%chr can make the mark of a nested diagram, which would cut a message)
         var name = NestedDiagrams.WithoutMarks(Replace(line.Slice(start, line.Text.Length - start), isExpression: false).Trim());
         return name.Length == 0 ? throw NoName(line)
-            : name.Length <= IncludedFiles.MaxNameLength ? name
+            : name.Length <= PlantUmlLimits.MaxIncludeNameLength ? name
             : throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"the name '{DiagramDetector.Shorten(name)}' is longer than {IncludedFiles.MaxNameLength} characters"),
+                string.Create(CultureInfo.InvariantCulture, $"the name '{DiagramDetector.Shorten(name)}' is longer than {PlantUmlLimits.MaxIncludeNameLength} characters"),
                 line.Location,
                 "write a shorter name");
     }

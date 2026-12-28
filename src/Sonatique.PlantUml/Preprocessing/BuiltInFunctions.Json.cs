@@ -9,9 +9,6 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// </summary>
 internal static partial class BuiltInFunctions
 {
-    /// <summary>The units for reading a character of a JSON text.</summary>
-    private const long UnitsOfJson = 4;
-
     /// <summary>
     ///     Counts the members of an object, the items of a list, or the characters of a text.
     /// </summary>
@@ -33,7 +30,7 @@ internal static partial class BuiltInFunctions
     /// <returns>The value; an empty text when the text is no JSON.</returns>
     private static PreprocessorValue FromText(string text, Action<long> charge)
     {
-        charge(UnitsOfJson * text.Length);
+        charge(JsonText.UnitsOf(text));
         return JsonText.Read(text, default) is { } json ? PreprocessorValue.Of(json) : PreprocessorValue.Of(string.Empty);
     }
 

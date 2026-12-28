@@ -448,6 +448,23 @@ public class ExpressionReaderTests
     }
 
     /// <summary>
+    ///     Validates that a JSON value is charged by its characters, and a text that only could be one by its length.
+    /// </summary>
+    [Fact]
+    public void ExpressionReader_Read_Json_IsChargedByItsLength()
+    {
+        var names = new ExpressionTestNames(new Dictionary<string, PreprocessorValue> { ["$a"] = PreprocessorValue.Of(new string('a', 30_000)) });
+        var index = 0;
+        _ = new ExpressionReader(names).Read(Statement($"[{string.Join(',', Enumerable.Repeat('1', 5_000))}]"), ref index);
+        Assert.InRange(names.Charged, 80_000, 81_000);
+
+        index = 0;
+        var before = names.Charged;
+        _ = new ExpressionReader(names).Read(Statement("$a.x"), ref index);
+        Assert.InRange(names.Charged - before, 30_002, 31_000);
+    }
+
+    /// <summary>
     ///     Validates that a value that is too long is refused at the sign that makes it, and that the work of joining long
     ///     texts is charged.
     /// </summary>

@@ -21,6 +21,9 @@ internal static partial class BuiltInFunctions
     /// <summary>The most arguments of a function that takes any number of them.</summary>
     private const int Any = int.MaxValue;
 
+    /// <summary>The units of a call, on top of those for the arguments and the result.</summary>
+    private const long UnitsOfCall = 20;
+
     /// <summary>The characters of the arguments and of the result for one unit of work.</summary>
     private const int CharactersOfUnit = 4;
 
@@ -150,11 +153,13 @@ internal static partial class BuiltInFunctions
 
             // These four look at no more than a length, so a loop over a long text stays cheap. A list has to be written first
             var isShort = name is "%size" or "%strlen" or "%get_json_type" || (name == "%substr" && arguments.Values[0].Json is null or JsonScalar);
-            charge(1 + (isShort ? 0 : arguments.Values.Sum(value => (long)value.Length) / CharactersOfUnit));
+            charge(UnitsOfCall + (isShort ? 0 : arguments.Values.Sum(value => (long)value.Length) / CharactersOfUnit));
             var needsText = name is "%call_user_func" or "%eval" or "%function_exists" or "%get_variable_value" or "%invoke_procedure" or
                 "%retrieve_procedure" or "%set_variable_value" or "%variable_exists";
             var result = needsText && callWithText is not null ? callWithText(arguments.Values) : Call(name, arguments.Values, charge);
-            charge(result.Length / CharactersOfUnit);
+
+            // (a list or an object is copied item by item, which short ones take most of the time and the memory for)
+            charge((result.Length / CharactersOfUnit) + (result.Json is null ? 0 : SizeOf(result)));
             return result;
         }
         catch (PlantUmlException e) when (e.Line == 0)

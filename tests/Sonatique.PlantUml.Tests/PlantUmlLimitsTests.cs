@@ -22,6 +22,7 @@ public class PlantUmlLimitsTests
         Assert.Equal(4_096, limits.MaxLabelLength);
         Assert.Equal(32, limits.MaxNestingDepth);
         Assert.Equal(50_000_000L, limits.MaxLayoutWork);
+        Assert.Equal((200, 100, 32, 1_000), (PlantUmlLimits.MaxCallDepth, PlantUmlLimits.MaxIncludes, PlantUmlLimits.MaxIncludeDepth, PlantUmlLimits.MaxIncludeNameLength));
     }
 
     /// <summary>

@@ -15,10 +15,10 @@ namespace Sonatique.PlantUml.Preprocessing;
 ///         outside one. What a value brings into a line is never read again, neither for names nor for directives.
 ///     </para>
 ///     <para>
-///         Work and memory are bounded: an expression, a call, an include, a value that is put into a text, and the lines
-///         of each further turn of a loop are charged to the budget of the picture before they take memory, and the lines have at
-///         most <see cref="PlantUmlLimits.MaxTextSize"/> characters. Outside a loop, a line in which nothing is replaced
-///         costs nothing. An instance expands one text on one thread.
+///         Work and memory are bounded: an expression, a call, a declaration, an include, a value that is put into a
+///         text, and the lines of each further turn of a loop are charged to the budget of the picture before they take
+///         memory, and the lines have at most <see cref="PlantUmlLimits.MaxTextSize"/> characters. Outside a loop, a line
+///         in which nothing is replaced costs nothing. An instance expands one text on one thread.
 ///     </para>
 /// </remarks>
 /// <param name="limits">The limits of the call.</param>

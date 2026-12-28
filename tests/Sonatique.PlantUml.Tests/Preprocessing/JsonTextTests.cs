@@ -90,6 +90,33 @@ public class JsonTextTests
     }
 
     /// <summary>
+    ///     Validates that a text which starts as a number and is none, such as a date, is found without an exception, whose
+    ///     time a loop would need again and again, and that a text which starts as JSON is charged for one.
+    /// </summary>
+    [Fact]
+    public void JsonText_Read_NoNumber_ThrowsNoException()
+    {
+        var thrown = 0;
+        var thread = Environment.CurrentManagedThreadId;
+        AppDomain.CurrentDomain.FirstChanceException += Count;
+        try
+        {
+            Assert.All(["5.x", "1.2.3", "2026-12-28", "-", "--", "01", "1.", ".5", "1e", "1 2", "5\u00a0", "\u0661", "abc", ""], text => Assert.Null(JsonText.Read(text, default)));
+            Assert.All([" 5\t", "-0", "-12.50", "1e5", "0.1E-7\r\n"], text => Assert.Equal((text.Trim(), false), Assert.IsType<JsonScalar>(JsonText.Read(text, default)) is var n ? (n.Text, n.IsString) : default));
+            Assert.Equal(0, thrown);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= Count;
+        }
+
+        Assert.Null(JsonText.Read(" [x", default));
+        Assert.Equal((10, 380), (JsonText.UnitsOf("2026-12-28"), JsonText.UnitsOf(" [ 1, 2 ]x")));
+
+        void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e) => thrown += Environment.CurrentManagedThreadId == thread ? 1 : 0;
+    }
+
+    /// <summary>
     ///     Validates that in a line, too, a full stop before a bracket is refused, and that other full stops are text.
     /// </summary>
     [Fact]

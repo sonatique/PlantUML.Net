@@ -401,6 +401,18 @@ public class BuiltInFunctionsTests
     }
 
     /// <summary>
+    ///     Validates that a list that is copied is charged for its items too: 5,000 short ones have few characters.
+    /// </summary>
+    [Fact]
+    public void BuiltInFunctions_JsonAdd_LongList_ChargesItsItems()
+    {
+        var list = PreprocessorValue.Of(JsonText.Read($"[{string.Join(',', Enumerable.Repeat('1', 5_000))}]", default)!);
+        var units = 0L;
+        BuiltInFunctions.Call("%json_add", new CallArguments([list, PreprocessorValue.Of(1)], new Dictionary<string, PreprocessorValue>()), new PlantUmlLocation(1, 1), u => units += u);
+        Assert.InRange(units - (2 * (list.Length / 4)), 5_001, 6_000);
+    }
+
+    /// <summary>
     ///     Validates that a function charges for the characters that it looks at, for those of a long match, and for the
     ///     counts of a pattern, and that one that needs only a length does not: a loop over a text calls it each time.
     /// </summary>
@@ -409,10 +421,10 @@ public class BuiltInFunctionsTests
     /// <param name="least">The least units.</param>
     /// <param name="most">The most units.</param>
     [Theory]
-    [InlineData("%strlen", null, 1, 10)]
-    [InlineData("%size", null, 1, 10)]
+    [InlineData("%strlen", null, 20, 30)]
+    [InlineData("%size", null, 20, 30)]
     [InlineData("%upper", null, 10_000, 100_000)]
-    [InlineData("%str2json", null, 160_000, 1_000_000)]
+    [InlineData("%str2json", null, 40_000, 100_000)]
     [InlineData("%splitstr", "b", 10_000, 100_000)]
     [InlineData("%splitstr_regex", "b", 10_000, 100_000)]
     [InlineData("%splitstr_regex", "a+", 40_000, 400_000)]

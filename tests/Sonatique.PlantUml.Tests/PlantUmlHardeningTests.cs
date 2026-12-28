@@ -1,4 +1,5 @@
 using System.Text;
+using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
 
 namespace Sonatique.PlantUml.Tests;
@@ -501,6 +502,138 @@ public class PlantUmlHardeningTests
         {
             return $"undocumented {ex.GetType().Name}: {ex}";
         }
+    }
+
+    /// <summary>
+    ///     Validates that a program without an end, or one that grows, is refused on a small stack with little memory.
+    /// </summary>
+    /// <param name="name">The name of the program.</param>
+    /// <param name="words">The reason.</param>
+    /// <param name="megabytes">
+    ///     The most that it allocates. It is more than 300 for the forms that use the whole budget of work with lines that
+    ///     are gone at once: a lower bound would need units that refuse long programs which people write.
+    /// </param>
+    [Theory]
+    [InlineData("endless loop", "the loops go back more than 999 times")]
+    [InlineData("1,000 lines in 1,000 turns", "the diagram is longer than the limit of 50000 characters after preprocessing")]
+    [InlineData("1,000 values in 1,000 turns", "the text needs too much work to expand", 750)]
+    [InlineData("a procedure that calls itself twice", "more than 200 calls stand inside each other")]
+    [InlineData("a procedure that calls itself twice, 190 deep", "the text needs too much work to expand", 700)]
+    [InlineData("doubled text", "a value is longer than the limit of 50000 characters")]
+    [InlineData("doubled JSON", "a value is longer than the limit of 50000 characters")]
+    [InlineData("30 macros that use the last one twice", "a value is longer than the limit of 50000 characters")]
+    [InlineData("30 macros without a text", "the text needs too much work to expand", 700)]
+    [InlineData("files that include each other", "more than 32 files and parts stand inside each other")]
+    [InlineData("files that include each other twice, 31 deep", "the text needs too much work to expand", 450)]
+    [InlineData("1,000 files", "the diagram asks for more than 100 files")]
+    [InlineData("5,000 functions of one name", "more than 200 calls stand inside each other")]
+    [InlineData("5,000 functions of one name in 990 turns", "the text needs too much work to expand", 1_100)]
+    [InlineData("50,000 signs", "the diagram is longer than the limit of 50000 characters after preprocessing")]
+    public void PlantUmlHardening_EndlessOrGrowingProgram_IsRefused(string name, string words, int megabytes = 300)
+    {
+        // Arrange
+        const string Loop = "!$i = 0\n!while $i < 990\n!$i = $i + 1\n";
+        var text = name switch
+        {
+            "endless loop" => "!while 1\n!endwhile",
+            "1,000 lines in 1,000 turns" => $"{Loop}{Repeat("A -> B : $i\n", 1_000)}!endwhile",
+            "1,000 values in 1,000 turns" => $"!$x = 0\n{Loop}{Repeat("!$x = $x + $i\n", 1_000)}!endwhile",
+            "a procedure that calls itself twice" => "!procedure $p()\n$p()\n$p()\n!endprocedure\n$p()",
+            "a procedure that calls itself twice, 190 deep" => "!procedure $p($n)\n!if $n > 0\n$p($n - 1)\n$p($n - 1)\n!endif\n!endprocedure\n$p(190)",
+            "doubled text" => "!$a = \"ab\"\n!while 1\n!$a = $a + $a\n!endwhile",
+            "doubled JSON" => "!$j = {\"a\": 1}\n!while 1\n!$j = %json_add($j, \"x\", $j)\n!endwhile",
+            "30 macros that use the last one twice" => $"{Macros("aa")}A -> B : M30(1)",
+            "30 macros without a text" => $"{Macros("")}A -> B : M30(1)",
+            "files that include each other" => "!include_many a",
+            "files that include each other twice, 31 deep" => "!$n = 1\n!include_many c",
+            "1,000 files" => $"{Loop}!include f$i\n!endwhile",
+            "5,000 functions of one name" => $"{Repeat("!function $f() return $f()\n", 5_000)}A -> B : $f()",
+            "5,000 functions of one name in 990 turns" => $"{Loop}{Repeat("!function $f() return 1\n", 5_000)}!endwhile",
+            _ => $"A -> B : {new string('$', 50_000)}",
+        };
+
+        // Act
+        var (error, bytes) = OnSmallStack(token => PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml", File, token));
+
+        // Assert
+        var ex = Assert.IsType<PlantUmlException>(error);
+        Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, ex.Code);
+        Assert.Contains(words, ex.Message, StringComparison.Ordinal);
+        Assert.InRange(bytes, 0, megabytes * 1_000_000L);
+
+        static string Repeat(string part, int count) => string.Concat(Enumerable.Repeat(part, count));
+
+        static string Macros(string first) => $"!define M0(a) {first}\n{string.Concat(Enumerable.Range(1, 30).Select(n => $"!define M{n}(a) M{n - 1}(a)M{n - 1}(a)\n"))}";
+
+        static string File(string name) => name switch
+        {
+            "a" => "!include_many b",
+            "b" => "!include_many a",
+            "c" => "!$n = $n + 1\n!if $n < 32\n!include_many d\n!include_many d\n!endif\n!$n = $n - 1",
+            "d" => "!$n = $n + 1\n!if $n < 32\n!include_many c\n!include_many c\n!endif\n!$n = $n - 1",
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>
+    ///     Validates that a cancel ends the reading: in a loop that would go on for days without a limit of work, and in
+    ///     the function for the files, which is not called a second time.
+    /// </summary>
+    [Fact]
+    public void PlantUmlHardening_CanceledToken_EndsTheReading()
+    {
+        // Arrange
+        const string Loop = "!$i = 0\n!while $i < 990\n!$i = $i + 1\n";
+        const string Days = $"!procedure $p($n)\n{Loop}!if $n > 0\n$p($n - 1)\n!endif\n!endwhile\n!endprocedure\n!include a\n$p(9)";
+        using var later = new CancellationTokenSource();
+        using var now = new CancellationTokenSource();
+        var asked = 0;
+
+        // Act
+        var (inLoop, _) = OnSmallStack(_ => Preprocessor.Run(Days, new PlantUmlLimits { MaxLayoutWork = long.MaxValue }, later.Token, CancelLater));
+        var (inFunction, _) = OnSmallStack(_ => PlantUmlDiagram.ToSvg("@startuml\n!include a\n!include b\nA -> B\n@enduml", CancelNow, now.Token));
+
+        // Assert
+        Assert.IsAssignableFrom<OperationCanceledException>(inLoop);
+        Assert.IsAssignableFrom<OperationCanceledException>(inFunction);
+        Assert.Equal(1, asked);
+
+        string CancelLater(string name)
+        {
+            later.CancelAfter(20);
+            return string.Empty;
+        }
+
+        string CancelNow(string name)
+        {
+            asked++;
+            now.Cancel();
+            return string.Empty;
+        }
+    }
+
+    /// <summary>
+    ///     Validates that the drawing has only the work that the reading left: a program that uses nine tenths, before a
+    ///     diagram that needs about two tenths, is refused, and each of them alone is drawn.
+    /// </summary>
+    [Fact]
+    public void PlantUmlHardening_WorkOfReadingAndDrawing_IsOneBudget()
+    {
+        // Arrange
+        const string Program = "!$i = 0\n!while $i < 990\n!$i = $i + 1\n!endwhile\n";
+        var graph = string.Concat(Enumerable.Range(0, 48).Select(i => $"C{i} --> C{((i * 5) + 3) % 48}\n"));
+        var limit = Preprocessor.Run(Program + graph, PlantUmlLimits.Default, default).Work.Used * 10 / 9;
+
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => Draw(Program + graph, limit));
+        Draw(Program + "class A", limit);
+        Draw(graph, limit / 4);
+
+        // Assert
+        Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, "the diagram needs too much work to lay out"), (ex.Code, ex.Message));
+        Assert.Throws<PlantUmlException>(() => Draw(graph, limit / 6));
+
+        static void Draw(string text, long work) => _ = PlantUmlDocument.Parse($"@startuml\n{text}\n@enduml\n", new PlantUmlLimits { MaxLayoutWork = work }).LayoutScene();
     }
 
     /// <summary>

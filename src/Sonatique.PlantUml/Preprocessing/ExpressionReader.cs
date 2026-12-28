@@ -299,7 +299,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
             Place = Index;
             if (end == End.Statement && CharAt(Index) is '{' or '[')
             {
-                names.Charge(UnitsOfStep * (_text.Length - Index), statement.Locate(Index));
+                names.Charge(JsonText.UnitsOfCharacter * (_text.Length - Index), statement.Locate(Index));
                 var index = Index;
                 try
                 {
@@ -517,7 +517,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
                 text = $"{(found is null ? null : PreprocessorValue.Of(found))}{names.ReplaceInExpression(slice.Slice(index, word.Length - index))}";
             }
 
-            names.Charge(text.Length, statement.Locate(first));
+            names.Charge(JsonText.UnitsOf(text), statement.Locate(first));
             return JsonText.Read(text, statement.Locate(first)) is { } json ? PreprocessorValue.Of(json) : PreprocessorValue.Of(text);
         }
 

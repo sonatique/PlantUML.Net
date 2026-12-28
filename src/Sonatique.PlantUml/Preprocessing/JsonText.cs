@@ -1,6 +1,7 @@
 // Portions derived from PlantUML (MIT); see NOTICES.md
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Svek;
 using Sonatique.PlantUml.Syntax;
@@ -11,8 +12,14 @@ namespace Sonatique.PlantUml.Preprocessing;
 ///     JSON values as texts of the preprocessor: how they are written, what a text holds, and what a path such as
 ///     <c>.name[2]</c> leads to.
 /// </summary>
-internal static class JsonText
+internal static partial class JsonText
 {
+    /// <summary>The units of each character of a text that is read. The value of two characters takes about 80 bytes.</summary>
+    public const long UnitsOfCharacter = 8;
+
+    /// <summary>The units of a text that starts as JSON and has a mistake, which is an exception.</summary>
+    private const long UnitsOfMistake = 300;
+
     /// <summary>
     ///     Writes a value as PlantUML does: without blanks, with every key that is there twice, and numbers as they were
     ///     written.
@@ -76,8 +83,14 @@ internal static class JsonText
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        // Most texts are plain words, and an exception for each of them is slow
-        if (text.AsSpan().Trim(" \t\r\n") is not ("true" or "false" or "null" or ['{' or '[' or '"' or '-' or (>= '0' and <= '9'), ..]))
+        // Most texts are plain words, numbers, dates and the like, and an exception for each of them is slow
+        var word = text.AsSpan().Trim(" \t\r\n");
+        if (word is ['-' or (>= '0' and <= '9'), ..])
+        {
+            return NumberPattern().IsMatch(word) ? new JsonScalar(word.ToString(), false, default) : null;
+        }
+
+        if (word is not ("true" or "false" or "null") && !StartsAsJson(text))
         {
             return null;
         }
@@ -92,6 +105,13 @@ internal static class JsonText
             return e.Code == PlantUmlDiagnosticCodes.SyntaxError ? null : throw new PlantUmlException(e.Code, e.Message, location, e.Hint);
         }
     }
+
+    /// <summary>
+    ///     Gets the units of <see cref="Read"/>.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The units.</returns>
+    public static long UnitsOf(string text) => StartsAsJson(text) ? UnitsOfMistake + (UnitsOfCharacter * text.Length) : text.Length;
 
     /// <summary>
     ///     Finds what stands in a text for a name whose value is JSON: the value, or what the path behind the name leads
@@ -181,6 +201,20 @@ internal static class JsonText
 
         return found;
     }
+
+    /// <summary>
+    ///     Checks whether a text starts as an object, a list, or a text in quotes.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>True when it does, also when the rest is no JSON.</returns>
+    private static bool StartsAsJson(string text) => text.AsSpan().TrimStart(" \t\r\n") is ['{' or '[' or '"', ..];
+
+    /// <summary>
+    ///     Finds a number of JSON.
+    /// </summary>
+    /// <returns>The pattern.</returns>
+    [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex NumberPattern();
 
     /// <summary>
     ///     Finds the bracket that closes a part of a path.

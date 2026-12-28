@@ -35,6 +35,40 @@ internal sealed class PlantUmlLimits
     /// </summary>
     public const int MaxSkinParamNameLength = 200;
 
+    /// <summary>
+    ///     How many calls of functions, procedures and macros can stand inside each other in the preprocessor, and how many
+    ///     texts whose names are replaced: the arguments without quotes, and what stands between the brackets of a path.
+    /// </summary>
+    /// <remarks>
+    ///     This protects the stack from a function that calls itself without an end, at which PlantUML crashes. A call for
+    ///     which the stack of the thread is too short is refused earlier.
+    /// </remarks>
+    public const int MaxCallDepth = 200;
+
+    /// <summary>
+    ///     How many files one diagram can ask the function of the caller for.
+    /// </summary>
+    /// <remarks>
+    ///     This protects the caller: a loop in the text could ask for thousands of names, and each one can be a read from a
+    ///     disk. A file counts once, however often it is included.
+    /// </remarks>
+    public const int MaxIncludes = 100;
+
+    /// <summary>
+    ///     How many files and parts can stand inside each other.
+    /// </summary>
+    /// <remarks>
+    ///     This protects the stack and the time from files that include each other with <c>!include_many</c>, at which
+    ///     PlantUML crashes.
+    /// </remarks>
+    public const int MaxIncludeDepth = 32;
+
+    /// <summary>
+    ///     The longest name of a file or a part in characters, for a file with the folders before it.
+    /// </summary>
+    /// <remarks>This protects the caller, who gets the name, and the messages and places that hold it.</remarks>
+    public const int MaxIncludeNameLength = 1_000;
+
     /// <summary>The backing field of <see cref="MaxTextSize"/>.</summary>
     private readonly int _maxTextSize = 50_000;
 
@@ -66,7 +100,11 @@ internal sealed class PlantUmlLimits
     ///         The limit applies to the statements of the diagram after the preprocessor removed the comments and the
     ///         directives and substituted the variables and macros, so comments do not count but text that a macro
     ///         produces does. The whole text, as supplied, may be at most four times the limit together with the files that
-    ///         it includes, so that a hostile text is refused before it is preprocessed.
+    ///         it includes, each counted once, so that a hostile text is refused before it is preprocessed.
+    ///     </para>
+    ///     <para>
+    ///         One value of the preprocessor has at most the 50,000 characters of the default, a JSON value as it is written,
+    ///         and so have the values of all <c>!define</c> lines together. This bounds a value that doubles in a loop.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>
@@ -113,7 +151,7 @@ internal sealed class PlantUmlLimits
     /// <summary>
     ///     Gets the maximum nesting depth of blocks of a diagram (groups inside groups of a sequence diagram; ifs,
     ///     loops, forks, splits and partitions inside each other in an activity diagram; the values of a JSON table; blocks
-    ///     of <c>skinparam</c>); 32 by default.
+    ///     of <c>skinparam</c>); 32 by default. The JSON values of the preprocessor always have the default.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is outside 1 to 256.</exception>
     public int MaxNestingDepth
@@ -123,21 +161,28 @@ internal sealed class PlantUmlLimits
     }
 
     /// <summary>
-    ///     Gets the maximum number of units of work of the layout of one diagram; 50,000,000 by default.
+    ///     Gets the maximum number of units of work of one diagram, for its reading and its layout together; 50,000,000 by
+    ///     default.
     /// </summary>
     /// <remarks>
     ///     <para>
     ///         The layout charges its iterative work (the ranks, orders and places of a graph and the ways of its links;
     ///         the constraint passes that place the participants, the rows of the messages, notes and blocks, and the
-    ///         lines of their texts) to this budget, and so does the reading for the loops, the expressions, the functions
-    ///         and the values of the preprocessor, so a pathological diagram fails with
+    ///         lines of their texts) to this budget, so a pathological diagram fails with
     ///         <see cref="PlantUmlDiagnosticCodes.LimitExceeded"/> instead of running for minutes.
     ///     </para>
     ///     <para>
-    ///         A unit stands for about 30 ns of the layout of a graph on a desktop computer, so the default is about 1.5
-    ///         seconds; the first diagrams of a process can take twice as long. A diagram of 200 linked elements without
-    ///         packages seldom needs more than 25,000,000 units. The same diagram always needs the same number, on every
-    ///         computer.
+    ///         The preprocessor charges to it first, and the layout has what is left: for the lines of each further turn
+    ///         of a loop, of a call and of an included file with their characters, for the steps of an expression, the
+    ///         arguments of a call, and the values that are put into a text or made anew. What it holds at one time is
+    ///         bounded by this too: at most about 6 bytes for a unit, 300 MB for the default.
+    ///     </para>
+    ///     <para>
+    ///         A unit stands for about 30 ns of the layout of a graph on a desktop computer, and for no more of the
+    ///         reading, so the default is about 1.5 seconds; the first diagrams of a process can take twice as long. A
+    ///         diagram of 200 linked elements without packages seldom needs more than 25,000,000 units, and the reading of
+    ///         a program with a large library of macros some 8,000,000. The same diagram always needs the same number, on
+    ///         every computer.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown on initialization when the value is less than one.</exception>

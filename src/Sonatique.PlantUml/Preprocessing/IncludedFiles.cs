@@ -19,12 +19,6 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// <param name="cancellationToken">A token that stops the run.</param>
 internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits limits, int length = 0, CancellationToken cancellationToken = default)
 {
-    /// <summary>The length of the longest name that the caller is asked for.</summary>
-    public const int MaxNameLength = 1_000;
-
-    /// <summary>How many names the caller is asked for.</summary>
-    private const int MaxNames = 100;
-
     /// <summary>The texts so far, by their names.</summary>
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
 
@@ -77,7 +71,7 @@ internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits 
         }
 
         var path = string.Join('/', parts);
-        return path.Length is 0 or > MaxNameLength || parts[^1] == ".." || HasSpecialForm(path) ? null : path;
+        return path.Length is 0 or > PlantUmlLimits.MaxIncludeNameLength || parts[^1] == ".." || HasSpecialForm(path) ? null : path;
 
         // ~ is the folder of a user, and the brackets are names of PlantUML
         static bool HasSpecialForm(string text) => text is ['~', ..] or ['[', .., ']'] or ['<', .., '>'];
@@ -96,11 +90,11 @@ internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits 
         ArgumentNullException.ThrowIfNull(name);
         if (!_texts.TryGetValue(name, out var text))
         {
-            if (_texts.Count == MaxNames)
+            if (_texts.Count == PlantUmlLimits.MaxIncludes)
             {
                 throw new PlantUmlException(
                     PlantUmlDiagnosticCodes.LimitExceeded,
-                    string.Create(CultureInfo.InvariantCulture, $"the diagram asks for more than {MaxNames} files"),
+                    string.Create(CultureInfo.InvariantCulture, $"the diagram asks for more than {PlantUmlLimits.MaxIncludes} files"),
                     location,
                     "put the lines of several files into one");
             }

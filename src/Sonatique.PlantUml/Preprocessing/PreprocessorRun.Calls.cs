@@ -14,14 +14,11 @@ namespace Sonatique.PlantUml.Preprocessing;
 /// </content>
 internal sealed partial class PreprocessorRun
 {
-    /// <summary>
-    ///     How many calls can stand inside each other. As many texts can that are replaced inside each other: the arguments
-    ///     without quotes, and what stands between the brackets of a path.
-    /// </summary>
-    private const int MaxDepth = 200;
-
     /// <summary>The units of a call, on top of those for its lines and parameters.</summary>
     private const long UnitsOfCall = 100;
+
+    /// <summary>The units of a declaration, on top of those for its lines and parameters.</summary>
+    private const long UnitsOfDeclaration = 50;
 
     /// <summary>The units of each argument and each parameter, which takes memory for its name and its value.</summary>
     private const long UnitsOfParameter = 10;
@@ -66,6 +63,7 @@ internal sealed partial class PreprocessorRun
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         var function = ReadDeclaration(line);
+        Charge(UnitsOfDeclaration + (UnitsOfParameter * function.Parameters.Count), line.Location);
         var body = function.Body.Count == 0 ? ReadBody(function, line, source) : function.Body;
         if (function.Kind == FunctionKind.LongMacro && body is [var only])
         {
@@ -724,11 +722,11 @@ internal sealed partial class PreprocessorRun
                 "put fewer calls inside each other, or draw on a thread with a larger stack");
         }
 
-        if (depth > MaxDepth)
+        if (depth > PlantUmlLimits.MaxCallDepth)
         {
             throw new PlantUmlException(
                 PlantUmlDiagnosticCodes.LimitExceeded,
-                string.Create(CultureInfo.InvariantCulture, $"more than {MaxDepth} calls stand inside each other"),
+                string.Create(CultureInfo.InvariantCulture, $"more than {PlantUmlLimits.MaxCallDepth} calls stand inside each other"),
                 location,
                 "check that a function or a procedure that calls itself comes to an end");
         }
