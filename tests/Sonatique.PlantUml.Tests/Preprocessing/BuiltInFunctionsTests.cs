@@ -418,6 +418,7 @@ public class BuiltInFunctionsTests
     [InlineData("%splitstr_regex", "a+", 40_000, 400_000)]
     [InlineData("%splitstr_regex", "b{9000}", 69_000, 100_000)]
     [InlineData("%splitstr_regex", "(a|b)+c", 900_000, 1_000_000)]
+    [InlineData("%splitstr_regex", "(a?a?a?)+b", 2_000_000, 4_000_000)]
     public void BuiltInFunctions_Call_ChargesItsWork(string name, string? second, long least, long most)
     {
         var text = PreprocessorValue.Of(new string('a', 40_000));
@@ -427,7 +428,7 @@ public class BuiltInFunctionsTests
             name,
             new CallArguments(second is null ? [text] : [text, PreprocessorValue.Of(second)], new Dictionary<string, PreprocessorValue>()),
             new PlantUmlLocation(1, 1),
-            u => units += u);
+            u => units = units + u <= most ? units + u : throw new InvalidOperationException($"{name} needs more than {most} units"));
 
         Assert.InRange(units, least, most);
     }
