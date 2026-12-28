@@ -338,7 +338,7 @@ public class BuiltInFunctionsTests
         {
             ["%getenv(\"HOME\")"] = "the computer", ["%dirpath()"] = "no file", ["%filename()"] = "no file", ["%filename_no_extension()"] = "no file",
             ["%filedate()"] = "no file", ["%file_exists(\"a\")"] = "opens no file", ["%load_json(\"a\")"] = "opens no file", ["%date()"] = "the time",
-            ["%now()"] = "the time", ["%random()"] = "chance", ["%xargs(\"a\")"] = "@startuml", ["%reverse_hsluv_color(\"red\")"] = "HSLuv",
+            ["%now()"] = "the time", ["%random()"] = "chance", ["%xargs()"] = "@startuml", ["%reverse_hsluv_color(\"red\")"] = "HSLuv",
             ["%get_all_theme()"] = "not supported yet", ["%get_current_theme()"] = "not supported yet", ["%get_all_stdlib()"] = "not supported yet",
             ["%get_stdlib()"] = "not supported yet",
         };

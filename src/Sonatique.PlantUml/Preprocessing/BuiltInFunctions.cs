@@ -105,7 +105,7 @@ internal static partial class BuiltInFunctions
         ["%upper"] = (1, 1),
         ["%variable_exists"] = (1, 1),
         ["%version"] = (0, 0),
-        ["%xargs"] = (1, 1),
+        ["%xargs"] = (0, 1),
         ["%xor"] = (2, Any),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
