@@ -193,9 +193,12 @@ refused.
 The library reads no file and no address. For an `!include` your program gives a function, which gets the name of a file
 and returns its text, or null to refuse it. Without the function an `!include` is refused in every form.
 
-**The names come from the author of the diagram, so treat them as input from a stranger.** This function gives only the
-files in one folder and in those below it. It follows the links there. It reads no file of more than 800,000 bytes, which
-holds more characters than a diagram can take:
+**The names come from the author of the diagram, so treat them as input from a stranger.** The author can read each file
+that your function gives, whatever it is: its text stands in the drawing, or in the message of a refusal.
+
+The function below gives the files in one folder and in those below it, and follows the links there. A link can lead out
+of the folder. So choose a folder that holds nothing else, and no link that you do not know. It reads UTF-8, or what a
+byte order mark says, and gives no file of more than 200,000 characters, the most that a diagram and its files can have:
 
 ```csharp
 static string? ReadInFolder(string folder, string? name)
@@ -214,9 +217,11 @@ static string? ReadInFolder(string folder, string? name)
         return null;
     }
 
-    // The length of the open file, because FileInfo gives the one of a link and not of its target
+    // One character more than a diagram and its files can have: some files, such as a device, never end
     using var file = File.OpenText(path);
-    return file.BaseStream.Length <= 800_000 ? file.ReadToEnd() : null;
+    var text = new char[200_001];
+    var length = file.ReadBlock(text);
+    return length < text.Length ? new string(text, 0, length) : null;
 }
 ```
 

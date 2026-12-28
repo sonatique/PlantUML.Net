@@ -52,6 +52,10 @@ public static class PlantUmlDiagram
     ///         <c>../</c> before some characters. A link in the folder can lead out of it too; the library cannot see that.
     ///     </para>
     ///     <para>
+    ///         <b>The author can read each file that the function gives</b>, whatever it is: its text stands in the drawing, or
+    ///         in the message of a refusal. So give the files of a folder that holds nothing else.
+    ///     </para>
+    ///     <para>
     ///         Never asked for, but refused, are an address, a path from the root, a drive, a name with a <c>:</c>, a control
     ///         character or a character for private use, one that starts with <c>~</c>, one in <c>&lt;&gt;</c> or <c>[]</c>, a
     ///         device of Windows such as <c>NUL</c>, a part of a path that ends with a blank or a full stop, and more than
@@ -67,8 +71,9 @@ public static class PlantUmlDiagram
     ///     </para>
     /// </remarks>
     /// <example>
-    ///     This function gives the files in one folder and in those below it, and follows the links there. It reads no file
-    ///     of more than 800,000 bytes, which holds more characters than a diagram can take. Call it with
+    ///     This function gives each file in one folder and in those below it, whatever it is, and follows the links there,
+    ///     also out of the folder. So choose a folder that holds nothing else, and no link that you do not know. It reads
+    ///     UTF-8, or what a byte order mark says, and gives no file of more than 200,000 characters. Call it with
     ///     <c>PlantUmlDiagram.ToSvg(source, name =&gt; ReadInFolder(folder, name))</c>.
     ///     <code>
     ///     static string? ReadInFolder(string folder, string? name)
@@ -87,9 +92,11 @@ public static class PlantUmlDiagram
     ///             return null;
     ///         }
     ///
-    ///         // The length of the open file, because FileInfo gives the one of a link and not of its target
+    ///         // One character more than a diagram and its files can have: some files, such as a device, never end
     ///         using var file = File.OpenText(path);
-    ///         return file.BaseStream.Length &lt;= 800_000 ? file.ReadToEnd() : null;
+    ///         var text = new char[200_001];
+    ///         var length = file.ReadBlock(text);
+    ///         return length &lt; text.Length ? new string(text, 0, length) : null;
     ///     }
     ///     </code>
     /// </example>

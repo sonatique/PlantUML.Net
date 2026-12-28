@@ -26,9 +26,11 @@ public class PlantUmlDiagramExampleTests
             return null;
         }
 
-        // The length of the open file, because FileInfo gives the one of a link and not of its target
+        // One character more than a diagram and its files can have: some files, such as a device, never end
         using var file = File.OpenText(path);
-        return file.BaseStream.Length <= 800_000 ? file.ReadToEnd() : null;
+        var text = new char[200_001];
+        var length = file.ReadBlock(text);
+        return length < text.Length ? new string(text, 0, length) : null;
     }
 
     /// <summary>
@@ -79,13 +81,15 @@ public class PlantUmlDiagramExampleTests
             Assert.Throws<ArgumentException>(() => ReadInFolder(string.Empty, "a.puml"));
 
             // A file that no diagram can take is not read
-            File.WriteAllText(Path.Join(folder, "long.puml"), new string('\'', 800_000));
-            Assert.Equal(800_000, ReadInFolder(folder, "long.puml")!.Length);
+            File.WriteAllText(Path.Join(folder, "long.puml"), new string('\u20ac', 200_000));
+            Assert.Equal(200_000, ReadInFolder(folder, "long.puml")!.Length);
             File.AppendAllText(Path.Join(folder, "long.puml"), "'");
             Assert.Null(ReadInFolder(folder, "long.puml"));
-            if (TryLink(Path.Join(folder, "link.puml"), Path.Join(folder, "long.puml")))
+
+            // (nor one that never ends and says that its length is 0)
+            if (File.Exists("/dev/zero"))
             {
-                Assert.Null(ReadInFolder(folder, "link.puml"));
+                Assert.Null(ReadInFolder("/dev", "zero"));
             }
 
             Assert.Equal(PlantUmlDiagram.ToSvg("A -> B : b"), PlantUmlDiagram.ToSvg("!include sub/b.puml", name => ReadInFolder(folder, name)));
@@ -94,20 +98,6 @@ public class PlantUmlDiagramExampleTests
         finally
         {
             Directory.Delete(place, recursive: true);
-        }
-
-        // Windows lets not every account make a link
-        static bool TryLink(string path, string target)
-        {
-            try
-            {
-                File.CreateSymbolicLink(path, target);
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return false;
-            }
         }
     }
 }
