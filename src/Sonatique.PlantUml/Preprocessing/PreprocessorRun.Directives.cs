@@ -544,7 +544,7 @@ internal sealed partial class PreprocessorRun
     /// <param name="start">The index of the value.</param>
     /// <param name="source">The reader that stands at the line; moved to the last one.</param>
     /// <returns>The joined line. Without a closing bracket it has all lines, and the reading of the value finds the mistake.</returns>
-    /// <exception cref="PlantUmlException">Thrown at an empty line, where PlantUML gives up too.</exception>
+    /// <exception cref="PlantUmlException">Thrown at an empty line, where PlantUML gives up too, and when a limit is reached.</exception>
     private SourceStatement JoinJson(SourceStatement line, int start, LineReader source)
     {
         var (depth, isText, isEscape) = (0, false, false);
@@ -556,7 +556,7 @@ internal sealed partial class PreprocessorRun
 
         var joined = new SourceStatement.Builder();
         var last = line;
-        var (length, lengthBefore) = (line.Text.Length, 0);
+        var length = line.Text.Length;
         joined.Append(line);
         while (depth > 0)
         {
@@ -572,16 +572,14 @@ internal sealed partial class PreprocessorRun
                     throw TooLong();
                 }
             }
-            catch (PlantUmlException)
+            catch (PlantUmlException e) when (e.Code == PlantUmlDiagnosticCodes.LimitExceeded)
             {
-                // The value took the end of a block. It is to blame when PlantUML, which reads the value again with each
-                // line, saw a mistake in it before that
-                if (IndexOfMistake() > lengthBefore)
-                {
-                    throw;
-                }
-
-                break;
+                // An open value takes the lines of the loops behind it, also those that end them
+                throw new PlantUmlException(
+                    e.Code,
+                    $"the JSON value that starts here is still open, and {e.Reason}",
+                    line.Locate(start),
+                    "close each '{' and '[' of the value, or check the loops in it");
             }
 
             if (next is null)
@@ -595,29 +593,12 @@ internal sealed partial class PreprocessorRun
             }
 
             last = next;
-            (length, lengthBefore) = (length + next.Text.Length, length);
+            length += next.Text.Length;
             joined.Append(next);
             Follow(next.Text);
         }
 
-        return Build();
-
-        SourceStatement Build() => joined.Build(line.Lines, last.OriginOf(last.Text.Length));
-
-        int IndexOfMistake()
-        {
-            var index = start;
-            try
-            {
-                _ = Expressions.Read(Build(), ref index);
-            }
-            catch (PlantUmlException)
-            {
-                // The index is at the mistake, or at the end when only more lines are missing
-            }
-
-            return index;
-        }
+        return joined.Build(line.Lines, last.OriginOf(last.Text.Length));
 
         void Follow(ReadOnlySpan<char> text)
         {

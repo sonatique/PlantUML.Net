@@ -132,6 +132,7 @@ public partial class PreprocessorRunTests
     [InlineData("!foreach [1]", 10, "the '!foreach' has no name")]
     [InlineData("!foreach $i", 12, "the '!foreach' has no 'in' behind its name")]
     [InlineData("!foreach $i of $o", 13, "the '!foreach' has no 'in' behind its name")]
+    [InlineData("!foreach $i IN [1]", 13, "the '!foreach' has no 'in' behind its name")]
     [InlineData("!foreach in [1]", 13, "the '!foreach' has no 'in' behind its name")]
     [InlineData("!foreach $i in", 15, "the expression is missing")]
     [InlineData("!foreach $i in [1] x", 20, "'x' cannot follow the JSON value")]
@@ -168,6 +169,19 @@ public partial class PreprocessorRunTests
     [InlineData("\u00a0X\u00a0| Y")]
     public void PreprocessorRun_IfDef_KnowsAllBlanks(string condition) =>
         Assert.Equal("A", Assert.Single(Run($"!define X\n!ifdef {condition}\nA\n!endif")).Text);
+
+    /// <summary>
+    ///     Validates conditions whose parts all count: the name before a parenthesis, the <c>!</c> before one, and the first
+    ///     of three names.
+    /// </summary>
+    /// <param name="condition">The condition; only FLAG is defined.</param>
+    /// <param name="expected">Whether it holds.</param>
+    [Theory]
+    [InlineData("NOPE & (FLAG)", false)]
+    [InlineData("!(FLAG)", false)]
+    [InlineData("FLAG | NOPE | NOPE", true)]
+    public void PreprocessorRun_IfDef_CountsAllParts(string condition, bool expected) =>
+        Assert.Equal(expected ? 1 : 0, Run($"!define FLAG\n!ifdef {condition}\nA\n!endif").Count);
 
     /// <summary>
     ///     Validates the number of turns (L5): PlantUML counts how often the loops of a text go back, all together.
@@ -233,8 +247,8 @@ public partial class PreprocessorRunTests
     }
 
     /// <summary>
-    ///     Validates that a mistake in a JSON value is the reason when its lines, taken up to a bracket that never comes,
-    ///     run into the end of a loop or of an <c>!if</c>. A value without one leaves that reason.
+    ///     Validates that the reason names the JSON value when its lines, taken up to a bracket that never comes, go on in
+    ///     a loop until a limit is reached. A mistake that they run into before is the reason itself.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="line">The line of the refusal.</param>
@@ -242,13 +256,16 @@ public partial class PreprocessorRunTests
     /// <param name="words">Words of the reason.</param>
     [Theory]
     [InlineData("!$i = 0\n!while $i < 2\n!$l = [\"a\",x b\"]\n!$i = $i + 1\n!endwhile", 3, 12, "a value is missing before 'x b")]
-    [InlineData("!while 1\n!$l = [1,\n!$i = 1\n!endwhile", 3, 1, "a value is missing before '!$i = 1")]
+    [InlineData("!while 1\n!$l = [1,\n!$i = 1\n!endwhile", 2, 7, "the JSON value that starts here is still open, and the loops go back more than 999 times")]
+    [InlineData("!$o = {\"a\": 1\n!$n = 0\n!while $n < 3\nA $n\n!$n = $n + 1\n!endwhile", 1, 7, "the JSON value that starts here is still open, and the loops go back more than 999 times")]
+    [InlineData("!$l = [1,\n!if 1 / 0\n!endif\n2]", 2, 7, "a division by zero")]
+    [InlineData("!$l = [1,\n  2", 2, 4, "is missing at the end")]
     [InlineData("!$l = [1 2,\n!endif", 2, 1, "no '!if' is open for this '!endif'")]
-    [InlineData("!$l = [1 2,\n3,\n!endif", 1, 10, "2")]
-    [InlineData("!$l = [1,\n!while 1\n2,\n!endwhile\n3]", 4, 1, "the loops go back more than 999 times")]
+    [InlineData("!$l = [1,\n!while 1\n2,\n!endwhile\n3]", 1, 7, "the JSON value that starts here is still open, and the loops go back more than 999 times")]
     [InlineData("!while 1\n!$l = [\"a\",x b\"]\n#\n!endwhile", 2, 12, "a value is missing before 'x b")]
+    [InlineData("!$l = [1,\n!while 1\n#\n!endwhile", 1, 7, "the JSON value that starts here is still open, and the diagram is longer than the limit of 50000 characters")]
     [InlineData("!$l = [1,\n!endif", 2, 1, "no '!if' is open for this '!endif'")]
-    public void PreprocessorRun_JsonValueWithoutEnd_BeforeTheEndOfABlock_IsTheReason(string text, int line, int column, string words)
+    public void PreprocessorRun_JsonValueWithoutEnd_InALoop_IsTheReason(string text, int line, int column, string words)
     {
         // (# stands for many lines)
         var ex = Refused(text.Replace("#", string.Join('\n', Enumerable.Repeat(new string('1', 1_900), 100)), StringComparison.Ordinal));
@@ -341,6 +358,7 @@ public partial class PreprocessorRunTests
     [Theory]
     [InlineData("long body", true)]
     [InlineData("long hidden body", true)]
+    [InlineData("hidden empty lines", false)]
     [InlineData("empty lines", false)]
     [InlineData("empty values", false)]
     [InlineData("nested loops", false)]
@@ -363,6 +381,7 @@ public partial class PreprocessorRunTests
         {
             "long body" => $"{Start}{Repeat("!$x = $i\n", 1_000)}!endwhile",
             "long hidden body" => $"{Start}!if 0\n{Repeat("x\n", 1_000)}!endif\n!endwhile",
+            "hidden empty lines" => $"{Start}!if 0\n{Repeat("\n", 60_000)}!endif\n!endwhile",
             "empty lines" => $"{Start}{Repeat("\n", 150_000)}!endwhile",
             "empty values" => $"!$x = \"\"\n{Start}{Repeat("$x\n", 1_000)}!endwhile",
             "nested loops" => $"{Repeat("!foreach $i in [1,2]\n", 5_000)}{Repeat("!endfor\n", 5_000)}",
