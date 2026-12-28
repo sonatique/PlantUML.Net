@@ -400,7 +400,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
                 throw Error("no number follows the '-'", first, "write -5, or 0 - $name for the opposite of a value");
             }
 
-            if (IsBreak(Index) || CharAt(Index) is '"' or '\'' || char.IsWhiteSpace(CharAt(Index)) || IsLastColon())
+            if (IsBreak(Index) || CharAt(Index) is '"' or '\'' || IsBlank(CharAt(Index)) || IsLastColon())
             {
                 Add(int.TryParse(_text.AsSpan(first, Index - first), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
                     ? PreprocessorValue.Of(number)
@@ -827,12 +827,19 @@ internal sealed class ExpressionReader(IExpressionNames names)
         }
 
         /// <summary>
+        ///     Checks whether a character is a blank in Java, which knows U+001C to U+001F too, or in C#.
+        /// </summary>
+        /// <param name="c">The character.</param>
+        /// <returns>True when it is.</returns>
+        private static bool IsBlank(char c) => char.IsWhiteSpace(c) || c is >= '\u001c' and <= '\u001f';
+
+        /// <summary>
         ///     Skips the blanks.
         /// </summary>
         /// <param name="withTabs">Whether tabs and line ends are blanks too: PlantUML takes them so only in the arguments of a call that stands in a line, and before an expression.</param>
         private void SkipSpaces(bool withTabs)
         {
-            while (Index < _text.Length && (char.IsSeparator(_text[Index]) || (withTabs && char.IsWhiteSpace(_text[Index]))))
+            while (Index < _text.Length && (char.IsSeparator(_text[Index]) || (withTabs && IsBlank(_text[Index]))))
             {
                 Index++;
             }

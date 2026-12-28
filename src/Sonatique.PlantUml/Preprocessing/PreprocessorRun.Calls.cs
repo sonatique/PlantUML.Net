@@ -484,7 +484,7 @@ internal sealed partial class PreprocessorRun
                 throw SvekSyntax.Error("the text is not closed", statement.Locate(index), $"close it with {text[index]}");
             }
 
-            index = SkipBlanks(text, end + 1);
+            index = RawLines.SkipBlanks(text, end + 1);
             if (index < text.Length && text[index] is not (',' or ')'))
             {
                 throw SvekSyntax.Error(
