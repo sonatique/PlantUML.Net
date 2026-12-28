@@ -285,7 +285,7 @@ public class PreprocessorTests
     [Theory]
     [InlineData("", true)]
     [InlineData("\r", true)]
-    [InlineData("/' c '/", true)]
+    [InlineData("/' c '/", false)]
     [InlineData(" ", false)]
     [InlineData("\t", false)]
     [InlineData("\u00a0", false)]

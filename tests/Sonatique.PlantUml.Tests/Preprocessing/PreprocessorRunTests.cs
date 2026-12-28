@@ -65,8 +65,26 @@ public partial class PreprocessorRunTests
     [InlineData("note over A\n{{\nC -> D : %percent()upper(\"k\")\n}}\nend note")]
     [InlineData("note over A\n{{\nC -> D : %percent()upper(\"k\") \\\n\n}}\nend note")]
     [InlineData("A -> B : %percent()upper(\"k\")")]
+    [InlineData(@"A -> B : x\n{{\nC -> D : %percent()upper(""k"")\n}}")]
     public void PreprocessorRun_ExpandedText_IsNotExpandedAgain(string body) =>
         Assert.Contains("%upper(\"k\")</text>", PlantUmlDiagram.ToSvg($"@startuml\nA -> B\n{body}\n@enduml").Replace("&quot;", "\"", StringComparison.Ordinal), StringComparison.Ordinal);
+
+    /// <summary>
+    ///     Validates that a diagram in a text of one line has no pause and no <c>!exit</c>, and that a comment there must
+    ///     end: what stands behind them would be lost without a word (R16, decision 6).
+    /// </summary>
+    /// <param name="line">The line of the diagram in the text.</param>
+    /// <param name="message">The reason.</param>
+    [Theory]
+    [InlineData("!exit", "'!exit' is not a sequence diagram statement")]
+    [InlineData("$x", "'!exit' is not a sequence diagram statement")]
+    [InlineData("@pause", "'@pause' is not a statement of a sequence diagram")]
+    [InlineData("/' note", "the comment that starts here with /' has no end")]
+    public void PreprocessorRun_DiagramInALine_LosesNothing(string line, string message)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n!$x = \"!exit\"\nA -> B : x\\n{{{{\\nC -> D : hi\\n{line}\\nC -> D : two\\n}}}}\n@enduml"));
+        Assert.Equal((3, message), (ex.Line, ex.Message));
+    }
 
     /// <summary>
     ///     Validates that a function cannot make the mark of a diagram in a text.
@@ -111,8 +129,8 @@ public partial class PreprocessorRunTests
     }
 
     /// <summary>
-    ///     Validates what a pause, <c>!exit</c> and a header leave out: an <c>!exit</c> behind a comment is a line, and a
-    ///     header without an end, or behind another line, is none (R9 to R11).
+    ///     Validates what a pause, <c>!exit</c> and a header leave out (R9 to R11): the tags count as they are written,
+    ///     before the comments are taken out, and a header without an end, or behind another line, is none.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="expected">The lines.</param>
@@ -123,6 +141,32 @@ public partial class PreprocessorRunTests
     [InlineData("---\na", "---", "a")]
     [InlineData("\n---\na\n---", "", "---", "a", "---")]
     [InlineData("---\n@pause\n---\nb", "---")]
+    [InlineData("' c\n---\na\n---", "---", "a", "---")]
+    [InlineData("---\na\n---/' c '/\nb", "---", "a", "---", "b")]
+    [InlineData("a\n/'/\nb", "a", "", "b")]
+    [InlineData("a\n/' c '/ @pause\nb", "a", "@pause", "b")]
+    [InlineData("/'''a'''/@pauselines\nb", "@pauselines", "b")]
+    [InlineData("a\n@pause \\/' c '/\n@unpause\nb", "a", "b")]
+    [InlineData("a\n\u00a0@pause\n!exit\u00a0\nb", "a", "@pause", "!exit", "b")]
+    [InlineData("a\n@pause\nx\n' @unpause\nb\n' c\n'\nd", "a", "b", "c", "", "d")]
+    [InlineData("a\n@pause\nx\n* @unpause\nb\n* c\n(d", "a", "b", "c", "(d")]
+    [InlineData("a\n@pause\nx\n(@unpause\n((b", "a", "(b")]
+    [InlineData("a\n@pause\n* @unpause \\\nx\n* b", "a", "b")]
+    [InlineData("' a \\\n@pause\nb", "@pause", "b")]
+    [InlineData("a\n@pause\nx\n<b><!-- p@unpause -->\n @unpause\nb", "a", "b")]
+    [InlineData("a\n@pause\nx\n<!-- p --> <b>@unpause\n<!-- p --> <b>b", "a", "b")]
+    [InlineData("a\n@pause\nx @unpause\nb\n@unpause\nc", "a", "c")]
+    [InlineData("a\n@pause\n/' x\n@unpause\nb\n/' y '/\nc", "a", "b", "c")]
+    [InlineData("@startuml\na\n@pause\n/' x\n@unpause\nb\n@enduml", "a", "b")]
+    [InlineData("a\n@pause\n@append ' x\n' @a /' c '/ y /'''m'''/ z\n@unpause\nb", "a", "y  z", "b")]
+    [InlineData("a\n@pause\n@app\\\nend x \\\n' c\ny\n@unp\\\nause\nb", "a", "x y", "b")]
+    [InlineData("a\n@pause\n@append b \\\n' c", "a", "b")]
+    [InlineData("a \\\n' c\n@pause\nb", "a", "@pause", "b")]
+    [InlineData("a \\\n/'/\n@pause\nb", "a", "@pause", "b")]
+    [InlineData("' a \\\n/'/\n@pause\nb", "@pause", "b")]
+    [InlineData("a\n@pause\n@append b \\\n/'/\nc\n@unpause", "a", "b c")]
+    [InlineData("a\n!exit \\\n' c\nx\nb", "a", "!exit", "x", "b")]
+    [InlineData("a\n!ex\\\nit\nb", "a")]
     public void PreprocessorRun_WhatIsLeftOut_IsThatOfPlantUml(string text, params string[] expected) =>
         Assert.Equal(expected, Run(text).Select(s => s.Text));
 
@@ -152,6 +196,10 @@ public partial class PreprocessorRunTests
     [InlineData("!$o = {\n  \"a\": 1,\n    \"b\": nope x\n}", 3, 10)]
     [InlineData("!$o = [1,\n' a comment\n  2, /' and one '/\n 3 4]", 4, 4)]
     [InlineData("!$o = {\"a\": 1}\n!$k = \"a\"\nA -> B : $o[$k].b", 3, 16)]
+    [InlineData("!$o = [1,\n  2", 2, 4)]
+    [InlineData("a\n@pause\n @append /' c\n@unpause", 3, 10)]
+    [InlineData("a\n@pause\n' @append b %upper()\n@unpause", 3, 13)]
+    [InlineData("a\n@pause\n' @unpause\nb\n' /' c\nd", 5, 3)]
     [InlineData("!define X a \\\n %upper()", 2, 2)]
     public void PreprocessorRun_Refusal_NamesTheColumn(string text, int line, int column)
     {
@@ -236,7 +284,27 @@ public partial class PreprocessorRunTests
         var lines = Run("!$x = \"\"\n$x\n  $x\n    \n$x \u00a0 $x");
         Assert.Equal([(0, ""), (2, ""), (4, ""), (3, " \u00a0 ")], lines.Select(s => (s.Blanks, s.Trail)));
         Assert.All(lines, s => Assert.Equal(string.Empty, s.Text));
+        Assert.Equal(2, lines[1].WithIndex(1).Blanks);
     }
+
+    /// <summary>
+    ///     Validates that the lines of a JSON value are joined with the blanks before them (J2).
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_JsonLines_KeepTheirBlanks() => Assert.Equal("a  b", Assert.Single(Run("!$o = [\"a\n  b\"]\n$o[0]")).Text);
+
+    /// <summary>
+    ///     Validates that a word of the scope is a name when no other name follows it.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_VariableNamedLocal_HasAValue() => Assert.Equal("5 x", Assert.Single(Run("!local = 5\nlocal x")).Text);
+
+    /// <summary>
+    ///     Validates that <c>%breakline()</c> divides a line in which more diagrams close than open.
+    /// </summary>
+    [Fact]
+    public void PreprocessorRun_BreaklineBehindAClosedDiagram_DividesTheLine() =>
+        Assert.Equal(["a }} b", "c"], Run("a }} b%breakline()c").Select(s => s.Text));
 
     /// <summary>
     ///     Validates that a number that is not whole is a text, and that one with its sign is read as before (decision 6).
@@ -334,9 +402,37 @@ public partial class PreprocessorRunTests
     }
 
     /// <summary>
-    ///     Validates that a canceled call ends.
+    ///     Validates that what takes time counts as work, also where it makes no text: a hostile text could repeat it.
+    /// </summary>
+    /// <param name="setup">The line before.</param>
+    /// <param name="cheap">A line.</param>
+    /// <param name="dear">The line with 1,000 units of work more.</param>
+    /// <param name="much">What each <c>#</c> stands for, 1,000 times, and each <c>|</c> in one line.</param>
+    [Theory]
+    [InlineData("!$o = {\"a\": \"#\", \"b\": 1}", "$o.b", "$o.b $o.b $o.b", "32 letters are in this short text")]
+    [InlineData("!$e = \"\"", "x", "#", "$e")]
+    [InlineData("!$o = {\"a\": 1, \"#\": 1}", "$o[a]", "$o[#]$o[#]", "k")]
+    [InlineData("a", "!$o = [|1]", "!$o = [#1]", "\n1,")]
+    public void PreprocessorRun_WorkWithoutAText_Counts(string setup, string cheap, string dear, string much)
+    {
+        Assert.InRange(Work(dear) - Work(cheap), 1_000, 10_000);
+
+        long Work(string line)
+        {
+            var text = string.Concat(Enumerable.Repeat(much, 1_000));
+            line = $"{setup}\n{line}".Replace("|", text.Replace("\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+            return Preprocessor.Run(line.Replace("#", text, StringComparison.Ordinal), PlantUmlLimits.Default, CancellationToken.None).Work.Used;
+        }
+    }
+
+    /// <summary>
+    ///     Validates that a canceled call ends, also in the middle of a line.
     /// </summary>
     [Fact]
-    public void PreprocessorRun_Canceled_Ends() =>
-        Assert.Throws<OperationCanceledException>(() => Preprocessor.Run("!$a = 1", PlantUmlLimits.Default, new CancellationToken(canceled: true)));
+    public void PreprocessorRun_Canceled_Ends()
+    {
+        var canceled = new CancellationToken(canceled: true);
+        Assert.Throws<OperationCanceledException>(() => Preprocessor.Run("!$a = 1", PlantUmlLimits.Default, canceled));
+        Assert.Throws<OperationCanceledException>(() => new PreprocessorRun(PlantUmlLimits.Default, new LayoutWork(), canceled).Charge(1, default));
+    }
 }

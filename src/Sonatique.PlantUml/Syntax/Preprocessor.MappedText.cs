@@ -489,6 +489,20 @@ internal sealed class SourceStatement
         }
 
         /// <summary>
+        ///     Appends a part of the original text.
+        /// </summary>
+        /// <param name="text">The part.</param>
+        /// <param name="start">The offset of its first character.</param>
+        public void Append(string text, int start)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            for (var i = 0; i < text.Length; i++)
+            {
+                Append(text[i], start + i);
+            }
+        }
+
+        /// <summary>
         ///     Appends a whole line: a statement with the white space before and after it.
         /// </summary>
         /// <param name="line">The line.</param>

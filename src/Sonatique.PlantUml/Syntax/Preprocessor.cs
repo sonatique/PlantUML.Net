@@ -123,14 +123,16 @@ internal static class Preprocessor
     }
 
     /// <summary>
-    ///     Reads the lines of a text that was expanded before, as a part of another one. Nothing in them is expanded again.
+    ///     Reads the lines of a text that was expanded before, as a part of another one. Nothing in them is expanded again,
+    ///     and an <c>@pause</c> or an <c>!exit</c> leaves nothing out.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>Its diagram.</returns>
+    /// <exception cref="PlantUmlException">Thrown when a comment has no end.</exception>
     public static DiagramBlock Plain(string text)
     {
         var lines = new SourceLines(text);
-        return new DiagramBlock(null, lines.Locate(0), RawLines.Read(lines, 0, lines.Count, joinsLines: true));
+        return new DiagramBlock(null, lines.Locate(0), RawLines.Read(lines, 0, lines.Count, joinsLines: true, hasTags: false));
     }
 
     /// <summary>
@@ -191,7 +193,7 @@ internal static class Preprocessor
     /// <param name="inComment">Whether a block comment is open at the end of the text.</param>
     /// <param name="openedAt">The line index that opened it.</param>
     /// <exception cref="PlantUmlException">Thrown at the start of the comment when it is open.</exception>
-    private static void ThrowIfOpen(SourceLines lines, bool inComment, int openedAt)
+    internal static void ThrowIfOpen(SourceLines lines, bool inComment, int openedAt)
     {
         if (inComment)
         {
@@ -206,7 +208,7 @@ internal static class Preprocessor
     /// <summary>
     ///     Finds the next line that starts with a tag prefix outside a comment, following the comments with the rules
     ///     of <see cref="RawLines.ScanComments"/>: a tag inside a block comment or after a line comment's apostrophe is text of
-    ///     the comment, not a tag.
+    ///     the comment, not a tag. No comment starts in a pause.
     /// </summary>
     /// <param name="lines">The line table.</param>
     /// <param name="from">The first line index to look at.</param>
@@ -216,6 +218,7 @@ internal static class Preprocessor
     /// <returns>The index of the tag line, or -1 when there is none.</returns>
     private static int FindTag(SourceLines lines, int from, string prefix, ref bool inComment, ref int openedAt)
     {
+        var isPaused = false;
         for (var i = from; i < lines.Count; i++)
         {
             var line = lines.LineText(i);
@@ -223,7 +226,13 @@ internal static class Preprocessor
             var wasInComment = inComment;
 
             // (A comment may start after the tag)
-            RawLines.ScanComments(isTag ? line.TrimStart()[(prefix.Length + TagOf(line, prefix)!.Length)..] : line, 0, ref inComment, null);
+            isPaused |= !inComment && RawLines.IsPause(line);
+            if (!isPaused)
+            {
+                RawLines.ScanComments(isTag ? line.TrimStart()[(prefix.Length + TagOf(line, prefix)!.Length)..] : line, 0, ref inComment, null);
+            }
+
+            isPaused = isPaused && RawLines.FindUnpause(line) < 0;
             if (inComment && !wasInComment)
             {
                 openedAt = i;
