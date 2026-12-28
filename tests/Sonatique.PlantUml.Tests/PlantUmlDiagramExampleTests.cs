@@ -21,7 +21,14 @@ public class PlantUmlDiagramExampleTests
         var root = Path.GetFullPath(folder);
         root = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         var path = Path.GetFullPath(Path.Join(root, name));
-        return path.StartsWith(root, StringComparison.Ordinal) && File.Exists(path) ? File.ReadAllText(path) : null;
+        if (!path.StartsWith(root, StringComparison.Ordinal) || !File.Exists(path))
+        {
+            return null;
+        }
+
+        // The length of the open file, because FileInfo gives the one of a link and not of its target
+        using var file = File.OpenText(path);
+        return file.BaseStream.Length <= 800_000 ? file.ReadToEnd() : null;
     }
 
     /// <summary>
@@ -70,12 +77,36 @@ public class PlantUmlDiagramExampleTests
             // (no folder is not the root)
             Assert.Throws<ArgumentException>(() => ReadInFolder(string.Empty, "a.puml"));
 
+            // A file that no diagram can take is not read
+            File.WriteAllText(Path.Join(folder, "long.puml"), new string('\'', 800_000));
+            Assert.Equal(800_000, ReadInFolder(folder, "long.puml")!.Length);
+            File.AppendAllText(Path.Join(folder, "long.puml"), "'");
+            Assert.Null(ReadInFolder(folder, "long.puml"));
+            if (TryLink(Path.Join(folder, "link.puml"), Path.Join(folder, "long.puml")))
+            {
+                Assert.Null(ReadInFolder(folder, "link.puml"));
+            }
+
             Assert.Equal(PlantUmlDiagram.ToSvg("A -> B : b"), PlantUmlDiagram.ToSvg("!include sub/b.puml", name => ReadInFolder(folder, name)));
             Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("!include ../\u0301secret.puml", name => ReadInFolder(folder, name)));
         }
         finally
         {
             Directory.Delete(place, recursive: true);
+        }
+
+        // Windows lets not every account make a link
+        static bool TryLink(string path, string target)
+        {
+            try
+            {
+                File.CreateSymbolicLink(path, target);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
     }
 }

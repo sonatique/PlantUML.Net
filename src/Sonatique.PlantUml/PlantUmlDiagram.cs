@@ -67,7 +67,8 @@ public static class PlantUmlDiagram
     ///     </para>
     /// </remarks>
     /// <example>
-    ///     This function gives the files in one folder and in those below it, and follows the links there. Call it with
+    ///     This function gives the files in one folder and in those below it, and follows the links there. It reads no file
+    ///     of more than 800,000 bytes, which holds more characters than a diagram can take. Call it with
     ///     <c>PlantUmlDiagram.ToSvg(source, name =&gt; ReadInFolder(folder, name))</c>.
     ///     <code>
     ///     static string? ReadInFolder(string folder, string? name)
@@ -81,7 +82,14 @@ public static class PlantUmlDiagram
     ///         var root = Path.GetFullPath(folder);
     ///         root = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
     ///         var path = Path.GetFullPath(Path.Join(root, name));
-    ///         return path.StartsWith(root, StringComparison.Ordinal) &amp;&amp; File.Exists(path) ? File.ReadAllText(path) : null;
+    ///         if (!path.StartsWith(root, StringComparison.Ordinal) || !File.Exists(path))
+    ///         {
+    ///             return null;
+    ///         }
+    ///
+    ///         // The length of the open file, because FileInfo gives the one of a link and not of its target
+    ///         using var file = File.OpenText(path);
+    ///         return file.BaseStream.Length &lt;= 800_000 ? file.ReadToEnd() : null;
     ///     }
     ///     </code>
     /// </example>
