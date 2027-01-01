@@ -305,7 +305,8 @@ public partial class PreprocessorRunTests
     public void PreprocessorRun_CallsThatNeedALongStack_AreRefused()
     {
         const string Text = "!unquoted function $u($a) return $a\n!procedure $p($n)\n!if $n > 0\n$u(%strlen(%upper(%retrieve_procedure(\"$p\", $n - 1))))\n!endif\n!endprocedure\n$p(199)";
-        var ex = Assert.IsType<PlantUmlException>(PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(Text, PlantUmlLimits.Default, token), 1 << 18).Error);
+        // Not 256 KB: on Linux a new thread can get the stack of an ended one that is up to four times as large, here 1 MB
+        var ex = Assert.IsType<PlantUmlException>(PlantUmlTestHelpers.OnSmallStack(token => Preprocessor.Run(Text, PlantUmlLimits.Default, token), 3 << 16).Error);
         Assert.Equal((PlantUmlDiagnosticCodes.LimitExceeded, 4, "the calls inside each other need more stack than the thread has"), (ex.Code, ex.Line, ex.Message));
     }
 
