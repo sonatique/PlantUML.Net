@@ -630,6 +630,7 @@ internal sealed partial class PreprocessorRun
         var joined = new SourceStatement.Builder();
         var last = line;
         var length = line.WholeLength;
+        var longest = (long)limits.MaxTextSize * Preprocessor.SourceLengthFactor;
         var depths = (_calls, _texts);
         joined.Append(line);
         while (depth > 0)
@@ -640,10 +641,13 @@ internal sealed partial class PreprocessorRun
                 source.Next();
                 next = source.Peek();
                 Charge(1 + (next?.WholeLength ?? 0), line.Location);
-                if (length > (long)limits.MaxTextSize * Preprocessor.SourceLengthFactor)
+                if (length > longest)
                 {
                     // (only a loop brings more characters than the whole text has)
-                    throw TooLong();
+                    throw new PlantUmlException(
+                        PlantUmlDiagnosticCodes.LimitExceeded,
+                        string.Create(CultureInfo.InvariantCulture, $"its lines are longer than the limit of {longest} characters before preprocessing"),
+                        default);
                 }
             }
             catch (PlantUmlException e) when (e.Code == PlantUmlDiagnosticCodes.LimitExceeded && (_calls, _texts) == depths)

@@ -524,7 +524,7 @@ public class PlantUmlHardeningTests
     [InlineData("a procedure that calls itself twice, 190 deep", "the text needs too much work to expand", 550)]
     [InlineData("doubled text", "a value is longer than the limit of 50000 characters")]
     [InlineData("doubled JSON", "a value is longer than the limit of 50000 characters")]
-    [InlineData("JSON with 46,000 blanks in a line of a loop", "the JSON value that starts here is still open, and the diagram is longer")]
+    [InlineData("JSON with 46,000 blanks in a line of a loop", "the JSON value that starts here is still open, and its lines are longer than the limit of 200000 characters before preprocessing")]
     [InlineData("30 macros that use the last one twice", "a value is longer than the limit of 50000 characters")]
     [InlineData("30 macros without a text", "the text needs too much work to expand", 550)]
     [InlineData("files that include each other", "more than 32 files and parts stand inside each other")]
@@ -611,6 +611,8 @@ public class PlantUmlHardeningTests
     [InlineData("expression in a text", 484_000)]
     [InlineData("names with an empty value", 600_000)]
     [InlineData("JSON with a mistake deep in it", 154_000)]
+    [InlineData("list that is written for each use", 1_780_000)]
+    [InlineData("list as the name of a variable", 6_290_000)]
     public void PlantUmlHardening_DearForm_PaysForItsWork(string name, long units, int bytes = 50)
     {
         // Arrange
@@ -639,6 +641,8 @@ public class PlantUmlHardeningTests
             "names with an empty value" => $"!$a = \"\"\n{Called(Repeat("$a", 20_000), 5)}",
             "expression in a text" => $"{Doubled("$a", "(", 14)}{Doubled("$b", ")", 14)}!$c = $a + \"1\" + $b\n{Repeat("!$x = %eval($c)\n", 5)}",
             "JSON with a mistake deep in it" => Repeat($"!$x = %str2json(\"{Repeat("[", 31)}x\")\n", 100),
+            "list that is written for each use" => $"!$o = {{\"j\": [{Repeat("[],", 15_000)}[]]}}\n{Repeat("!$x = %strpos($o.j, \"\")\n", 100)}",
+            "list as the name of a variable" => $"!$o = {{\"j\": [{Repeat("[],", 15_000)}[]]}}\n{Called(Repeat("!$x = %variable_exists($o.j)\n", 100), 1)}",
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
         var used = 0L;

@@ -296,22 +296,22 @@ internal static partial class JsonText
         {
             case JsonObject o:
                 text.Append('{');
-                foreach (var (i, (key, member)) in o.Members.Index())
+                for (var i = 0; i < o.Members.Count; i++)
                 {
                     text.Append(',', i > 0 ? 1 : 0);
-                    Append(key, text);
+                    Append(o.Members[i].Key, text);
                     text.Append(':');
-                    Append(member, text);
+                    Append(o.Members[i].Value, text);
                 }
 
                 text.Append('}');
                 break;
             case JsonArray a:
                 text.Append('[');
-                foreach (var (i, item) in a.Items.Index())
+                for (var i = 0; i < a.Items.Count; i++)
                 {
                     text.Append(',', i > 0 ? 1 : 0);
-                    Append(item, text);
+                    Append(a.Items[i], text);
                 }
 
                 text.Append(']');

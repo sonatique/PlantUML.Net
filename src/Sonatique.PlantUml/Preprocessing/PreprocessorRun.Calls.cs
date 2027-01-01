@@ -108,6 +108,9 @@ internal sealed partial class PreprocessorRun
         PreprocessorValue CallWithText(IReadOnlyList<PreprocessorValue> values)
         {
             var first = values[0].ToString();
+
+            // A name is looked for up to nine times, and the text of %eval gets places of its own
+            Charge(first.Length, location);
             switch (name)
             {
                 case "%variable_exists":
@@ -143,8 +146,6 @@ internal sealed partial class PreprocessorRun
         try
         {
             Enter(ref _calls, location);
-            // (the text gets places of its own, on top of the work for its characters)
-            Charge(text.Length, location);
             var index = 0;
             return PreprocessorValue.Of(Expressions.Read(new SourceStatement(text, new int[text.Length + 1], NoLines), ref index).Number ?? 0);
         }

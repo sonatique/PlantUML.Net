@@ -292,7 +292,7 @@ public partial class PreprocessorRunTests
     [InlineData("!$l = [1 2,\n!endif", 2, 1, "no '!if' is open for this '!endif'")]
     [InlineData("!$l = [1,\n!while 1\n2,\n!endwhile\n3]", 1, 7, "the JSON value that starts here is still open, and the loops go back more than 999 times (line 4)")]
     [InlineData("!while 1\n!$l = [\"a\",x b\"]\n#\n!endwhile", 2, 12, "a value is missing before 'x b")]
-    [InlineData("!$l = [1,\n!while 1\n#\n!endwhile", 1, 7, "the JSON value that starts here is still open, and the diagram is longer than the limit of 50000 characters")]
+    [InlineData("!$l = [1,\n!while 1\n#\n!endwhile", 1, 7, "the JSON value that starts here is still open, and its lines are longer than the limit of 200000 characters before preprocessing")]
     [InlineData("!$l = [1,\n!endif", 2, 1, "no '!if' is open for this '!endif'")]
     public void PreprocessorRun_JsonValueWithoutEnd_InALoop_IsTheReason(string text, int line, int column, string words)
     {
