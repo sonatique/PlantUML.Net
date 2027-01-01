@@ -668,8 +668,8 @@ public class PlantUmlHardeningTests
     ///     the times of two programs with the same work.
     /// </summary>
     /// <remarks>
-    ///     The least of several times counts, and a computer that is busy gets more tries. With the hashes of .NET alone
-    ///     the first program takes 3 to 300 times as long, however often it runs.
+    ///     The least of several times counts, and a computer that is busy gets half a minute until both programs had a
+    ///     quiet moment. With the hashes of .NET alone the first one takes 3 to 300 times as long, however often it runs.
     /// </remarks>
     /// <param name="table">What the table holds.</param>
     [Theory]
@@ -683,16 +683,17 @@ public class PlantUmlHardeningTests
         // Arrange
         var (chosen, others) = (TextWith(isChosen: true), TextWith(isChosen: false));
         var (least, leastOfOthers) = (TimeSpan.MaxValue, TimeSpan.MaxValue);
+        var begin = Stopwatch.GetTimestamp();
 
         // Act
-        for (var i = 0; i < 5 || (i < 25 && least > 1.5 * leastOfOthers); i++)
+        for (var i = 0; i < 5 || (least > 2 * leastOfOthers && Stopwatch.GetElapsedTime(begin) < TimeSpan.FromSeconds(30)); i++)
         {
             least = Shorter(least, chosen);
             leastOfOthers = Shorter(leastOfOthers, others);
         }
 
         // Assert
-        Assert.InRange(least / leastOfOthers, 0, 2.5);
+        Assert.InRange(least / leastOfOthers, 0, 2);
 
         static TimeSpan Shorter(TimeSpan least, string text)
         {
