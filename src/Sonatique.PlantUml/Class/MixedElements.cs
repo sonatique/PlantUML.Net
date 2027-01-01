@@ -78,6 +78,7 @@ internal static class MixedElements
         }
 
         SvekSyntax.SkipSpaces(text, ref i);
+        var start = i;
         var (name, symbol) = ReadName(statement, ref i);
         string? display = null;
         var at = i;
@@ -91,8 +92,14 @@ internal static class MixedElements
 
             // (The marks around the shown text count only inside its quotes, or with a slash after them)
             var shape = name.Kind == SvekNameKind.Quoted || display.EndsWith('/') ? ShapeOf(display) : null;
+            var isQuoted = name.Kind == SvekNameKind.Quoted;
             (name, symbol) = ReadName(statement, ref i);
             symbol ??= shape;
+            if (isQuoted && name.Kind == SvekNameKind.Quoted)
+            {
+                // PlantUML reads "a" as "b" as one name, from the first quote to the last
+                (name, display, symbol, stereotypes) = (name with { Text = text[(start + 1)..i].TrimEnd()[..^1] }, null, null, []);
+            }
         }
         else
         {

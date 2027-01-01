@@ -166,7 +166,14 @@ internal sealed partial class ClassParser
         var i = 2;
         SvekSyntax.SkipSpaces(statement.Text, ref i);
         SvekSyntax.ReadColor(statement.Text, ref i, statement.Locate(i));
-        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
+        var start = i;
+        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false, allowTwoQuoted: true);
+        if (name.Kind == SvekNameKind.Quoted && display is not null)
+        {
+            // PlantUML reads "a" as "b" as one name, from the first quote to the last
+            (name, display) = (name with { Text = statement.Text[(start + 1)..i].TrimEnd()[..^1] }, null);
+        }
+
         var entity = Declare(name, ClassKind.Circle, display, statement);
         ReadStereotypes(statement, ref i, entity);
         ReadColors(statement, ref i, entity);
@@ -516,9 +523,10 @@ internal sealed partial class ClassParser
     /// <param name="i">The index of the name; advanced past it and the white space after it.</param>
     /// <param name="allowGeneric">Whether generic parameters may follow the name.</param>
     /// <param name="anyCharacter">Whether the name may hold more than letters, digits, and separators (see <see cref="SvekSyntax.DeclaredNameEnd"/>).</param>
+    /// <param name="allowTwoQuoted">Whether both names may be in quotes, as PlantUML draws them for a package and a circle.</param>
     /// <returns>The name that identifies the entity, its display (or null for the name's), and the generic parameters (or null).</returns>
-    /// <exception cref="PlantUmlException">Thrown when there is no name.</exception>
-    private (SvekName Name, string? Display, string? Generic) ReadEntityName(SourceStatement statement, ref int i, bool allowGeneric, bool anyCharacter = false)
+    /// <exception cref="PlantUmlException">Thrown when there is no name, or two in quotes.</exception>
+    private (SvekName Name, string? Display, string? Generic) ReadEntityName(SourceStatement statement, ref int i, bool allowGeneric, bool anyCharacter = false, bool allowTwoQuoted = false)
     {
         var text = statement.Text;
         bool TryReadName(ref int at, out SvekName read)
@@ -552,6 +560,7 @@ internal sealed partial class ClassParser
         if (SvekSyntax.TryKeyword(text, ref at, "as"))
         {
             SvekSyntax.SkipSpaces(text, ref at);
+            var start = at;
             SvekName second;
             if (SvekSyntax.TryReadShownNameAfterAs(text, ref at, out shown))
             {
@@ -560,6 +569,11 @@ internal sealed partial class ClassParser
             else if (!TryReadName(ref at, out second))
             {
                 throw Error("'as' needs a name", statement.Locate(at), "write for example 'class \"Long name\" as L'");
+            }
+
+            if (!allowTwoQuoted && first.Kind == SvekNameKind.Quoted && second.Kind == SvekNameKind.Quoted)
+            {
+                throw SvekSyntax.TwoNamesInQuotes("class", statement.Locate(start));
             }
 
             // "Display" as Name, Display as Name, or Name as "Display"
@@ -657,7 +671,7 @@ internal sealed partial class ClassParser
         var i = keyword.Length;
         SvekSyntax.SkipSpaces(text, ref i);
         var start = i;
-        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false);
+        var (name, display, _) = ReadEntityName(statement, ref i, allowGeneric: false, allowTwoQuoted: keyword == "package");
         var place = PlaceOf(name, reuse: false, statement);
         if (display is null && text[^1] == '}')
         {

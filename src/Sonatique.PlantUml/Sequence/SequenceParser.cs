@@ -345,6 +345,8 @@ internal sealed partial class SequenceParser
             case "end":
                 ReadEnd(statement);
                 return index;
+            case "endbox" when text.Length > word.Length:
+                throw NothingToClose(statement);
             case "endbox":
                 CloseBox(statement);
                 return index;
@@ -418,6 +420,7 @@ internal sealed partial class SequenceParser
     /// </summary>
     /// <param name="keywordLocation">The location the diagram type was detected at.</param>
     /// <returns>The model.</returns>
+    /// <exception cref="PlantUmlException">Thrown when no participant is left, and a text would be lost.</exception>
     private SequenceModel Build(PlantUmlLocation keywordLocation)
     {
         // A stable sort by the order values (a participant without one has order 0)
@@ -430,6 +433,11 @@ internal sealed partial class SequenceParser
         if (sorted.Count == 0 && _hideUnlinked is { } hidden)
         {
             throw Error("'hide unlinked' leaves no participant", hidden, "write a message, or remove the statement");
+        }
+
+        if (sorted.Count == 0 && _events.OfType<SequenceDelay>().FirstOrDefault(d => !string.IsNullOrWhiteSpace(d.Text)) is { } delay)
+        {
+            throw Error($"no participant stands in the diagram, so the text '{Shorten(delay.Text.Trim())}' of the delay is not drawn", delay.Location, "declare a participant, or write a message");
         }
 
         var map = new int[_participants.Count];

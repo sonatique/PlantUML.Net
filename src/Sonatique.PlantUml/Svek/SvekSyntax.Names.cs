@@ -116,6 +116,15 @@ internal static partial class SvekSyntax
         TryReadShownName(text, ref index, out shown, MayFollowName);
 
     /// <summary>
+    ///     Creates the error of a declaration with two names in quotes. PlantUML does not draw it.
+    /// </summary>
+    /// <param name="keyword">The keyword of the example in the hint.</param>
+    /// <param name="location">The location of the second name.</param>
+    /// <returns>The exception.</returns>
+    public static PlantUmlException TwoNamesInQuotes(string keyword, PlantUmlLocation location) =>
+        Error("of two names in quotes the first would be lost", location, $"write the second name without quotes, for example '{keyword} \"Long name\" as L'");
+
+    /// <summary>
     ///     Reads a quoted text that may hold quotes.
     /// </summary>
     /// <param name="text">The text.</param>

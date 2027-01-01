@@ -949,6 +949,27 @@ public class SequenceParserTests
     }
 
     /// <summary>
+    ///     Validates that the text of a delay is refused when no participant stands in the diagram, because PlantUML draws
+    ///     nothing then, and the text would be lost. A delay without a text loses nothing.
+    /// </summary>
+    /// <param name="before">The statements before the delay.</param>
+    /// <param name="after">The statements after it.</param>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("title t\n== d ==\n...\n... ...\n", "newpage\n")]
+    [InlineData("loop 3\n", "end\n")]
+    public void PlantUmlSequenceParser_DelayWithoutAParticipant_IsRefusedForItsText(string before, string after)
+    {
+        // Act
+        var ex = Assert.Throws<PlantUmlException>(() => SequenceTestHelpers.Parse($"{before}... later ...\n{after}"));
+
+        // Assert
+        Assert.Equal((before.Count(c => c == '\n') + 2, 1, "no participant stands in the diagram, so the text 'later' of the delay is not drawn"), (ex.Line, ex.Column, ex.Message));
+        Assert.NotEmpty(SequenceTestHelpers.Parse($"{before}... ...\n{after}").Events);
+        Assert.NotEmpty(SequenceTestHelpers.Parse($"{before}... later ...\n{after}A -> B").Events);
+    }
+
+    /// <summary>
     ///     Validates that a participant may have the name <c>par2</c>, as in PlantUML.
     /// </summary>
     [Fact]

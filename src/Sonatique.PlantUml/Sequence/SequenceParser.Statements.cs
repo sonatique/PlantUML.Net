@@ -1013,7 +1013,7 @@ internal sealed partial class SequenceParser
 
         if (rest.Length > 0 && !GroupKeywords.Contains(rest))
         {
-            throw Error($"'{Shorten(statement.Text)}' does not close anything", statement.Location, "write 'end' to close a group or 'end box' to close a box");
+            throw NothingToClose(statement);
         }
 
         if (_groups.Count == 0)
@@ -1024,6 +1024,14 @@ internal sealed partial class SequenceParser
         _groups.RemoveAt(_groups.Count - 1);
         Add(new SequenceGroupEnd { Location = statement.Location });
     }
+
+    /// <summary>
+    ///     Creates the error of a text after <c>end</c> or <c>endbox</c> that names nothing to close.
+    /// </summary>
+    /// <param name="statement">The statement.</param>
+    /// <returns>The exception.</returns>
+    private static PlantUmlException NothingToClose(SourceStatement statement) =>
+        Error($"'{Shorten(statement.Text)}' does not close anything", statement.Location, "write 'end' to close a group or 'end box' to close a box");
 
     /// <summary>
     ///     Reads <c>box ["title"] [#color]</c>, which may stand in another box. A stereotype after a title in quotes is not

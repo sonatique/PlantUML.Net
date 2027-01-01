@@ -28,6 +28,9 @@ public class NameFormTests
     [InlineData("entity order-item\nA -> B", "A|B|order-item")]
     [InlineData("entity order-item <<s>> #red", "order-item|«s»")]
     [InlineData("entity order-item as \"O\"", "O")]
+    [InlineData("class A\n() \"x y\" as \"S\" <<s>> #red", "A|x y\" as \"S|«s»")]
+    [InlineData("allowmixing\nclass A\ncomponent \"x y\" as \"S\" <<s>> #red", "A|x y\" as \"S|«s»")]
+    [InlineData("allowmixing\nclass A\nactor \"x y\" as \"S\"", "A|x y\" as \"S")]
     [InlineData("entity \"x\" as order-item", "x")]
     [InlineData("entity a/b.c", "a/b|c")]
     [InlineData("entity x+y", "x+y")]
@@ -140,6 +143,7 @@ public class NameFormTests
     [InlineData("package x.y\ncomponent C [\nt\n]", "package|t|y", "component")]
     [InlineData("interface Foo as F", "Foo", "component")]
     [InlineData("interface \"Foo\" as \"F\"", "Foo\" as \"F", "component")]
+    [InlineData("() \"Foo\" as \"F\" <<s>> #red\n[A]", "A|Foo\" as \"F|«s»", "component")]
     [InlineData("circle \"Foo\" <<s>> as F\nA --> F", "A|Foo|«s»", "deployment")]
     [InlineData("interface (Foo bar) as F", "Foo bar", "component")]
     [InlineData("entity [Foo bar]\nA --> B", "A|B|Foo bar", "deployment")]
@@ -290,6 +294,40 @@ public class NameFormTests
 
         Assert.Equal("the color before the name of an element would be lost", ex.Message);
         Assert.Equal((text.StartsWith("[A]", StringComparison.Ordinal) ? 3 : 2, column), (ex.Line, ex.Column));
+    }
+
+    /// <summary>
+    ///     Validates that two names in quotes are refused at the second one, because PlantUML draws nothing for them, and
+    ///     the first would be lost.
+    /// </summary>
+    /// <param name="text">The statements, where the second name is <c>S</c>.</param>
+    [Theory]
+    [InlineData("class \"x y\" as \"S\"")]
+    [InlineData("class \"x<T>\" as \"S\" <<s>> #red {\na\n}")]
+    [InlineData("class “x y” as “S”")]
+    [InlineData("abstract class \"x y\" as \"S\"")]
+    [InlineData("class A\ninterface \"x y\" as \"S\"")]
+    [InlineData("class A\ncircle \"x y\" as \"S\"")]
+    [InlineData("class A\ndiamond \"x y\" as \"S\"")]
+    [InlineData("enum \"x y\" as \"S\" {\nA\n}")]
+    [InlineData("object \"x y\" as \"S\"")]
+    [InlineData("map \"x y\" as \"S\" {\na => 1\n}")]
+    [InlineData("json \"x y\" as \"S\" {\n\"a\": 1\n}")]
+    [InlineData("namespace \"x y\" as \"S\" {\nclass A\n}")]
+    [InlineData("[A]\nmap \"x y\" as \"S\" {\na => 1\n}")]
+    [InlineData("[A]\njson \"x y\" as \"S\" {\n\"a\": 1\n}")]
+    [InlineData("state \"x y\" as \"S\"")]
+    [InlineData("state A {\nstate \"x y\" as \"S\" : d\n}")]
+    [InlineData("state A\nframe \"x y\" as \"S\" {\nstate B\n}")]
+    [InlineData("state A\nmap \"x y\" as \"S\" {\na => 1\n}")]
+    [InlineData("state A\njson \"x y\" as \"S\" {\n\"a\": 1\n}")]
+    public void PlantUml_TwoNamesInQuotes_AreRefusedAtTheSecond(string text)
+    {
+        var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDocument.Parse($"@startuml\n{text}\n@enduml\n"));
+
+        var second = text.IndexOf(" as ", StringComparison.Ordinal) + " as ".Length;
+        Assert.Equal("of two names in quotes the first would be lost", ex.Message);
+        Assert.Equal((text[..second].Count(c => c == '\n') + 2, second - text.LastIndexOf('\n', second)), (ex.Line, ex.Column));
     }
 
     /// <summary>

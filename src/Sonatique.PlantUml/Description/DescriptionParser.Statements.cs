@@ -434,10 +434,10 @@ internal sealed partial class DescriptionParser
                 {
                     (code, display) = (new SvekName(shown, SvekNameKind.Quoted), first);
                 }
-                else if (first.Kind == SvekNameKind.Quoted)
+                else if (first.Kind == SvekNameKind.Quoted || (!container && SvekSyntax.IsQuote(text[end - 1])))
                 {
-                    // PlantUML reads "a" as "b" as one name, from the first quote to the last
-                    (code, early) = (new SvekName(text[(start + 1)..(at - 1)], SvekNameKind.Quoted), []);
+                    // PlantUML reads "a" as "b" as one name, from the first quote to the last, also after ()
+                    (code, early) = (first with { Text = text[(SvekSyntax.IndexOfQuote(text, start) + 1)..(at - 1)] }, []);
                 }
                 else
                 {

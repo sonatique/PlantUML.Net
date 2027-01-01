@@ -968,7 +968,7 @@ internal static partial class SvekSyntax
     /// <param name="text">The text.</param>
     /// <param name="start">The index to search from.</param>
     /// <returns>The index of the quote, or -1.</returns>
-    private static int IndexOfQuote(string text, int start)
+    public static int IndexOfQuote(string text, int start)
     {
         for (var i = start; i < text.Length; i++)
         {

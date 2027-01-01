@@ -455,7 +455,7 @@ internal sealed partial class StateParser
     /// <param name="statement">The statement.</param>
     /// <param name="i">The index of the name; advanced past it and the white space after it.</param>
     /// <returns>The name that identifies the state and its display (or null for the name's).</returns>
-    /// <exception cref="PlantUmlException">Thrown when there is no name.</exception>
+    /// <exception cref="PlantUmlException">Thrown when there is no name, or two in quotes.</exception>
     private static (string Name, string? Display) ReadStateName(SourceStatement statement, ref int i)
     {
         var text = statement.Text;
@@ -471,15 +471,21 @@ internal sealed partial class StateParser
         if (SvekSyntax.TryKeyword(text, ref at, "as"))
         {
             SvekSyntax.SkipSpaces(text, ref at);
+            var start = at;
             if (!SvekSyntax.TryReadName(text, ref at, out var second) || second.Kind is not (SvekNameKind.Plain or SvekNameKind.Quoted))
             {
                 throw Error("'as' needs a name", statement.Locate(at), "write for example 'state \"Long name\" as L'");
             }
 
+            if (first.Kind == SvekNameKind.Quoted && second.Kind == SvekNameKind.Quoted)
+            {
+                throw SvekSyntax.TwoNamesInQuotes("state", statement.Locate(start));
+            }
+
             SvekSyntax.EndAtTag(text, ref at, ref second);
 
             // "Display" as Name, or Name as "Display"
-            (name, display) = first.Kind == SvekNameKind.Quoted && second.Kind == SvekNameKind.Plain
+            (name, display) = first.Kind == SvekNameKind.Quoted
                 ? (second.Text, first.Text)
                 : (first.Text, second.Text);
             i = at;
