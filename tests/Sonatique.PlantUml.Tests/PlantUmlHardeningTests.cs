@@ -669,7 +669,7 @@ public class PlantUmlHardeningTests
     /// </summary>
     /// <remarks>
     ///     The least of several times counts, and a computer that is busy gets more tries. With the hashes of .NET alone
-    ///     the first program takes 3 to 100 times as long, however often it runs.
+    ///     the first program takes 3 to 300 times as long, however often it runs.
     /// </remarks>
     /// <param name="table">What the table holds.</param>
     [Theory]

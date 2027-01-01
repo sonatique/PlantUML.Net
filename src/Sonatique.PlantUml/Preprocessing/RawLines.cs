@@ -230,8 +230,8 @@ internal static class RawLines
     }
 
     /// <summary>
-    ///     Skips what Java takes for a blank, as PlantUML does before a tag or an argument: also U+001C to U+001F, but no
-    ///     no-break space and not U+0085.
+    ///     Skips what Java takes for a blank, as PlantUML does before a tag and around an argument: also U+001C to U+001F, but
+    ///     no no-break space and not U+0085.
     /// </summary>
     /// <param name="text">The line.</param>
     /// <param name="index">The place to start at.</param>
