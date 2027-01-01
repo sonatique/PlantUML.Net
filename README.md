@@ -119,12 +119,21 @@ What to know:
 - There are only whole numbers, as in PlantUML. A number with a full stop is a text here, so `1.5 + 1` is `1.51`, and
   `10.5 > 9.5` is not true. PlantUML loses the digits before the full stop.
 - `!else if x` is an `!else` with a remark, as in PlantUML. The word is `!elseif`.
-- A mistake in a function, a procedure or a macro has the line in it, not the one of the call. A mistake in a file has
-  the line of its `!include`, and the message names the file and the line there.
-- Passed over without a word, as in PlantUML: a line of the diagram inside a `!function`; what stands outside
-  `@startuml` and `@enduml`, so all diagrams of an included file but the first (`!include a.puml!NAME` takes another
-  one); a second `!include` of the same file (`!include_many` takes it again); the second name behind `!undef`; and
-  words behind `!else`, `@pause` and the end of a block (`!endif x`).
+- A mistake in a function, a procedure or a macro has the line in it, not the one of the call. A mistake in what a
+  function or a macro of one line gives has the place of the call. A mistake in a file has the line of its `!include`,
+  and the message names the file and the line there.
+- Lines that are passed over without a word, as in PlantUML: a line of the diagram inside a `!function`; what stands
+  outside `@startuml` and `@enduml`, so all diagrams of an included file but the first (`!include a.puml!NAME` takes
+  another one); a second `!include` of the same file (`!include_many` takes it again); all lines behind an `@pause`
+  without its `@unpause`; a header between two `---` at the start; what stands between two comments in one line
+  (`/' a '/ A -> B /' b '/`); and the lines of a `!foreach` over a name without a value, a number or a text.
+- Words that are passed over in the same way: those behind `!else`, `@pause`, `@startuml`, `@enduml` and the end of a
+  block (`!endif x`); those behind the name of an `!ifndef` (`!ifndef A && B` asks only for `A`); a name without a value
+  and the second name behind `!undef`; an `!endfunction` or `!endprocedure` that ends nothing; and the name in
+  `!include a.puml!NAME` when the file has no `@startuml`. An `!if` whose last branch is drawn needs no `!endif`.
+- A name without a value is a text, so `!if $nope` holds, and `!if $nope == 1` does not. A key that is not in a JSON
+  value (`$o.nmae`) and `%get_variable_value("$nope")` give an empty text. `%json_remove` and `%json_set` change nothing
+  when the list has no such item, and `%json_remove` when the object has no such key.
 - The case of letters comes from .NET. In a program with `InvariantGlobalization` or `UseNls` some letters come out in
   another way: `%upper("ſ")` is `S`, but `ſ` there.
 
@@ -181,9 +190,10 @@ refused.
 - Where this page compares these diagrams with PlantUML, it means PlantUML with its built-in layout
   (`!pragma layout smetana`), not with Graphviz.
 - The pages of a diagram stand below one another in one SVG. PlantUML writes a file for each page.
-- Some settings of the look are passed over without a word: `skin rose`, `!pragma`, a `skinparam` for one stereotype
-  (`BackgroundColor<<a>>`), and each `skinparam` that the library does not know, such as `shadowing`, `roundCorner`,
-  `handwritten`, `monochrome` or `wrapWidth`.
+- Some settings of the look are passed over without a word: `skin rose`, `!pragma`, `!option`, a `skinparam` for one
+  stereotype (`BackgroundColor<<a>>`), and each `skinparam` that the library does not know, such as `shadowing`,
+  `roundCorner`, `handwritten`, `monochrome` or `wrapWidth`. So are `!assume`, `minwidth`, `page` and `rotate`, as in
+  PlantUML.
 - A `skinparam` between two messages or two actions counts for the whole diagram, not only for what comes after it.
 - Of a gradient (`#red/blue`) only the first colour is drawn.
 - `hide` and `remove` with a name that is not in the diagram change nothing, as in PlantUML. `hide [A]` does not hide

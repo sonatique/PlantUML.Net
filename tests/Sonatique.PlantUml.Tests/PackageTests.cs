@@ -76,7 +76,18 @@ public class PackageTests
     [InlineData("so `1.5 + 1` is `1.51`, and `10.5 > 9.5` is not true", "!$x = 1.5 + 1\n!if 10.5 > 9.5\nlost\n!else\nA -> B : $x\n!endif", "A -> B : 1.51")]
     [InlineData("`!else if x` is an `!else` with a remark, as in PlantUML. The word is `!elseif`", "!if 0\n!else if 0\nA -> B : a\n!endif\n!if 0\n!elseif 0\nlost\n!endif", "A -> B : a")]
     [InlineData("a line of the diagram inside a `!function`", "!function $f()\nlost\n!return 1\n!endfunction\nA -> B : $f()", "A -> B : 1")]
-    [InlineData("the second name behind `!undef`; and words behind `!else`, `@pause` and the end of a block (`!endif x`)", "@pause x\n@unpause\n!$a = 1\n!$b = 2\n!undef $a $b\n!if 0\n!else x\nA -> B : $a $b\n!endif x", "A -> B : $a 2")]
+    [InlineData("behind `!else`, `@pause`, `@startuml`, `@enduml` and the end of a block (`!endif x`)", "@pause x\n@unpause\n!if 0\n!else x\nA -> B\n!endif x\n@enduml x", "A -> B")]
+    [InlineData("a name without a value and the second name behind `!undef`", "!$a = 1\n!$b = 2\n!undef $a $b\n!undef $nope\nA -> B : $a $b", "A -> B : $a 2")]
+    [InlineData("all lines behind an `@pause` without its `@unpause`", "A -> B\n@pause\nlost", "A -> B")]
+    [InlineData("a header between two `---` at the start", "---\nlost\n---\nA -> B", "A -> B")]
+    [InlineData("what stands between two comments in one line (`/' a '/ A -> B /' b '/`)", "A -> B\n/' a '/ A -> B /' b '/", "A -> B")]
+    [InlineData("the lines of a `!foreach` over a name without a value, a number or a text", "!$o = {\"items\": [1]}\n!foreach $i in $nope\nlost\n!endfor\n!foreach $i in 5\nlost\n!endfor\n!foreach $i in \"a,b\"\nlost\n!endfor\n!foreach $i in $o.itmes\nlost\n!endfor\nA -> B", "A -> B")]
+    [InlineData("those behind the name of an `!ifndef` (`!ifndef A && B` asks only for `A`)", "!define B 1\n!ifndef A && B\nA -> C : drawn\n!endif\n!define A 1\n!ifndef A && C\nlost\n!endif", "A -> C : drawn")]
+    [InlineData("an `!endfunction` or `!endprocedure` that ends nothing", "!endfunction\n!endprocedure\nA -> B", "A -> B")]
+    [InlineData("An `!if` whose last branch is drawn needs no `!endif`", "!if 0\nlost\n!else\nA -> B", "A -> B")]
+    [InlineData("A name without a value is a text, so `!if $nope` holds, and `!if $nope == 1` does not", "!if $nope\nA -> B\n!endif\n!if $nope == 1\nlost\n!endif", "A -> B")]
+    [InlineData("A key that is not in a JSON value (`$o.nmae`) and `%get_variable_value(\"$nope\")` give an empty text", "!$o = {\"name\": \"Ida\"}\nA -> B : [$o.nmae] [%get_variable_value(\"$nope\")]", "A -> B : [] []")]
+    [InlineData("`%json_remove` and `%json_set` change nothing when the list has no such item, and `%json_remove` when the object has no such key", "!$l = [1]\n!$o = {\"a\": 1}\nA -> B : %json_remove($l, 9) %json_set($l, 9, 2) %json_remove($o, \"b\")", "A -> B : [1] [1] {\"a\":1}")]
     [InlineData("`%upper(\"ſ\")` is `S`, but `ſ` there", "A -> B : %upper(\"ſ\")", "A -> B : S")]
     public void Readme_Preprocessor_GivesTheseLines(string words, string text, string lines)
     {
@@ -87,10 +98,25 @@ public class PackageTests
     [Fact]
     public void Readme_MistakeInABodyOrAFile_HasThePlaceItSays()
     {
-        Assert.Contains("A mistake in a function, a procedure or a macro has the line in it, not the one of the call. A mistake in a file has the line of its `!include`, and the message names the file and the line there", Readme);
+        Assert.Contains("A mistake in a function, a procedure or a macro has the line in it, not the one of the call. A mistake in what a function or a macro of one line gives has the place of the call. A mistake in a file has the line of its `!include`, and the message names the file and the line there", Readme);
         Assert.Equal(3, Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\n!procedure $p()\n!$x = 1 / 0\n!endprocedure\n$p()\n@enduml")).Line);
         var ex = Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg("@startuml\n!include a.puml\n@enduml", _ => "A -> B\n!$x = 1 / 0"));
         Assert.Equal((2, "in 'a.puml', line 2, column 9: a division by zero"), (ex.Line, ex.Message));
+
+        // The mistake is in the line that the calls make
+        Assert.Equal(5, LineOf("!define M(a) a nonsense\nA -> B\n\nM(1)"));
+        Assert.Equal(5, LineOf("!function $f() return \"nonsense\"\nA -> B\n\n$f()"));
+        Assert.Equal(5, LineOf("!definelong M(a)\na nonsense\n!enddefinelong\nM(1)"));
+        Assert.Equal(4, LineOf("!definelong M(a)\nA -> B\na nonsense\n!enddefinelong\nM(1)"));
+
+        static int LineOf(string text) => Assert.Throws<PlantUmlException>(() => PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml")).Line;
+    }
+
+    [Fact]
+    public void Readme_WordsBehindTheStartAndTheEnd_ChangeNothing()
+    {
+        Assert.Contains("those behind `!else`, `@pause`, `@startuml`, `@enduml`", Readme);
+        Assert.Equal(PlantUmlDiagram.ToSvg("@startuml\nA -> B\n@enduml"), PlantUmlDiagram.ToSvg("@startuml x\nA -> B\n@enduml x"));
     }
 
     [Theory]
@@ -132,10 +158,11 @@ public class PackageTests
     [InlineData("all diagrams of an included file but the first (`!include a.puml!NAME` takes another one)", "!include a.puml!NAME", "A -> B : 2")]
     [InlineData("a second `!include` of the same file (`!include_many` takes it again)", "!include a.puml\n!include a.puml", "A -> B : 1")]
     [InlineData("a second `!include` of the same file (`!include_many` takes it again)", "!include a.puml\n!include_many a.puml", "A -> B : 1\nA -> B : 1")]
+    [InlineData("the name in `!include a.puml!NAME` when the file has no `@startuml`", "!include b.puml!NAME", "A -> B : 3")]
     public void Readme_IncludedFile_GivesTheseLines(string words, string text, string lines)
     {
         Assert.Contains(words, Readme);
-        Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{lines}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml", _ => "lost\n@startuml\nA -> B : 1\n@enduml\n@startuml(id=NAME)\nA -> B : 2\n@enduml"));
+        Assert.Equal(PlantUmlDiagram.ToSvg($"@startuml\n{lines}\n@enduml"), PlantUmlDiagram.ToSvg($"@startuml\n{text}\n@enduml", name => name == "b.puml" ? "A -> B : 3" : "lost\n@startuml\nA -> B : 1\n@enduml\n@startuml(id=NAME)\nA -> B : 2\n@enduml"));
     }
 
     [Fact]
@@ -164,6 +191,8 @@ public class PackageTests
     [Theory]
     [InlineData("`skin rose`", "class A", "skin rose\nclass A")]
     [InlineData("`!pragma`", "class A", "!pragma teoz true\nclass A")]
+    [InlineData("`!option`", "class A", "!option handwritten true\nclass A")]
+    [InlineData("So are `!assume`, `minwidth`, `page` and `rotate`, as in PlantUML", "class A", "!assume transparent dark\nminwidth 600\npage 2x2\nrotate\nclass A")]
     [InlineData("a `skinparam` for one stereotype (`BackgroundColor<<a>>`)", "class A <<a>>", "skinparam class {\nBackgroundColor<<a>> pink\n}\nclass A <<a>>")]
     [InlineData("such as `shadowing`, `roundCorner`, `handwritten`, `monochrome` or `wrapWidth`", "class A", "skinparam shadowing true\nskinparam roundCorner 20\nskinparam handwritten true\nskinparam monochrome true\nskinparam wrapWidth 20\nclass A")]
     [InlineData("A `skinparam` between two messages or two actions counts for the whole diagram", "skinparam arrowFontSize 30\nA -> B : x\nA -> B : y", "A -> B : x\nskinparam arrowFontSize 30\nA -> B : y")]
