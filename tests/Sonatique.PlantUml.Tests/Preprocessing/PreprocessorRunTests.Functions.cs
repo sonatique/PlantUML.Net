@@ -121,7 +121,7 @@ public partial class PreprocessorRunTests
         foreach (var (text, lost) in new[] { ("A : pre $none()", "A : pre"), ("$none() post", "post"), ("$none() $p(1)", "$p(1)"), ("pre $outer(1)", "pre") })
         {
             var ex = Refused($"{Declared}C -> D\n{text}\nE -> F");
-            Assert.Equal((15, $"the text '{lost}' beside the call of a procedure stands on no line"), (ex.Line, ex.Message));
+            Assert.Equal((15, $"the text '{lost}' beside the call stands on no line"), (ex.Line, ex.Message));
             Assert.NotNull(ex.Hint);
         }
 

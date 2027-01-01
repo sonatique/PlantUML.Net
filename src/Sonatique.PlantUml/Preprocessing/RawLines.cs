@@ -214,7 +214,7 @@ internal static class RawLines
     /// <returns>True when it does.</returns>
     private static bool IsTag(string text, string name)
     {
-        var index = SkipBlanks(text);
+        var index = SkipJavaBlanks(text);
         return index < text.Length && text[index] is '@' or '\\' && string.CompareOrdinal(text, index + 1, name, 0, name.Length) == 0;
     }
 
@@ -225,8 +225,8 @@ internal static class RawLines
     /// <returns>True when it is.</returns>
     private static bool IsExit(string text)
     {
-        var start = SkipBlanks(text);
-        return string.CompareOrdinal(text, start, "!exit", 0, 5) == 0 && SkipBlanks(text, start + 5) == text.Length;
+        var start = SkipJavaBlanks(text);
+        return string.CompareOrdinal(text, start, "!exit", 0, 5) == 0 && SkipJavaBlanks(text, start + 5) == text.Length;
     }
 
     /// <summary>
@@ -236,7 +236,7 @@ internal static class RawLines
     /// <param name="text">The line.</param>
     /// <param name="index">The place to start at.</param>
     /// <returns>The index of the next other character, or the length of the line.</returns>
-    internal static int SkipBlanks(string text, int index = 0)
+    internal static int SkipJavaBlanks(string text, int index = 0)
     {
         while (index < text.Length && (text[index] is >= '\u001c' and <= '\u001f'
             || (char.IsWhiteSpace(text[index]) && text[index] is not ('\u00a0' or '\u2007' or '\u202f' or '\u0085'))))

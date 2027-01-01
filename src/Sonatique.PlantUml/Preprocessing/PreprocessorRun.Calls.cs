@@ -386,9 +386,9 @@ internal sealed partial class PreprocessorRun
         }
 
         static PlantUmlException NoLine(string text, PlantUmlLocation location) => SvekSyntax.Error(
-            $"the text '{DiagramDetector.Shorten(text.Trim())}' beside the call of a procedure stands on no line",
+            $"the text '{DiagramDetector.Shorten(text.Trim())}' beside the call stands on no line",
             location,
-            "the first and the last line of the procedure take the text beside its call, so they cannot be missing or be calls themselves; write the call on a line of its own");
+            "the first and the last line of its body take the text beside the call, so they cannot be missing or be calls themselves; write the call on a line of its own");
     }
 
     /// <summary>
@@ -425,7 +425,7 @@ internal sealed partial class PreprocessorRun
         var (isUnquoted, isMacro) = (declared.Any(f => f.IsUnquoted), declared.Any(f => f.IsMacro));
         var values = new List<PreprocessorValue>();
         var named = new Dictionary<string, PreprocessorValue>(RandomHash<string>.Comparer);
-        index = RawLines.SkipBlanks(text, index + 1);
+        index = RawLines.SkipJavaBlanks(text, index + 1);
         if (index < text.Length && text[index] == ')')
         {
             index++;
@@ -435,7 +435,7 @@ internal sealed partial class PreprocessorRun
         do
         {
             // (a no-break space is a part of an argument without quotes)
-            index = RawLines.SkipBlanks(text, index);
+            index = RawLines.SkipJavaBlanks(text, index);
             var (start, end) = (index, IsNameStart(text, index) ? EndOfName(text, index + 1) : index);
             var equals = SkipBlanks(text, end);
 
@@ -451,7 +451,7 @@ internal sealed partial class PreprocessorRun
             }
 
             Charge(UnitsOfParameter, statement.Location);
-            index = isNamed ? RawLines.SkipBlanks(text, equals + 1) : index;
+            index = isNamed ? RawLines.SkipJavaBlanks(text, equals + 1) : index;
             var value = isUnquoted ? ReadUnquoted(statement, ref index) : Expressions.ReadArgument(statement, ref index);
             if (!isNamed)
             {
@@ -492,7 +492,7 @@ internal sealed partial class PreprocessorRun
                 throw SvekSyntax.Error("the text is not closed", statement.Locate(index), $"close it with {text[index]}");
             }
 
-            index = RawLines.SkipBlanks(text, end + 1);
+            index = RawLines.SkipJavaBlanks(text, end + 1);
             if (index < text.Length && text[index] is not (',' or ')'))
             {
                 throw SvekSyntax.Error(

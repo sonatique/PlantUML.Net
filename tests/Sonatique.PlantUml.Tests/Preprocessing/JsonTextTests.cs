@@ -28,7 +28,7 @@ public class JsonTextTests
     public void JsonText_Write_IsThatOfPlantUml(string text, string expected, int depth)
     {
         var value = JsonText.Read(text, default)!;
-        Assert.Equal((expected, expected.Length, depth), (JsonText.Write(value), JsonText.Length(value), JsonText.Depth(value)));
+        Assert.Equal((expected, expected.Length, depth), (JsonText.Write(value), value.Length, value.Depth));
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public class JsonTextTests
         var error = Assert.Throws<PlantUmlException>(() => PreprocessorValue.Of(value));
 
         Assert.Equal(PlantUmlDiagnosticCodes.LimitExceeded, error.Code);
-        Assert.Equal(30, JsonText.Depth(value));
+        Assert.Equal(30, value.Depth);
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
     }
 }

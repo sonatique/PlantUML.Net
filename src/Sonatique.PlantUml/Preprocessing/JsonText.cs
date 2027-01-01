@@ -38,20 +38,6 @@ internal static partial class JsonText
     }
 
     /// <summary>
-    ///     Gets the number of characters that <see cref="Write"/> gives, without writing.
-    /// </summary>
-    /// <param name="value">The value.</param>
-    /// <returns>The length.</returns>
-    public static long Length(JsonValue value) => value.Length;
-
-    /// <summary>
-    ///     Gets the number of objects and arrays inside each other.
-    /// </summary>
-    /// <param name="value">The value.</param>
-    /// <returns>The depth; zero for a single value.</returns>
-    public static int Depth(JsonValue value) => value.Depth;
-
-    /// <summary>
     ///     Gets the length of a text with its quotes and escapes.
     /// </summary>
     /// <param name="text">The text.</param>
