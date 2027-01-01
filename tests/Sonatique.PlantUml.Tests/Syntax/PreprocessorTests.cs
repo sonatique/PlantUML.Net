@@ -5,6 +5,7 @@ namespace Sonatique.PlantUml.Tests.Syntax;
 /// <summary>
 ///     Unit tests for the <c>Preprocessor</c> unit: framing, comments, continued lines, the supported directives, the
 ///     refusal of the unsupported ones, the limits and the location map.
+///     <see cref="Preprocessing.PreprocessorRunTests"/> says what the marks in the comments are, such as V1.
 /// </summary>
 public class PreprocessorTests
 {

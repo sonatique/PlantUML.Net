@@ -11,6 +11,7 @@ namespace Sonatique.PlantUml.Tests;
 
 /// <summary>
 ///     Tests of the public function: the same drawing wherever and however it is called.
+///     <see cref="Preprocessing.PreprocessorRunTests"/> says what the marks in the comments are, such as B60.
 /// </summary>
 public class PlantUmlDiagramTests
 {

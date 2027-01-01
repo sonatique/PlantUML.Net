@@ -5,6 +5,7 @@ namespace Sonatique.PlantUml.Tests.Preprocessing;
 
 /// <summary>
 ///     Tests of <see cref="IncludedFiles"/>: the name that the caller gets, and the lines of a file.
+///     <see cref="PreprocessorRunTests"/> says what the marks in the comments are.
 /// </summary>
 public class IncludedFilesTests
 {

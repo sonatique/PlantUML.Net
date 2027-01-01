@@ -7,7 +7,8 @@ namespace Sonatique.PlantUml.Tests.Preprocessing;
 /// <summary>
 ///     Tests of <c>PreprocessorRun</c>, <c>RawLines</c> and <c>PreprocessorMemory</c> that the texts of PlantUML
 ///     (<see cref="PreprocessorReferenceTests"/>) do not cover: the places, the refusals, the limits, and what is drawn.
-///     The numbers in the comments are the rows of the inventory of stage 3.
+///     The marks in the comments, such as C9 or decision 6, only group the tests: the lists with them are not in the
+///     repository.
 /// </summary>
 public partial class PreprocessorRunTests
 {
