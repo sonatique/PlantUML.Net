@@ -199,6 +199,15 @@ refused.
 - `hide` and `remove` with a name that is not in the diagram change nothing, as in PlantUML. `hide [A]` does not hide
   the component `[A]`, but `hide A` does.
 - A `goto` to a later `label` or to another swimlane shows no arrow, as in PlantUML.
+- Of several texts for one place one is drawn, as in PlantUML: the last `title`, `header`, `footer`, `caption`, `legend`
+  and `mainframe`, the last name of a swimlane, and for an element that is declared twice the name, the stereotypes and
+  the type parameter of one declaration. An element that an arrow names first can keep that name: `A --> B` and then
+  `class "Order book" as B` shows `B`. In a class diagram `package "Web shop" as "Shop" {` shows `Shop`.
+- Not drawn either, as in PlantUML: the stereotype of a note, a link, a message, an action, a partition, a state or a
+  box with its title in quotes; the tip of an address (`{tip}`); the name of a swimlane that stands alone; the members
+  of a `circle` and all texts of a `diamond`; and in a text an icon or a colour that does not exist (`<&nope>`,
+  `<color:nope>`).
+- The two points above name the forms that are known. There can be more.
 - The label of a link between a note and an element is drawn. PlantUML leaves it out. Some other texts are drawn too for
   which PlantUML shows an error.
 - The room for a text is measured with the Liberation fonts, on every computer. The SVG names its fonts and does not
