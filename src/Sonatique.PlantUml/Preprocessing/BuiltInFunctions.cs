@@ -2,6 +2,7 @@
 using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Sonatique.PlantUml.Json;
 using Sonatique.PlantUml.Svek;
@@ -379,7 +380,7 @@ internal static partial class BuiltInFunctions
     private static List<string> Split(string text, string separators, Action<long> charge)
     {
         charge(separators.Length);
-        var cuts = separators.EnumerateRunes().ToHashSet();
+        var cuts = separators.EnumerateRunes().ToHashSet(RandomHash<Rune>.Comparer);
         var pieces = new List<string>();
         var (start, index) = (0, 0);
         foreach (var rune in text.EnumerateRunes())

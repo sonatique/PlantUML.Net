@@ -168,7 +168,7 @@ internal static partial class BuiltInFunctions
         // The members are copied, and their keys looked at, again for each member with the same key
         charge(1L + (4L * (first.Members.Count + second.Count)) + (first.Length / JsonText.LengthOfSearch));
         var members = first.Members.ToList();
-        var places = new Dictionary<string, int>(StringComparer.Ordinal);
+        var places = new Dictionary<string, int>(RandomHash<string>.Comparer);
         foreach (var (i, (key, _)) in members.Index())
         {
             places[key.Text] = i;

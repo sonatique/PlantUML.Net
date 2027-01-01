@@ -674,7 +674,7 @@ internal sealed class ExpressionReader(IExpressionNames names)
                 {
                     values.Add(Combine(operation.Sign, left, right));
                 }
-                else if (!(named ??= new(StringComparer.Ordinal)).TryAdd(left.ToString(), right))
+                else if (!(named ??= new(RandomHash<string>.Comparer)).TryAdd(left.ToString(), right))
                 {
                     throw Error($"the argument '{DiagramDetector.Shorten(left.ToString())}' is given twice", Place, "leave one of them out");
                 }

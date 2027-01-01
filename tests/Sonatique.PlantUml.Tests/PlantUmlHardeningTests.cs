@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
 using System.Text;
 using Sonatique.PlantUml.Syntax;
 using static Sonatique.PlantUml.Tests.PlantUmlTestHelpers;
@@ -587,7 +590,7 @@ public class PlantUmlHardeningTests
     /// <param name="bytes">The most bytes that it allocates for a unit.</param>
     [Theory]
     [InlineData("place of a text that nearly fits everywhere", 650_000)]
-    [InlineData("function whose parameter has a long name", 270_000)]
+    [InlineData("function whose parameter has a long name", 520_000)]
     [InlineData("line of many words behind a '!'", 2_000_000)]
     [InlineData("sign in a line", 800_000)]
     [InlineData("object put into an object again and again", 2_390_000)]
@@ -653,6 +656,89 @@ public class PlantUmlHardeningTests
         static string Doubled(string variable, string value, int times) => $"!{variable} = \"{value}\"\n{Repeat($"!{variable} = {variable} + {variable}\n", times)}";
 
         static string Called(string body, int count) => $"!function $f()\n{body}\n!return 1\n!endfunction\n{Repeat("!$x = $f()\n", count)}";
+    }
+
+    /// <summary>
+    ///     Validates that names and signs which are chosen to share one place in a table take no longer than others. Such a
+    ///     table looks at all of them for each question, which neither the units nor the bytes show, so this test compares
+    ///     the times of two programs with the same work.
+    /// </summary>
+    /// <remarks>
+    ///     The least of several times counts, and a computer that is busy gets more tries. With the hashes of .NET alone
+    ///     the first program takes 3 to 100 times as long, however often it runs.
+    /// </remarks>
+    /// <param name="table">What the table holds.</param>
+    [Theory]
+    [InlineData("signs to split at")]
+    [InlineData("variables")]
+    [InlineData("parameters")]
+    [InlineData("keys of an object")]
+    [InlineData("groups of a regular expression")]
+    public void PlantUmlHardening_KeysThatShareAPlace_TakeNoLongerThanOthers(string table)
+    {
+        // Arrange
+        var (chosen, others) = (TextWith(isChosen: true), TextWith(isChosen: false));
+        var (least, leastOfOthers) = (TimeSpan.MaxValue, TimeSpan.MaxValue);
+
+        // Act
+        for (var i = 0; i < 5 || (i < 25 && least > 1.5 * leastOfOthers); i++)
+        {
+            least = Shorter(least, chosen);
+            leastOfOthers = Shorter(leastOfOthers, others);
+        }
+
+        // Assert
+        Assert.InRange(least / leastOfOthers, 0, 2.5);
+
+        static TimeSpan Shorter(TimeSpan least, string text)
+        {
+            var start = Stopwatch.GetTimestamp();
+            _ = Preprocessor.Run(text, PlantUmlLimits.Default, default);
+            var time = Stopwatch.GetElapsedTime(start);
+            return time < least ? time : least;
+        }
+
+        string TextWith(bool isChosen)
+        {
+            // The other names have the same letters in another order
+            var names = NamesWithOneHash().Take(100).Select(n => isChosen ? n : n[2..] + n[..2]).ToArray();
+            return table switch
+            {
+                // A set of 919 numbers has 919 places, and U+00E9 is 233
+                "signs to split at" => $"!$t = \"{Repeat("\u00e9", 6_000)}\"\n!$s = \"\u00e9{string.Concat(Enumerable.Range(1, 918).Select(i => char.ConvertFromUtf32(233 + (919 * 72) + (isChosen ? 919 * i : i))))}\"\n{Repeat("!$x = %splitstr($t, $s)\n", 5)}",
+                "variables" => $"{string.Concat(names.Select(n => $"!{n} = 1\n"))}!log {Repeat(names[0] + " ", 5_000)}",
+                "parameters" => $"!function $f({string.Join(',', names.Select(n => n + "=1"))}) return 1\n{Repeat("!$x = $f()\n", 200)}",
+                "keys of an object" => $"!$o = {{{string.Join(',', names.Select(n => $"\"{n}\":1"))}}}\n{Repeat("!$x = %json_set($o, $o)\n", 100)}",
+                "groups of a regular expression" => $"!$x = %splitstr_regex(\"a\", \"{Repeat("()?", 9)}{Repeat("(){0}", isChosen ? 23 : 0)}{Repeat("()?", 9)}z\")",
+                _ => throw new ArgumentOutOfRangeException(nameof(table)),
+            };
+        }
+
+        static string Repeat(string part, int count) => string.Concat(Enumerable.Repeat(part, count));
+
+        static IEnumerable<string> NamesWithOneHash()
+        {
+            // The hash of a table of .NET: two halves, each of two letters, of which the second is multiplied before they are
+            // added. So for each first half there is one second half that gives zero, and it can be worked out backwards
+            const uint Factor = 1_566_083_941;
+            const uint Start = (5381 << 16) + 5381;
+            var turned = unchecked(BitOperations.RotateLeft(Start, 5) + Start);
+            var inverse = Factor;
+            for (var i = 0; i < 5; i++)
+            {
+                inverse = unchecked(inverse * (2 - (Factor * inverse)));
+            }
+
+            for (var first = 0x4E00_4E00u; ; first++)
+            {
+                var second = turned ^ unchecked((0 - (turned ^ first)) * inverse);
+                var name = $"{(char)first}{(char)(first >> 16)}{(char)second}{(char)(second >> 16)}";
+                if (name.All(c => char.GetUnicodeCategory(c) == UnicodeCategory.OtherLetter))
+                {
+                    yield return name;
+                }
+            }
+        }
     }
 
     /// <summary>

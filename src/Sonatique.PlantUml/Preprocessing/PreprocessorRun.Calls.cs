@@ -261,7 +261,7 @@ internal sealed partial class PreprocessorRun
         string name, CallArguments arguments, IReadOnlyDictionary<string, PreprocessorValue> counted, PlantUmlLocation location)
     {
         var declared = _functions.Named(name);
-        Charge(UnitsOfCall + declared.Sum(f => (UnitsOfParameter * f.Parameters.Count) + (f.NameLength / 16)), location);
+        Charge(UnitsOfCall + declared.Sum(f => (UnitsOfParameter * f.Parameters.Count) + (f.NameLength / 8)), location);
         var function = _functions.Find(name, arguments.Values.Count, counted);
         if (function?.Kind == FunctionKind.Macro && arguments.Named.Count > 0)
         {
@@ -423,7 +423,7 @@ internal sealed partial class PreprocessorRun
         var declared = _functions.Named(name);
         var (isUnquoted, isMacro) = (declared.Any(f => f.IsUnquoted), declared.Any(f => f.IsMacro));
         var values = new List<PreprocessorValue>();
-        var named = new Dictionary<string, PreprocessorValue>(StringComparer.Ordinal);
+        var named = new Dictionary<string, PreprocessorValue>(RandomHash<string>.Comparer);
         index = RawLines.SkipBlanks(text, index + 1);
         if (index < text.Length && text[index] == ')')
         {
@@ -539,7 +539,7 @@ internal sealed partial class PreprocessorRun
 
         index += hasParameters ? 1 : 0;
         var parameters = new List<FunctionParameter>();
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(RandomHash<string>.Comparer);
         while (hasParameters)
         {
             // (as in PlantUML a comma may be missing, and there may be too many)

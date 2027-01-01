@@ -20,7 +20,7 @@ namespace Sonatique.PlantUml.Preprocessing;
 internal sealed class IncludedFiles(Func<string, string?>? read, PlantUmlLimits limits, int length = 0, CancellationToken cancellationToken = default)
 {
     /// <summary>The texts so far, by their names.</summary>
-    private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _texts = new(RandomHash<string>.Comparer);
 
     /// <summary>The length of the text and of its files so far.</summary>
     private long _length = length;

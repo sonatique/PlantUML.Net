@@ -13,7 +13,7 @@ namespace Sonatique.PlantUml.Preprocessing;
 internal sealed class FunctionTable
 {
     /// <summary>The functions by their names, the one that was declared last at the end.</summary>
-    private readonly Dictionary<string, List<PreprocessorFunction>> _functions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<PreprocessorFunction>> _functions = new(RandomHash<string>.Comparer);
 
     /// <summary>
     ///     Gets a value indicating whether nothing is declared.

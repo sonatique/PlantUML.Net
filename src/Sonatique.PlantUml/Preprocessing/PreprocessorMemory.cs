@@ -42,7 +42,7 @@ internal sealed class PreprocessorMemory
     private readonly Dictionary<string, PreprocessorValue> _values;
 
     /// <summary>The variables that a call made without a scope.</summary>
-    private readonly Dictionary<string, PreprocessorValue> _unscoped = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PreprocessorValue> _unscoped = new(RandomHash<string>.Comparer);
 
     /// <summary>The memory of the text, or null when this is it.</summary>
     private readonly PreprocessorMemory? _text;
@@ -50,7 +50,7 @@ internal sealed class PreprocessorMemory
     /// <summary>
     ///     Initializes the memory of a text.
     /// </summary>
-    public PreprocessorMemory() => _values = new Dictionary<string, PreprocessorValue>(StringComparer.Ordinal);
+    public PreprocessorMemory() => _values = new Dictionary<string, PreprocessorValue>(RandomHash<string>.Comparer);
 
     /// <summary>
     ///     Initializes the memory of a call.

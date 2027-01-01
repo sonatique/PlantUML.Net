@@ -62,7 +62,7 @@ internal sealed class SplitPattern
     ///     The forks that were reached: the step, the place in the text, and a bit for each slot with that place. No other
     ///     slot can end a repetition from there on, so the same three lead to the same end.
     /// </summary>
-    private readonly HashSet<(int Step, int Place, ulong Slots)> _tried = [];
+    private readonly HashSet<(int Step, int Place, uint Slots, uint HigherSlots)> _tried = [];
 
     /// <summary>The index of the next character of the pattern.</summary>
     private int _index;
@@ -270,7 +270,8 @@ internal sealed class SplitPattern
         }
 
         // The search before may have ended here with a match, so what it reached here has not failed. All behind it has
-        var key = (step, place == start ? ~place : place, slots);
+        // (the hash of a number of 64 bits would be the same for many sets of slots that a pattern can choose)
+        var key = (step, place == start ? ~place : place, (uint)slots, (uint)(slots >> 32));
         return _tried.Count < MostTried ? _tried.Add(key) : !_tried.Contains(key);
     }
 

@@ -82,7 +82,7 @@ internal sealed record PreprocessorFunction(
     public Dictionary<string, PreprocessorValue>? Bind(CallArguments arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        var values = new Dictionary<string, PreprocessorValue>(Parameters.Count, StringComparer.Ordinal);
+        var values = new Dictionary<string, PreprocessorValue>(Parameters.Count, RandomHash<string>.Comparer);
         var (next, names) = (0, 0);
         foreach (var (name, value) in Parameters)
         {

@@ -21,7 +21,7 @@ internal sealed partial class PreprocessorRun
     private const long UnitsOfReadLine = 100;
 
     /// <summary>The parts so far, by their names.</summary>
-    private readonly Dictionary<string, IReadOnlyList<SourceStatement>> _parts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<SourceStatement>> _parts = new(RandomHash<string>.Comparer);
 
     /// <summary>The files that were included, each with what was chosen of it: the choice makes another file of it.</summary>
     private readonly HashSet<(string Name, string? Choice)> _included = [];

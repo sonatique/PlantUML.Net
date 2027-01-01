@@ -102,7 +102,7 @@ internal sealed partial class PreprocessorRun
     private const long UnitsOfName = 10;
 
     /// <summary>The length of the last value that <c>!define</c> gave to each name, so that a loop does not count one again.</summary>
-    private readonly Dictionary<string, int> _definedLengths = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _definedLengths = new(RandomHash<string>.Comparer);
 
     /// <summary>The sum of <see cref="_definedLengths"/>.</summary>
     private long _defined;
